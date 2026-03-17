@@ -40,7 +40,7 @@ export default function Layout() {
             WebkitTextFillColor: 'transparent',
             letterSpacing: '1px',
           }}>
-            TogetherOS
+            TogetherUS
           </span>
         </Link>
         <nav style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>

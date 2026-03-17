@@ -90,7 +90,7 @@ export default function Home() {
             letterSpacing: '2px',
             marginBottom: 8,
           }}>
-            TogetherOS
+            TogetherUS
           </h1>
           <div style={{
             width: 80,
