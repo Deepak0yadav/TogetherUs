@@ -1,17 +1,22 @@
 /**
- * RoomScene — main game scene. Uses DepthManager and MovementController (Gather-style).
- * player.depth = player.y; objects by y; foreground above player. Velocity-based movement, no diagonal boost.
+ * RoomScene - authored TMX room scene. Renders the uploaded Tiled map,
+ * keeps the existing interaction/state flow, and emits zone/movement state to the backend.
  */
 
 import Phaser from 'phaser';
-import { TILE_SIZE, MAP_WIDTH, MAP_HEIGHT, FLOOR_MAP, COLORS, FURNITURE, PASSABLE_FURNITURE, ROOM_CONFIG } from '../config.js';
-import { WALL_SEGMENTS } from '../RoomCollisionManager.js';
+import { TILE_SIZE } from '../config.js';
 import { setPlayerDepth } from '../DepthManager.js';
 import { MovementController } from '../MovementController.js';
 import { PlayerStateMachine } from '../PlayerStateMachine.js';
-import { RoomCollisionManager } from '../RoomCollisionManager.js';
 import { InteractionManager } from '../InteractionManager.js';
-import { drawPixelCharacter, AVATAR_WIDTH, AVATAR_PIXEL_SIZE } from '../characters.js';
+import { drawPixelCharacter, preloadCharacterSprites } from '../characters.js';
+import { getTogetherMapData, TOGETHER_LAYOUT } from '../tiledMapData.js';
+
+const CAMERA_ZOOM_DEFAULT = 1.5;
+const CAMERA_ZOOM_MIN = 0.8;
+const CAMERA_ZOOM_MAX = 2.5;
+const CAMERA_ZOOM_STEP = 0.12;
+const CAMERA_FOLLOW_LERP = 0.12;
 
 class RoomScene extends Phaser.Scene {
   constructor() {
@@ -22,25 +27,34 @@ class RoomScene extends Phaser.Scene {
     this.sceneData = data || {};
   }
 
+  preload() {
+    const mapData = getTogetherMapData();
+    preloadCharacterSprites(this);
+    mapData.tilesets.forEach((tileset) => {
+      if (tileset.imageUrl && !this.textures.exists(tileset.key)) {
+        this.load.image(tileset.key, tileset.imageUrl);
+      }
+    });
+  }
+
   create() {
     try {
       const data = this.sceneData || {};
-      this.tileSize = TILE_SIZE;
-      this.roomCollisionManager = new RoomCollisionManager();
+      this.mapData = getTogetherMapData();
+      this.tileSize = this.mapData.tileWidth || TILE_SIZE;
+      this.mapWidth = this.mapData.width;
+      this.mapHeight = this.mapData.height;
       this.stateMachine = new PlayerStateMachine();
+      this.layerData = new Map(this.mapData.layers.map((layer) => [layer.name, layer]));
+      this.interactiveObjects = this.buildInteractionObjects();
+      this.renderTilemap();
       this.blocked = this.buildBlockedMap();
-
-      this.drawBackground();
-      this.drawFloor();
-      this.drawFurniture();
-      this.drawWalls();
 
       const spawn = this.findSpawnTile();
       this.myAvatar = this.createPlayer(spawn.x, spawn.y, data.character);
-      this.add.existing(this.myAvatar);
 
       this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
-      this.interactionManager = new InteractionManager(this, this.stateMachine, this.roomCollisionManager);
+      this.interactionManager = new InteractionManager(this, this.stateMachine, null, this.interactiveObjects);
 
       this.movementController = new MovementController(this, {
         player: this.myAvatar,
@@ -51,200 +65,241 @@ class RoomScene extends Phaser.Scene {
       });
       this.movementController.setup();
 
+      this.lastMoveEmitAt = 0;
+      this.lastMovePayload = null;
       this.avatarDirection = 'down';
       this.avatarWalkFrame = 0;
       this.avatarEmote = null;
       this.currentZone = null;
       this.updatePlayerVisual('down', false);
+
+      const worldWidth = this.mapWidth * this.tileSize;
+      const worldHeight = this.mapHeight * this.tileSize;
+      this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
+      this.cameras.main.setZoom(CAMERA_ZOOM_DEFAULT);
+      this.startCameraFollow();
+      this.cameras.main.roundPixels = true;
+      this.setupCameraZoom();
+      this.setupCameraDrag();
     } catch (err) {
       console.error('[RoomScene] create error:', err);
       this.tileSize = TILE_SIZE;
+      this.mapWidth = 38;
+      this.mapHeight = 24;
       this.myAvatar = null;
       this.movementController = null;
       this.interactionManager = null;
       this.stateMachine = new PlayerStateMachine();
-      this.drawBackground();
+      this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x1a1d28).setOrigin(0);
       this.add.text(this.scale.width / 2, this.scale.height / 2, 'Scene load error', { fontSize: 16, color: '#f87171' }).setOrigin(0.5);
     }
   }
 
-  drawBackground() {
-    const g = this.add.graphics();
-    g.fillStyle(0x1a1d28, 1);
-    g.fillRect(0, 0, MAP_WIDTH * TILE_SIZE, MAP_HEIGHT * TILE_SIZE);
-    g.setDepth(-1);
-  }
-
-  drawFloor() {
-    const ts = TILE_SIZE;
-    const floorColors = [
-      COLORS.wood,
-      COLORS.carpet,
-      COLORS.tile,
-      COLORS.grass,
-      COLORS.darkWood,
-    ];
-    const g = this.add.graphics();
-    for (let row = 0; row < FLOOR_MAP.length; row++) {
-      const tileRow = FLOOR_MAP[row];
-      if (!tileRow) continue;
-      for (let col = 0; col < tileRow.length; col++) {
-        const tile = tileRow[col];
-        const color = floorColors[tile] ?? COLORS.wood;
-        g.fillStyle(color, 1);
-        g.fillRect(col * ts, row * ts, ts, ts);
-        g.lineStyle(1, 0x000000, 0.08);
-        g.strokeRect(col * ts, row * ts, ts, ts);
+  setupCameraZoom() {
+    this.handleCameraWheel = (_pointer, _gameObjects, _deltaX, deltaY) => {
+      const camera = this.cameras.main;
+      const nextZoom = Phaser.Math.Clamp(
+        camera.zoom + (deltaY > 0 ? -CAMERA_ZOOM_STEP : CAMERA_ZOOM_STEP),
+        CAMERA_ZOOM_MIN,
+        CAMERA_ZOOM_MAX
+      );
+      if (nextZoom !== camera.zoom) {
+        camera.setZoom(nextZoom);
       }
-    }
-    g.setDepth(0);
-  }
-
-  getFurnitureColors(type) {
-    const map = {
-      kitchen_counter_h: [COLORS.kitCounter, COLORS.kitCounterDk], kitchen_counter_v: [COLORS.kitCounter, COLORS.kitCounterDk],
-      kitchen_sink: [COLORS.kitSink, COLORS.kitSinkInner], fridge: [COLORS.kitCabinet, COLORS.kitCabinetDk],
-      kitchen_table: [COLORS.walnutTop, COLORS.walnutDark], chair: [COLORS.couchCushion, COLORS.couchBack],
-      chair_r: [COLORS.couchCushion, COLORS.couchBack], balcony_chair: [COLORS.couchCushion, COLORS.couchBack],
-      office_chair: [COLORS.desk, COLORS.deskDark], tv_stand: [COLORS.walnutTop, COLORS.walnutDark],
-      couch_l: [COLORS.couchCushion, COLORS.couchBack], couch_side: [COLORS.couchCushion, COLORS.couchArm],
-      coffee_table: [COLORS.walnutTop, COLORS.walnutDark], rug: [COLORS.rug, COLORS.rugBorder],
-      rug_blue: [COLORS.rugBlue, COLORS.rugBlueDark], lamp_floor: [COLORS.lampShade, COLORS.lampBase],
-      lamp_table: [COLORS.lampShade, COLORS.lampBase], plant_big: [COLORS.plant, COLORS.plantDark],
-      balcony_plant: [COLORS.plant, COLORS.plantDark], balcony_plant_lg: [COLORS.plant, COLORS.plantDark],
-      desk_plant: [COLORS.plant, COLORS.pot], balcony_table: [COLORS.walnutTop, COLORS.walnutDark],
-      stone_path: [COLORS.tile, COLORS.tileDark], bed_double: [COLORS.bedSheet, COLORS.bedFrame],
-      nightstand: [COLORS.walnutTop, COLORS.walnutDark], wardrobe: [COLORS.kitCabinet, COLORS.kitCabinetDk],
-      dresser: [COLORS.walnutTop, COLORS.walnutDark], desk_large: [COLORS.deskTop, COLORS.deskLeg],
-      monitor: [COLORS.monitorScr, COLORS.monitorBez], bookshelf_large: [COLORS.shelf, COLORS.shelfDark],
-      speaker: [COLORS.speaker], whiteboard: [COLORS.wallboard, COLORS.wallTrim],
     };
-    const pair = map[type];
-    return pair ? { main: pair[0], dark: pair[1] ?? pair[0] } : { main: COLORS.walnutTop, dark: COLORS.walnutDark };
+
+    this.input.on('wheel', this.handleCameraWheel);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      if (this.handleCameraWheel) {
+        this.input.off('wheel', this.handleCameraWheel);
+        this.handleCameraWheel = null;
+      }
+      if (this.handlePointerDown) {
+        this.input.off('pointerdown', this.handlePointerDown);
+        this.handlePointerDown = null;
+      }
+      if (this.handlePointerMove) {
+        this.input.off('pointermove', this.handlePointerMove);
+        this.handlePointerMove = null;
+      }
+      if (this.handlePointerUp) {
+        this.input.off('pointerup', this.handlePointerUp);
+        this.input.off('gameout', this.handlePointerUp);
+        this.handlePointerUp = null;
+      }
+    });
   }
 
-  drawFurniture() {
-    const ts = TILE_SIZE;
-    const rugTypes = new Set(['rug', 'rug_blue', 'stone_path']);
-    const gRugs = this.add.graphics();
-    const gFurn = this.add.graphics();
-    FURNITURE.forEach((f) => {
-      const w = (f.w || 1) * ts, h = (f.h || 1) * ts;
-      const x = f.x * ts, y = f.y * ts;
-      const { main, dark } = this.getFurnitureColors(f.type);
-      const g = rugTypes.has(f.type) ? gRugs : gFurn;
-      if (rugTypes.has(f.type)) {
-        g.fillStyle(main, 1);
-        g.fillRect(x + 2, y + 2, w - 4, h - 4);
-        g.lineStyle(2, dark, 0.5);
-        g.strokeRect(x, y, w, h);
-      } else {
-        g.fillStyle(dark, 1);
-        g.fillRect(x, y, w, h);
-        g.fillStyle(main, 1);
-        g.fillRect(x + 2, y + 2, w - 4, h - 4);
-        g.fillStyle(0xffffff, 0.15);
-        g.fillRect(x + 2, y + 2, w - 4, 3);
-        g.lineStyle(1, dark, 0.8);
-        g.strokeRect(x, y, w, h);
-      }
-    });
-    gRugs.setDepth(1);
-    gFurn.setDepth(5);
+  setupCameraDrag() {
+    this.input.mouse?.disableContextMenu();
+    this.isCameraDragging = false;
+    this.isCameraPinned = false;
+    this.lastDragPosition = null;
+
+    const clampCameraScroll = (camera, scrollX, scrollY) => {
+      const maxScrollX = Math.max(camera.bounds.x, camera.bounds.width - camera.displayWidth);
+      const maxScrollY = Math.max(camera.bounds.y, camera.bounds.height - camera.displayHeight);
+      camera.scrollX = Phaser.Math.Clamp(scrollX, camera.bounds.x, maxScrollX);
+      camera.scrollY = Phaser.Math.Clamp(scrollY, camera.bounds.y, maxScrollY);
+    };
+
+    this.handlePointerDown = (pointer, _currentlyOver, event) => {
+      if (!pointer.rightButtonDown() && event?.button !== 2) return;
+      event?.preventDefault?.();
+      this.isCameraDragging = true;
+      this.isCameraPinned = true;
+      this.lastDragPosition = new Phaser.Math.Vector2(pointer.x, pointer.y);
+      this.cameras.main.stopFollow();
+    };
+
+    this.handlePointerMove = (pointer, _currentlyOver, event) => {
+      const rightButtonHeld = pointer.rightButtonDown() || (event?.buttons & 2) === 2;
+      if (!this.isCameraDragging || !rightButtonHeld || !this.lastDragPosition) return;
+      event?.preventDefault?.();
+      const camera = this.cameras.main;
+      const deltaX = (pointer.x - this.lastDragPosition.x) / camera.zoom;
+      const deltaY = (pointer.y - this.lastDragPosition.y) / camera.zoom;
+      clampCameraScroll(camera, camera.scrollX - deltaX, camera.scrollY - deltaY);
+      this.lastDragPosition.set(pointer.x, pointer.y);
+    };
+
+    this.handlePointerUp = () => {
+      this.isCameraDragging = false;
+      this.lastDragPosition = null;
+    };
+
+    this.input.on('pointerdown', this.handlePointerDown);
+    this.input.on('pointermove', this.handlePointerMove);
+    this.input.on('pointerup', this.handlePointerUp);
+    this.input.on('gameout', this.handlePointerUp);
   }
 
-  drawWalls() {
-    if (this.wallGraphics) this.wallGraphics.destroy();
-    const ts = TILE_SIZE;
-    const g = this.add.graphics();
-    this.wallGraphics = g;
-    WALL_SEGMENTS.vertical.forEach((seg) => {
-      const doorOpen = this.roomCollisionManager.isDoorOpen(seg, 'v');
-      for (let y = seg.y1; y <= seg.y2; y++) {
-        const inDoor = seg.door && y >= seg.door.y1 && y <= seg.door.y2;
-        if (inDoor && doorOpen) continue;
-        const px = seg.x * ts, py = y * ts;
-        g.fillStyle(COLORS.wallDark, 1);
-        g.fillRect(px, py, ts, ts);
-        g.fillStyle(COLORS.wall, 1);
-        g.fillRect(px + 1, py + 1, ts - 2, ts - 2);
-        g.lineStyle(1, COLORS.wallLight, 0.4);
-        g.strokeRect(px, py, ts, ts);
-      }
+  startCameraFollow() {
+    if (!this.myAvatar) return;
+    this.cameras.main.startFollow(this.myAvatar, true, CAMERA_FOLLOW_LERP, CAMERA_FOLLOW_LERP);
+    this.isCameraPinned = false;
+  }
+
+  renderTilemap() {
+    const map = this.make.tilemap({
+      width: this.mapWidth,
+      height: this.mapHeight,
+      tileWidth: this.tileSize,
+      tileHeight: this.tileSize,
     });
-    WALL_SEGMENTS.horizontal.forEach((seg) => {
-      const doorOpen = this.roomCollisionManager.isDoorOpen(seg, 'h');
-      for (let x = seg.x1; x <= seg.x2; x++) {
-        const inDoor = seg.door && x >= seg.door.x1 && x <= seg.door.x2;
-        if (inDoor && doorOpen) continue;
-        const px = x * ts, py = seg.y * ts;
-        g.fillStyle(COLORS.wallDark, 1);
-        g.fillRect(px, py, ts, ts);
-        g.fillStyle(COLORS.wall, 1);
-        g.fillRect(px + 1, py + 1, ts - 2, ts - 2);
-        g.lineStyle(1, COLORS.wallLight, 0.4);
-        g.strokeRect(px, py, ts, ts);
+    this.tilemap = map;
+
+    const tilesets = this.mapData.tilesets
+      .filter((tileset) => tileset.imageUrl)
+      .map((tileset) => {
+        const texture = this.textures.get(tileset.key);
+        if (!texture) return null;
+        return map.addTilesetImage(
+          tileset.name,
+          tileset.key,
+          tileset.tileWidth,
+          tileset.tileHeight,
+          0,
+          0,
+          tileset.firstgid
+        );
+      })
+      .filter(Boolean);
+
+    this.layers = {};
+    const layerOrder = ['ground', 'floor', 'walls', 'objects', 'above_ground'];
+    layerOrder.forEach((layerName, index) => {
+      const layerData = this.layerData.get(layerName);
+      if (!layerData) return;
+      const layer = map.createBlankLayer(layerName, tilesets, 0, 0, this.mapWidth, this.mapHeight);
+      for (let y = 0; y < layerData.height; y++) {
+        for (let x = 0; x < layerData.width; x++) {
+          const tileIndex = layerData.rows[y]?.[x] ?? 0;
+          if (!tileIndex) continue;
+          layer.putTileAt(tileIndex, x, y);
+        }
       }
+      layer.setDepth(index === layerOrder.length - 1 ? this.mapHeight * this.tileSize + 100 : index * 10);
+      this.layers[layerName] = layer;
     });
-    g.setDepth(10);
+  }
+
+  buildInteractionObjects() {
+    return TOGETHER_LAYOUT.interactions.map((item) => ({
+      ...item,
+      interactionZone: new Set(item.interactionZone),
+      positions: new Map(item.interactionZone.map((zoneKey) => [zoneKey, item.snapPosition])),
+      requiresKeyPress: true,
+    }));
   }
 
   rebuildWallCollision() {
     this.blocked = this.buildBlockedMap();
-    this.drawWalls();
   }
 
   buildBlockedMap() {
-    const blocked = Array(MAP_HEIGHT).fill(null).map(() => Array(MAP_WIDTH).fill(false));
-    FURNITURE.forEach((f) => {
-      if (PASSABLE_FURNITURE.has(f.type)) return;
-      const w = f.w || 1, h = f.h || 1;
-      for (let dy = 0; dy < h; dy++) {
-        for (let dx = 0; dx < w; dx++) {
-          const gx = f.x + dx, gy = f.y + dy;
-          if (gy >= 0 && gy < MAP_HEIGHT && gx >= 0 && gx < MAP_WIDTH) blocked[gy][gx] = true;
+    const blocked = Array(this.mapHeight).fill(null).map(() => Array(this.mapWidth).fill(false));
+    const markLayerBlocked = (layerName, bounds = null) => {
+      const layer = this.layerData.get(layerName);
+      if (!layer) return;
+      for (let gy = 0; gy < layer.height; gy++) {
+        for (let gx = 0; gx < layer.width; gx++) {
+          if (!layer.rows[gy][gx]) continue;
+          if (
+            bounds &&
+            (gx < bounds.x1 || gx > bounds.x2 || gy < bounds.y1 || gy > bounds.y2)
+          ) {
+            continue;
+          }
+          blocked[gy][gx] = true;
         }
       }
+    };
+
+    markLayerBlocked('walls');
+    markLayerBlocked('objects', TOGETHER_LAYOUT.interiorBounds);
+    markLayerBlocked('above_ground', TOGETHER_LAYOUT.interiorBounds);
+
+    TOGETHER_LAYOUT.interactions.forEach((item) => {
+      item.interactionZone.forEach((zoneKey) => {
+        const [gx, gy] = zoneKey.split(',').map(Number);
+        if (blocked[gy]?.[gx] != null) blocked[gy][gx] = false;
+      });
+      const [snapX, snapY] = item.snapPosition;
+      if (blocked[snapY]?.[snapX] != null) blocked[snapY][snapX] = false;
     });
-    WALL_SEGMENTS.vertical.forEach((seg) => {
-      const doorOpen = this.roomCollisionManager.isDoorOpen(seg, 'v');
-      for (let y = seg.y1; y <= seg.y2; y++) {
-        const inDoor = seg.door && y >= seg.door.y1 && y <= seg.door.y2;
-        if (inDoor && doorOpen) continue;
-        if (y >= 0 && y < MAP_HEIGHT && seg.x >= 0 && seg.x < MAP_WIDTH) blocked[y][seg.x] = true;
-      }
-    });
-    WALL_SEGMENTS.horizontal.forEach((seg) => {
-      const doorOpen = this.roomCollisionManager.isDoorOpen(seg, 'h');
-      for (let x = seg.x1; x <= seg.x2; x++) {
-        const inDoor = seg.door && x >= seg.door.x1 && x <= seg.door.x2;
-        if (inDoor && doorOpen) continue;
-        if (seg.y >= 0 && seg.y < MAP_HEIGHT && x >= 0 && x < MAP_WIDTH) blocked[seg.y][x] = true;
-      }
-    });
+
+    const spawn = TOGETHER_LAYOUT.spawn;
+    if (blocked[spawn.y]?.[spawn.x] != null) blocked[spawn.y][spawn.x] = false;
     return blocked;
   }
 
   findSpawnTile() {
-    for (let ty = 0; ty < MAP_HEIGHT; ty++) {
-      for (let tx = 0; tx < MAP_WIDTH; tx++) {
+    const preferred = TOGETHER_LAYOUT.spawn;
+    if (this.canMoveTo(preferred.x, preferred.y)) {
+      return {
+        x: preferred.x * this.tileSize + this.tileSize / 2,
+        y: preferred.y * this.tileSize + this.tileSize / 2,
+      };
+    }
+    for (let ty = 0; ty < this.mapHeight; ty++) {
+      for (let tx = 0; tx < this.mapWidth; tx++) {
         if (this.canMoveTo(tx, ty)) {
-          return { x: tx * TILE_SIZE + TILE_SIZE / 2, y: ty * TILE_SIZE + TILE_SIZE / 2 };
+          return { x: tx * this.tileSize + this.tileSize / 2, y: ty * this.tileSize + this.tileSize / 2 };
         }
       }
     }
-    return { x: TILE_SIZE / 2, y: TILE_SIZE / 2 };
+    return { x: this.tileSize / 2, y: this.tileSize / 2 };
   }
 
   canMoveTo(gx, gy) {
-    if (gx < 0 || gx >= MAP_WIDTH || gy < 0 || gy >= MAP_HEIGHT) return false;
+    if (gx < 0 || gx >= this.mapWidth || gy < 0 || gy >= this.mapHeight) return false;
     if (this.blocked[gy] && this.blocked[gy][gx]) return false;
     return true;
   }
 
-  /** Which zone (id) contains tile (gx, gy), or null if none. */
   getZoneAt(gx, gy) {
-    for (const z of ROOM_CONFIG.zones) {
+    for (const z of TOGETHER_LAYOUT.zones) {
       if (gx >= z.x && gx < z.x + z.width && gy >= z.y && gy < z.y + z.height) {
         return z.id;
       }
@@ -266,11 +321,35 @@ class RoomScene extends Phaser.Scene {
     }
   }
 
+  emitMovementState(time) {
+    const socket = this.sceneData?.socket;
+    if (!socket || !this.myAvatar) return;
+    if (time - this.lastMoveEmitAt < 100) return;
+    const payload = {
+      x: Math.round(this.myAvatar.x),
+      y: Math.round(this.myAvatar.y),
+      direction: this.avatarDirection,
+      emote: this.avatarEmote,
+    };
+    if (
+      this.lastMovePayload &&
+      this.lastMovePayload.x === payload.x &&
+      this.lastMovePayload.y === payload.y &&
+      this.lastMovePayload.direction === payload.direction &&
+      this.lastMovePayload.emote === payload.emote
+    ) {
+      return;
+    }
+    this.lastMoveEmitAt = time;
+    this.lastMovePayload = payload;
+    socket.emit('move', payload);
+  }
+
   createPlayer(worldX, worldY, character = {}) {
     const container = this.add.container(worldX, worldY);
-    const palette = character.palette || 'amber';
+    const palette = character.palette || 'default';
     const gender = character.gender || 'male';
-    const g = drawPixelCharacter(this, -AVATAR_WIDTH / 2, -AVATAR_PIXEL_SIZE, palette, 'down', gender, 0, null);
+    const g = drawPixelCharacter(this, 0, 0, palette, 'down', gender, 0, null, false);
     container.add(g);
     container.characterGraphic = g;
     container.palette = palette;
@@ -284,12 +363,12 @@ class RoomScene extends Phaser.Scene {
     this.avatarWalkFrame = frame;
     const emote = this.stateMachine.isInteracting() ? (this.stateMachine.state === 'sleeping' ? 'sleeping' : 'sitting') : null;
     this.avatarEmote = emote;
-    if (!this.myAvatar.characterGraphic) return;
+    if (!this.myAvatar?.characterGraphic) return;
     const g = this.myAvatar.characterGraphic;
     g.destroy();
-    const palette = this.myAvatar.palette || 'amber';
+    const palette = this.myAvatar.palette || 'default';
     const gender = this.myAvatar.gender || 'male';
-    const newG = drawPixelCharacter(this, -AVATAR_WIDTH / 2, -AVATAR_PIXEL_SIZE, palette, direction, gender, isWalking ? frame : 0, emote);
+    const newG = drawPixelCharacter(this, 0, 0, palette, direction, gender, isWalking ? frame : 0, emote, isWalking);
     this.myAvatar.add(newG);
     this.myAvatar.characterGraphic = newG;
   }
@@ -311,7 +390,11 @@ class RoomScene extends Phaser.Scene {
       });
     }
     this.movementController.update(delta);
+    if (!this.isCameraDragging && this.isCameraPinned && this.movementController.getIsWalking()) {
+      this.startCameraFollow();
+    }
     setPlayerDepth(this.myAvatar);
+    this.emitMovementState(time);
   }
 
   restorePositions(positions) {

@@ -21,11 +21,11 @@ function getSafeTileForDoor(doorObj) {
 }
 
 export class InteractionManager {
-  constructor(scene, stateMachine, roomCollisionManager = null) {
+  constructor(scene, stateMachine, roomCollisionManager = null, registry = null) {
     this.scene = scene;
     this.stateMachine = stateMachine;
     this.roomCollisionManager = roomCollisionManager;
-    this.registry = buildObjectRegistry();
+    this.registry = registry || buildObjectRegistry();
     this.hintText = null;
     this.hintBg = null;
   }
