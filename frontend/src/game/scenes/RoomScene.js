@@ -115,16 +115,12 @@ class RoomScene extends Phaser.Scene {
         this.handleCameraWheel = null;
       }
       if (this.handlePointerDown) {
-        this.input.off('pointerdown', this.handlePointerDown);
         this.handlePointerDown = null;
       }
       if (this.handlePointerMove) {
-        this.input.off('pointermove', this.handlePointerMove);
         this.handlePointerMove = null;
       }
       if (this.handlePointerUp) {
-        this.input.off('pointerup', this.handlePointerUp);
-        this.input.off('gameout', this.handlePointerUp);
         this.handlePointerUp = null;
       }
     });
@@ -135,49 +131,55 @@ class RoomScene extends Phaser.Scene {
     this.isCameraDragging = false;
     this.isCameraPinned = false;
     this.lastDragPosition = null;
-
-    const clampCameraScroll = (camera, scrollX, scrollY) => {
-      const maxScrollX = Math.max(camera.bounds.x, camera.bounds.width - camera.displayWidth);
-      const maxScrollY = Math.max(camera.bounds.y, camera.bounds.height - camera.displayHeight);
-      camera.scrollX = Phaser.Math.Clamp(scrollX, camera.bounds.x, maxScrollX);
-      camera.scrollY = Phaser.Math.Clamp(scrollY, camera.bounds.y, maxScrollY);
-    };
-
-    this.handlePointerDown = (pointer, _currentlyOver, event) => {
-      if (!pointer.rightButtonDown() && event?.button !== 2) return;
-      event?.preventDefault?.();
-      this.isCameraDragging = true;
-      this.isCameraPinned = true;
-      this.lastDragPosition = new Phaser.Math.Vector2(pointer.x, pointer.y);
-      this.cameras.main.stopFollow();
-    };
-
-    this.handlePointerMove = (pointer, _currentlyOver, event) => {
-      const rightButtonHeld = pointer.rightButtonDown() || (event?.buttons & 2) === 2;
-      if (!this.isCameraDragging || !rightButtonHeld || !this.lastDragPosition) return;
-      event?.preventDefault?.();
-      const camera = this.cameras.main;
-      const deltaX = (pointer.x - this.lastDragPosition.x) / camera.zoom;
-      const deltaY = (pointer.y - this.lastDragPosition.y) / camera.zoom;
-      clampCameraScroll(camera, camera.scrollX - deltaX, camera.scrollY - deltaY);
-      this.lastDragPosition.set(pointer.x, pointer.y);
-    };
-
-    this.handlePointerUp = () => {
-      this.isCameraDragging = false;
-      this.lastDragPosition = null;
-    };
-
-    this.input.on('pointerdown', this.handlePointerDown);
-    this.input.on('pointermove', this.handlePointerMove);
-    this.input.on('pointerup', this.handlePointerUp);
-    this.input.on('gameout', this.handlePointerUp);
   }
 
   startCameraFollow() {
     if (!this.myAvatar) return;
     this.cameras.main.startFollow(this.myAvatar, true, CAMERA_FOLLOW_LERP, CAMERA_FOLLOW_LERP);
     this.isCameraPinned = false;
+  }
+
+  clampCameraScroll(scrollX, scrollY) {
+    const camera = this.cameras.main;
+    const maxScrollX = Math.max(camera.bounds.x, camera.bounds.width - camera.displayWidth);
+    const maxScrollY = Math.max(camera.bounds.y, camera.bounds.height - camera.displayHeight);
+    camera.scrollX = Phaser.Math.Clamp(scrollX, camera.bounds.x, maxScrollX);
+    camera.scrollY = Phaser.Math.Clamp(scrollY, camera.bounds.y, maxScrollY);
+  }
+
+  updateCameraDrag() {
+    const pointer = this.input.activePointer;
+    if (!pointer) return;
+
+    if (pointer.rightButtonDown()) {
+      if (!this.isCameraDragging) {
+        this.isCameraDragging = true;
+        this.isCameraPinned = true;
+        this.lastDragPosition = new Phaser.Math.Vector2(pointer.x, pointer.y);
+        this.cameras.main.stopFollow();
+        return;
+      }
+
+      if (!this.lastDragPosition) {
+        this.lastDragPosition = new Phaser.Math.Vector2(pointer.x, pointer.y);
+        return;
+      }
+
+      const camera = this.cameras.main;
+      const deltaX = (pointer.x - this.lastDragPosition.x) / camera.zoom;
+      const deltaY = (pointer.y - this.lastDragPosition.y) / camera.zoom;
+
+      if (deltaX !== 0 || deltaY !== 0) {
+        this.clampCameraScroll(camera.scrollX - deltaX, camera.scrollY - deltaY);
+        this.lastDragPosition.set(pointer.x, pointer.y);
+      }
+      return;
+    }
+
+    if (this.isCameraDragging) {
+      this.isCameraDragging = false;
+      this.lastDragPosition = null;
+    }
   }
 
   renderTilemap() {
@@ -375,6 +377,7 @@ class RoomScene extends Phaser.Scene {
 
   update(time, delta) {
     if (!this.myAvatar || !this.movementController || !this.interactionManager) return;
+    this.updateCameraDrag();
     const gx = Math.floor(this.myAvatar.x / this.tileSize);
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateZoneState(gx, gy);
