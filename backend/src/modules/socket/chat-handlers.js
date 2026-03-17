@@ -1,15 +1,74 @@
 const chatHistory = new Map();
 const MAX_HISTORY = 100;
+const MAX_TEXT_LENGTH = 500;
+const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+const MAX_ATTACHMENT_NAME_LENGTH = 120;
+const ALLOWED_MIME_PREFIXES = ['image/', 'video/', 'audio/'];
+const ALLOWED_MIME_TYPES = new Set([
+  'application/pdf',
+  'text/plain',
+  'application/zip',
+  'application/x-zip-compressed',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+]);
+
+function normalizeText(value) {
+  return typeof value === 'string' ? value.trim().slice(0, MAX_TEXT_LENGTH) : '';
+}
+
+function inferAttachmentKind(mimeType = '') {
+  if (mimeType.startsWith('image/')) return 'image';
+  if (mimeType.startsWith('video/')) return 'video';
+  if (mimeType.startsWith('audio/')) return 'audio';
+  return 'file';
+}
+
+function normalizeAttachment(attachment) {
+  if (!attachment || typeof attachment !== 'object') return null;
+
+  const name = typeof attachment.name === 'string'
+    ? attachment.name.trim().slice(0, MAX_ATTACHMENT_NAME_LENGTH)
+    : '';
+  const mimeType = typeof attachment.mimeType === 'string' ? attachment.mimeType.trim().toLowerCase() : '';
+  const size = Number.isFinite(attachment.size) ? Math.floor(attachment.size) : 0;
+  const dataUrl = typeof attachment.dataUrl === 'string' ? attachment.dataUrl.trim() : '';
+
+  const allowedMime =
+    ALLOWED_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix)) ||
+    ALLOWED_MIME_TYPES.has(mimeType);
+
+  if (!name || !mimeType || !allowedMime || !dataUrl || size <= 0 || size > MAX_ATTACHMENT_BYTES) {
+    return null;
+  }
+
+  if (!dataUrl.startsWith(`data:${mimeType};base64,`)) {
+    return null;
+  }
+
+  return {
+    name,
+    mimeType,
+    size,
+    dataUrl,
+    kind: inferAttachmentKind(mimeType),
+  };
+}
 
 export function registerChatHandlers(io, socket) {
-  socket.on('chat:message', ({ text }) => {
-    if (!socket.roomId || !text?.trim()) return;
+  socket.on('chat:message', (payload = {}) => {
+    if (!socket.roomId) return;
+
+    const text = normalizeText(payload.text);
+    const attachment = normalizeAttachment(payload.attachment);
+    if (!text && !attachment) return;
 
     const msg = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       userId: socket.user.id,
       userName: socket.user.name || socket.user.email?.split('@')[0] || 'Anon',
-      text: text.trim().slice(0, 500),
+      text,
+      attachment,
       ts: Date.now(),
     };
 
