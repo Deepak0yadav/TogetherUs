@@ -6,7 +6,11 @@
 import { MAP_HEIGHT, TILE_SIZE } from './config.js';
 
 /** Depth for foreground layer (doors, overlays) — always render above players. */
-export const FOREGROUND_LAYER_DEPTH = (MAP_HEIGHT + 2) * TILE_SIZE;
+export function getForegroundLayerDepth(scene = null) {
+  const mapHeight = scene?.mapHeight ?? MAP_HEIGHT;
+  const tileSize = scene?.tileSize ?? TILE_SIZE;
+  return (mapHeight + 2) * tileSize;
+}
 
 /**
  * Set player depth by Y so lower Y (top of map) draws behind higher Y (bottom).
@@ -45,10 +49,11 @@ export function setContainerChildrenDepthByY(container) {
  * Set a layer's depth so it renders above the player.
  * Use for foreground layer (doors, overlays). Walls can use a fixed depth between floor and player.
  * @param {Phaser.GameObjects.Layer|Phaser.GameObjects.Container} layer
- * @param {number} [depth=FOREGROUND_LAYER_DEPTH]
+ * @param {number} [depth]
  */
-export function setForegroundLayerDepth(layer, depth = FOREGROUND_LAYER_DEPTH) {
-  if (layer) layer.depth = depth;
+export function setForegroundLayerDepth(layer, depth = null) {
+  if (!layer) return;
+  layer.depth = depth ?? getForegroundLayerDepth();
 }
 
 /**

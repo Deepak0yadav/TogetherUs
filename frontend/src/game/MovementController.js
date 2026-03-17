@@ -39,6 +39,14 @@ export class MovementController {
     }
   }
 
+  getMapMetrics() {
+    return {
+      mapWidth: this.scene.mapWidth ?? MAP_WIDTH,
+      mapHeight: this.scene.mapHeight ?? MAP_HEIGHT,
+      tileSize: this.scene.tileSize ?? TILE_SIZE,
+    };
+  }
+
   /**
    * Get current tile of player (feet). Assumes player origin at feet or center.
    * @returns {{ gx: number, gy: number }}
@@ -46,8 +54,9 @@ export class MovementController {
   getPlayerTile() {
     const x = this.player.x;
     const y = this.player.y;
-    const gx = Math.floor(x / TILE_SIZE);
-    const gy = Math.floor(y / TILE_SIZE);
+    const { tileSize } = this.getMapMetrics();
+    const gx = Math.floor(x / tileSize);
+    const gy = Math.floor(y / tileSize);
     return { gx, gy };
   }
 
@@ -57,8 +66,9 @@ export class MovementController {
    * @param {number} gy
    */
   clampTile(gx, gy) {
-    const cx = Phaser.Math.Clamp(gx, 0, MAP_WIDTH - 1);
-    const cy = Phaser.Math.Clamp(gy, 0, MAP_HEIGHT - 1);
+    const { mapWidth, mapHeight } = this.getMapMetrics();
+    const cx = Phaser.Math.Clamp(gx, 0, mapWidth - 1);
+    const cy = Phaser.Math.Clamp(gy, 0, mapHeight - 1);
     return { gx: cx, gy: cy };
   }
 
@@ -101,28 +111,29 @@ export class MovementController {
    * @param {number} vy
    */
   applyMovement(vx, vy) {
+    const { mapWidth, mapHeight, tileSize } = this.getMapMetrics();
     const x = this.player.x;
     const y = this.player.y;
     const cur = this.getPlayerTile();
     const newX = x + vx;
     const newY = y + vy;
-    const gx = Math.floor(newX / TILE_SIZE);
-    const gy = Math.floor(newY / TILE_SIZE);
-    const targetOk = this.canMoveTo(gx, gy) && gx >= 0 && gx < MAP_WIDTH && gy >= 0 && gy < MAP_HEIGHT;
+    const gx = Math.floor(newX / tileSize);
+    const gy = Math.floor(newY / tileSize);
+    const targetOk = this.canMoveTo(gx, gy) && gx >= 0 && gx < mapWidth && gy >= 0 && gy < mapHeight;
 
     let outX = x;
     let outY = y;
     if (targetOk) {
-      outX = Phaser.Math.Clamp(newX, 0, MAP_WIDTH * TILE_SIZE - 1);
-      outY = Phaser.Math.Clamp(newY, 0, MAP_HEIGHT * TILE_SIZE - 1);
+      outX = Phaser.Math.Clamp(newX, 0, mapWidth * tileSize - 1);
+      outY = Phaser.Math.Clamp(newY, 0, mapHeight * tileSize - 1);
     } else {
-      const tryGx = Math.floor(newX / TILE_SIZE);
-      const tryGy = Math.floor(newY / TILE_SIZE);
-      const slideX = this.canMoveTo(tryGx, cur.gy) && tryGx >= 0 && tryGx < MAP_WIDTH;
-      const slideY = this.canMoveTo(cur.gx, tryGy) && tryGy >= 0 && tryGy < MAP_HEIGHT;
-      if (slideX) outX = Phaser.Math.Clamp(newX, 0, MAP_WIDTH * TILE_SIZE - 1);
+      const tryGx = Math.floor(newX / tileSize);
+      const tryGy = Math.floor(newY / tileSize);
+      const slideX = this.canMoveTo(tryGx, cur.gy) && tryGx >= 0 && tryGx < mapWidth;
+      const slideY = this.canMoveTo(cur.gx, tryGy) && tryGy >= 0 && tryGy < mapHeight;
+      if (slideX) outX = Phaser.Math.Clamp(newX, 0, mapWidth * tileSize - 1);
       else outX = x;
-      if (slideY) outY = Phaser.Math.Clamp(newY, 0, MAP_HEIGHT * TILE_SIZE - 1);
+      if (slideY) outY = Phaser.Math.Clamp(newY, 0, mapHeight * tileSize - 1);
       else outY = y;
     }
     this.player.x = outX;

@@ -1,426 +1,104 @@
-/**
- * Gather Town-style pixel characters with male/female variants and walk animation.
- *
- * Each character: 16×24 logical pixels at 3× scale = 48×72px on screen.
- * Walk animation: 2 frames (legs alternate) per direction = 8 frames per gender.
- *
- * Pixel key:
- *   0  = transparent
- *   1  = hair dark
- *   2  = skin
- *   3  = shirt
- *   4  = pants
- *   5  = shoes
- *   6  = eyes
- *   7  = hair highlight
- *   8  = shirt shadow
- *   9  = skin shadow
- *   10 = shirt highlight
- *   11 = blush (female)
- */
+import boySpriteSheetUrl from '../../assets/characters/character_boy.png';
+import girlSpriteSheetUrl from '../../assets/characters/character_girl.png';
 
-const W = 16;
-const H = 24;
+const FRAME_SIZE = 64;
+const FRAME_COLUMNS = 13;
+const SPRITE_SCALE = 0.75;
 
-function r(...cells) {
-  const row = Array(W).fill(0);
-  cells.forEach((v, i) => { if (i < W) row[i] = v; });
-  return row;
-}
-
-// ─── MALE SPRITES ────────────────────────────────────────────────────────────
-
-const MALE_DOWN = [
-  r(0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 7, 7, 7, 7, 7, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 7, 7, 7, 7, 7, 7, 7, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 2, 6, 2, 2, 2, 6, 2, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 2, 2, 2, 9, 2, 2, 2, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 9, 2, 2, 2, 9, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 9, 9, 9, 0, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 0, 0),  // arms + hands
-  r(0, 0, 2, 8, 3, 3, 3, 3, 3, 3, 3, 8, 2, 0, 0, 0),
-  r(0, 0, 2, 3, 3, 10, 3, 3, 3, 10, 3, 3, 2, 0, 0, 0),
-  r(0, 0, 2, 2, 8, 3, 3, 3, 3, 3, 8, 2, 2, 0, 0, 0),  // arms + hands
-  r(0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0),
-  r(0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 5, 5, 5, 0, 5, 5, 5, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 5, 5, 5, 5, 0, 5, 5, 5, 5, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-];
-
-const MALE_DOWN_WALK1 = [
-  ...MALE_DOWN.slice(0, 17),
-  r(0, 0, 0, 0, 4, 4, 0, 0, 0, 4, 4, 4, 0, 0, 0, 0),
-  r(0, 0, 0, 4, 4, 0, 0, 0, 0, 4, 4, 4, 0, 0, 0, 0),
-  r(0, 0, 0, 4, 4, 0, 0, 0, 0, 0, 4, 4, 0, 0, 0, 0),
-  r(0, 0, 0, 5, 5, 0, 0, 0, 0, 0, 4, 4, 0, 0, 0, 0),
-  r(0, 0, 5, 5, 5, 0, 0, 0, 0, 0, 5, 5, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 5, 5, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-];
-
-const MALE_DOWN_WALK2 = [
-  ...MALE_DOWN.slice(0, 17),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 0, 0, 4, 4, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 0, 0, 0, 4, 4, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 0, 0, 0, 0, 0, 4, 4, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 0, 0, 0, 0, 0, 5, 5, 0, 0, 0),
-  r(0, 0, 0, 0, 5, 5, 0, 0, 0, 0, 0, 5, 5, 5, 0, 0),
-  r(0, 0, 0, 5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-];
-
-const MALE_UP = [
-  r(0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 1, 7, 7, 7, 7, 7, 1, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 1, 7, 7, 7, 7, 7, 1, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 1, 9, 9, 9, 1, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 9, 9, 9, 0, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 0, 0),
-  r(0, 0, 2, 8, 3, 3, 3, 3, 3, 3, 3, 8, 2, 0, 0, 0),
-  r(0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0),
-  r(0, 0, 2, 2, 8, 3, 3, 3, 3, 3, 8, 2, 2, 0, 0, 0),
-  r(0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0),
-  r(0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 5, 5, 5, 0, 5, 5, 5, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 5, 5, 5, 5, 0, 5, 5, 5, 5, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-];
-
-const MALE_LEFT = [
-  r(0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 1, 7, 7, 7, 7, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 1, 7, 7, 7, 7, 7, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 1, 2, 6, 2, 2, 2, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 1, 2, 2, 9, 2, 2, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 1, 9, 2, 9, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0),
-  r(0, 2, 2, 2, 0, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0),  // left hand extended
-  r(0, 2, 2, 0, 3, 3, 3, 10, 3, 3, 3, 0, 0, 0, 0, 0),
-  r(0, 2, 0, 0, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0),
-  r(0, 2, 2, 0, 8, 3, 3, 3, 3, 3, 8, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 4, 4, 0, 4, 4, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 4, 4, 0, 4, 4, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 4, 4, 0, 4, 4, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 4, 4, 0, 4, 4, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 5, 5, 5, 0, 5, 5, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 5, 5, 5, 5, 0, 5, 5, 5, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-];
-
-const MALE_RIGHT = MALE_LEFT.map((row) => [...row].reverse());
-
-// ─── SITTING (16×24) — seated pose, legs bent ──────────────────────────────────
-const SIT_GRID = [
-  r(0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 7, 7, 7, 7, 7, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 7, 7, 7, 7, 7, 7, 7, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 2, 6, 2, 2, 2, 6, 2, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 2, 2, 2, 9, 2, 2, 2, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 2, 2, 3, 3, 3, 3, 2, 2, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 2, 8, 3, 3, 3, 3, 8, 2, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 3, 3, 10, 3, 3, 10, 3, 3, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 0, 4, 4, 4, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 0, 4, 4, 4, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 5, 5, 5, 0, 0, 5, 5, 5, 0, 0, 0, 0),
-  r(0, 0, 0, 5, 5, 5, 5, 0, 0, 5, 5, 5, 5, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-];
-
-// ─── SLEEPING (24×12 logical) — horizontal figure, drawn as 24cols×12rows ─────
-const SLEEP_W = 24;
-const SLEEP_H = 12;
-const SLEEP_GRID = [
-  [0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0],
-  [0,0,0,0,0,0,1,7,7,7,7,7,7,7,7,1,0,0,0,0,0,0,0,0],
-  [0,0,0,0,0,0,1,7,2,2,2,2,2,2,7,1,0,0,0,0,0,0,0,0],
-  [0,0,0,0,0,0,1,2,2,6,2,2,6,2,2,1,0,0,0,0,0,0,0,0],
-  [0,0,0,0,0,0,0,1,2,2,2,9,2,2,1,0,0,0,0,0,0,0,0,0],
-  [0,0,0,0,0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0],
-  [0,0,0,0,0,0,0,0,0,3,3,3,3,3,3,3,3,3,0,0,0,0,0,0],
-  [0,0,0,0,0,0,0,0,2,8,3,3,3,3,3,3,3,8,2,0,0,0,0,0],
-  [0,0,0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,0,0,0,0,0,0],
-  [0,0,0,0,0,0,0,0,0,4,4,4,0,0,4,4,4,4,0,0,0,0,0,0],
-  [0,0,0,0,0,0,0,0,0,5,5,5,0,0,5,5,5,5,0,0,0,0,0,0],
-  [0,0,0,0,0,0,0,0,5,5,5,5,0,0,5,5,5,5,5,0,0,0,0,0],
-];
-
-// ─── FEMALE SPRITES ──────────────────────────────────────────────────────────
-
-const FEMALE_DOWN = [
-  r(0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 7, 7, 7, 7, 7, 7, 7, 1, 0, 0, 0, 0),
-  r(0, 0, 1, 7, 7, 7, 7, 7, 7, 7, 7, 7, 1, 0, 0, 0),
-  r(0, 0, 1, 7, 2, 2, 2, 2, 2, 2, 2, 7, 1, 0, 0, 0),
-  r(0, 0, 1, 7, 2, 6, 2, 2, 2, 6, 2, 7, 1, 0, 0, 0),
-  r(0, 0, 1, 7, 2, 2, 2, 9, 2, 2, 2, 7, 1, 0, 0, 0),
-  r(0, 0, 1, 7, 2, 11, 2, 2, 2, 11, 2, 7, 1, 0, 0, 0),
-  r(0, 0, 1, 7, 2, 2, 2, 2, 2, 2, 2, 7, 1, 0, 0, 0),
-  r(0, 0, 1, 1, 7, 7, 7, 7, 7, 7, 7, 1, 1, 0, 0, 0),
-  r(0, 1, 1, 0, 0, 0, 9, 9, 9, 0, 0, 0, 1, 1, 0, 0),
-  r(0, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 1, 0),
-  r(0, 1, 2, 8, 3, 3, 3, 3, 3, 3, 3, 8, 2, 1, 0, 0),
-  r(0, 0, 2, 3, 3, 10, 3, 3, 3, 10, 3, 3, 2, 0, 0, 0),
-  r(0, 0, 2, 2, 8, 3, 3, 3, 3, 3, 8, 2, 2, 0, 0, 0),
-  r(0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0),
-  r(0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 2, 2, 4, 0, 4, 2, 2, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 2, 2, 4, 0, 4, 2, 2, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 5, 5, 5, 0, 5, 5, 5, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 5, 5, 5, 5, 0, 5, 5, 5, 5, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-];
-
-const FEMALE_DOWN_WALK1 = [
-  ...FEMALE_DOWN.slice(0, 17),
-  r(0, 0, 0, 0, 4, 4, 0, 0, 0, 4, 4, 4, 0, 0, 0, 0),
-  r(0, 0, 0, 4, 4, 0, 0, 0, 0, 4, 4, 4, 0, 0, 0, 0),
-  r(0, 0, 0, 2, 2, 0, 0, 0, 0, 2, 2, 4, 0, 0, 0, 0),
-  r(0, 0, 0, 5, 5, 0, 0, 0, 0, 0, 4, 4, 0, 0, 0, 0),
-  r(0, 0, 5, 5, 5, 0, 0, 0, 0, 0, 5, 5, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 5, 5, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-];
-
-const FEMALE_DOWN_WALK2 = [
-  ...FEMALE_DOWN.slice(0, 17),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 0, 0, 4, 4, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 0, 0, 0, 4, 4, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 2, 2, 0, 0, 0, 0, 2, 2, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 0, 0, 0, 0, 0, 5, 5, 0, 0, 0),
-  r(0, 0, 0, 0, 5, 5, 0, 0, 0, 0, 0, 5, 5, 5, 0, 0),
-  r(0, 0, 0, 5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-];
-
-const FEMALE_UP = [
-  r(0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 1, 1, 7, 7, 7, 7, 7, 1, 1, 0, 0, 0, 0),
-  r(0, 0, 1, 1, 7, 7, 7, 7, 7, 7, 7, 1, 1, 0, 0, 0),
-  r(0, 0, 1, 1, 7, 7, 7, 7, 7, 7, 7, 1, 1, 0, 0, 0),
-  r(0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0),
-  r(0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0),
-  r(0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0),
-  r(0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0),
-  r(0, 0, 1, 1, 7, 7, 7, 7, 7, 7, 7, 1, 1, 0, 0, 0),
-  r(0, 1, 1, 0, 0, 0, 9, 9, 9, 0, 0, 0, 1, 1, 0, 0),
-  r(0, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 1, 0),
-  r(0, 1, 2, 8, 3, 3, 3, 3, 3, 3, 3, 8, 2, 1, 0, 0),
-  r(0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0),
-  r(0, 0, 2, 2, 8, 3, 3, 3, 3, 3, 8, 2, 2, 0, 0, 0),
-  r(0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0),
-  r(0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 2, 2, 4, 0, 4, 2, 2, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 2, 2, 4, 0, 4, 2, 2, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 5, 5, 5, 0, 5, 5, 5, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 5, 5, 5, 5, 0, 5, 5, 5, 5, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-];
-
-const FEMALE_LEFT = [
-  r(0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 1, 7, 7, 7, 7, 7, 1, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 7, 7, 7, 7, 7, 7, 7, 1, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 7, 2, 2, 2, 2, 7, 7, 1, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 7, 2, 6, 2, 2, 7, 7, 1, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 7, 2, 2, 9, 2, 7, 7, 1, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 7, 2, 11, 2, 2, 7, 7, 1, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 1, 7, 2, 2, 7, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 1, 1, 7, 7, 1, 1, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 1, 1, 0, 9, 9, 0, 1, 1, 0, 0, 0, 0),
-  r(0, 2, 2, 2, 1, 3, 3, 3, 3, 3, 3, 1, 0, 0, 0, 0),
-  r(0, 2, 2, 0, 1, 3, 3, 10, 3, 3, 3, 1, 0, 0, 0, 0),
-  r(0, 2, 0, 0, 0, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0),
-  r(0, 2, 2, 0, 0, 8, 3, 3, 3, 3, 8, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 4, 0, 4, 4, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 4, 0, 4, 4, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 2, 0, 2, 4, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 2, 0, 2, 4, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 5, 5, 0, 5, 5, 0, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 5, 5, 5, 0, 5, 5, 5, 0, 0, 0, 0, 0),
-  r(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-];
-
-const FEMALE_RIGHT = FEMALE_LEFT.map((row) => [...row].reverse());
-
-// ─── Grid helper ─────────────────────────────────────────────────────────────
-
-function ensureGrid(grid) {
-  const out = [];
-  for (let i = 0; i < H; i++) {
-    const row = grid[i];
-    out.push(Array.isArray(row) && row.length >= W ? row.slice(0, W) : Array(W).fill(0));
-  }
-  return out;
-}
-
-// Walk frames + sit (same for both genders)
-const SIT_FRAMES = [ensureGrid(SIT_GRID)];
-const SPRITES = {
-  male: {
-    down:  [ensureGrid(MALE_DOWN), ensureGrid(MALE_DOWN_WALK1), ensureGrid(MALE_DOWN_WALK2)],
-    up:    [ensureGrid(MALE_UP)],
-    left:  [ensureGrid(MALE_LEFT)],
-    right: [ensureGrid(MALE_RIGHT)],
-    sit:   SIT_FRAMES,
-  },
-  female: {
-    down:  [ensureGrid(FEMALE_DOWN), ensureGrid(FEMALE_DOWN_WALK1), ensureGrid(FEMALE_DOWN_WALK2)],
-    up:    [ensureGrid(FEMALE_UP)],
-    left:  [ensureGrid(FEMALE_LEFT)],
-    right: [ensureGrid(FEMALE_RIGHT)],
-    sit:   SIT_FRAMES,
-  },
+const SHEET_KEYS = {
+  male: 'character-sheet-boy',
+  female: 'character-sheet-girl',
 };
 
-// ─── Palettes ────────────────────────────────────────────────────────────────
-
-export const PALETTES = {
-  amber: {
-    hair: 0x3d2b1f, hairHL: 0x6b4226,
-    skin: 0xf5c5a3, skinShadow: 0xe8a882,
-    eye: 0x2c1810, blush: 0xf0a0a0,
-    shirt: 0x3b82f6, shirtShadow: 0x2563eb, shirtHL: 0x60a5fa,
-    pants: 0x1e3a5f, shoes: 0x1c1917,
-  },
-  rose: {
-    hair: 0x7c1d4e, hairHL: 0xb45c82,
-    skin: 0xfcd5b8, skinShadow: 0xf0a878,
-    eye: 0x1a0a10, blush: 0xf8a0b0,
-    shirt: 0xf472b6, shirtShadow: 0xdb2777, shirtHL: 0xfca5c0,
-    pants: 0x4c1d35, shoes: 0x1a0a10,
-  },
-  teal: {
-    hair: 0x1a3340, hairHL: 0x2d6070,
-    skin: 0xe8d5b8, skinShadow: 0xd4b890,
-    eye: 0x0a1820, blush: 0xe0a0a0,
-    shirt: 0x14b8a6, shirtShadow: 0x0d9488, shirtHL: 0x5eead4,
-    pants: 0x134e4a, shoes: 0x0d1a1a,
-  },
-  violet: {
-    hair: 0x2d1b69, hairHL: 0x5b3b9e,
-    skin: 0xf0d8c8, skinShadow: 0xd4b09b,
-    eye: 0x1a0d3d, blush: 0xe8a8b8,
-    shirt: 0x8b5cf6, shirtShadow: 0x7c3aed, shirtHL: 0xc4b5fd,
-    pants: 0x2e1065, shoes: 0x1a0d3d,
-  },
-  sage: {
-    hair: 0x1a2e1a, hairHL: 0x3d6b3d,
-    skin: 0xdde8c8, skinShadow: 0xb8cc98,
-    eye: 0x0d1a0d, blush: 0xc8b8a0,
-    shirt: 0x4ade80, shirtShadow: 0x16a34a, shirtHL: 0x86efac,
-    pants: 0x14532d, shoes: 0x0d1a0d,
-  },
-  coral: {
-    hair: 0x4a1c1c, hairHL: 0x8b4040,
-    skin: 0xfbd0aa, skinShadow: 0xf0a87a,
-    eye: 0x2c1010, blush: 0xf0a0a0,
-    shirt: 0xf97316, shirtShadow: 0xea580c, shirtHL: 0xfb923c,
-    pants: 0x431407, shoes: 0x1c0a0a,
-  },
+const WALK_ROWS = {
+  up: 0,
+  left: 1,
+  down: 2,
+  right: 3,
 };
 
-const PIXEL_SCALE = 2;  // 32x48px — Gather Town style, proportional to 32px tiles
+function getSheetKey(gender = 'male') {
+  return gender === 'female' ? SHEET_KEYS.female : SHEET_KEYS.male;
+}
 
-// ─── Public API ──────────────────────────────────────────────────────────────
+function getFrameIndex(row, column = 0) {
+  return row * FRAME_COLUMNS + column;
+}
 
-export function drawPixelCharacter(scene, x, y, paletteKey = 'amber', direction = 'down', gender = 'male', walkFrame = 0, emote = null) {
-  const pal = PALETTES[paletteKey] || PALETTES.amber;
-  const colorMap = {
-    1: pal.hair, 7: pal.hairHL, 2: pal.skin, 9: pal.skinShadow,
-    6: pal.eye, 11: pal.blush || pal.skinShadow,
-    3: pal.shirt, 8: pal.shirtShadow, 10: pal.shirtHL,
-    4: pal.pants, 5: pal.shoes,
-  };
-  const p = PIXEL_SCALE;
+function getStandingFrame(direction = 'down') {
+  return getFrameIndex(WALK_ROWS[direction] ?? WALK_ROWS.down, 0);
+}
 
-  if (emote === 'sleeping') {
-    const g = scene.add.graphics();
-    g.x = x;
-    g.y = y;
-    for (let row = 0; row < SLEEP_H; row++) {
-      for (let col = 0; col < SLEEP_W; col++) {
-        const cell = SLEEP_GRID[row]?.[col];
-        if (!cell) continue;
-        const color = colorMap[cell];
-        if (color === undefined) continue;
-        g.fillStyle(color, 1);
-        g.fillRect(col * p, row * p, p, p);
-      }
-    }
-    return g;
-  }
+function getWalkingFrame(direction = 'down', walkFrame = 0) {
+  const row = WALK_ROWS[direction] ?? WALK_ROWS.down;
+  return getFrameIndex(row, walkFrame === 0 ? 1 : 2);
+}
 
-  const dir = emote === 'sitting' ? 'sit' : direction;
-  const genderSprites = SPRITES[gender] || SPRITES.male;
-  const frames = genderSprites[dir] || genderSprites.down;
-  const grid = frames[walkFrame % (frames?.length || 1)];
+function getSittingFrame(direction = 'down') {
+  return getStandingFrame(direction);
+}
 
+function buildSleepingFallback(scene, x, y) {
   const g = scene.add.graphics();
-  g.x = x;
-  g.y = y;
-
-  for (let row = 0; row < H; row++) {
-    for (let col = 0; col < W; col++) {
-      const cell = grid[row]?.[col];
-      if (!cell) continue;
-      const color = colorMap[cell];
-      if (color === undefined) continue;
-      g.fillStyle(color, 1);
-      g.fillRect(col * p, row * p, p, p);
-    }
-  }
+  g.x = x - 24;
+  g.y = y - 16;
+  g.fillStyle(0x1e3a5f, 1);
+  g.fillRoundedRect(10, 8, 40, 16, 6);
+  g.fillStyle(0xf5c5a3, 1);
+  g.fillCircle(10, 16, 7);
+  g.fillStyle(0x1c1917, 1);
+  g.fillRect(2, 12, 12, 4);
   return g;
 }
 
-export const AVATAR_PIXEL_SIZE = H * PIXEL_SCALE;
-export const AVATAR_WIDTH = W * PIXEL_SCALE;
-export const AVATAR_SLEEP_WIDTH = SLEEP_W * PIXEL_SCALE;
-export const AVATAR_SLEEP_HEIGHT = SLEEP_H * PIXEL_SCALE;
-export const CHARACTER_PALETTES = Object.keys(PALETTES);
+export function preloadCharacterSprites(scene) {
+  if (!scene.textures.exists(SHEET_KEYS.male)) {
+    scene.load.spritesheet(SHEET_KEYS.male, boySpriteSheetUrl, {
+      frameWidth: FRAME_SIZE,
+      frameHeight: FRAME_SIZE,
+    });
+  }
+  if (!scene.textures.exists(SHEET_KEYS.female)) {
+    scene.load.spritesheet(SHEET_KEYS.female, girlSpriteSheetUrl, {
+      frameWidth: FRAME_SIZE,
+      frameHeight: FRAME_SIZE,
+    });
+  }
+}
+
+export function drawPixelCharacter(
+  scene,
+  x,
+  y,
+  paletteKey = 'default',
+  direction = 'down',
+  gender = 'male',
+  walkFrame = 0,
+  emote = null,
+  isWalking = false
+) {
+  if (emote === 'sleeping') {
+    return buildSleepingFallback(scene, x, y);
+  }
+
+  const sprite = scene.add.sprite(x, y, getSheetKey(gender), getStandingFrame(direction));
+  sprite.setOrigin(0.5, 1);
+  sprite.setScale(SPRITE_SCALE);
+
+  if (emote === 'sitting') {
+    sprite.setFrame(getSittingFrame(direction));
+  } else if (isWalking) {
+    sprite.setFrame(getWalkingFrame(direction, walkFrame));
+  } else {
+    sprite.setFrame(getStandingFrame(direction));
+  }
+
+  return sprite;
+}
+
+export const AVATAR_WIDTH = FRAME_SIZE * SPRITE_SCALE;
+export const AVATAR_PIXEL_SIZE = FRAME_SIZE * SPRITE_SCALE;
+export const AVATAR_SLEEP_WIDTH = 56;
+export const AVATAR_SLEEP_HEIGHT = 24;
+export const CHARACTER_PALETTES = ['default'];
 export const GENDERS = ['male', 'female'];
