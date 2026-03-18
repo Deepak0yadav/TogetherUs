@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { useAuthStore } from '../store/authStore';
 import { register } from '../api/client';
+import PixelScene from '../components/PixelScene';
+import FloatingHearts from '../components/FloatingHearts';
 
 export default function Register() {
   const [email, setEmail] = useState('');
@@ -21,7 +24,6 @@ export default function Register() {
       const data = await register(email, password, name);
       const { token, ...user } = data;
       setAuth(user, token);
-      
       const from = location.state?.from || '/home';
       navigate(from);
     } catch (e) {
@@ -37,149 +39,237 @@ export default function Register() {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      background: 'radial-gradient(ellipse at 50% 30%, #1a0b3b 0%, #0f0f1a 60%)',
       padding: '80px 16px 24px',
+      position: 'relative',
+      overflow: 'hidden',
+      backgroundColor: '#0F0C20',
     }}>
-      {/* Static star field */}
-      <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 0 }}>
-        {Array.from({ length: 40 }, (_, i) => (
-          <div key={i} style={{
-            position: 'absolute',
-            left: `${(i * 37 + 11) % 100}%`,
-            top: `${(i * 53 + 7) % 100}%`,
-            width: (i % 3) + 1,
-            height: (i % 3) + 1,
-            borderRadius: '50%',
-            background: '#fff',
-            opacity: 0.2 + (i % 4) * 0.1,
-          }} />
-        ))}
-      </div>
+      <FloatingHearts count={12} />
 
-      <div className="glass-card purple-glow" style={{
-        width: '100%',
-        maxWidth: 400,
-        padding: '40px 36px',
-        position: 'relative',
-        zIndex: 1,
-      }}>
-        {/* Logo */}
-        <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <span className="pixel-font" style={{
-            fontSize: 10,
-            background: 'linear-gradient(135deg, #a78bfa, #14b8a6)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
+      {/* Inject Pixel Button and Border CSS */}
+      <style>{`
+        .pixel-shadow-border {
+          box-shadow: 4px 0 0 0 white, -4px 0 0 0 white, 0 -4px 0 0 white, 0 4px 0 0 white, 8px 4px 0 0 white, -8px 4px 0 0 white, 4px 8px 0 0 white, -4px 8px 0 0 white, 0 0 0 4px rgba(0,0,0,0.8) inset;
+        }
+        .pixel-btn {
+          font-family: 'Press Start 2P', monospace;
+          text-transform: uppercase;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s;
+          cursor: pointer;
+          border: none;
+        }
+        .pixel-btn:active {
+          transform: translateY(4px) scale(0.95);
+        }
+        .pixel-btn-primary {
+          background-color: #FFB3C6; 
+          color: #24113A;
+          box-shadow: 4px 0 0 0 #FFB3C6, -4px 0 0 0 #FFB3C6, 0 -4px 0 0 #FFB3C6, 0 4px 0 0 #FFB3C6, 0 8px 0 0 rgba(0,0,0,0.7);
+        }
+        .pixel-btn-primary:hover {
+           background-color: #fff;
+           transform: scale(1.05) translateY(-2px);
+           box-shadow: 4px 0 0 0 #fff, -4px 0 0 0 #fff, 0 -4px 0 0 #fff, 0 4px 0 0 #fff, 0 10px 0 0 rgba(0,0,0,0.5), 0 0 20px 8px rgba(255, 179, 198, 0.6);
+        }
+        .pixel-btn-secondary {
+          background-color: #3B1C5A; 
+          color: white;
+          box-shadow: 4px 0 0 0 #3B1C5A, -4px 0 0 0 #3B1C5A, 0 -4px 0 0 #3B1C5A, 0 4px 0 0 #3B1C5A, 0 8px 0 0 rgba(0,0,0,0.7);
+        }
+        .pixel-btn-secondary:hover {
+          background-color: #552782;
+          transform: scale(1.05) translateY(-2px);
+          box-shadow: 4px 0 0 0 #552782, -4px 0 0 0 #552782, 0 -4px 0 0 #552782, 0 4px 0 0 #552782, 0 10px 0 0 rgba(0,0,0,0.5), 0 0 20px 8px rgba(255, 179, 198, 0.3);
+        }
+        .love-input-pixel {
+          font-family: 'VT323', monospace;
+          font-size: 1.25rem;
+          padding: 12px 16px;
+          background: rgba(0,0,0,0.6);
+          border: 2px solid #FFB3C6;
+          color: white;
+          outline: none;
+          transition: border-color 0.2s;
+        }
+        .love-input-pixel:focus {
+          border-color: #FFF;
+          box-shadow: 0 0 10px rgba(255, 179, 198, 0.5);
+        }
+      `}</style>
+
+      <motion.div
+        initial={{ opacity: 0, y: 40 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6 }}
+        className="pixel-shadow-border"
+        style={{
+          display: 'flex',
+          width: '100%',
+          maxWidth: 860,
+          minHeight: 560,
+          overflow: 'hidden',
+          position: 'relative',
+          zIndex: 1,
+          backgroundColor: 'rgba(0,0,0,0.7)',
+        }}
+      >
+        {/* Left: Pixel Scene */}
+        <div style={{
+          flex: '1 1 45%',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'hidden',
+          position: 'relative',
+          minHeight: 400,
+          borderRight: '4px solid #fff'
+        }}
+          className="hidden-mobile"
+        >
+          <PixelScene style={{ borderRadius: 0 }} />
+          <div style={{
+            position: 'absolute', bottom: 24, left: 0, right: 0,
+            textAlign: 'center', zIndex: 2,
+            background: 'rgba(0,0,0,0.5)',
+            padding: '8px 0'
           }}>
-            TogetherOS
-          </span>
-          <h2 style={{
-            color: '#e8e8f0',
-            fontSize: 22,
-            fontWeight: 700,
-            margin: '12px 0 4px',
-          }}>
-            Create your account
-          </h2>
-          <p style={{ color: '#6b7280', fontSize: 14 }}>
-            Build a shared pixel world with your partner
+            <p style={{ fontFamily: '"Press Start 2P", monospace', color: '#FFC2D1', fontSize: 10, lineHeight: '1.4', opacity: 0.9, dropShadow: '2px 2px 0 #000' }}>
+              Build your virtual love world 💞
+            </p>
+          </div>
+        </div>
+
+        {/* Right: Form */}
+        <div style={{
+          flex: '1 1 55%',
+          padding: '40px 40px',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+        }}>
+          <div style={{ textAlign: 'center', marginBottom: 28 }}>
+            <span style={{ fontSize: 28 }}>💕</span>
+            <h2 style={{
+              fontFamily: '"Press Start 2P", monospace',
+              fontSize: 18, 
+              color: 'white',
+              margin: '16px 0 8px',
+              textShadow: '2px 2px 0 #FF4D6D'
+            }}>
+              Create Your Space
+            </h2>
+            <p style={{ fontFamily: '"VT323", monospace', color: '#FFD1DC', fontSize: 20 }}>
+              Build a shared pixel world with your partner
+            </p>
+          </div>
+
+          {error && (
+            <div style={{
+              background: 'rgba(220,38,38,0.15)',
+              border: '1px solid rgba(220,38,38,0.3)',
+              borderRadius: 12,
+              color: '#fca5a5',
+              padding: '10px 14px',
+              fontSize: 13,
+              marginBottom: 14,
+            }}>
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <label style={{ fontFamily: '"VT323", monospace', color: '#FFC2D1', fontSize: 20, display: 'block', marginBottom: 6 }}>
+                Email
+              </label>
+              <input
+                className="love-input-pixel"
+                style={{ width: '100%', boxSizing: 'border-box' }}
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                id="register-email"
+              />
+            </div>
+            <div>
+              <label style={{ fontFamily: '"VT323", monospace', color: '#FFC2D1', fontSize: 20, display: 'block', marginBottom: 6 }}>
+                Display Name <span style={{ color: '#FFB3C6', opacity: 0.8, fontWeight: 400 }}>(optional)</span>
+              </label>
+              <input
+                className="love-input-pixel"
+                style={{ width: '100%', boxSizing: 'border-box' }}
+                type="text"
+                placeholder="Your name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                id="register-name"
+              />
+            </div>
+            <div>
+              <label style={{ fontFamily: '"VT323", monospace', color: '#FFC2D1', fontSize: 20, display: 'block', marginBottom: 6 }}>
+                Password
+              </label>
+              <input
+                className="love-input-pixel"
+                style={{ width: '100%', boxSizing: 'border-box' }}
+                type="password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                id="register-password"
+              />
+            </div>
+            <button type="submit" className="pixel-btn pixel-btn-primary" disabled={loading} id="register-submit" style={{ marginTop: 12, padding: '16px', fontSize: '12px' }}>
+              {loading ? 'WAIT...' : 'CREATE OUR SPACE 💕'}
+            </button>
+          </form>
+
+          {/* Divider */}
+          <div style={{ position: 'relative', margin: '22px 0', textAlign: 'center' }}>
+            <div style={{ height: 2, background: '#FF4D6D' }} />
+            <span style={{
+              position: 'absolute', top: '50%', left: '50%',
+              transform: 'translate(-50%, -50%)',
+              background: '#0a0a0a',
+              padding: '0 12px',
+              fontFamily: '"VT323", monospace',
+              color: '#FFD1DC',
+              fontSize: 18,
+            }}>OR</span>
+          </div>
+
+          <a
+            href="/api/auth/google"
+            className="pixel-btn pixel-btn-secondary"
+            style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, width: '100%', padding: '16px', fontSize: '10px' }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+            </svg>
+            CONTINUE WITH GOOGLE
+          </a>
+
+          <p style={{ fontFamily: '"VT323", monospace', textAlign: 'center', marginTop: 22, color: '#FFD1DC', fontSize: 20 }}>
+            Already have an account?{' '}
+            <Link to="/login" style={{ color: '#FF4D6D', textDecoration: 'none', fontWeight: 600 }}>
+              Log in 💖
+            </Link>
           </p>
         </div>
+      </motion.div>
 
-        {error && (
-          <div style={{
-            background: 'rgba(239,68,68,0.12)',
-            border: '1px solid rgba(239,68,68,0.3)',
-            color: '#f87171',
-            borderRadius: 8,
-            padding: '10px 14px',
-            fontSize: 13,
-            marginBottom: 16,
-          }}>
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div>
-            <label style={{ color: '#9ca3af', fontSize: 12, fontWeight: 500, display: 'block', marginBottom: 6 }}>
-              Email
-            </label>
-            <input
-              className="gather-input"
-              type="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              id="register-email"
-            />
-          </div>
-          <div>
-            <label style={{ color: '#9ca3af', fontSize: 12, fontWeight: 500, display: 'block', marginBottom: 6 }}>
-              Display name <span style={{ color: '#4b5563' }}>(optional)</span>
-            </label>
-            <input
-              className="gather-input"
-              type="text"
-              placeholder="Your name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              id="register-name"
-            />
-          </div>
-          <div>
-            <label style={{ color: '#9ca3af', fontSize: 12, fontWeight: 500, display: 'block', marginBottom: 6 }}>
-              Password
-            </label>
-            <input
-              className="gather-input"
-              type="password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              id="register-password"
-            />
-          </div>
-          <button type="submit" className="btn-primary" disabled={loading} id="register-submit" style={{ marginTop: 4 }}>
-            {loading ? 'Creating account…' : '✨ Create account'}
-          </button>
-        </form>
-
-        <div style={{ position: 'relative', margin: '20px 0', textAlign: 'center' }}>
-          <div style={{ height: 1, background: 'var(--gather-border)' }} />
-          <span style={{
-            position: 'absolute', top: '50%', left: '50%',
-            transform: 'translate(-50%, -50%)',
-            background: 'var(--gather-surface)',
-            padding: '0 12px',
-            color: '#6b7280',
-            fontSize: 12,
-          }}>or</span>
-        </div>
-
-        <a
-          href="/api/auth/google"
-          className="btn-secondary"
-          style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-          </svg>
-          Continue with Google
-        </a>
-
-        <p style={{ textAlign: 'center', marginTop: 20, color: '#6b7280', fontSize: 13 }}>
-          Already have an account?{' '}
-          <Link to="/login" style={{ color: '#a78bfa', textDecoration: 'none', fontWeight: 500 }}>
-            Log in
-          </Link>
-        </p>
-      </div>
+      <style>{`
+        @media (max-width: 700px) {
+          .hidden-mobile { display: none !important; }
+        }
+      `}</style>
     </div>
   );
 }

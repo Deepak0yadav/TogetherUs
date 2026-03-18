@@ -1,6 +1,7 @@
 import { Outlet, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { Link } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 
 const GAME_ROUTES = ['/home'];
 
@@ -8,8 +9,8 @@ export default function Layout() {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
   const isGameRoute = GAME_ROUTES.some((r) => location.pathname.startsWith(r));
+  const isHome = location.pathname === '/';
 
-  // In game view: render outlet directly (no chrome, handled by Apartment.jsx)
   if (isGameRoute) {
     return (
       <div style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
@@ -19,76 +20,80 @@ export default function Layout() {
   }
 
   return (
-    <div className="page-scroll" style={{ background: 'var(--gather-bg)' }}>
-      {/* Minimal top strip on auth/landing pages */}
+    <div className="page-scroll" style={{ background: 'linear-gradient(160deg, #1a0f1f, #2a0f2f, #1a0f1f)' }}>
+      {/* ── Glass Nav Bar ── */}
       <header style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        padding: '20px 32px',
+        position: 'fixed',
+        top: 0, left: 0, right: 0,
+        padding: '16px 36px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        zIndex: 10,
+        zIndex: 50,
+        background: isHome ? 'transparent' : 'rgba(26, 15, 31, 0.7)',
+        backdropFilter: isHome ? 'none' : 'blur(16px)',
+        WebkitBackdropFilter: isHome ? 'none' : 'blur(16px)',
+        borderBottom: isHome ? 'none' : '1px solid rgba(255,77,109,0.1)',
       }}>
-        <Link to="/" style={{ textDecoration: 'none' }}>
-          <span className="pixel-font" style={{
-            fontSize: '11px',
-            background: 'linear-gradient(135deg, #a78bfa, #14b8a6)',
+        <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontSize: 22 }}>💖</span>
+          <span style={{
+            fontSize: 18,
+            fontWeight: 700,
+            background: 'linear-gradient(135deg, #FF4D6D, #FFC2D1)',
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent',
-            letterSpacing: '1px',
+            letterSpacing: '0.5px',
           }}>
-            TogetherOS
+            TogetherUs
           </span>
         </Link>
-        <nav style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+
+        <nav style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           {user ? (
             <>
-              <Link to="/home" style={{ color: '#9ca3af', fontSize: '14px', textDecoration: 'none' }}>
+              <Link to="/home" style={{
+                color: '#FFC2D1', fontSize: 14, textDecoration: 'none', fontWeight: 500,
+                transition: 'color 0.2s',
+              }}>
                 Your Space
               </Link>
               <button
                 onClick={() => useAuthStore.getState().logout()}
-                style={{
-                  background: 'transparent',
-                  border: '1px solid rgba(255,255,255,0.15)',
-                  borderRadius: '8px',
-                  color: '#9ca3af',
-                  padding: '6px 14px',
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                }}
+                className="btn-love-outline"
+                style={{ padding: '8px 18px', fontSize: 13, width: 'auto' }}
               >
                 Logout
               </button>
             </>
           ) : (
             <>
-              <Link to="/login" style={{ color: '#9ca3af', fontSize: '14px', textDecoration: 'none' }}>
-                Log in
+              <Link to="/login" style={{
+                color: '#FFC2D1', fontSize: 14, textDecoration: 'none', fontWeight: 500,
+                transition: 'color 0.2s',
+              }}>
+                Log In
               </Link>
-              <Link
-                to="/register"
-                style={{
-                  background: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-                  color: '#fff',
-                  padding: '8px 18px',
-                  borderRadius: '8px',
-                  fontSize: '14px',
-                  fontWeight: 600,
-                  textDecoration: 'none',
-                }}
-              >
-                Sign up
+              <Link to="/register" className="btn-love" style={{ padding: '10px 22px', fontSize: 13, width: 'auto' }}>
+                Sign Up 💕
               </Link>
             </>
           )}
         </nav>
       </header>
+
       <main>
-        <Outlet />
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            transition={{ duration: 0.3 }}
+          >
+            <Outlet />
+          </motion.div>
+        </AnimatePresence>
       </main>
     </div>
   );
