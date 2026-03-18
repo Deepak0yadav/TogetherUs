@@ -24,7 +24,7 @@ const TILESET_IMAGE_BY_SOURCE = {
 };
 
 export const TOGETHER_LAYOUT = {
-  spawn: { x: 46, y: 29 },
+  spawn: { x: 46, y: 18 },
   interiorBounds: { x1: 40, y1: 21, x2: 79, y2: 69 },
   zones: [
     { id: 'bedroom', x: 41, y: 23, width: 14, height: 10, label: 'BF Bedroom', color: 0xec4899 },

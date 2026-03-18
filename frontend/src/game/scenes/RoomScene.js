@@ -17,6 +17,7 @@ const CAMERA_ZOOM_MIN = 0.8;
 const CAMERA_ZOOM_MAX = 2.5;
 const CAMERA_ZOOM_STEP = 0.12;
 const CAMERA_FOLLOW_LERP = 0.12;
+const REMOTE_WALK_FRAME_MS = 120;
 
 class RoomScene extends Phaser.Scene {
   constructor() {
@@ -25,6 +26,7 @@ class RoomScene extends Phaser.Scene {
 
   init(data) {
     this.sceneData = data || {};
+    this.isSceneAlive = true;
   }
 
   preload() {
@@ -40,6 +42,8 @@ class RoomScene extends Phaser.Scene {
   create() {
     try {
       const data = this.sceneData || {};
+      this.sceneReady = false;
+      this.remoteAvatars = new Map();
       this.mapData = getTogetherMapData();
       this.tileSize = this.mapData.tileWidth || TILE_SIZE;
       this.mapWidth = this.mapData.width;
@@ -52,6 +56,7 @@ class RoomScene extends Phaser.Scene {
 
       const spawn = this.findSpawnTile();
       this.myAvatar = this.createPlayer(spawn.x, spawn.y, data.character);
+      this.bindSocketEvents();
 
       this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
       this.interactionManager = new InteractionManager(this, this.stateMachine, null, this.interactiveObjects);
@@ -81,6 +86,14 @@ class RoomScene extends Phaser.Scene {
       this.cameras.main.roundPixels = true;
       this.setupCameraZoom();
       this.setupCameraDrag();
+      this.sceneReady = true;
+      this.placeMyAvatarAtOpenSpawn(data.positions);
+      this.applyRoomSnapshot(data.positions);
+      this.onRoomJoined();
+      this.startRoomSyncPolling();
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.isSceneAlive = false;
+      });
     } catch (err) {
       console.error('[RoomScene] create error:', err);
       this.tileSize = TILE_SIZE;
@@ -292,6 +305,35 @@ class RoomScene extends Phaser.Scene {
     return { x: this.tileSize / 2, y: this.tileSize / 2 };
   }
 
+  findOpenSpawnTile(occupied = new Set()) {
+    const preferred = TOGETHER_LAYOUT.spawn;
+    const isOpen = (gx, gy) => this.canMoveTo(gx, gy) && !occupied.has(`${gx},${gy}`);
+
+    if (isOpen(preferred.x, preferred.y)) {
+      return {
+        x: preferred.x * this.tileSize + this.tileSize / 2,
+        y: preferred.y * this.tileSize + this.tileSize / 2,
+      };
+    }
+
+    for (let radius = 1; radius < Math.max(this.mapWidth, this.mapHeight); radius++) {
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const gx = preferred.x + dx;
+          const gy = preferred.y + dy;
+          if (Math.abs(dx) !== radius && Math.abs(dy) !== radius) continue;
+          if (!isOpen(gx, gy)) continue;
+          return {
+            x: gx * this.tileSize + this.tileSize / 2,
+            y: gy * this.tileSize + this.tileSize / 2,
+          };
+        }
+      }
+    }
+
+    return this.findSpawnTile();
+  }
+
   canMoveTo(gx, gy) {
     if (gx < 0 || gx >= this.mapWidth || gy < 0 || gy >= this.mapHeight) return false;
     if (this.blocked[gy] && this.blocked[gy][gx]) return false;
@@ -323,15 +365,45 @@ class RoomScene extends Phaser.Scene {
 
   emitMovementState(time) {
     const socket = this.sceneData?.socket;
-    if (!socket || !this.myAvatar) return;
-    if (time - this.lastMoveEmitAt < 100) return;
-    const payload = {
-      x: Math.round(this.myAvatar.x),
-      y: Math.round(this.myAvatar.y),
-      direction: this.avatarDirection,
-      emote: this.avatarEmote,
+    if (!this.canProcessSceneEvents() || !socket || !this.myAvatar) return;
+    if (time - this.lastMoveEmitAt < 16) return;
+    this.syncMyPosition();
+  }
+
+  canProcessSceneEvents() {
+    const sceneNotDestroyed = typeof this.sys?.isDestroyed === 'function'
+      ? !this.sys.isDestroyed()
+      : true;
+    return Boolean(
+      this.isSceneAlive &&
+      this.sys &&
+      sceneNotDestroyed &&
+      this.sys.settings?.status >= Phaser.Scenes.START &&
+      this.add
+    );
+  }
+
+  buildMovementPayload() {
+    if (!this.myAvatar) return null;
+    return {
+      x: this.myAvatar.x,
+      y: this.myAvatar.y,
+      direction: this.avatarDirection || 'down',
+      emote: this.avatarEmote ?? null,
+      character: {
+        palette: this.myAvatar.palette || this.sceneData?.character?.palette || 'default',
+        gender: this.myAvatar.gender || this.sceneData?.character?.gender || 'male',
+      },
     };
+  }
+
+  syncMyPosition(force = false) {
+    const socket = this.sceneData?.socket;
+    if (!this.canProcessSceneEvents() || !socket || !this.myAvatar || !this.sceneReady) return;
+    const payload = this.buildMovementPayload();
+    if (!payload) return;
     if (
+      !force &&
       this.lastMovePayload &&
       this.lastMovePayload.x === payload.x &&
       this.lastMovePayload.y === payload.y &&
@@ -340,12 +412,20 @@ class RoomScene extends Phaser.Scene {
     ) {
       return;
     }
-    this.lastMoveEmitAt = time;
+    this.lastMoveEmitAt = this.time?.now ?? 0;
     this.lastMovePayload = payload;
+    console.log('[scene][syncMyPosition]', {
+      myUserId: this.sceneData?.myUserId,
+      x: payload.x,
+      y: payload.y,
+      direction: payload.direction,
+      force,
+    });
     socket.emit('move', payload);
   }
 
   createPlayer(worldX, worldY, character = {}) {
+    if (!this.canProcessSceneEvents()) return null;
     const container = this.add.container(worldX, worldY);
     const palette = character.palette || 'default';
     const gender = character.gender || 'male';
@@ -354,7 +434,26 @@ class RoomScene extends Phaser.Scene {
     container.characterGraphic = g;
     container.palette = palette;
     container.gender = gender;
+    container.direction = 'down';
+    container.emote = null;
+    container.walkFrame = 0;
+    container.isRemoteWalking = false;
+    container.walkAnimElapsed = 0;
     return container;
+  }
+
+  redrawAvatar(container, { direction = 'down', isWalking = false, frame = 0, emote = null } = {}) {
+    if (!this.canProcessSceneEvents() || !container?.characterGraphic) return;
+    const g = container.characterGraphic;
+    g.destroy();
+    const palette = container.palette || 'default';
+    const gender = container.gender || 'male';
+    const newG = drawPixelCharacter(this, 0, 0, palette, direction, gender, isWalking ? frame : 0, emote, isWalking);
+    container.add(newG);
+    container.characterGraphic = newG;
+    container.direction = direction;
+    container.emote = emote;
+    container.walkFrame = isWalking ? frame : 0;
   }
 
   updatePlayerVisual(direction, isWalking) {
@@ -363,18 +462,189 @@ class RoomScene extends Phaser.Scene {
     this.avatarWalkFrame = frame;
     const emote = this.stateMachine.isInteracting() ? (this.stateMachine.state === 'sleeping' ? 'sleeping' : 'sitting') : null;
     this.avatarEmote = emote;
-    if (!this.myAvatar?.characterGraphic) return;
-    const g = this.myAvatar.characterGraphic;
-    g.destroy();
-    const palette = this.myAvatar.palette || 'default';
-    const gender = this.myAvatar.gender || 'male';
-    const newG = drawPixelCharacter(this, 0, 0, palette, direction, gender, isWalking ? frame : 0, emote, isWalking);
-    this.myAvatar.add(newG);
-    this.myAvatar.characterGraphic = newG;
+    this.redrawAvatar(this.myAvatar, { direction, isWalking, frame, emote });
+  }
+
+  parsePositionEntry(entry) {
+    if (!entry) return null;
+    if (typeof entry === 'string') {
+      try {
+        return JSON.parse(entry);
+      } catch {
+        return null;
+      }
+    }
+    return entry;
+  }
+
+  bindSocketEvents() {
+    const socket = this.sceneData?.socket;
+    if (!socket) return;
+
+    this.handleRemoteAvatarMove = (payload) => {
+      console.log('[scene][avatar:move]', {
+        myUserId: this.sceneData?.myUserId,
+        userId: payload?.userId,
+        x: payload?.x,
+        y: payload?.y,
+      });
+      this.upsertRemoteAvatar(payload);
+    };
+    this.handleRoomPositions = (positions) => {
+      console.log('[scene][room:positions]', {
+        myUserId: this.sceneData?.myUserId,
+        positionUserIds: Object.keys(positions || {}),
+      });
+      this.applyRoomSnapshot(positions);
+    };
+    this.handleRemoteAvatarLeft = ({ userId }) => {
+      console.log('[scene][avatar:left]', {
+        myUserId: this.sceneData?.myUserId,
+        userId,
+      });
+      const socket = this.sceneData?.socket;
+      if (!socket) return;
+      socket.emit('room:sync', (res) => {
+        if (!res?.ok || !res.positions) return;
+        this.applyRoomSnapshot(res.positions);
+      });
+    };
+
+    socket.on('avatar:move', this.handleRemoteAvatarMove);
+    socket.on('room:positions', this.handleRoomPositions);
+    socket.on('avatar:left', this.handleRemoteAvatarLeft);
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.isSceneAlive = false;
+      if (this.roomSyncTimer) {
+        this.roomSyncTimer.remove(false);
+        this.roomSyncTimer = null;
+      }
+      if (this.handleRemoteAvatarMove) {
+        socket.off('avatar:move', this.handleRemoteAvatarMove);
+        this.handleRemoteAvatarMove = null;
+      }
+      if (this.handleRoomPositions) {
+        socket.off('room:positions', this.handleRoomPositions);
+        this.handleRoomPositions = null;
+      }
+      if (this.handleRemoteAvatarLeft) {
+        socket.off('avatar:left', this.handleRemoteAvatarLeft);
+        this.handleRemoteAvatarLeft = null;
+      }
+    });
+  }
+
+  startRoomSyncPolling() {
+    const socket = this.sceneData?.socket;
+    if (!socket || this.roomSyncTimer || !this.time) return;
+    this.roomSyncTimer = this.time.addEvent({
+      delay: 5000,
+      loop: true,
+      callback: () => {
+        if (!this.canProcessSceneEvents()) return;
+        socket.emit('room:sync', (res) => {
+          if (!res?.ok || !res.positions) return;
+          this.applyRoomSnapshot(res.positions);
+        });
+      },
+    });
+  }
+
+  upsertRemoteAvatar(payload) {
+    if (!this.canProcessSceneEvents()) return;
+    const entry = this.parsePositionEntry(payload);
+    const myUserId = this.sceneData?.myUserId;
+    if (!entry?.userId || entry.userId === myUserId) return;
+    if (typeof entry.x !== 'number' || typeof entry.y !== 'number') return;
+
+    let avatar = this.remoteAvatars.get(entry.userId);
+    if (!avatar) {
+      avatar = this.createPlayer(entry.x, entry.y, entry.character);
+      if (!avatar) return;
+      this.remoteAvatars.set(entry.userId, avatar);
+    }
+
+    const previousX = avatar.x;
+    const previousY = avatar.y;
+    if (entry.character?.palette) avatar.palette = entry.character.palette;
+    if (entry.character?.gender) avatar.gender = entry.character.gender;
+    const isWalking = Math.abs(previousX - entry.x) > 0.5 || Math.abs(previousY - entry.y) > 0.5;
+    avatar.x = entry.x;
+    avatar.y = entry.y;
+    avatar.direction = entry.direction ?? avatar.direction ?? 'down';
+    avatar.emote = entry.emote ?? null;
+    avatar.isRemoteWalking = isWalking;
+    avatar.walkAnimElapsed = isWalking ? avatar.walkAnimElapsed : 0;
+    if (isWalking) {
+      avatar.walkAnimElapsed += REMOTE_WALK_FRAME_MS;
+      if (avatar.walkAnimElapsed >= REMOTE_WALK_FRAME_MS) {
+        avatar.walkAnimElapsed = 0;
+        avatar.walkFrame = avatar.walkFrame === 0 ? 1 : 0;
+      }
+    } else {
+      avatar.walkFrame = 0;
+    }
+
+    this.redrawAvatar(avatar, {
+      direction: avatar.direction,
+      isWalking,
+      frame: isWalking ? avatar.walkFrame : 0,
+      emote: avatar.emote,
+    });
+    setPlayerDepth(avatar);
+    this.updateDebugText();
+  }
+
+  removeRemoteAvatar(userId) {
+    if (!this.remoteAvatars) return;
+    const avatar = this.remoteAvatars.get(userId);
+    if (!avatar) return;
+    avatar.destroy(true);
+    this.remoteAvatars.delete(userId);
+    this.updateDebugText();
+  }
+
+  syncRemoteAvatars(positions = {}, { pruneMissing = false } = {}) {
+    if (!this.canProcessSceneEvents()) return;
+    const seen = new Set();
+    Object.entries(positions).forEach(([userId, value]) => {
+      const entry = this.parsePositionEntry(value);
+      if (!entry) return;
+      this.upsertRemoteAvatar({ ...entry, userId: entry.userId || userId });
+      seen.add(entry.userId || userId);
+    });
+
+    if (pruneMissing) {
+      Array.from(this.remoteAvatars.keys()).forEach((userId) => {
+        if (!seen.has(userId)) {
+          this.removeRemoteAvatar(userId);
+        }
+      });
+    }
+  }
+
+  onRoomJoined() {
+    if (!this.canProcessSceneEvents()) return;
+    this.lastMoveEmitAt = 0;
+    this.lastMovePayload = null;
+    console.log('[scene][onRoomJoined]', {
+      myUserId: this.sceneData?.myUserId,
+      x: this.myAvatar?.x ?? null,
+      y: this.myAvatar?.y ?? null,
+      remoteAvatarCount: this.remoteAvatars?.size ?? 0,
+      hasSocket: Boolean(this.sceneData?.socket),
+    });
+    this.syncMyPosition(true);
+    this.updateDebugText();
+  }
+
+  updateDebugText() {
+    // Temporary visual debug overlay removed; console logs are safer during scene startup.
   }
 
   update(time, delta) {
-    if (!this.myAvatar || !this.movementController || !this.interactionManager) return;
+    if (!this.canProcessSceneEvents() || !this.myAvatar || !this.movementController || !this.interactionManager) return;
     const gx = Math.floor(this.myAvatar.x / this.tileSize);
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateZoneState(gx, gy);
@@ -397,14 +667,38 @@ class RoomScene extends Phaser.Scene {
     this.emitMovementState(time);
   }
 
+  placeMyAvatarAtOpenSpawn(positions = {}) {
+    if (!this.myAvatar) return;
+    const myUserId = this.sceneData?.myUserId;
+    const occupiedTiles = new Set(
+      Object.entries(positions || {})
+        .filter(([userId]) => userId !== myUserId)
+        .map(([, value]) => this.parsePositionEntry(value))
+        .filter((entry) => entry && typeof entry.x === 'number' && typeof entry.y === 'number')
+        .map((entry) => {
+          const gx = Math.floor(entry.x / this.tileSize);
+          const gy = Math.floor(entry.y / this.tileSize);
+          return `${gx},${gy}`;
+        })
+    );
+    const spawn = this.findOpenSpawnTile(occupiedTiles);
+    this.myAvatar.x = spawn.x;
+    this.myAvatar.y = spawn.y;
+  }
+
+  applyRoomSnapshot(positions) {
+    if (!this.canProcessSceneEvents() || !positions || !this.myAvatar) return;
+
+    const myUserId = this.sceneData?.myUserId;
+    console.log('[scene][restorePositions]', {
+      myUserId,
+      positionUserIds: Object.keys(positions || {}),
+    });
+    this.syncRemoteAvatars(positions, { pruneMissing: false });
+  }
+
   restorePositions(positions) {
-    if (positions && this.myAvatar && positions[this.sceneData?.myUserId]) {
-      const p = positions[this.sceneData.myUserId];
-      if (p && typeof p.x === 'number' && typeof p.y === 'number') {
-        this.myAvatar.x = p.x;
-        this.myAvatar.y = p.y;
-      }
-    }
+    this.applyRoomSnapshot(positions);
   }
 }
 
