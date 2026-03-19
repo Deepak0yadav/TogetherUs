@@ -169,7 +169,7 @@ export default function Apartment() {
       setCreating(false);
     }
   }
-  
+
   async function handleJoinSpace() {
     if (!joinCodeInput.trim()) return;
     setJoining(true);
@@ -267,7 +267,7 @@ export default function Apartment() {
               {error}
             </div>
           )}
-          
+
           <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
             <button
               onClick={handleCreateCouple}
@@ -296,8 +296,8 @@ export default function Apartment() {
             </div>
 
             <div style={{ display: 'flex', gap: 10 }}>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 placeholder="Enter Space Code..."
                 value={joinCodeInput}
                 onChange={e => setJoinCodeInput(e.target.value)}
@@ -313,7 +313,7 @@ export default function Apartment() {
                   fontFamily: 'Inter, monospace'
                 }}
               />
-              <button 
+              <button
                 onClick={handleJoinSpace}
                 disabled={joining || creating || !joinCodeInput.trim()}
                 style={{

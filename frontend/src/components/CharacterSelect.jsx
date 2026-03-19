@@ -1,152 +1,144 @@
-import { useState, useRef, useEffect } from 'react';
-
-const PALETTES = {
-  amber:  { label: 'Classic',  shirt: '#3b82f6', hair: '#6b4226' },
-  rose:   { label: 'Rose',     shirt: '#f472b6', hair: '#b45c82' },
-  teal:   { label: 'Teal',     shirt: '#14b8a6', hair: '#2d6070' },
-  violet: { label: 'Violet',   shirt: '#8b5cf6', hair: '#5b3b9e' },
-  sage:   { label: 'Sage',     shirt: '#4ade80', hair: '#3d6b3d' },
-  coral:  { label: 'Coral',    shirt: '#f97316', hair: '#8b4040' },
-};
-
-const SKIN_LIGHT = '#f5c5a3';
-const SKIN_DARK_ACCENT = '#e8a882';
-
-function MiniAvatar({ gender, palette, size = 120 }) {
-  const pal = PALETTES[palette] || PALETTES.amber;
-  const isMale = gender === 'male';
-  const s = size;
-  const head = s * 0.35;
-  const bodyW = s * 0.45;
-  const bodyH = s * 0.25;
-
-  return (
-    <svg width={s} height={s} viewBox={`0 0 ${s} ${s}`}>
-      {/* Hair */}
-      <ellipse cx={s/2} cy={s*0.22} rx={head*0.62} ry={head*0.55}
-        fill={pal.hair} />
-      {isMale ? null : (
-        <>
-          <ellipse cx={s*0.3} cy={s*0.35} rx={head*0.15} ry={head*0.35} fill={pal.hair} />
-          <ellipse cx={s*0.7} cy={s*0.35} rx={head*0.15} ry={head*0.35} fill={pal.hair} />
-        </>
-      )}
-      {/* Head */}
-      <ellipse cx={s/2} cy={s*0.28} rx={head*0.48} ry={head*0.45} fill={SKIN_LIGHT} />
-      {/* Eyes */}
-      <circle cx={s*0.42} cy={s*0.26} r={2.5} fill="#2c1810" />
-      <circle cx={s*0.58} cy={s*0.26} r={2.5} fill="#2c1810" />
-      {/* Blush (female) */}
-      {!isMale && <>
-        <circle cx={s*0.38} cy={s*0.3} r={3} fill="#f0a0a0" opacity={0.5} />
-        <circle cx={s*0.62} cy={s*0.3} r={3} fill="#f0a0a0" opacity={0.5} />
-      </>}
-      {/* Mouth */}
-      <ellipse cx={s/2} cy={s*0.33} rx={3} ry={1.5} fill={SKIN_DARK_ACCENT} />
-      {/* Body */}
-      <rect x={s/2 - bodyW/2} y={s*0.42} width={bodyW} height={bodyH} rx={6}
-        fill={pal.shirt} />
-      {/* Arms */}
-      <rect x={s/2 - bodyW/2 - 8} y={s*0.44} width={10} height={bodyH*0.7} rx={4}
-        fill={SKIN_LIGHT} />
-      <rect x={s/2 + bodyW/2 - 2} y={s*0.44} width={10} height={bodyH*0.7} rx={4}
-        fill={SKIN_LIGHT} />
-      {/* Pants */}
-      <rect x={s/2 - bodyW*0.4} y={s*0.66} width={bodyW*0.35} height={s*0.18} rx={4}
-        fill="#1e3a5f" />
-      <rect x={s/2 + bodyW*0.05} y={s*0.66} width={bodyW*0.35} height={s*0.18} rx={4}
-        fill="#1e3a5f" />
-      {/* Shoes */}
-      <rect x={s/2 - bodyW*0.42} y={s*0.83} width={bodyW*0.38} height={s*0.06} rx={3}
-        fill="#1c1917" />
-      <rect x={s/2 + bodyW*0.04} y={s*0.83} width={bodyW*0.38} height={s*0.06} rx={3}
-        fill="#1c1917" />
-    </svg>
-  );
-}
+import { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 
 export default function CharacterSelect({ onSelect }) {
   const [gender, setGender] = useState('male');
-  const [palette, setPalette] = useState('amber');
+  const [name, setName] = useState('');
 
   function handleConfirm() {
-    onSelect({ gender, palette });
+    onSelect({ gender, palette: 'amber', name });
   }
 
   return (
-    <div style={{
-      width: '100vw', height: '100vh',
-      background: 'radial-gradient(ellipse at 50% 30%, #1a0b3b 0%, #0f0f1a 60%)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-    }}>
-      <div style={{
-        position: 'fixed', inset: 0, pointerEvents: 'none',
-        backgroundImage: 'linear-gradient(rgba(124,58,237,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(124,58,237,0.04) 1px, transparent 1px)',
-        backgroundSize: '32px 32px',
-      }} />
+    <div className="relative w-screen h-screen overflow-hidden bg-[#1b112c] font-['Press_Start_2P','VT323',monospace] text-white flex flex-col items-center select-none">
+      
+      {/* ── Twinkling Stars Background ── */}
+      <div 
+        className="absolute inset-0 z-0 opacity-40 pointer-events-none"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(255,255,255,0.6) 1px, transparent 1px)',
+          backgroundSize: '80px 80px',
+        }}
+      />
 
-      <div className="glass-card purple-glow" style={{
-        maxWidth: 500, width: '100%', padding: '40px 36px', textAlign: 'center',
-        position: 'relative', zIndex: 1,
-      }}>
-        <h2 className="pixel-font" style={{
-          fontSize: 11, marginBottom: 8, lineHeight: 2,
-          background: 'linear-gradient(135deg, #a78bfa, #14b8a6)',
-          WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-        }}>Choose Your Character</h2>
-        <p style={{ color: '#9ca3af', fontSize: 13, marginBottom: 28 }}>
-          Pick your look before entering the apartment
-        </p>
+      {/* ── Island Background (Full screen fit, maintain aspect ratio) ── */}
+      <motion.div 
+        className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none"
+        animate={{ y: [0, -15, 0] }}
+        transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+      >
+        <div className="relative w-full h-full max-w-[1400px] flex items-center justify-center">
+          <img 
+            src="/final_island.png" 
+            alt="Floating Island"
+            className="w-full h-full object-contain md:object-cover drop-shadow-[0_20px_40px_rgba(0,0,0,0.8)] [image-rendering:pixelated]" 
+            style={{ opacity: 0.85 }}
+          />
 
-        {/* Preview */}
-        <div style={{
-          display: 'flex', justifyContent: 'center', marginBottom: 28,
-          background: 'rgba(255,255,255,0.03)', borderRadius: 16, padding: '20px 0',
-          border: '1px solid rgba(255,255,255,0.06)',
-        }}>
-          <MiniAvatar gender={gender} palette={palette} size={140} />
+          {/* ── Single Character Anchored to the Island ── */}
+          <div className="absolute bottom-[15%] md:bottom-[18%] left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+            <div className="flex flex-col items-center">
+              <div className="relative flex justify-center items-end h-[100px] md:h-[150px]">
+                <AnimatePresence mode="popLayout">
+                  <motion.img 
+                    key={gender}
+                    src={gender === 'male' ? '/boy_character.png' : '/girl_character.png'}
+                    alt={name || 'Adventurer'}
+                    initial={{ scale: 0.5, opacity: 0, y: -20 }}
+                    animate={{ scale: 1, opacity: 1, y: [0, -8, 0] }}
+                    exit={{ scale: 0.5, opacity: 0, y: 20 }}
+                    transition={{
+                      y: { duration: 3, repeat: Infinity, ease: 'easeInOut' },
+                      scale: { type: 'spring', stiffness: 300, damping: 20 },
+                      opacity: { duration: 0.2 },
+                    }}
+                    style={{
+                      filter: `drop-shadow(0 0 20px ${gender === 'male' ? 'rgba(59,130,246,0.8)' : 'rgba(236,72,153,0.8)'})`
+                    }}
+                    className="w-auto h-full [image-rendering:pixelated] origin-bottom scale-110"
+                  />
+                </AnimatePresence>
+              </div>
+              <motion.div 
+                className={`mt-6 px-3 py-1.5 text-[10px] md:text-xs bg-black/80 shadow-[inset_0_0_0_2px_#fff] whitespace-nowrap uppercase
+                  ${gender === 'male' ? 'text-blue-400 font-bold' : 'text-pink-400 font-bold'}`}
+              >
+                {name.trim() || 'ADVENTURER'}
+              </motion.div>
+            </div>
+          </div>
         </div>
+      </motion.div>
 
-        {/* Gender Toggle */}
-        <div style={{ marginBottom: 20 }}>
-          <span style={{ color: '#6b7280', fontSize: 11, fontWeight: 600, letterSpacing: 1, display: 'block', marginBottom: 10 }}>GENDER</span>
-          <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-            {[['male', 'Guy'], ['female', 'Girl']].map(([g, label]) => (
-              <button key={g} onClick={() => setGender(g)} style={{
-                background: gender === g ? 'rgba(124,58,237,0.3)' : 'rgba(255,255,255,0.06)',
-                border: `2px solid ${gender === g ? '#7c3aed' : 'rgba(255,255,255,0.1)'}`,
-                borderRadius: 12, padding: '10px 32px', color: gender === g ? '#e8e8f0' : '#9ca3af',
-                fontWeight: 600, fontSize: 14, cursor: 'pointer', transition: 'all 0.2s',
-              }}>{label}</button>
-            ))}
+      {/* ── Foreground UI Layer ── */}
+      <div className="relative z-30 w-full h-full max-w-7xl mx-auto flex flex-col px-4 md:px-12 py-8 pointer-events-none">
+        
+        {/* TOP HEADING: Wooden Banner Style */}
+        <div className="w-full flex justify-center mb-8 pointer-events-auto">
+          <div className="px-6 py-3 md:px-10 md:py-4 bg-[#5c4033] shadow-[inset_0_0_0_4px_#3e2723,0_8px_0_#271c19] border-4 border-[#8d6e63]">
+            <h1 className="text-sm md:text-2xl text-[#ffecb3] tracking-widest drop-shadow-[2px_2px_0_#000]">
+              CHARACTER SELECTION
+            </h1>
           </div>
         </div>
 
-        {/* Palette */}
-        <div style={{ marginBottom: 28 }}>
-          <span style={{ color: '#6b7280', fontSize: 11, fontWeight: 600, letterSpacing: 1, display: 'block', marginBottom: 10 }}>STYLE</span>
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-            {Object.entries(PALETTES).map(([key, pal]) => (
-              <button key={key} onClick={() => setPalette(key)} style={{
-                width: 44, height: 44, borderRadius: 12, cursor: 'pointer', transition: 'all 0.2s',
-                background: `linear-gradient(135deg, ${pal.hair}, ${pal.shirt})`,
-                border: `3px solid ${palette === key ? '#fff' : 'transparent'}`,
-                boxShadow: palette === key ? '0 0 12px rgba(255,255,255,0.3)' : 'none',
-                transform: palette === key ? 'scale(1.15)' : 'scale(1)',
-              }} title={pal.label} />
-            ))}
+        {/* MIDDLE SECTION: Left Panel */}
+        <div className="flex-1 w-full flex flex-col md:flex-row items-center md:items-start mt-4 md:mt-12 pointer-events-auto">
+          
+          {/* LEFT PANEL: UI Card */}
+          <div className="w-full md:w-[320px] bg-black/80 shadow-[inset_0_0_0_4px_#ffffff,0_12px_0_rgba(0,0,0,0.6)] p-6 md:p-8 backdrop-blur-md">
+            
+            <div className="mb-8">
+              <label className="block text-xs md:text-sm text-gray-300 mb-3 tracking-widest drop-shadow-md">DISPLAY NAME</label>
+              <input 
+                type="text" 
+                placeholder="Adventurer" 
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full bg-[#111] border-2 border-[#555] text-white p-3 md:p-4 text-xs md:text-sm text-center outline-none focus:border-white shadow-[inset_0_4px_0_rgba(0,0,0,0.6)] font-inherit transition-colors placeholder:text-gray-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs md:text-sm text-gray-300 mb-3 tracking-widest drop-shadow-md">GENDER</label>
+              <div className="flex flex-col gap-4">
+                <button 
+                  onClick={() => setGender('male')}
+                  className={`py-3 md:py-4 text-xs tracking-widest transition-all uppercase font-bold
+                    ${gender === 'male' 
+                      ? 'bg-blue-600 text-white shadow-[inset_0_0_0_2px_#fff,0_0_15px_#2563eb]' 
+                      : 'bg-[#222] text-gray-500 shadow-[inset_0_0_0_2px_#444] hover:bg-[#333] hover:text-gray-300'
+                    }`}
+                >
+                  GUY
+                </button>
+                <button 
+                  onClick={() => setGender('female')}
+                  className={`py-3 md:py-4 text-xs tracking-widest transition-all uppercase font-bold
+                    ${gender === 'female' 
+                      ? 'bg-pink-600 text-white shadow-[inset_0_0_0_2px_#fff,0_0_15px_#db2777]' 
+                      : 'bg-[#222] text-gray-500 shadow-[inset_0_0_0_2px_#444] hover:bg-[#333] hover:text-gray-300'
+                    }`}
+                >
+                  GIRL
+                </button>
+              </div>
+            </div>
+
           </div>
+
         </div>
 
-        {/* Confirm */}
-        <button onClick={handleConfirm} style={{
-          background: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-          color: '#fff', border: 'none', borderRadius: 12, padding: '14px 48px',
-          fontSize: 15, fontWeight: 700, cursor: 'pointer',
-          boxShadow: '0 6px 24px rgba(124,58,237,0.4)', transition: 'all 0.2s', width: '100%',
-        }}>
-          Enter Apartment
-        </button>
+        {/* BOTTOM CENTER: Enter CTA Button */}
+        <div className="w-full flex justify-center mt-auto pb-4 pointer-events-auto">
+          <button 
+            onClick={handleConfirm}
+            className="group relative px-8 py-4 md:px-12 md:py-5 bg-amber-500 hover:bg-amber-400 text-black text-xs md:text-base font-extrabold tracking-widest uppercase shadow-[inset_0_0_0_4px_#fff,0_12px_0_#92400e] active:translate-y-[8px] active:shadow-[inset_0_0_0_4px_#fff,0_4px_0_#92400e] transition-all"
+          >
+            <span className="group-hover:drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]">ENTER APARTMENT</span>
+          </button>
+        </div>
+
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useAuthStore } from '../store/authStore';
+import { Mic, MicOff, Video, VideoOff, MessageSquare, SmilePlus, MonitorUp, Maximize, Minimize, Settings, LogOut, Copy, ArrowRightLeft } from 'lucide-react';
+
 
 function HudButton({ icon, label, active, danger, onClick, id }) {
   return (
@@ -83,14 +85,16 @@ export default function GameHUD({
               background: 'linear-gradient(135deg, #7c3aed, #6d28d9)', color: '#fff',
               border: 'none', borderRadius: 8, padding: '5px 14px', fontSize: 12,
               fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
-            }}>Copy Code</button>
+              display: 'flex', alignItems: 'center', gap: 6
+            }}><Copy size={14}/> Copy Code</button>
             <div style={{ width: 1, height: 20, background: 'rgba(255,255,255,0.1)', margin: '0 4px' }} />
             <button onClick={() => setShowSwitchModal(true)} style={{
               background: 'rgba(255,255,255,0.1)', color: '#fff',
               border: '1px solid rgba(255,255,255,0.15)', borderRadius: 8,
               padding: '5px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer',
               whiteSpace: 'nowrap', transition: 'all 0.2s',
-            }}>Switch Space</button>
+              display: 'flex', alignItems: 'center', gap: 6
+            }}><ArrowRightLeft size={14}/> Switch Space</button>
           </div>
         )}
       </div>
@@ -109,7 +113,9 @@ export default function GameHUD({
               autoFocus type="text" placeholder="e.g. 74424b7f7d37"
               value={joinCodeInput}
               onChange={(e) => setJoinCodeInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSwitchSubmit()}
+              onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') handleSwitchSubmit(); }}
+              onFocus={() => { const g = window.__phaserGame; const s = g?.scene?.getScene?.('RoomScene'); if (s?.input?.keyboard) s.input.keyboard.enabled = false; }}
+              onBlur={() => { const g = window.__phaserGame; const s = g?.scene?.getScene?.('RoomScene'); if (s?.input?.keyboard) s.input.keyboard.enabled = true; }}
               style={{
                 width: '100%', background: 'rgba(255,255,255,0.06)',
                 border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10,
@@ -144,24 +150,24 @@ export default function GameHUD({
         padding: '10px 16px',
         boxShadow: '0 8px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(124,58,237,0.15)',
       }}>
-        <HudButton id="hud-mic" icon={micOn ? '🎤' : '🔇'}
+        <HudButton id="hud-mic" icon={micOn ? <Mic size={20} /> : <MicOff size={20} />}
           label={micOn ? 'Mute mic' : 'Unmute mic'} active={micOn} danger={!micOn}
           onClick={onToggleMic} />
-        <HudButton id="hud-cam" icon={camOn ? '📷' : '🚫'}
+        <HudButton id="hud-cam" icon={camOn ? <Video size={20} /> : <VideoOff size={20} />}
           label={camOn ? 'Turn off camera' : 'Turn on camera'} active={camOn} danger={!camOn}
           onClick={onToggleCam} />
 
         <div style={{ width: 1, height: 32, background: 'rgba(255,255,255,0.1)', margin: '0 4px' }} />
 
-        <HudButton id="hud-chat" icon="💬" label="Chat" active={chatOpen} onClick={onToggleChat} />
-        <HudButton id="hud-emoji" icon="👋" label="React" onClick={onToggleEmoji} />
-        <HudButton id="hud-share" icon="🖥️" label="Share screen" onClick={onToggleScreenShare} />
+        <HudButton id="hud-chat" icon={<MessageSquare size={20} />} label="Chat" active={chatOpen} onClick={onToggleChat} />
+        <HudButton id="hud-emoji" icon={<SmilePlus size={20} />} label="React" onClick={onToggleEmoji} />
+        <HudButton id="hud-share" icon={<MonitorUp size={20} />} label="Share screen" onClick={onToggleScreenShare} />
 
         <div style={{ width: 1, height: 32, background: 'rgba(255,255,255,0.1)', margin: '0 4px' }} />
 
-        <HudButton id="hud-fullscreen" icon={isFullscreen ? '⬜' : '⛶'}
+        <HudButton id="hud-fullscreen" icon={isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
           label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'} onClick={toggleFullscreen} />
-        <HudButton id="hud-settings" icon="⚙️" label="Settings" onClick={onOpenSettings} />
+        <HudButton id="hud-settings" icon={<Settings size={20} />} label="Settings" onClick={onOpenSettings} />
 
         <div style={{ width: 1, height: 32, background: 'rgba(255,255,255,0.1)', margin: '0 4px' }} />
 
@@ -182,11 +188,14 @@ export default function GameHUD({
             maxWidth: 90, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           }}>{displayName}</span>
           <button onClick={() => useAuthStore.getState().logout()} title="Leave & logout" style={{
-            background: 'transparent', border: 'none', color: '#6b7280',
+            background: 'transparent', border: 'none', color: '#6b7280', display: 'flex', alignItems: 'center',
             cursor: 'pointer', fontSize: 14, padding: 0, lineHeight: 1,
-          }}>x</button>
+          }}>
+            <LogOut size={16} />
+          </button>
         </div>
       </div>
     </>
+
   );
 }

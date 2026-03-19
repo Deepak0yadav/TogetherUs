@@ -65,7 +65,8 @@ export default function Game({ roomId, layoutJson, socket, character }) {
       },
     });
     gameRef.current = game;
-    return () => { game.destroy(true); gameRef.current = null; };
+    window.__phaserGame = game;
+    return () => { game.destroy(true); gameRef.current = null; window.__phaserGame = null; };
   }, [roomId, user?.id, socket]);
 
   return (

@@ -1,0 +1,40 @@
+import { useMemo } from 'react';
+
+/**
+ * <FloatingHearts count={20} />
+ * Renders randomly positioned, rising heart particles as a background layer.
+ */
+export default function FloatingHearts({ count = 18 }) {
+    const hearts = useMemo(() =>
+        Array.from({ length: count }, (_, i) => ({
+            id: i,
+            left: Math.random() * 100,
+            size: Math.random() * 14 + 10,
+            delay: Math.random() * 8,
+            duration: Math.random() * 6 + 5,
+            opacity: Math.random() * 0.3 + 0.1,
+        })),
+        [count]);
+
+    return (
+        <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden', zIndex: 0 }}>
+            {hearts.map((h) => (
+                <span
+                    key={h.id}
+                    style={{
+                        position: 'absolute',
+                        left: `${h.left}%`,
+                        bottom: '-30px',
+                        fontSize: h.size,
+                        opacity: 0,
+                        animation: `float-heart ${h.duration}s ${h.delay}s ease-in infinite`,
+                        color: '#FF4D6D',
+                        filter: 'blur(0.5px)',
+                    }}
+                >
+                    ❤
+                </span>
+            ))}
+        </div>
+    );
+}
