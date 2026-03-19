@@ -13,6 +13,28 @@ import { watchTogetherRoomManager } from './room-manager.js';
  * @param {Socket} socket - Individual socket connection
  */
 export function registerWatchTogetherHandlers(io, socket) {
+  const leaveRoom = (roomId, userId = socket.id) => {
+    if (!roomId) return null;
+
+    const updatedRoom = watchTogetherRoomManager.removeUser(roomId, userId);
+    socket.leave(`watch-together:${roomId}`);
+    if (socket.watchTogetherRoomId === roomId) {
+      socket.watchTogetherRoomId = null;
+    }
+
+    if (updatedRoom) {
+      io.to(`watch-together:${roomId}`).emit(EVENTS.USER_LEFT, {
+        userId,
+        roomId,
+        host: updatedRoom.host,
+        controller: updatedRoom.controller,
+        userCount: updatedRoom.users.length,
+      });
+    }
+
+    return updatedRoom;
+  };
+
   // ============================================
   // ROOM MANAGEMENT
   // ============================================
@@ -28,6 +50,10 @@ export function registerWatchTogetherHandlers(io, socket) {
 
       if (!roomId) {
         return callback?.({ error: 'Room ID is required' });
+      }
+
+      if (socket.watchTogetherRoomId && socket.watchTogetherRoomId !== roomId) {
+        leaveRoom(socket.watchTogetherRoomId);
       }
 
       // Join room
@@ -67,6 +93,22 @@ export function registerWatchTogetherHandlers(io, socket) {
       });
     } catch (error) {
       console.error('[Watch Together] Join room error:', error.message);
+      callback?.({ error: error.message });
+    }
+  });
+
+  socket.on(EVENTS.LEAVE_WATCH_ROOM, (data, callback) => {
+    try {
+      const roomId = data?.roomId || socket.watchTogetherRoomId;
+      if (!roomId || !watchTogetherRoomManager.isUserInRoom(roomId, socket.id)) {
+        callback?.({ ok: true });
+        return;
+      }
+
+      leaveRoom(roomId);
+      callback?.({ ok: true });
+    } catch (error) {
+      console.error('[Watch Together] Leave room error:', error.message);
       callback?.({ error: error.message });
     }
   });
@@ -331,29 +373,14 @@ export function registerWatchTogetherHandlers(io, socket) {
       if (socket.watchTogetherRoomId) {
         const roomId = socket.watchTogetherRoomId;
         const userId = socket.id;
-
-        // Remove user from room
-        const updatedRoom = watchTogetherRoomManager.removeUser(roomId, userId);
-
+        const updatedRoom = leaveRoom(roomId, userId);
         if (updatedRoom) {
-          // Room still has users
-          io.to(`watch-together:${roomId}`).emit(EVENTS.USER_LEFT, {
-            userId,
-            roomId,
-            host: updatedRoom.host,
-            controller: updatedRoom.controller,
-            userCount: updatedRoom.users.length,
-          });
-
           console.log(
             `[Watch Together] User ${userId} left room ${roomId}. Remaining: ${updatedRoom.users.length}`
           );
         } else {
-          // Room deleted
           console.log(`[Watch Together] Room ${roomId} deleted (no users remaining)`);
         }
-
-        socket.leave(`watch-together:${roomId}`);
       }
     } catch (error) {
       console.error('[Watch Together] Disconnect error:', error.message);

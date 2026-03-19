@@ -24,6 +24,7 @@ const config = {
 export default function Game({ roomId, layoutJson, socket, character }) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
+  const pendingPositionsRef = useRef(null);
   const user = useAuthStore((s) => s.user);
 
   useEffect(() => {
@@ -48,6 +49,38 @@ export default function Game({ roomId, layoutJson, socket, character }) {
             started = true;
             gameInstance.scene.start('RoomScene', { ...sceneData, positions });
           };
+          const applyJoinStateToScene = (positions = {}) => {
+            const scene = gameInstance.scene.getScene('RoomScene');
+            if (!scene?.scene?.isActive?.() || !scene?.myAvatar || !scene?.remoteAvatars) {
+              pendingPositionsRef.current = positions;
+              if (scene?.events && !scene._pendingJoinRestoreHooked) {
+                scene._pendingJoinRestoreHooked = true;
+                scene.events.once(Phaser.Scenes.Events.CREATE, () => {
+                  scene._pendingJoinRestoreHooked = false;
+                  const latestPositions = pendingPositionsRef.current ?? {};
+                  pendingPositionsRef.current = null;
+                  if (scene.sceneData) {
+                    scene.sceneData.socket = socket;
+                    scene.sceneData.roomId = roomId;
+                    scene.sceneData.myUserId = user.id;
+                  }
+                  scene.bindSocketEvents?.();
+                  scene.restorePositions?.(latestPositions, { applySelf: true, source: 'join' });
+                  scene.emitMovementState?.(Date.now(), true);
+                });
+              }
+              return;
+            }
+
+            if (scene.sceneData) {
+              scene.sceneData.socket = socket;
+              scene.sceneData.roomId = roomId;
+              scene.sceneData.myUserId = user.id;
+            }
+            scene.bindSocketEvents?.();
+            scene.restorePositions?.(positions, { applySelf: true, source: 'join' });
+            scene.emitMovementState?.(Date.now(), true);
+          };
           startScene({});
           let fallbackId;
           const joinRoom = () => {
@@ -67,15 +100,7 @@ export default function Game({ roomId, layoutJson, socket, character }) {
             if (!started) {
               startScene(res?.positions ?? {});
             } else {
-              const scene = gameInstance.scene.getScene('RoomScene');
-              if (scene?.sceneData) {
-                scene.sceneData.socket = socket;
-                scene.sceneData.roomId = roomId;
-              }
-              scene.bindSocketEvents?.();
-              scene.restorePositions?.(res?.positions ?? {}, { applySelf: true, source: 'join' });
-              // Ensure server broadcasts our latest position after successful room join.
-              scene.emitMovementState?.(Date.now(), true);
+              applyJoinStateToScene(res?.positions ?? {});
             }
           };
           if (socket) {
@@ -103,6 +128,7 @@ export default function Game({ roomId, layoutJson, socket, character }) {
     window.__phaserGame = game;
     return () => {
       console.log('[Game] destroy', { roomId, userId: user?.id });
+      pendingPositionsRef.current = null;
       game.destroy(true);
       gameRef.current = null;
       window.__phaserGame = null;

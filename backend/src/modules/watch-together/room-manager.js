@@ -46,6 +46,15 @@ class WatchTogetherRoomManager {
 
     const room = this.rooms[roomId];
 
+    if (room.users.includes(socketId)) {
+      return {
+        isHost: room.host === socketId,
+        isController: room.controller === socketId,
+        controller: room.controller,
+        users: room.users,
+      };
+    }
+
     // Validate room capacity
     if (room.users.length >= MAX_USERS_PER_ROOM) {
       throw new Error(`Room is full (max ${MAX_USERS_PER_ROOM} users)`);

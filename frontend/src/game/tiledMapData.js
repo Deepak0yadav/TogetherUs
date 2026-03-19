@@ -23,6 +23,38 @@ const TILESET_IMAGE_BY_SOURCE = {
   'Study Chair.tsx': new URL('../../assets/tilesets/Study Chair.png', import.meta.url).href,
 };
 
+const FEATURE_ZONE_DEFINITIONS = {
+  'watch movie': {
+    id: 'watch-movie',
+    feature: 'watch',
+    hintText: 'Press X to Watch Together',
+    backendZone: 'lounge',
+  },
+  study: {
+    id: 'study',
+    feature: 'focus',
+    hintText: 'Press X to Focus Together',
+    backendZone: 'office',
+  },
+  'sitting area': {
+    id: 'sitting-area',
+    feature: 'video',
+    hintText: 'Press X to Start Video Chat',
+    backendZone: 'garden',
+  },
+  games: {
+    id: 'games',
+    feature: 'games',
+    hintText: 'Press X to Play Together',
+    backendZone: null,
+  },
+};
+
+const SPAWN_ZONE_DEFINITIONS = {
+  'boy bed': { id: 'boy-bed', gender: 'male' },
+  'girl bed': { id: 'girl-bed', gender: 'female' },
+};
+
 export const TOGETHER_LAYOUT = {
   spawn: { x: 46, y: 29 },
   interiorBounds: { x1: 40, y1: 21, x2: 79, y2: 69 },
@@ -49,53 +81,30 @@ export const TOGETHER_LAYOUT = {
       interactionZone: ['69,27', '70,27'],
       snapPosition: [69, 26],
     },
-    {
-      id: 'movie-sofa-left',
-      interactionType: 'sit',
-      hintText: 'Press X to Sit',
-      interactionZone: ['46,63'],
-      snapPosition: [46, 62],
-    },
-    {
-      id: 'movie-sofa-right',
-      interactionType: 'sit',
-      hintText: 'Press X to Sit',
-      interactionZone: ['49,63'],
-      snapPosition: [49, 62],
-    },
-    {
-      id: 'office-chair-left',
-      interactionType: 'sit',
-      hintText: 'Press X to Sit',
-      interactionZone: ['63,64'],
-      snapPosition: [63, 63],
-    },
-    {
-      id: 'office-chair-right',
-      interactionType: 'sit',
-      hintText: 'Press X to Sit',
-      interactionZone: ['69,63'],
-      snapPosition: [69, 62],
-    },
-    {
-      id: 'garden-chair-left',
-      interactionType: 'sit',
-      hintText: 'Press X to Sit',
-      interactionZone: ['59,49'],
-      snapPosition: [59, 48],
-    },
-    {
-      id: 'garden-chair-right',
-      interactionType: 'sit',
-      hintText: 'Press X to Sit',
-      interactionZone: ['63,49'],
-      snapPosition: [63, 48],
-    },
   ],
 };
 
 function getBasename(filePath) {
   return filePath.split('/').pop().split('\\').pop();
+}
+
+function normalizeObjectName(name = '') {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function parseObjectAttributes(text) {
+  return Object.fromEntries(
+    [...text.matchAll(/(\w+)="([^"]*)"/g)].map((match) => [match[1], match[2]])
+  );
+}
+
+function getTileBounds(object, tileWidth, tileHeight) {
+  const x1 = Math.floor(object.x / tileWidth);
+  const y1 = Math.floor(object.y / tileHeight);
+  const x2 = Math.ceil((object.x + object.width) / tileWidth) - 1;
+  const y2 = Math.ceil((object.y + object.height) / tileHeight) - 1;
+
+  return { x1, y1, x2, y2 };
 }
 
 function resolveGitConflicts(text) {
@@ -214,6 +223,60 @@ function parseTmx(xml) {
     };
   });
 
+  const objectGroups = [...normalizedXml.matchAll(/<objectgroup[^>]*name="([^"]+)"[^>]*>([\s\S]*?)<\/objectgroup>/g)].map((match) => {
+    const groupName = match[1];
+    const objects = [...match[2].matchAll(/<object\b([^>]*)\/>/g)].map((objectMatch) => {
+      const attrs = parseObjectAttributes(objectMatch[1]);
+      return {
+        id: Number(attrs.id),
+        name: attrs.name || '',
+        x: Number(attrs.x || 0),
+        y: Number(attrs.y || 0),
+        width: Number(attrs.width || 0),
+        height: Number(attrs.height || 0),
+      };
+    });
+
+    return {
+      name: groupName,
+      objects,
+    };
+  });
+
+  const featureZones = objectGroups.flatMap((group) =>
+    group.objects
+      .map((object) => {
+        const definition = FEATURE_ZONE_DEFINITIONS[normalizeObjectName(object.name)];
+        if (!definition) return null;
+
+        return {
+          ...definition,
+          name: object.name,
+          objectId: object.id,
+          groupName: group.name,
+          tileBounds: getTileBounds(object, Number(mapMatch[3]), Number(mapMatch[4])),
+        };
+      })
+      .filter(Boolean)
+  );
+
+  const spawnZones = objectGroups.flatMap((group) =>
+    group.objects
+      .map((object) => {
+        const definition = SPAWN_ZONE_DEFINITIONS[normalizeObjectName(object.name)];
+        if (!definition) return null;
+
+        return {
+          ...definition,
+          name: object.name,
+          objectId: object.id,
+          groupName: group.name,
+          tileBounds: getTileBounds(object, Number(mapMatch[3]), Number(mapMatch[4])),
+        };
+      })
+      .filter(Boolean)
+  );
+
   return {
     width: Number(mapMatch[1]),
     height: Number(mapMatch[2]),
@@ -221,6 +284,9 @@ function parseTmx(xml) {
     tileHeight: Number(mapMatch[4]),
     layers,
     tilesets,
+    objectGroups,
+    featureZones,
+    spawnZones,
   };
 }
 

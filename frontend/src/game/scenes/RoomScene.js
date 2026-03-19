@@ -77,6 +77,7 @@ class RoomScene extends Phaser.Scene {
       this.stateMachine = new PlayerStateMachine();
       this.layerData = new Map(this.mapData.layers.map((layer) => [layer.name, layer]));
       this.interactiveObjects = this.buildInteractionObjects();
+      this.featureZones = this.mapData.featureZones || [];
       this.renderTilemap();
       this.blocked = this.buildBlockedMap();
 
@@ -86,13 +87,19 @@ class RoomScene extends Phaser.Scene {
       this.restorePositions(data.positions || {}, { applySelf: true, source: 'join' });
 
       this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
-      this.interactionManager = new InteractionManager(this, this.stateMachine, null, this.interactiveObjects);
+      this.interactionManager = new InteractionManager(
+        this,
+        this.stateMachine,
+        null,
+        this.interactiveObjects,
+        this.featureZones
+      );
 
       this.movementController = new MovementController(this, {
         player: this.myAvatar,
         canWalk: () => this.stateMachine.canWalk(),
         canMoveTo: (gx, gy) => this.canMoveTo(gx, gy),
-        speed: 120,
+        speed: 140,
         onDirectionChange: (direction, isWalking) => this.updatePlayerVisual(direction, isWalking),
       });
       this.movementController.setup();
@@ -399,21 +406,59 @@ class RoomScene extends Phaser.Scene {
   }
 
   findSpawnTile() {
-    const preferred = TOGETHER_LAYOUT.spawn;
+    const characterGender = this.sceneData?.character?.gender || 'male';
+    const spawnZone = (this.mapData.spawnZones || []).find((zone) => zone.gender === characterGender);
+    const preferred = this.findSpawnTileFromZone(spawnZone?.tileBounds) || TOGETHER_LAYOUT.spawn;
     if (this.canMoveTo(preferred.x, preferred.y)) {
-      return {
-        x: preferred.x * this.tileSize + this.tileSize / 2,
-        y: preferred.y * this.tileSize + this.tileSize / 2,
-      };
+      return this.toWorldPoint(preferred.x, preferred.y);
     }
     for (let ty = 0; ty < this.mapHeight; ty++) {
       for (let tx = 0; tx < this.mapWidth; tx++) {
         if (this.canMoveTo(tx, ty)) {
-          return { x: tx * this.tileSize + this.tileSize / 2, y: ty * this.tileSize + this.tileSize / 2 };
+          return this.toWorldPoint(tx, ty);
         }
       }
     }
     return { x: this.tileSize / 2, y: this.tileSize / 2 };
+  }
+
+  findSpawnTileFromZone(tileBounds) {
+    if (!tileBounds) return null;
+
+    const centerX = Math.floor((tileBounds.x1 + tileBounds.x2) / 2);
+    const primaryCandidates = [
+      { x: centerX, y: tileBounds.y2 + 1 },
+      { x: centerX - 1, y: tileBounds.y2 + 1 },
+      { x: centerX + 1, y: tileBounds.y2 + 1 },
+      { x: centerX, y: tileBounds.y2 + 2 },
+      { x: tileBounds.x1, y: tileBounds.y2 + 1 },
+      { x: tileBounds.x2, y: tileBounds.y2 + 1 },
+    ];
+
+    for (const candidate of primaryCandidates) {
+      if (this.canMoveTo(candidate.x, candidate.y)) {
+        return candidate;
+      }
+    }
+
+    for (let radius = 0; radius <= 3; radius++) {
+      for (let gy = tileBounds.y1 - radius; gy <= tileBounds.y2 + radius + 1; gy++) {
+        for (let gx = tileBounds.x1 - radius; gx <= tileBounds.x2 + radius; gx++) {
+          if (this.canMoveTo(gx, gy)) {
+            return { x: gx, y: gy };
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  toWorldPoint(gx, gy) {
+    return {
+      x: gx * this.tileSize + this.tileSize / 2,
+      y: gy * this.tileSize + this.tileSize / 2,
+    };
   }
 
   canMoveTo(gx, gy) {
@@ -443,6 +488,16 @@ class RoomScene extends Phaser.Scene {
     if (zone) {
       socket.emit('zone:enter', { zone });
     }
+  }
+
+  triggerFeatureZone(featureZone) {
+    if (!featureZone) return;
+    const socket = this.sceneData?.socket;
+    if (socket?._featureZoneCallback) {
+      socket._featureZoneCallback(featureZone);
+      return;
+    }
+    socket?._zoneCallback?.(featureZone.id);
   }
 
   emitMovementState(time, force = false) {
@@ -513,6 +568,9 @@ class RoomScene extends Phaser.Scene {
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateZoneState(gx, gy);
     const result = this.interactionManager.update(gx, gy);
+    if (result.featureZone) {
+      this.triggerFeatureZone(result.featureZone);
+    }
     if (result.shouldLock && result.position) {
       this.stateMachine.enterInteracting(result.object?.id);
       this.tweens.add({
@@ -546,6 +604,7 @@ class RoomScene extends Phaser.Scene {
   }
 
   upsertRemoteAvatar(payload = {}, source = 'event') {
+    if (!this.remoteAvatars || !this.add) return;
     const mySocketId = this.sceneData?.socket?.id;
     const userId = payload.userId;
     const avatarId = payload.socketId || userId;
@@ -638,6 +697,7 @@ class RoomScene extends Phaser.Scene {
   }
 
   restorePositions(positions, options = {}) {
+    if (!this.remoteAvatars || !this.add) return;
     const applySelf = options.applySelf === true;
     const source = options.source || 'snapshot';
     const snapshotOnlyMissing = options.snapshotOnlyMissing === true;

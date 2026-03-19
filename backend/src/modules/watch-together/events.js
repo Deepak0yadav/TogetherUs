@@ -6,6 +6,7 @@
 export const EVENTS = {
   // Room Management
   JOIN_WATCH_ROOM: 'watch-together:join-room',
+  LEAVE_WATCH_ROOM: 'watch-together:leave-room',
   ROOM_JOINED: 'watch-together:room-joined',
   USER_JOINED: 'watch-together:user-joined',
   USER_LEFT: 'watch-together:user-left',

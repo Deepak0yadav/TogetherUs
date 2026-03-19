@@ -21,11 +21,12 @@ function getSafeTileForDoor(doorObj) {
 }
 
 export class InteractionManager {
-  constructor(scene, stateMachine, roomCollisionManager = null, registry = null) {
+  constructor(scene, stateMachine, roomCollisionManager = null, registry = null, featureZones = []) {
     this.scene = scene;
     this.stateMachine = stateMachine;
     this.roomCollisionManager = roomCollisionManager;
     this.registry = registry || buildObjectRegistry();
+    this.featureZones = featureZones;
     this.hintText = null;
     this.hintBg = null;
   }
@@ -46,6 +47,16 @@ export class InteractionManager {
     const key = `${gx},${gy}`;
     for (const obj of this.registry) {
       if (obj.interactionZone.has(key)) return obj;
+    }
+    return null;
+  }
+
+  getFeatureZoneAt(gx, gy) {
+    for (const zone of this.featureZones) {
+      const { x1, y1, x2, y2 } = zone.tileBounds;
+      if (gx >= x1 && gx <= x2 && gy >= y1 && gy <= y2) {
+        return zone;
+      }
     }
     return null;
   }
@@ -102,11 +113,12 @@ export class InteractionManager {
    */
   update(gx, gy) {
     const obj = this.getObjectAt(gx, gy);
+    const featureZone = this.getFeatureZoneAt(gx, gy);
     const inZone = !!obj;
     const isInteracting = this.stateMachine.isInteracting();
 
     if (isInteracting) {
-      this.showHint('Press X to stand up');
+      this.showHint('Press X to get up');
       if (this.isInteractKeyDown()) {
         this.stateMachine.enterIdle();
         this.hideHint();
@@ -142,10 +154,15 @@ export class InteractionManager {
           return { inZone: true, object: obj, shouldLock: true, position: pos };
         }
       }
+    } else if (featureZone) {
+      this.showHint(featureZone.hintText);
+      if (this.isInteractKeyDown()) {
+        return { inZone: true, object: null, shouldLock: false, featureZone };
+      }
     } else {
       this.hideHint();
     }
 
-    return { inZone, object: obj, shouldLock: false };
+    return { inZone, object: obj, shouldLock: false, featureZone: null };
   }
 }

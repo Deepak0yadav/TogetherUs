@@ -15,8 +15,11 @@ const FocusMode = lazy(() => import('../components/FocusMode'));
 const ProximityVideo = lazy(() => import('../components/ProximityVideo'));
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || 'http://localhost:4001';
-
-const ZONE_MODE_MAP = { lounge: 'watch', office: 'focus', garden: 'video' };
+const AUTO_ZONE_FEATURES = {
+  lounge: { id: 'watch-movie', feature: 'watch', name: 'Watch Movie', source: 'zone', zone: 'lounge' },
+  office: { id: 'study', feature: 'focus', name: 'Study', source: 'zone', zone: 'office' },
+  garden: { id: 'sitting-area', feature: 'video', name: 'Sitting Area', source: 'zone', zone: 'garden' },
+};
 
 class OverlayErrorBoundary extends React.Component {
   state = { hasError: false };
@@ -56,7 +59,7 @@ export default function Apartment() {
     try { return JSON.parse(localStorage.getItem('togetheros-character')); } catch { return null; }
   });
   const [socket, setSocket] = useState(null);
-  const [activeZone, setActiveZone] = useState(null);
+  const [activeFeature, setActiveFeature] = useState(null);
   const mediaStreamRef = useRef(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
@@ -65,6 +68,7 @@ export default function Apartment() {
   const [screenShareOpen, setScreenShareOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const token = useAuthStore((s) => s.token);
+  const user = useAuthStore((s) => s.user);
 
   useEffect(() => {
     if (!room?.id || !token) return;
@@ -75,29 +79,64 @@ export default function Apartment() {
     });
 
     sock.on('zone:state', (data) => {
-      if (ZONE_MODE_MAP[data.zone]) {
-        setActiveZone(data.zone);
+      const feature = AUTO_ZONE_FEATURES[data.zone];
+      if (!feature) return;
+      const localZone = user?.id ? data.membersInZone?.[user.id] : null;
+      const localUserIsInZone = localZone === data.zone;
+      if (data.active) {
+        if (localUserIsInZone) {
+          setActiveFeature((current) => {
+            if (current?.feature === feature.feature && current?.source === 'zone') {
+              return current;
+            }
+            return feature;
+          });
+        }
+        return;
       }
+      if (!localUserIsInZone) return;
+      setActiveFeature((current) => {
+        if (current?.source !== 'zone' || current?.zone !== data.zone) {
+          return current;
+        }
+        if (current.feature === 'watch' || current.feature === 'games') {
+          return current;
+        }
+        return null;
+      });
     });
-    sock.on('zone:left', () => {
-      setActiveZone(null);
+    sock.on('zone:left', (data) => {
+      if (!user?.id || data?.userId !== user.id) return;
+      setActiveFeature((current) => {
+        if (current?.source !== 'zone') {
+          return current;
+        }
+        if (current.feature === 'watch' || current.feature === 'games') {
+          return current;
+        }
+        return null;
+      });
     });
-    sock._zoneCallback = (zone) => {
-      if (zone && ZONE_MODE_MAP[zone]) setActiveZone(zone);
-      else setActiveZone(null);
+    sock._featureZoneCallback = (featureZone) => {
+      setActiveFeature(featureZone || null);
     };
 
     setSocket(sock);
 
     return () => {
       sock.emit('room:leave');
+      sock.off('zone:state');
+      sock.off('zone:left');
       sock.disconnect();
       setSocket(null);
-      setActiveZone(null);
+      setActiveFeature(null);
     };
-  }, [room?.id, token]);
+  }, [room?.id, token, user?.id]);
 
-  const closeOverlay = useCallback(() => setActiveZone(null), []);
+  const closeOverlay = useCallback(() => {
+    setActiveFeature(null);
+    setScreenShareOpen(false);
+  }, []);
 
   const setMediaStream = useCallback((stream) => { mediaStreamRef.current = stream; }, []);
 
@@ -384,7 +423,7 @@ export default function Apartment() {
       />
 
       {/* Copy feedback toast */}
-      {copied && (
+          {copied && (
         <div style={{
           position: 'fixed',
           top: 64,
@@ -418,13 +457,13 @@ export default function Apartment() {
 
       <OverlayErrorBoundary onClose={closeOverlay}>
         <Suspense fallback={null}>
-          {activeZone === 'lounge' && (
+          {activeFeature?.feature === 'watch' && (
             <WatchMode socket={socket} roomId={room.id} onClose={closeOverlay} />
           )}
-          {activeZone === 'office' && (
+          {activeFeature?.feature === 'focus' && (
             <FocusMode socket={socket} roomId={room.id} onClose={closeOverlay} />
           )}
-          {activeZone === 'garden' && (
+          {activeFeature?.feature === 'video' && (
             <ProximityVideo
               socket={socket}
               onClose={closeOverlay}
@@ -445,7 +484,11 @@ export default function Apartment() {
       <EmojiReactions socket={socket} open={emojiOpen} onClose={() => setEmojiOpen(false)} />
 
       {/* Screen share */}
-      <ScreenShare socket={socket} open={screenShareOpen} onClose={() => setScreenShareOpen(false)} />
+      <ScreenShare
+        socket={socket}
+        open={screenShareOpen || activeFeature?.feature === 'games'}
+        onClose={closeOverlay}
+      />
 
       {/* Settings */}
       <SettingsPanel
