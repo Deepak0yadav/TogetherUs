@@ -8,6 +8,7 @@ import { registerWatchHandlers } from './modules/socket/watch-handlers.js';
 import { registerFocusHandlers } from './modules/socket/focus-handlers.js';
 import { registerWebRTCHandlers } from './modules/socket/webrtc-handlers.js';
 import { registerChatHandlers } from './modules/socket/chat-handlers.js';
+import { registerWatchTogetherHandlers } from './modules/watch-together/index.js';
 
 let io;
 
@@ -38,6 +39,7 @@ export function initSocket(server) {
     registerFocusHandlers(io, socket);
     registerWebRTCHandlers(io, socket);
     registerChatHandlers(io, socket);
+    registerWatchTogetherHandlers(io, socket);
   });
 
   return io;
