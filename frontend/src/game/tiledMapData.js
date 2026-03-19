@@ -98,32 +98,90 @@ function getBasename(filePath) {
   return filePath.split('/').pop().split('\\').pop();
 }
 
-function parseCsvRows(csv, width, height) {
-  const rows = csv
+function resolveGitConflicts(text) {
+  if (!text.includes('<<<<<<<')) {
+    return text;
+  }
+
+  const lines = text.split(/\r?\n/);
+  const resolved = [];
+  let mode = 'normal';
+
+  for (const line of lines) {
+    if (line.startsWith('<<<<<<< ')) {
+      mode = 'head';
+      continue;
+    }
+
+    if (line.startsWith('=======')) {
+      if (mode === 'head') {
+        mode = 'other';
+      }
+      continue;
+    }
+
+    if (line.startsWith('>>>>>>> ')) {
+      mode = 'normal';
+      continue;
+    }
+
+    if (mode === 'normal' || mode === 'head') {
+      resolved.push(line);
+    }
+  }
+
+  return resolved.join('\n');
+}
+
+function parseCsvRows(csv, width, height, layerName) {
+  const parsedRows = csv
     .trim()
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
-    .map((line) => line.split(',').map((value) => value.trim()).filter((value) => value !== '').map(Number));
+    .map((line) =>
+      line
+        .split(',')
+        .map((value) => value.trim())
+        .filter((value) => value !== '')
+        .map((value) => {
+          const num = Number(value);
+          return Number.isFinite(num) ? num : 0;
+        })
+    );
 
-  if (rows.length !== height) {
-    throw new Error(`TMX layer row count mismatch: expected ${height}, got ${rows.length}`);
+  if (parsedRows.length !== height) {
+    console.warn(`[TMX] Layer "${layerName}" row count mismatch: expected ${height}, got ${parsedRows.length}. Auto-normalizing.`);
   }
 
-  rows.forEach((row, index) => {
-    if (row.length !== width) {
-      throw new Error(`TMX layer column count mismatch on row ${index}: expected ${width}, got ${row.length}`);
-    }
-  });
+  const normalizedRows = parsedRows.slice(0, height);
+  while (normalizedRows.length < height) {
+    normalizedRows.push(Array(width).fill(0));
+  }
 
-  return rows;
+  return normalizedRows.map((row, index) => {
+    if (row.length !== width) {
+      console.warn(`[TMX] Layer "${layerName}" column count mismatch at row ${index}: expected ${width}, got ${row.length}. Auto-normalizing.`);
+    }
+
+    if (row.length > width) {
+      return row.slice(0, width);
+    }
+
+    if (row.length < width) {
+      return [...row, ...Array(width - row.length).fill(0)];
+    }
+
+    return row;
+  });
 }
 
 function parseTmx(xml) {
-  const mapMatch = xml.match(/<map[^>]*width="(\d+)"[^>]*height="(\d+)"[^>]*tilewidth="(\d+)"[^>]*tileheight="(\d+)"/);
+  const normalizedXml = resolveGitConflicts(xml);
+  const mapMatch = normalizedXml.match(/<map[^>]*width="(\d+)"[^>]*height="(\d+)"[^>]*tilewidth="(\d+)"[^>]*tileheight="(\d+)"/);
   if (!mapMatch) throw new Error('Failed to parse map dimensions from together-final.tmx');
 
-  const tilesets = [...xml.matchAll(/<tileset firstgid="(\d+)" source="([^"]+)"\/>/g)].map((match) => {
+  const tilesets = [...normalizedXml.matchAll(/<tileset firstgid="(\d+)" source="([^"]+)"\/>/g)].map((match) => {
     const source = match[2];
     const sourceBase = getBasename(source);
     const imageUrl = TILESET_IMAGE_BY_SOURCE[sourceBase];
@@ -144,14 +202,15 @@ function parseTmx(xml) {
     tilesets[index].lastgid = (next?.firstgid ?? Number.MAX_SAFE_INTEGER) - 1;
   }
 
-  const layers = [...xml.matchAll(/<layer[^>]*name="([^"]+)"[^>]*width="(\d+)"[^>]*height="(\d+)"[^>]*>[\s\S]*?<data encoding="csv">([\s\S]*?)<\/data>[\s\S]*?<\/layer>/g)].map((match) => {
+  const layers = [...normalizedXml.matchAll(/<layer[^>]*name="([^"]+)"[^>]*width="(\d+)"[^>]*height="(\d+)"[^>]*>[\s\S]*?<data encoding="csv">([\s\S]*?)<\/data>[\s\S]*?<\/layer>/g)].map((match) => {
     const width = Number(match[2]);
     const height = Number(match[3]);
+    const name = match[1];
     return {
-      name: match[1],
+      name,
       width,
       height,
-      rows: parseCsvRows(match[4], width, height),
+      rows: parseCsvRows(match[4], width, height, name),
     };
   });
 

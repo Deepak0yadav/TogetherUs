@@ -13,6 +13,7 @@ A **persistent virtual home for long-distance couples**. Share a pixel-art 2D ap
 
 **Also includes:**
 - Email auth (register/login with JWT)
+- Google auth via Firebase (popup login + backend token verification)
 - Couple system with invite codes (create space, share code, partner joins)
 - Phaser.js 2D game with tile-based movement and collision detection
 - Real-time multiplayer movement via Socket.io + Redis
@@ -139,6 +140,11 @@ See `backend/.env.example` for all options.
 | `JWT_SECRET` | No | `togetheros-secret` | JWT signing key |
 | `PORT` | No | `4000` | Backend port |
 | `FRONTEND_URL` | No | `http://localhost:5173` | CORS origin |
+
+For Firebase Google login, also set:
+
+- Frontend (`frontend/.env`): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`
+- Backend (`backend/.env`): `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`
 
 ## How It Works
 

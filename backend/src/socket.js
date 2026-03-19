@@ -32,6 +32,12 @@ export function initSocket(server) {
   io.use(socketAuth);
 
   io.on('connection', (socket) => {
+    console.log('[socket] connected', {
+      socketId: socket.id,
+      userId: socket.user?.id,
+      email: socket.user?.email,
+      connectedClients: io.of('/').sockets.size,
+    });
     registerRoomHandlers(io, socket);
     registerMovementHandlers(io, socket);
     registerZoneHandlers(io, socket);
@@ -40,6 +46,15 @@ export function initSocket(server) {
     registerWebRTCHandlers(io, socket);
     registerChatHandlers(io, socket);
     registerWatchTogetherHandlers(io, socket);
+
+    socket.on('disconnect', (reason) => {
+      console.log('[socket] disconnected', {
+        socketId: socket.id,
+        userId: socket.user?.id,
+        reason,
+        connectedClients: io.of('/').sockets.size,
+      });
+    });
   });
 
   return io;

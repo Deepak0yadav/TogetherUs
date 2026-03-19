@@ -8,7 +8,7 @@ async function request(path, options = {}) {
   // Pull token from Zustand persist storage (must match authStore persist name)
   let token = null;
   try {
-    const raw = localStorage.getItem('togetheros-auth');
+    const raw = localStorage.getItem('togetherUs-auth');
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed.state?.token) token = parsed.state.token;
@@ -50,6 +50,10 @@ export async function login(email, password) {
 
 export async function register(email, password, name) {
   return api.post('/auth/register', { email, password, name });
+}
+
+export async function loginWithFirebase(idToken) {
+  return api.post('/auth/firebase/google', { idToken });
 }
 
 export async function getMyCouple() {

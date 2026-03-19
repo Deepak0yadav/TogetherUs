@@ -13,7 +13,7 @@ export async function createUser({ email, name, password_hash, google_id }) {
 }
 
 export async function findUserByEmail(email) {
-  const { rows } = await query('SELECT id, email, name, password_hash FROM users WHERE email = $1', [email]);
+  const { rows } = await query('SELECT id, email, name, password_hash, google_id FROM users WHERE email = $1', [email]);
   return rows[0];
 }
 
@@ -24,6 +24,17 @@ export async function findUserByGoogleId(google_id) {
 
 export async function findUserById(id) {
   const { rows } = await query('SELECT id, email, name FROM users WHERE id = $1', [id]);
+  return rows[0];
+}
+
+export async function linkGoogleId(userId, googleId) {
+  const { rows } = await query(
+    `UPDATE users
+     SET google_id = $2
+     WHERE id = $1
+     RETURNING id, email, name`,
+    [userId, googleId]
+  );
   return rows[0];
 }
 
