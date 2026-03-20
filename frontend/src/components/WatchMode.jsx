@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createSession } from '../api/client';
 
+const API = import.meta.env.VITE_API_URL || 'http://localhost:4001';
+
 // ─── YouTube IFrame API loader (shared singleton) ──────────────────────────
 let _ytState = 'idle';
 let _ytCbs = [];
@@ -38,11 +40,19 @@ function YouTubeWatchPlayer({ socket }) {
   const [ytReady, setYtReady] = useState(false);
   const [urlInput, setUrlInput] = useState('');
   const [urlError, setUrlError] = useState('');
+  const [showUrlInput, setShowUrlInput] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [hasVideo, setHasVideo] = useState(false);
   const suppressRef = useRef(false);
+
+  // Search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState(null);
+  const [nowPlaying, setNowPlaying] = useState(null); // { title, thumbnail, channel }
 
   // Load YT API
   useEffect(() => { loadYouTubeAPI(() => setYtReady(true)); }, []);
@@ -79,7 +89,6 @@ function YouTubeWatchPlayer({ socket }) {
   // Socket events
   useEffect(() => {
     if (!socket) return;
-    // Sync on mount
     socket.emit('watch:sync', null, (state) => {
       if (!state?.url) return;
       const id = parseYouTubeId(state.url);
@@ -128,15 +137,44 @@ function YouTubeWatchPlayer({ socket }) {
     setTimeout(() => { suppressRef.current = false; }, ms);
   }
 
-  function handleLoad() {
-    const id = parseYouTubeId(urlInput);
-    if (!id) { setUrlError('Invalid YouTube URL or video ID'); return; }
-    setUrlError('');
+  function loadVideoById(id, meta) {
     const url = `https://www.youtube.com/watch?v=${id}`;
     socket?.emit('watch:load', { url });
     ytRef.current?.loadVideoById({ videoId: id, startSeconds: 0 });
     ytRef.current?.pauseVideo();
     setHasVideo(true);
+    if (meta) setNowPlaying(meta);
+  }
+
+  function handleLoad() {
+    const id = parseYouTubeId(urlInput);
+    if (!id) { setUrlError('Invalid YouTube URL or video ID'); return; }
+    setUrlError('');
+    loadVideoById(id, null);
+    setUrlInput('');
+    setShowUrlInput(false);
+  }
+
+  async function handleSearch() {
+    if (!searchQuery.trim()) return;
+    setSearching(true);
+    setSearchError(null);
+    try {
+      const res = await fetch(`${API}/api/music/search?q=${encodeURIComponent(searchQuery)}`);
+      if (!res.ok) throw new Error('Search failed');
+      const data = await res.json();
+      setSearchResults(data);
+    } catch (e) {
+      setSearchError(e.message);
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function handlePickResult(r) {
+    loadVideoById(r.videoId, { title: r.title, thumbnail: r.thumbnail, channel: r.channel });
+    setSearchResults([]);
+    setSearchQuery('');
   }
 
   function handlePlayPause() {
@@ -164,50 +202,217 @@ function YouTubeWatchPlayer({ socket }) {
   function enablePhaser()  { const s = window.__phaserGame?.scene?.getScene?.('RoomScene'); if (s?.input?.keyboard) s.input.keyboard.enabled = true; }
 
   return (
-    <div style={{ display: 'grid', gap: 14 }}>
-      {/* Player */}
-      <div style={{ background: '#05070d', position: 'relative', paddingTop: '42%', borderRadius: 12, overflow: 'hidden' }}>
+    <div style={{ display: 'grid', gap: 12 }}>
+      {/* Player — proper 16:9 */}
+      <div style={{ background: '#000', position: 'relative', paddingTop: '56.25%', borderRadius: 14, overflow: 'hidden', boxShadow: '0 8px 40px rgba(0,0,0,0.8)' }}>
         <div ref={divRef} style={{ position: 'absolute', inset: 0 }} />
         {!hasVideo && (
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#374151', pointerEvents: 'none' }}>
-            <span style={{ fontSize: 40, marginBottom: 8 }}>▶</span>
-            <span style={{ fontSize: 13 }}>Paste a YouTube URL to start</span>
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', gap: 12 }}>
+            <div style={{
+              width: 64, height: 64, borderRadius: 16,
+              background: 'linear-gradient(135deg, #ff0000, #cc0000)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 26, color: '#fff',
+              boxShadow: '0 8px 32px rgba(255,0,0,0.35)',
+            }}>▶</div>
+            <span style={{ fontSize: 14, color: '#6b7280', fontWeight: 500 }}>Search or paste a link to start watching</span>
+          </div>
+        )}
+        {hasVideo && nowPlaying && (
+          <div style={{
+            position: 'absolute', bottom: 0, left: 0, right: 0,
+            background: 'linear-gradient(to top, rgba(0,0,0,0.8) 0%, transparent 100%)',
+            padding: '24px 14px 10px', pointerEvents: 'none',
+          }}>
+            <div style={{ color: '#f1f1f1', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {nowPlaying.title}
+            </div>
+            <div style={{ color: '#aaa', fontSize: 11, marginTop: 2 }}>{nowPlaying.channel}</div>
           </div>
         )}
       </div>
 
-      {/* Seek bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ color: '#6b7280', fontSize: 11, minWidth: 36 }}>{fmtSec(currentTime)}</span>
-        <input type="range" min={0} max={duration || 1} step={0.5} value={currentTime} onChange={handleSeekBar} disabled={!hasVideo}
-          style={{ flex: 1, accentColor: '#7c3aed', cursor: hasVideo ? 'pointer' : 'default', height: 4 }} />
-        <span style={{ color: '#6b7280', fontSize: 11, minWidth: 36, textAlign: 'right' }}>{fmtSec(duration)}</span>
+      {/* Seek bar + controls row */}
+      <div style={{ display: 'grid', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ color: '#6b7280', fontSize: 11, minWidth: 38, fontVariantNumeric: 'tabular-nums' }}>{fmtSec(currentTime)}</span>
+          <input type="range" min={0} max={duration || 1} step={0.5} value={currentTime} onChange={handleSeekBar} disabled={!hasVideo}
+            style={{ flex: 1, accentColor: '#ff0000', cursor: hasVideo ? 'pointer' : 'default', height: 4 }} />
+          <span style={{ color: '#6b7280', fontSize: 11, minWidth: 38, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtSec(duration)}</span>
+        </div>
+        {/* Play / Pause centred */}
+        <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 4 }}>
+          <button onClick={handlePlayPause} disabled={!hasVideo} style={{
+            background: hasVideo ? '#ff0000' : 'rgba(255,0,0,0.15)',
+            border: 'none', borderRadius: '50%',
+            width: 54, height: 54, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            cursor: hasVideo ? 'pointer' : 'not-allowed', fontSize: 21, color: '#fff',
+            boxShadow: hasVideo ? '0 4px 24px rgba(255,0,0,0.5)' : 'none', transition: 'all 0.15s',
+          }}>
+            {playing ? '⏸' : '▶'}
+          </button>
+        </div>
       </div>
 
-      {/* Play / Pause */}
-      <div style={{ display: 'flex', justifyContent: 'center' }}>
-        <button onClick={handlePlayPause} disabled={!hasVideo} style={{
-          background: hasVideo ? '#7c3aed' : 'rgba(124,58,237,0.25)', border: 'none', borderRadius: '50%',
-          width: 52, height: 52, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          cursor: hasVideo ? 'pointer' : 'not-allowed', fontSize: 20, color: '#fff',
-          boxShadow: hasVideo ? '0 4px 20px rgba(124,58,237,0.4)' : 'none', transition: 'all 0.15s',
-        }}>
-          {playing ? '⏸' : '▶'}
+      {/* ── YouTube Search bar ── */}
+      <div style={{ display: 'flex', gap: 0 }}>
+        <div style={{ flex: 1, position: 'relative' }}>
+          <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#aaa', fontSize: 14, pointerEvents: 'none' }}>🔍</span>
+          <input
+            type="text"
+            placeholder="Search YouTube…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') handleSearch(); }}
+            onFocus={(e) => { disablePhaser(); e.target.parentNode.style.borderColor = '#065fd4'; }}
+            onBlur={(e) => { enablePhaser(); e.target.parentNode.style.borderColor = 'rgba(255,255,255,0.15)'; }}
+            style={{
+              width: '100%', boxSizing: 'border-box',
+              background: '#121212',
+              border: '1px solid rgba(255,255,255,0.15)',
+              borderRight: 'none',
+              borderRadius: '24px 0 0 24px',
+              padding: '10px 14px 10px 36px',
+              color: '#fff', fontSize: 13, outline: 'none',
+              transition: 'border-color 0.15s',
+            }}
+          />
+        </div>
+        <button
+          onClick={handleSearch}
+          disabled={searching}
+          style={{
+            background: '#272727',
+            border: '1px solid rgba(255,255,255,0.15)',
+            borderLeft: 'none',
+            borderRadius: '0 24px 24px 0',
+            padding: '10px 18px', color: '#fff',
+            fontSize: 15, cursor: searching ? 'not-allowed' : 'pointer',
+            opacity: searching ? 0.6 : 1,
+          }}
+        >🔍</button>
+      </div>
+      {searchError && <div style={{ color: '#f87171', fontSize: 11, marginTop: -6 }}>{searchError}</div>}
+
+      {/* Search results — YouTube style */}
+      {searchResults.length > 0 && (
+        <div style={{ display: 'grid', gap: 12, maxHeight: 320, overflowY: 'auto', paddingRight: 2 }}>
+          {searchResults.map((r) => (
+            <button
+              key={r.videoId}
+              onClick={() => handlePickResult(r)}
+              style={{
+                display: 'flex', gap: 10, background: 'none', border: 'none',
+                borderRadius: 10, padding: '6px 8px',
+                cursor: 'pointer', textAlign: 'left', width: '100%',
+                transition: 'background 0.15s', alignItems: 'flex-start',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = 'rgba(255,255,255,0.06)';
+                e.currentTarget.querySelector('.wt-play-overlay').style.opacity = '1';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = 'none';
+                e.currentTarget.querySelector('.wt-play-overlay').style.opacity = '0';
+              }}
+            >
+              {/* Thumbnail 16:9 */}
+              <div style={{ position: 'relative', flexShrink: 0, width: 140, borderRadius: 6, overflow: 'hidden' }}>
+                <img src={r.thumbnail} alt="" style={{ width: 140, height: 79, objectFit: 'cover', display: 'block' }} />
+                <div
+                  className="wt-play-overlay"
+                  style={{
+                    position: 'absolute', inset: 0,
+                    background: 'rgba(0,0,0,0.5)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    opacity: 0, transition: 'opacity 0.15s',
+                  }}
+                >
+                  <div style={{
+                    width: 32, height: 32, borderRadius: '50%',
+                    background: 'rgba(255,0,0,0.9)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 13, color: '#fff', paddingLeft: 2,
+                  }}>▶</div>
+                </div>
+                {r.duration && (
+                  <span style={{
+                    position: 'absolute', bottom: 3, right: 3,
+                    background: 'rgba(0,0,0,0.85)', color: '#fff',
+                    fontSize: 9, fontWeight: 700,
+                    padding: '2px 4px', borderRadius: 3,
+                  }}>{r.duration}</span>
+                )}
+              </div>
+              {/* Info */}
+              <div style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>
+                <div style={{
+                  color: '#f1f1f1', fontSize: 12, fontWeight: 600, lineHeight: '1.4',
+                  display: '-webkit-box', WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                }}>{r.title}</div>
+                <div style={{ color: '#aaa', fontSize: 10, marginTop: 4, display: 'flex', alignItems: 'center', gap: 3 }}>
+                  <span style={{
+                    width: 14, height: 14, borderRadius: '50%',
+                    background: 'linear-gradient(135deg, #ff0000, #cc0000)',
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 7, color: '#fff', flexShrink: 0,
+                  }}>▶</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.channel}</span>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Search empty state */}
+      {!searching && searchResults.length === 0 && !searchQuery && !hasVideo && (
+        <div style={{ textAlign: 'center', padding: '16px 0', color: '#4b5563' }}>
+          <div style={{ fontSize: 12 }}>Search for any YouTube video to watch together in sync</div>
+        </div>
+      )}
+
+      {/* ── URL paste (small, collapsible) ── */}
+      <div>
+        <button
+          onClick={() => setShowUrlInput((v) => !v)}
+          style={{
+            background: 'none', border: 'none', cursor: 'pointer',
+            color: '#555', fontSize: 11, padding: 0, display: 'flex', alignItems: 'center', gap: 4,
+          }}
+        >
+          <span style={{ fontSize: 10 }}>{showUrlInput ? '▲' : '▼'}</span>
+          Paste a direct YouTube link instead
         </button>
+        {showUrlInput && (
+          <div style={{ marginTop: 8, display: 'flex', gap: 6 }}>
+            <input
+              type="text"
+              placeholder="youtube.com/watch?v=… or video ID"
+              value={urlInput}
+              onChange={(e) => { setUrlInput(e.target.value); setUrlError(''); }}
+              onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') handleLoad(); }}
+              onFocus={disablePhaser} onBlur={enablePhaser}
+              style={{
+                flex: 1, background: 'rgba(255,255,255,0.05)',
+                border: `1px solid ${urlError ? 'rgba(239,68,68,0.55)' : 'rgba(255,255,255,0.1)'}`,
+                borderRadius: 8, padding: '8px 12px', color: '#e8e8f0', fontSize: 12, outline: 'none',
+              }}
+            />
+            <button
+              onClick={handleLoad}
+              style={{
+                background: '#333', border: '1px solid rgba(255,255,255,0.1)',
+                borderRadius: 8, padding: '8px 14px',
+                color: '#fff', fontWeight: 600, fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap',
+              }}
+            >Load</button>
+          </div>
+        )}
+        {urlError && <div style={{ color: '#f87171', fontSize: 11, marginTop: 4 }}>{urlError}</div>}
       </div>
 
-      {/* URL input */}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <input type="text" placeholder="Paste YouTube URL or video ID…" value={urlInput}
-          onChange={(e) => { setUrlInput(e.target.value); setUrlError(''); }}
-          onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') handleLoad(); }}
-          onFocus={disablePhaser} onBlur={enablePhaser}
-          style={{ flex: 1, background: 'rgba(255,255,255,0.06)', border: `1px solid ${urlError ? 'rgba(239,68,68,0.55)' : 'rgba(255,255,255,0.1)'}`, borderRadius: 10, padding: '10px 14px', color: '#e8e8f0', fontSize: 13, outline: 'none' }} />
-        <button onClick={handleLoad} style={{ background: '#7c3aed', border: 'none', borderRadius: 10, padding: '10px 16px', color: '#fff', fontWeight: 600, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-          Load
-        </button>
-      </div>
-      {urlError && <div style={{ color: '#f87171', fontSize: 12, marginTop: -6 }}>{urlError}</div>}
       <div style={{ color: '#2d2d3d', fontSize: 11, textAlign: 'center' }}>
         Sync is command-only · each user streams from their own connection
       </div>
@@ -237,20 +442,21 @@ const overlayStyle = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  background: 'rgba(0,0,0,0.78)',
-  backdropFilter: 'blur(6px)',
+  background: 'rgba(0,0,0,0.88)',
+  backdropFilter: 'blur(12px)',
 };
 
 const panelStyle = {
-  background: '#16162a',
-  borderRadius: 16,
-  padding: 24,
-  width: '92%',
-  maxWidth: 1080,
-  boxShadow: '0 12px 60px rgba(0,0,0,0.7)',
-  border: '1px solid rgba(124,58,237,0.28)',
-  display: 'grid',
-  gap: 18,
+  background: '#0d0d1a',
+  borderRadius: 20,
+  padding: 0,
+  width: '96%',
+  maxWidth: 1100,
+  maxHeight: '95vh',
+  overflowY: 'auto',
+  boxShadow: '0 24px 80px rgba(0,0,0,0.9), 0 0 0 1px rgba(124,58,237,0.2)',
+  display: 'flex',
+  flexDirection: 'column',
 };
 
 function getWatchCache(socket) {
@@ -854,49 +1060,80 @@ export default function WatchMode({ socket, roomId, onClose }) {
   return (
     <div style={overlayStyle} onClick={(event) => event.target === event.currentTarget && handleClose()}>
       <div style={panelStyle}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <div>
-            <h3 style={{ color: '#e8e8f0', fontSize: 20, fontWeight: 700, margin: 0 }}>Watch Together</h3>
-            <p style={{ color: '#9ca3af', fontSize: 13, margin: '6px 0 0' }}>
-              {watchSource === 'netflix'
-                ? 'Share your Netflix tab with audio and sync playback.'
-                : 'Paste a YouTube link and watch in perfect sync.'}
-            </p>
+
+        {/* ── Cinematic header ─────────────────────────────────── */}
+        <div style={{
+          background: 'linear-gradient(135deg, rgba(124,58,237,0.18) 0%, rgba(0,0,0,0) 60%)',
+          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          padding: '18px 24px 0',
+          flexShrink: 0,
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{
+                width: 40, height: 40, borderRadius: 10,
+                background: watchSource === 'netflix'
+                  ? 'linear-gradient(135deg, #e50914, #b00710)'
+                  : 'linear-gradient(135deg, #7c3aed, #5b21b6)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 18, flexShrink: 0,
+                boxShadow: watchSource === 'netflix'
+                  ? '0 4px 16px rgba(229,9,20,0.4)'
+                  : '0 4px 16px rgba(124,58,237,0.4)',
+                transition: 'all 0.3s',
+              }}>
+                {watchSource === 'netflix' ? '🎬' : '▶'}
+              </div>
+              <div>
+                <h3 style={{ color: '#f1f1f1', fontSize: 18, fontWeight: 700, margin: 0, letterSpacing: '-0.3px' }}>
+                  Watch Together
+                </h3>
+                <p style={{ color: '#6b7280', fontSize: 12, margin: '3px 0 0' }}>
+                  {watchSource === 'netflix'
+                    ? 'Share your Netflix tab with audio and sync playback'
+                    : 'Search or paste a YouTube link — watch in perfect sync'}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={handleClose}
+              style={{
+                background: 'rgba(255,255,255,0.06)',
+                border: '1px solid rgba(255,255,255,0.1)',
+                color: '#6b7280', borderRadius: 8,
+                width: 32, height: 32,
+                cursor: 'pointer', fontSize: 14, flexShrink: 0,
+                transition: 'all 0.15s',
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.12)'; e.currentTarget.style.color = '#fff'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.06)'; e.currentTarget.style.color = '#6b7280'; }}
+            >✕</button>
           </div>
-          <button
-            onClick={handleClose}
-            style={{
-              background: 'rgba(255,255,255,0.08)',
-              border: 'none',
-              color: '#9ca3af',
-              borderRadius: 8,
-              width: 34,
-              height: 34,
-              cursor: 'pointer',
-              fontSize: 16,
-            }}
-          >
-            x
-          </button>
+
+          {/* ── Source tabs ──────────────────────────────────────── */}
+          <div style={{ display: 'flex', gap: 0, marginTop: 16 }}>
+            {[
+              { key: 'netflix', label: 'Netflix', icon: '🎬', color: '#e50914' },
+              { key: 'youtube', label: 'YouTube', icon: '▶', color: '#ff0000' },
+            ].map(({ key, label, icon, color }) => (
+              <button key={key} onClick={() => setWatchSource(key)} style={{
+                background: 'none',
+                border: 'none',
+                borderBottom: watchSource === key ? `2px solid ${color}` : '2px solid transparent',
+                color: watchSource === key ? '#fff' : '#6b7280',
+                padding: '10px 20px',
+                fontSize: 13, fontWeight: watchSource === key ? 700 : 500,
+                cursor: 'pointer', transition: 'all 0.15s',
+                display: 'flex', alignItems: 'center', gap: 6,
+              }}>
+                <span style={{ fontSize: 13 }}>{icon}</span> {label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* ── Source tabs ──────────────────────────────────────── */}
-        <div style={{ display: 'flex', gap: 6 }}>
-          {[
-            { key: 'netflix', label: '🎬 Netflix' },
-            { key: 'youtube', label: '▶ YouTube' },
-          ].map(({ key, label }) => (
-            <button key={key} onClick={() => setWatchSource(key)} style={{
-              background: watchSource === key ? '#7c3aed' : 'rgba(255,255,255,0.07)',
-              border: `1px solid ${watchSource === key ? '#7c3aed' : 'rgba(255,255,255,0.1)'}`,
-              color: watchSource === key ? '#fff' : '#9ca3af',
-              borderRadius: 8, padding: '6px 18px',
-              fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s',
-            }}>
-              {label}
-            </button>
-          ))}
-        </div>
+        {/* ── Body ─────────────────────────────────────────────── */}
+        <div style={{ padding: '20px 24px 24px', flex: 1 }}>
 
         {watchSource === 'netflix' && <>
         {joinError && (
@@ -1008,16 +1245,25 @@ export default function WatchMode({ socket, roomId, onClose }) {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gap: 14 }}>
-            <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: 14 }}>
-              <div style={{ color: '#e8e8f0', fontSize: 15, fontWeight: 600, marginBottom: 10 }}>Room Status</div>
-              <div style={{ display: 'grid', gap: 8, color: '#cbd5e1', fontSize: 13 }}>
-                <div>Users: {users.length}/2</div>
-                <div>Host: {isHost ? 'You' : hostId ? 'Partner' : 'Waiting'}</div>
-                <div>Controller: {isController ? 'You' : controllerId ? 'Partner' : 'Waiting'}</div>
-                <div>Ready State: {allReady ? 'Synced' : localReady ? 'Your ready sent' : users.length < 2 ? 'Waiting for partner' : 'Waiting for ready'}</div>
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 14, padding: 14 }}>
+              <div style={{ color: '#e8e8f0', fontSize: 14, fontWeight: 700, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 12 }}>📡</span> Room Status
               </div>
-              <div style={{ marginTop: 12, color: '#9ca3af', fontSize: 12, lineHeight: 1.6 }}>
+              <div style={{ display: 'grid', gap: 8 }}>
+                {[
+                  { label: 'Users', value: `${users.length} / 2` },
+                  { label: 'Host', value: isHost ? 'You' : hostId ? 'Partner' : '—' },
+                  { label: 'Controller', value: isController ? 'You' : controllerId ? 'Partner' : '—' },
+                  { label: 'Ready', value: allReady ? '✅ Synced' : localReady ? '⏳ Waiting' : users.length < 2 ? 'Waiting for partner' : 'Not ready' },
+                ].map(({ label, value }) => (
+                  <div key={label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                    <span style={{ color: '#6b7280' }}>{label}</span>
+                    <span style={{ color: '#e8e8f0', fontWeight: 600 }}>{value}</span>
+                  </div>
+                ))}
+              </div>
+              <div style={{ marginTop: 12, padding: '8px 10px', background: 'rgba(255,255,255,0.04)', borderRadius: 8, color: '#9ca3af', fontSize: 11, lineHeight: 1.6 }}>
                 {statusMessage}
               </div>
             </div>
@@ -1144,7 +1390,8 @@ export default function WatchMode({ socket, roomId, onClose }) {
         </>}
 
         {watchSource === 'youtube' && <YouTubeWatchPlayer socket={socket} />}
-      </div>
+        </div>{/* body */}
+      </div>{/* panel */}
     </div>
   );
 }

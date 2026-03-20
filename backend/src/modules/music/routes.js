@@ -8,10 +8,10 @@ router.get('/search', async (req, res) => {
   if (!q?.trim()) return res.json([]);
 
   try {
-    const results = await ytsr(q, { limit: 12 });
+    const results = await ytsr(q, { limit: 20 });
     const videos = results.items
       .filter((item) => item.type === 'video')
-      .slice(0, 10)
+      .slice(0, 15)
       .map((v) => ({
         videoId: v.id,
         title: v.title,
