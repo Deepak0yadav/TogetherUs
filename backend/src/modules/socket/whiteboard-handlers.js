@@ -1,5 +1,10 @@
-const boardStrokesByRoom = new Map();
-const MAX_STROKES_PER_ROOM = 5000;
+const boardScenesByRoom = new Map();
+const boardSceneTouchedAt = new Map();
+const MAX_BOARD_ELEMENTS = 2500;
+const MAX_BOARD_FILES = 24;
+const MAX_SCENE_BYTES = 1_500_000;
+const MAX_SCENES_IN_MEMORY = 300;
+const SCENE_TTL_MS = 6 * 60 * 60 * 1000;
 
 function normalizeBoard(board) {
   if (typeof board !== 'string') return 'whiteboard';
@@ -12,49 +17,120 @@ function getBoardStoreKey(roomId, board) {
   return `${roomId}::${normalizeBoard(board)}`;
 }
 
-function sanitizeStroke(data = {}) {
-  const {
-    x0,
-    y0,
-    x1,
-    y1,
-    color,
-    size,
-  } = data;
+function touchScene(storeKey) {
+  boardSceneTouchedAt.set(storeKey, Date.now());
+}
 
-  const numericValues = [x0, y0, x1, y1];
-  if (!numericValues.every((value) => Number.isFinite(value))) {
+function pruneSceneCache() {
+  const now = Date.now();
+
+  for (const [storeKey, touchedAt] of boardSceneTouchedAt.entries()) {
+    if (now - touchedAt > SCENE_TTL_MS) {
+      boardSceneTouchedAt.delete(storeKey);
+      boardScenesByRoom.delete(storeKey);
+    }
+  }
+
+  if (boardScenesByRoom.size <= MAX_SCENES_IN_MEMORY) {
+    return;
+  }
+
+  const entries = [...boardSceneTouchedAt.entries()].sort((a, b) => a[1] - b[1]);
+  const overflow = boardScenesByRoom.size - MAX_SCENES_IN_MEMORY;
+
+  for (let i = 0; i < overflow && i < entries.length; i += 1) {
+    const [storeKey] = entries[i];
+    boardSceneTouchedAt.delete(storeKey);
+    boardScenesByRoom.delete(storeKey);
+  }
+}
+
+function setRoomScene(roomId, board = 'whiteboard', scene) {
+  const storeKey = getBoardStoreKey(roomId, board);
+  boardScenesByRoom.set(storeKey, scene);
+  touchScene(storeKey);
+  pruneSceneCache();
+}
+
+function sanitizeBoardColor(color) {
+  if (typeof color !== 'string') return '#ffffff';
+  const trimmed = color.trim();
+  if (!trimmed) return '#ffffff';
+  return trimmed.slice(0, 32);
+}
+
+function sanitizeBoardName(name) {
+  if (typeof name !== 'string') return 'Shared Whiteboard';
+  const trimmed = name.trim();
+  if (!trimmed) return 'Shared Whiteboard';
+  return trimmed.slice(0, 80);
+}
+
+function sanitizeScene(scene = {}) {
+  if (!scene || typeof scene !== 'object') {
     return null;
   }
 
-  const safeColor = typeof color === 'string' ? color.trim().slice(0, 32) : '#ffffff';
-  const safeSize = Number.isFinite(size) ? Math.min(Math.max(size, 1), 32) : 3;
+  const elements = Array.isArray(scene.elements)
+    ? scene.elements.slice(0, MAX_BOARD_ELEMENTS)
+    : [];
 
-  return {
-    x0,
-    y0,
-    x1,
-    y1,
-    color: safeColor || '#ffffff',
-    size: safeSize,
+  const files = scene.files && typeof scene.files === 'object'
+    ? Object.fromEntries(Object.entries(scene.files).slice(0, MAX_BOARD_FILES))
+    : {};
+
+  const safeScene = {
+    elements,
+    files,
+    appState: {
+      viewBackgroundColor: sanitizeBoardColor(scene.appState?.viewBackgroundColor),
+      name: sanitizeBoardName(scene.appState?.name),
+    },
   };
+
+  const serialized = JSON.stringify(safeScene);
+  if (serialized.length > MAX_SCENE_BYTES) {
+    return null;
+  }
+
+  return JSON.parse(serialized);
 }
 
-function getRoomStrokes(roomId, board = 'whiteboard') {
+function getRoomScene(roomId, board = 'whiteboard') {
   const storeKey = getBoardStoreKey(roomId, board);
-  if (!boardStrokesByRoom.has(storeKey)) {
-    boardStrokesByRoom.set(storeKey, []);
+  if (!boardScenesByRoom.has(storeKey)) {
+    setRoomScene(roomId, board, {
+      elements: [],
+      files: {},
+      appState: {
+        viewBackgroundColor: '#ffffff',
+        name: 'Shared Whiteboard',
+      },
+    });
+  } else {
+    touchScene(storeKey);
   }
-  return boardStrokesByRoom.get(storeKey);
+  return boardScenesByRoom.get(storeKey);
 }
 
 export function registerWhiteboardHandlers(io, socket) {
   const emitBoardState = (roomId, board = 'whiteboard') => {
     if (!roomId) return;
     const normalizedBoard = normalizeBoard(board);
-    const strokes = boardStrokesByRoom.get(getBoardStoreKey(roomId, normalizedBoard)) || [];
-    socket.emit('load-board', { roomId, board: normalizedBoard, strokes });
+    const scene = getRoomScene(roomId, normalizedBoard);
+    socket.emit('load-board', { roomId, board: normalizedBoard, scene });
   };
+
+  // Open whiteboard UI for everyone in the room when one user opens it.
+  socket.on('whiteboard:open', () => {
+    if (!socket.roomId) return;
+    socket.to(socket.roomId).emit('whiteboard:open');
+  });
+
+  socket.on('whiteboard:close', () => {
+    if (!socket.roomId) return;
+    socket.to(socket.roomId).emit('whiteboard:close');
+  });
 
   socket.on('room:join', (roomId) => {
     emitBoardState(roomId);
@@ -67,25 +143,21 @@ export function registerWhiteboardHandlers(io, socket) {
     emitBoardState(roomId, board);
   });
 
-  socket.on('draw', (payload = {}) => {
+  socket.on('board:scene', (payload = {}) => {
     const roomId = payload.roomId || socket.roomId;
     const board = payload.board || 'whiteboard';
     const normalizedBoard = normalizeBoard(board);
     if (!roomId || socket.roomId !== roomId) return;
 
-    const stroke = sanitizeStroke(payload.data);
-    if (!stroke) return;
+    const scene = sanitizeScene(payload.scene);
+    if (!scene) return;
 
-    const strokes = getRoomStrokes(roomId, normalizedBoard);
-    strokes.push(stroke);
-    if (strokes.length > MAX_STROKES_PER_ROOM) {
-      strokes.shift();
-    }
+    setRoomScene(roomId, normalizedBoard, scene);
 
-    socket.to(roomId).emit('draw', {
+    socket.to(roomId).emit('board:scene', {
       roomId,
       board: normalizedBoard,
-      data: stroke,
+      scene,
     });
   });
 
@@ -95,7 +167,15 @@ export function registerWhiteboardHandlers(io, socket) {
     const normalizedBoard = normalizeBoard(board);
     if (!roomId || socket.roomId !== roomId) return;
 
-    boardStrokesByRoom.set(getBoardStoreKey(roomId, normalizedBoard), []);
+    setRoomScene(roomId, normalizedBoard, {
+      elements: [],
+      files: {},
+      appState: {
+        viewBackgroundColor: '#ffffff',
+        name: 'Shared Whiteboard',
+      },
+    });
+
     io.to(roomId).emit('clear-board', { roomId, board: normalizedBoard });
   });
 }

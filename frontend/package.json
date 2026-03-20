@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@excalidraw/excalidraw": "^0.18.0",
     "buffer": "^6.0.3",
     "firebase": "^12.10.0",
     "framer-motion": "^12.38.0",

@@ -44,6 +44,8 @@ export default function Game({ roomId, layoutJson, socket, character, onFeatureZ
             character: character || { gender: 'male', palette: 'amber' },
             onFeatureZoneChange: typeof onFeatureZoneChange === 'function' ? onFeatureZoneChange : null,
           };
+          // Store character in registry so the scene can always read it, even if init(data) fires before postBoot
+          gameInstance.registry.set('character', sceneData.character);
           let started = false;
           const startScene = (positions = {}) => {
             if (started) return;
@@ -51,6 +53,7 @@ export default function Game({ roomId, layoutJson, socket, character, onFeatureZ
             gameInstance.scene.start('RoomScene', { ...sceneData, positions });
           };
           const applyJoinStateToScene = (positions = {}) => {
+            try { if (!gameInstance.scene) return; } catch { return; }
             const scene = gameInstance.scene.getScene('RoomScene');
             if (!scene?.scene?.isActive?.() || !scene?.myAvatar || !scene?.remoteAvatars) {
               pendingPositionsRef.current = positions;
@@ -134,7 +137,7 @@ export default function Game({ roomId, layoutJson, socket, character, onFeatureZ
       gameRef.current = null;
       window.__phaserGame = null;
     };
-  }, [roomId, user?.id, socket, onFeatureZoneChange]);
+  }, [roomId, user?.id, socket, character?.gender, character?.palette, onFeatureZoneChange]);
 
   return (
     <div

@@ -1,294 +1,362 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Excalidraw, reconcileElements } from "@excalidraw/excalidraw";
+import "@excalidraw/excalidraw/index.css";
 
 const panelStyle = {
-  position: 'fixed',
-  top: 0,
-  left: 0,
-  right: 0,
-  bottom: 0,
+  position: "fixed",
+  inset: 0,
   zIndex: 520,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  background: 'rgba(0,0,0,0.72)',
-  backdropFilter: 'blur(6px)',
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  background: "rgba(0,0,0,0.72)",
+  backdropFilter: "blur(6px)",
 };
 
 const boardShellStyle = {
-  width: '92vw',
-  maxWidth: 1100,
-  background: '#16162a',
-  border: '1px solid rgba(124,58,237,0.28)',
-  borderRadius: 16,
-  boxShadow: '0 14px 60px rgba(0,0,0,0.72)',
-  overflow: 'hidden',
+  width: "94vw",
+  maxWidth: 1320,
+  height: "86vh",
+  background: "#16162a",
+  border: "1px solid rgba(124,58,237,0.28)",
+  borderRadius: 18,
+  boxShadow: "0 14px 60px rgba(0,0,0,0.72)",
+  overflow: "hidden",
+  display: "flex",
+  flexDirection: "column",
 };
 
 const toolbarStyle = {
-  display: 'flex',
-  alignItems: 'center',
+  display: "flex",
+  alignItems: "center",
   gap: 12,
-  padding: '12px 14px',
-  borderBottom: '1px solid rgba(255,255,255,0.08)',
-  background: 'rgba(255,255,255,0.03)',
+  padding: "12px 14px",
+  borderBottom: "1px solid rgba(255,255,255,0.08)",
+  background: "rgba(255,255,255,0.03)",
+  flexShrink: 0,
 };
 
-function drawLine(ctx, { x0, y0, x1, y1, color, size }) {
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y1);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = size;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-  ctx.closePath();
-}
+const boardBodyStyle = {
+  flex: 1,
+  minHeight: 0,
+  background: "#ffffff",
+};
 
-function throttle(fn, delay = 16) {
+const EMPTY_SCENE = {
+  elements: [],
+  files: {},
+  appState: {
+    viewBackgroundColor: "#ffffff",
+    name: "Shared Whiteboard",
+  },
+};
+
+function throttle(fn, delay = 120) {
   let timeoutId = null;
-  let lastArgs = null;
+  let latestArgs = null;
 
   return (...args) => {
-    lastArgs = args;
+    latestArgs = args;
     if (timeoutId) return;
 
     timeoutId = setTimeout(() => {
       timeoutId = null;
-      if (lastArgs) {
-        fn(...lastArgs);
-        lastArgs = null;
+      if (latestArgs) {
+        fn(...latestArgs);
+        latestArgs = null;
       }
     }, delay);
   };
 }
 
-function pointerPosition(event, canvas) {
-  const rect = canvas.getBoundingClientRect();
+function createSceneSignature(scene = EMPTY_SCENE) {
+  const elements = Array.isArray(scene.elements) ? scene.elements : [];
+  const files =
+    scene.files && typeof scene.files === "object" ? scene.files : {};
+  const fileKeys = Object.keys(files).sort();
+
+  const elementPart = elements
+    .map(
+      (element) =>
+        `${element.id}:${element.version}:${element.versionNonce}:${element.isDeleted ? 1 : 0}`,
+    )
+    .join("|");
+
+  const filePart = fileKeys
+    .map((key) => {
+      const file = files[key] || {};
+      return `${key}:${file.version || 0}:${typeof file.dataURL === "string" ? file.dataURL.length : 0}`;
+    })
+    .join("|");
+
+  return [
+    scene.appState?.name || "",
+    scene.appState?.viewBackgroundColor || "",
+    elementPart,
+    filePart,
+  ].join("::");
+}
+
+function buildSharedScene(elements, appState, files, title) {
   return {
-    x: event.clientX - rect.left,
-    y: event.clientY - rect.top,
+    elements: Array.isArray(elements) ? elements : [],
+    files: files && typeof files === "object" ? files : {},
+    appState: {
+      name: appState?.name || title,
+      viewBackgroundColor: appState?.viewBackgroundColor || "#ffffff",
+    },
   };
 }
 
-export default function Whiteboard({ socket, roomId, onClose, boardKey = 'whiteboard', title = 'Shared Whiteboard' }) {
-  const canvasRef = useRef(null);
-  const wrapperRef = useRef(null);
-  const drawingRef = useRef(false);
-  const lastPointRef = useRef({ x: 0, y: 0 });
-  const [color, setColor] = useState('#ff4d6d');
-  const [size, setSize] = useState(4);
+export default function Whiteboard({
+  socket,
+  roomId,
+  onClose,
+  boardKey = "whiteboard",
+  title = "Shared Whiteboard",
+}) {
+  const excalidrawApiRef = useRef(null);
+  const pendingSceneRef = useRef(null);
+  const applyingRemoteSceneRef = useRef(false);
+  const lastSceneSignatureRef = useRef("");
+  const releaseRemoteLockRef = useRef(null);
 
-  const emitDrawThrottled = useMemo(() => {
-    return throttle((payload) => {
-      socket?.emit('draw', {
+  const applyScene = useCallback(
+    (scene, { merge = false, resetHistory = false } = {}) => {
+      const api = excalidrawApiRef.current;
+      if (!api) {
+        pendingSceneRef.current = {
+          scene: scene || EMPTY_SCENE,
+          options: { merge, resetHistory },
+        };
+        return;
+      }
+
+      const nextScene = scene || EMPTY_SCENE;
+      const currentAppState = api.getAppState();
+      const currentFiles = api.getFiles();
+      const localElements = api.getSceneElementsIncludingDeleted();
+
+      const nextElements = merge
+        ? reconcileElements(
+            localElements,
+            nextScene.elements || [],
+            currentAppState,
+          )
+        : nextScene.elements || [];
+
+      const nextFiles = merge
+        ? { ...currentFiles, ...(nextScene.files || {}) }
+        : nextScene.files || {};
+
+      const nextAppState = {
+        viewBackgroundColor:
+          nextScene.appState?.viewBackgroundColor ||
+          currentAppState.viewBackgroundColor ||
+          "#ffffff",
+        name: nextScene.appState?.name || title,
+      };
+
+      if (releaseRemoteLockRef.current) {
+        clearTimeout(releaseRemoteLockRef.current);
+      }
+
+      applyingRemoteSceneRef.current = true;
+      api.updateScene({
+        elements: nextElements,
+        files: nextFiles,
+        appState: nextAppState,
+      });
+
+      if (resetHistory) {
+        api.history.clear();
+      }
+
+      lastSceneSignatureRef.current = createSceneSignature({
+        elements: nextElements,
+        files: nextFiles,
+        appState: nextAppState,
+      });
+
+      releaseRemoteLockRef.current = setTimeout(() => {
+        applyingRemoteSceneRef.current = false;
+        releaseRemoteLockRef.current = null;
+      }, 0);
+    },
+    [title],
+  );
+
+  const emitSceneThrottled = useMemo(() => {
+    return throttle((scene) => {
+      socket?.emit("board:scene", {
         roomId,
         board: boardKey,
-        data: payload,
+        scene,
       });
-    }, 16);
+    }, 120);
   }, [socket, roomId, boardKey]);
 
-  const resizeCanvas = useCallback(() => {
-    const canvas = canvasRef.current;
-    const wrapper = wrapperRef.current;
-    if (!canvas || !wrapper) return;
-
-    const width = Math.floor(wrapper.clientWidth);
-    const height = Math.floor(wrapper.clientHeight);
-    if (canvas.width === width && canvas.height === height) return;
-
-    const oldCanvas = document.createElement('canvas');
-    oldCanvas.width = canvas.width;
-    oldCanvas.height = canvas.height;
-    const oldCtx = oldCanvas.getContext('2d');
-    oldCtx.drawImage(canvas, 0, 0);
-
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(oldCanvas, 0, 0);
-  }, []);
-
   useEffect(() => {
-    resizeCanvas();
-    window.addEventListener('resize', resizeCanvas);
-    return () => window.removeEventListener('resize', resizeCanvas);
-  }, [resizeCanvas]);
+    if (!socket || !roomId) return undefined;
 
-  useEffect(() => {
-    if (!socket || !roomId) return;
-
-    const onDraw = (payload = {}) => {
-      if (payload.roomId !== roomId || payload.board !== boardKey || !payload.data) return;
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      drawLine(ctx, payload.data);
-    };
-
-    const onLoadBoard = (payload = {}) => {
+    const onBoardLoaded = (payload = {}) => {
       if (payload.roomId !== roomId || payload.board !== boardKey) return;
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const strokes = Array.isArray(payload.strokes) ? payload.strokes : [];
-      for (const stroke of strokes) {
-        drawLine(ctx, stroke);
-      }
+      applyScene(payload.scene || EMPTY_SCENE, {
+        merge: false,
+        resetHistory: true,
+      });
     };
 
-    const onClear = (payload = {}) => {
+    const onBoardScene = (payload = {}) => {
+      if (
+        payload.roomId !== roomId ||
+        payload.board !== boardKey ||
+        !payload.scene
+      )
+        return;
+      applyScene(payload.scene, { merge: true });
+    };
+
+    const onBoardCleared = (payload = {}) => {
       if (payload.roomId !== roomId || payload.board !== boardKey) return;
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      applyScene(
+        {
+          ...EMPTY_SCENE,
+          appState: {
+            ...EMPTY_SCENE.appState,
+            name: title,
+          },
+        },
+        { merge: false, resetHistory: true },
+      );
     };
 
-    socket.on('draw', onDraw);
-    socket.on('load-board', onLoadBoard);
-    socket.on('clear-board', onClear);
-    socket.emit('load-board', { roomId, board: boardKey });
+    socket.on("load-board", onBoardLoaded);
+    socket.on("board:scene", onBoardScene);
+    socket.on("clear-board", onBoardCleared);
+    socket.emit("load-board", { roomId, board: boardKey });
 
     return () => {
-      socket.off('draw', onDraw);
-      socket.off('load-board', onLoadBoard);
-      socket.off('clear-board', onClear);
+      socket.off("load-board", onBoardLoaded);
+      socket.off("board:scene", onBoardScene);
+      socket.off("clear-board", onBoardCleared);
     };
-  }, [socket, roomId, boardKey]);
+  }, [applyScene, boardKey, roomId, socket, title]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }, []);
-
-  const onPointerDown = useCallback((event) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    drawingRef.current = true;
-    const point = pointerPosition(event, canvas);
-    lastPointRef.current = point;
-  }, []);
-
-  const onPointerMove = useCallback((event) => {
-    if (!drawingRef.current) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const current = pointerPosition(event, canvas);
-    const previous = lastPointRef.current;
-    const stroke = {
-      x0: previous.x,
-      y0: previous.y,
-      x1: current.x,
-      y1: current.y,
-      color,
-      size,
+    return () => {
+      if (releaseRemoteLockRef.current) {
+        clearTimeout(releaseRemoteLockRef.current);
+      }
+      pendingSceneRef.current = null;
     };
-
-    const ctx = canvas.getContext('2d');
-    drawLine(ctx, stroke);
-    emitDrawThrottled(stroke);
-    lastPointRef.current = current;
-  }, [color, size, emitDrawThrottled]);
-
-  const onPointerUp = useCallback(() => {
-    drawingRef.current = false;
   }, []);
+
+  const handleChange = useCallback(
+    (elements, appState, files) => {
+      if (applyingRemoteSceneRef.current) {
+        return;
+      }
+
+      const scene = buildSharedScene(elements, appState, files, title);
+      const nextSignature = createSceneSignature(scene);
+      if (nextSignature === lastSceneSignatureRef.current) {
+        return;
+      }
+
+      lastSceneSignatureRef.current = nextSignature;
+      emitSceneThrottled(scene);
+    },
+    [emitSceneThrottled, title],
+  );
 
   const clearBoard = useCallback(() => {
-    socket?.emit('clear-board', { roomId, board: boardKey });
-  }, [socket, roomId, boardKey]);
+    applyScene(
+      {
+        ...EMPTY_SCENE,
+        appState: {
+          ...EMPTY_SCENE.appState,
+          name: title,
+        },
+      },
+      { merge: false, resetHistory: true },
+    );
+
+    socket?.emit("clear-board", { roomId, board: boardKey });
+  }, [applyScene, boardKey, roomId, socket, title]);
 
   return (
-    <div style={panelStyle} onClick={(event) => event.target === event.currentTarget && onClose?.()}>
+    <div
+      style={panelStyle}
+      onClick={(event) => event.target === event.currentTarget && onClose?.()}>
       <div style={boardShellStyle}>
         <div style={toolbarStyle}>
-          <strong style={{ color: '#e8e8f0', fontSize: 15 }}>{title}</strong>
+          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <strong style={{ color: "#e8e8f0", fontSize: 15 }}>{title}</strong>
+            <span style={{ color: "#9aa4c3", fontSize: 12 }}>
+              Shared live board for everyone in this room.
+            </span>
+          </div>
 
-          <label style={{ color: '#9aa4c3', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, marginLeft: 16 }}>
-            Color
-            <input
-              type="color"
-              value={color}
-              onChange={(event) => setColor(event.target.value)}
-              style={{ width: 34, height: 26, padding: 0, border: 'none', background: 'transparent' }}
-            />
-          </label>
-
-          <label style={{ color: '#9aa4c3', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
-            Brush
-            <input
-              type="range"
-              min={1}
-              max={20}
-              value={size}
-              onChange={(event) => setSize(Number(event.target.value))}
-            />
-            <span style={{ minWidth: 20, textAlign: 'right' }}>{size}</span>
-          </label>
-
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+          <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
             <button
               onClick={clearBoard}
               style={{
-                background: 'rgba(239,68,68,0.18)',
-                color: '#f87171',
-                border: '1px solid rgba(239,68,68,0.4)',
+                background: "rgba(239,68,68,0.18)",
+                color: "#f87171",
+                border: "1px solid rgba(239,68,68,0.4)",
                 borderRadius: 8,
-                padding: '8px 12px',
-                cursor: 'pointer',
+                padding: "8px 12px",
+                cursor: "pointer",
                 fontWeight: 600,
-              }}
-            >
+              }}>
               Clear Board
             </button>
             <button
               onClick={onClose}
               style={{
-                background: 'rgba(255,255,255,0.08)',
-                color: '#d1d5db',
-                border: '1px solid rgba(255,255,255,0.18)',
+                background: "rgba(255,255,255,0.08)",
+                color: "#d1d5db",
+                border: "1px solid rgba(255,255,255,0.18)",
                 borderRadius: 8,
-                padding: '8px 12px',
-                cursor: 'pointer',
+                padding: "8px 12px",
+                cursor: "pointer",
                 fontWeight: 600,
-              }}
-            >
+              }}>
               Close
             </button>
           </div>
         </div>
 
-        <div
-          ref={wrapperRef}
-          style={{
-            height: '70vh',
-            minHeight: 400,
-            background: '#ffffff',
-            touchAction: 'none',
-          }}
-        >
-          <canvas
-            ref={canvasRef}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
-            onPointerLeave={onPointerUp}
-            style={{ width: '100%', height: '100%', display: 'block', cursor: 'crosshair' }}
+        <div style={boardBodyStyle}>
+          <Excalidraw
+            theme="light"
+            initialData={{
+              ...EMPTY_SCENE,
+              appState: {
+                ...EMPTY_SCENE.appState,
+                name: title,
+              },
+            }}
+            excalidrawAPI={(api) => {
+              excalidrawApiRef.current = api;
+
+              if (api && pendingSceneRef.current) {
+                const pending = pendingSceneRef.current;
+                pendingSceneRef.current = null;
+                applyScene(pending.scene, pending.options);
+              }
+            }}
+            onChange={handleChange}
+            UIOptions={{
+              tools: {
+                image: false,
+              },
+              canvasActions: {
+                loadScene: false,
+                saveToActiveFile: false,
+              },
+            }}
           />
         </div>
       </div>

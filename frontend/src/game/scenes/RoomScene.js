@@ -23,7 +23,7 @@ const SNAPSHOT_SYNC_COOLDOWN_MS = 1200;
 
 class RoomScene extends Phaser.Scene {
   constructor() {
-    super({ key: 'RoomScene' });
+    super({ key: 'RoomScene', active: false });
     this.remoteLerpTimeMs = 90;
     this.lastRemoteMoveAt = 0;
   }
@@ -63,11 +63,16 @@ class RoomScene extends Phaser.Scene {
   create() {
     try {
       const data = this.sceneData || {};
+      // Fallback: if scene auto-started with empty init data, read character from Phaser registry
+      if (!data.character) {
+        data.character = this.game?.registry?.get('character') || { gender: 'male', palette: 'amber' };
+      }
       console.log('[RoomScene] create', {
         roomId: data.roomId,
         myUserId: data.myUserId,
         socketId: data.socket?.id,
         hasInitialPositions: Boolean(data.positions),
+        character: data.character,
       });
       this.remoteAvatars = new Map();
       this.mapData = getTogetherMapData();
@@ -87,6 +92,7 @@ class RoomScene extends Phaser.Scene {
       this.restorePositions(data.positions || {}, { applySelf: true, source: 'join' });
 
       this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
+      this.input.keyboard.removeCapture(Phaser.Input.Keyboard.KeyCodes.SPACE);
       this.interactionManager = new InteractionManager(
         this,
         this.stateMachine,
@@ -110,6 +116,8 @@ class RoomScene extends Phaser.Scene {
       this.avatarWalkFrame = 0;
       this.avatarEmote = null;
       this.currentZone = null;
+      this._pendingZone = null;       // zone being "auditioned" before confirm
+      this._pendingZoneFrames = 0;    // how many consecutive frames in that zone
       this.updatePlayerVisual('down', false);
       this.emitMovementState(0, true);
 
@@ -409,6 +417,7 @@ class RoomScene extends Phaser.Scene {
     const characterGender = this.sceneData?.character?.gender || 'male';
     const spawnZone = (this.mapData.spawnZones || []).find((zone) => zone.gender === characterGender);
     const preferred = this.findSpawnTileFromZone(spawnZone?.tileBounds) || TOGETHER_LAYOUT.spawn;
+    console.log('[RoomScene] findSpawnTile', { characterGender, spawnZoneFound: spawnZone?.id || null, preferred });
     if (this.canMoveTo(preferred.x, preferred.y)) {
       return this.toWorldPoint(preferred.x, preferred.y);
     }
@@ -480,14 +489,46 @@ class RoomScene extends Phaser.Scene {
     const socket = this.sceneData?.socket;
     if (!socket) return;
     const zone = this.getZoneAt(gx, gy);
-    if (zone === this.currentZone) return;
-    if (this.currentZone) {
+
+    // ── Zone LEAVE is immediate ───────────────────────────────────────────────
+    if (zone === null && this.currentZone !== null) {
+      this._pendingZone = null;
+      this._pendingZoneFrames = 0;
       socket.emit('zone:leave', {});
+      this.currentZone = null;
+      return;
     }
+
+    // ── No change ─────────────────────────────────────────────────────────────
+    if (zone === this.currentZone) {
+      // Still inside the same confirmed zone — reset any pending counter
+      this._pendingZone = null;
+      this._pendingZoneFrames = 0;
+      return;
+    }
+
+    // ── Zone ENTER debounce (~0.3 s at 60 fps) ────────────────────────────────
+    // Require 20 consecutive frames in the new zone before confirming entry.
+    // This prevents a single boundary tile touch from firing zone:enter.
+    const ENTER_FRAMES = 30;
+    if (zone !== null) {
+      if (zone === this._pendingZone) {
+        this._pendingZoneFrames += 1;
+        if (this._pendingZoneFrames < ENTER_FRAMES) return; // not confirmed yet
+      } else {
+        // Different new zone — restart counter
+        this._pendingZone = zone;
+        this._pendingZoneFrames = 1;
+        return;
+      }
+    }
+
+    // ── Confirmed: commit the transition ─────────────────────────────────────
+    this._pendingZone = null;
+    this._pendingZoneFrames = 0;
+    if (this.currentZone) socket.emit('zone:leave', {});
     this.currentZone = zone || null;
-    if (zone) {
-      socket.emit('zone:enter', { zone });
-    }
+    if (zone) socket.emit('zone:enter', { zone });
   }
 
   triggerFeatureZone(featureZone) {
@@ -515,6 +556,7 @@ class RoomScene extends Phaser.Scene {
       y: Number(this.myAvatar.y.toFixed(2)),
       direction: this.avatarDirection,
       emote: this.avatarEmote,
+      gender: this.myAvatar.gender || 'male',
     };
     if (!force &&
       this.lastMovePayload &&
@@ -612,7 +654,7 @@ class RoomScene extends Phaser.Scene {
     let avatar = this.remoteAvatars.get(avatarId);
     if (!avatar) {
       avatar = this.createPlayer(payload.x, payload.y, {
-        gender: 'male',
+        gender: payload.gender || 'male',
         palette: 'default',
       });
       this.remoteAvatars.set(avatarId, avatar);
@@ -650,6 +692,7 @@ class RoomScene extends Phaser.Scene {
       avatar.hasNetworkInit = true;
     }
     avatar.lastNetworkAt = Date.now();
+    if (payload.gender) avatar.gender = payload.gender;
     setPlayerDepth(avatar);
 
     const direction = payload.direction || 'down';
@@ -734,6 +777,7 @@ class RoomScene extends Phaser.Scene {
           y: p.y,
           direction: p.direction || 'down',
           emote: p.emote || null,
+          gender: p.gender || 'male',
         }, source);
       }
     });

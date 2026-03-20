@@ -14,7 +14,7 @@ export function registerMovementHandlers(io, socket) {
       }
       return;
     }
-    const { x, y, direction, emote } = payload;
+    const { x, y, direction, emote, gender } = payload;
     if (typeof x !== 'number' || typeof y !== 'number') {
       if (now - lastLogAt > 1500) {
         console.warn('[move] invalid payload', { socketId: socket.id, userId: socket.user?.id, payload });
@@ -30,6 +30,7 @@ export function registerMovementHandlers(io, socket) {
       y,
       direction: direction ?? 'down',
       emote: emote ?? null,
+      gender: gender ?? 'male',
       updatedAt: Date.now(),
     });
     const redis = getRedis();
@@ -44,6 +45,7 @@ export function registerMovementHandlers(io, socket) {
       y,
       direction: direction ?? 'down',
       emote: emote ?? null,
+      gender: gender ?? 'male',
     });
 
     if (now - lastLogAt > 1000) {
