@@ -21,7 +21,7 @@ const config = {
   physics: { default: 'arcade' },
 };
 
-export default function Game({ roomId, layoutJson, socket, character }) {
+export default function Game({ roomId, layoutJson, socket, character, onFeatureZoneChange }) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
   const pendingPositionsRef = useRef(null);
@@ -42,6 +42,7 @@ export default function Game({ roomId, layoutJson, socket, character }) {
             myUserName: user.name || user.email || 'You',
             positions: {},
             character: character || { gender: 'male', palette: 'amber' },
+            onFeatureZoneChange: typeof onFeatureZoneChange === 'function' ? onFeatureZoneChange : null,
           };
           // Store character in registry so the scene can always read it, even if init(data) fires before postBoot
           gameInstance.registry.set('character', sceneData.character);
@@ -136,7 +137,11 @@ export default function Game({ roomId, layoutJson, socket, character }) {
       gameRef.current = null;
       window.__phaserGame = null;
     };
+<<<<<<< HEAD
   }, [roomId, user?.id, socket, character?.gender, character?.palette]);
+=======
+  }, [roomId, user?.id, socket, onFeatureZoneChange]);
+>>>>>>> origin/feature/mayur
 
   return (
     <div

@@ -707,6 +707,7 @@ export default function Apartment() {
             layoutJson={room.layout_json}
             socket={socket}
             character={character}
+            onFeatureZoneChange={(featureZone) => setActiveFeature(featureZone || null)}
           />
         )}
       </div>

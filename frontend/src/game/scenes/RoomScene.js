@@ -533,6 +533,11 @@ class RoomScene extends Phaser.Scene {
 
   triggerFeatureZone(featureZone) {
     if (!featureZone) return;
+    const onFeatureZoneChange = this.sceneData?.onFeatureZoneChange;
+    if (typeof onFeatureZoneChange === 'function') {
+      onFeatureZoneChange(featureZone);
+      return;
+    }
     const socket = this.sceneData?.socket;
     if (socket?._featureZoneCallback) {
       socket._featureZoneCallback(featureZone);
