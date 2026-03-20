@@ -11,6 +11,7 @@ import { registerChatHandlers } from './modules/socket/chat-handlers.js';
 import { registerWhiteboardHandlers } from './modules/socket/whiteboard-handlers.js';
 import { registerAiHandlers } from './modules/socket/ai-handlers.js';
 import { registerWatchTogetherHandlers } from './modules/watch-together/index.js';
+import { registerMusicHandlers } from './modules/socket/music-handlers.js';
 
 let io;
 
@@ -50,6 +51,7 @@ export function initSocket(server) {
     registerWhiteboardHandlers(io, socket);
     registerAiHandlers(io, socket);
     registerWatchTogetherHandlers(io, socket);
+    registerMusicHandlers(io, socket);
 
     socket.on('disconnect', (reason) => {
       console.log('[socket] disconnected', {

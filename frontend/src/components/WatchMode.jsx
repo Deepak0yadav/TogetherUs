@@ -1,5 +1,219 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createSession } from '../api/client';
+
+// ─── YouTube IFrame API loader (shared singleton) ──────────────────────────
+let _ytState = 'idle';
+let _ytCbs = [];
+function loadYouTubeAPI(cb) {
+  if (_ytState === 'ready' && window.YT?.Player) { cb(); return; }
+  _ytCbs.push(cb);
+  if (_ytState === 'loading') return;
+  _ytState = 'loading';
+  window.onYouTubeIframeAPIReady = () => { _ytState = 'ready'; _ytCbs.forEach((f) => f()); _ytCbs = []; };
+  const s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(s);
+}
+
+function parseYouTubeId(input) {
+  if (!input?.trim()) return null;
+  const t = input.trim();
+  const m1 = t.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
+  if (m1) return m1[1];
+  const m2 = t.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+  if (m2) return m2[1];
+  if (/^[a-zA-Z0-9_-]{11}$/.test(t)) return t;
+  return null;
+}
+
+function fmtSec(s) {
+  const t = Math.max(0, Math.floor(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+}
+
+// ─── YouTubeWatchPlayer ────────────────────────────────────────────────────
+function YouTubeWatchPlayer({ socket }) {
+  const divRef = useRef(null);
+  const ytRef = useRef(null);
+  const [ytReady, setYtReady] = useState(false);
+  const [urlInput, setUrlInput] = useState('');
+  const [urlError, setUrlError] = useState('');
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [hasVideo, setHasVideo] = useState(false);
+  const suppressRef = useRef(false);
+
+  // Load YT API
+  useEffect(() => { loadYouTubeAPI(() => setYtReady(true)); }, []);
+
+  // Create player
+  useEffect(() => {
+    if (!ytReady || !divRef.current || ytRef.current) return;
+    ytRef.current = new window.YT.Player(divRef.current, {
+      height: '100%', width: '100%', videoId: '',
+      playerVars: { controls: 0, disablekb: 1, rel: 0, modestbranding: 1 },
+      events: {
+        onReady() {},
+        onStateChange(e) {
+          const { PLAYING, PAUSED, ENDED } = window.YT.PlayerState;
+          if (e.data === PLAYING) { setPlaying(true); setDuration(ytRef.current?.getDuration() || 0); }
+          else if (e.data === PAUSED || e.data === ENDED) setPlaying(false);
+        },
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ytReady]);
+
+  // Poll time
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (ytRef.current?.getCurrentTime) {
+        setCurrentTime(ytRef.current.getCurrentTime() || 0);
+        setDuration(ytRef.current.getDuration() || 0);
+      }
+    }, 500);
+    return () => clearInterval(id);
+  }, []);
+
+  // Socket events
+  useEffect(() => {
+    if (!socket) return;
+    // Sync on mount
+    socket.emit('watch:sync', null, (state) => {
+      if (!state?.url) return;
+      const id = parseYouTubeId(state.url);
+      if (!id || !ytRef.current) return;
+      ytRef.current.loadVideoById({ videoId: id, startSeconds: state.time || 0 });
+      if (!state.playing) ytRef.current.pauseVideo();
+      setHasVideo(true);
+    });
+
+    const onLoad = ({ url }) => {
+      const id = parseYouTubeId(url);
+      if (!id || !ytRef.current) return;
+      ytRef.current.loadVideoById({ videoId: id, startSeconds: 0 });
+      ytRef.current.pauseVideo();
+      setHasVideo(true);
+    };
+    const onPlay = ({ time }) => {
+      if (suppressRef.current) return;
+      ytRef.current?.seekTo?.(time, true);
+      ytRef.current?.playVideo?.();
+    };
+    const onPause = ({ time }) => {
+      if (suppressRef.current) return;
+      ytRef.current?.pauseVideo?.();
+      ytRef.current?.seekTo?.(time, true);
+    };
+    const onSeek = ({ time }) => {
+      if (suppressRef.current) return;
+      ytRef.current?.seekTo?.(time, true);
+    };
+
+    socket.on('watch:load', onLoad);
+    socket.on('watch:play', onPlay);
+    socket.on('watch:pause', onPause);
+    socket.on('watch:seek', onSeek);
+    return () => {
+      socket.off('watch:load', onLoad);
+      socket.off('watch:play', onPlay);
+      socket.off('watch:pause', onPause);
+      socket.off('watch:seek', onSeek);
+    };
+  }, [socket]);
+
+  function suppress(ms = 250) {
+    suppressRef.current = true;
+    setTimeout(() => { suppressRef.current = false; }, ms);
+  }
+
+  function handleLoad() {
+    const id = parseYouTubeId(urlInput);
+    if (!id) { setUrlError('Invalid YouTube URL or video ID'); return; }
+    setUrlError('');
+    const url = `https://www.youtube.com/watch?v=${id}`;
+    socket?.emit('watch:load', { url });
+    ytRef.current?.loadVideoById({ videoId: id, startSeconds: 0 });
+    ytRef.current?.pauseVideo();
+    setHasVideo(true);
+  }
+
+  function handlePlayPause() {
+    if (!ytRef.current || !hasVideo) return;
+    const time = ytRef.current.getCurrentTime?.() || 0;
+    suppress();
+    if (playing) {
+      ytRef.current.pauseVideo();
+      socket?.emit('watch:pause', { time });
+    } else {
+      ytRef.current.playVideo();
+      socket?.emit('watch:play', { time });
+    }
+  }
+
+  function handleSeekBar(e) {
+    const time = parseFloat(e.target.value);
+    suppress();
+    ytRef.current?.seekTo?.(time, true);
+    setCurrentTime(time);
+    socket?.emit('watch:seek', { time });
+  }
+
+  function disablePhaser() { const s = window.__phaserGame?.scene?.getScene?.('RoomScene'); if (s?.input?.keyboard) s.input.keyboard.enabled = false; }
+  function enablePhaser()  { const s = window.__phaserGame?.scene?.getScene?.('RoomScene'); if (s?.input?.keyboard) s.input.keyboard.enabled = true; }
+
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      {/* Player */}
+      <div style={{ background: '#05070d', position: 'relative', paddingTop: '42%', borderRadius: 12, overflow: 'hidden' }}>
+        <div ref={divRef} style={{ position: 'absolute', inset: 0 }} />
+        {!hasVideo && (
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#374151', pointerEvents: 'none' }}>
+            <span style={{ fontSize: 40, marginBottom: 8 }}>▶</span>
+            <span style={{ fontSize: 13 }}>Paste a YouTube URL to start</span>
+          </div>
+        )}
+      </div>
+
+      {/* Seek bar */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span style={{ color: '#6b7280', fontSize: 11, minWidth: 36 }}>{fmtSec(currentTime)}</span>
+        <input type="range" min={0} max={duration || 1} step={0.5} value={currentTime} onChange={handleSeekBar} disabled={!hasVideo}
+          style={{ flex: 1, accentColor: '#7c3aed', cursor: hasVideo ? 'pointer' : 'default', height: 4 }} />
+        <span style={{ color: '#6b7280', fontSize: 11, minWidth: 36, textAlign: 'right' }}>{fmtSec(duration)}</span>
+      </div>
+
+      {/* Play / Pause */}
+      <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <button onClick={handlePlayPause} disabled={!hasVideo} style={{
+          background: hasVideo ? '#7c3aed' : 'rgba(124,58,237,0.25)', border: 'none', borderRadius: '50%',
+          width: 52, height: 52, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          cursor: hasVideo ? 'pointer' : 'not-allowed', fontSize: 20, color: '#fff',
+          boxShadow: hasVideo ? '0 4px 20px rgba(124,58,237,0.4)' : 'none', transition: 'all 0.15s',
+        }}>
+          {playing ? '⏸' : '▶'}
+        </button>
+      </div>
+
+      {/* URL input */}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input type="text" placeholder="Paste YouTube URL or video ID…" value={urlInput}
+          onChange={(e) => { setUrlInput(e.target.value); setUrlError(''); }}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') handleLoad(); }}
+          onFocus={disablePhaser} onBlur={enablePhaser}
+          style={{ flex: 1, background: 'rgba(255,255,255,0.06)', border: `1px solid ${urlError ? 'rgba(239,68,68,0.55)' : 'rgba(255,255,255,0.1)'}`, borderRadius: 10, padding: '10px 14px', color: '#e8e8f0', fontSize: 13, outline: 'none' }} />
+        <button onClick={handleLoad} style={{ background: '#7c3aed', border: 'none', borderRadius: 10, padding: '10px 16px', color: '#fff', fontWeight: 600, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+          Load
+        </button>
+      </div>
+      {urlError && <div style={{ color: '#f87171', fontSize: 12, marginTop: -6 }}>{urlError}</div>}
+      <div style={{ color: '#2d2d3d', fontSize: 11, textAlign: 'center' }}>
+        Sync is command-only · each user streams from their own connection
+      </div>
+    </div>
+  );
+}
 import {
   CONTROL_ACTIONS,
   WATCH_TOGETHER_EVENTS,
@@ -117,6 +331,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
   const [seekSeconds, setSeekSeconds] = useState('');
   const [lastActionLabel, setLastActionLabel] = useState(null);
   const [statusMessage, setStatusMessage] = useState('Join the room and open Netflix in a separate window to start watching together.');
+  const [watchSource, setWatchSource] = useState('netflix');
 
   useEffect(() => {
     hasJoinedRef.current = hasJoined;
@@ -641,9 +856,11 @@ export default function WatchMode({ socket, roomId, onClose }) {
       <div style={panelStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <div>
-            <h3 style={{ color: '#e8e8f0', fontSize: 20, fontWeight: 700, margin: 0 }}>Netflix Watch Together</h3>
+            <h3 style={{ color: '#e8e8f0', fontSize: 20, fontWeight: 700, margin: 0 }}>Watch Together</h3>
             <p style={{ color: '#9ca3af', fontSize: 13, margin: '6px 0 0' }}>
-              Share the Netflix tab with audio, then use the controller tools to sync playback.
+              {watchSource === 'netflix'
+                ? 'Share your Netflix tab with audio and sync playback.'
+                : 'Paste a YouTube link and watch in perfect sync.'}
             </p>
           </div>
           <button
@@ -663,6 +880,25 @@ export default function WatchMode({ socket, roomId, onClose }) {
           </button>
         </div>
 
+        {/* ── Source tabs ──────────────────────────────────────── */}
+        <div style={{ display: 'flex', gap: 6 }}>
+          {[
+            { key: 'netflix', label: '🎬 Netflix' },
+            { key: 'youtube', label: '▶ YouTube' },
+          ].map(({ key, label }) => (
+            <button key={key} onClick={() => setWatchSource(key)} style={{
+              background: watchSource === key ? '#7c3aed' : 'rgba(255,255,255,0.07)',
+              border: `1px solid ${watchSource === key ? '#7c3aed' : 'rgba(255,255,255,0.1)'}`,
+              color: watchSource === key ? '#fff' : '#9ca3af',
+              borderRadius: 8, padding: '6px 18px',
+              fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s',
+            }}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {watchSource === 'netflix' && <>
         {joinError && (
           <div style={{
             background: 'rgba(239,68,68,0.12)',
@@ -905,6 +1141,9 @@ export default function WatchMode({ socket, roomId, onClose }) {
             </div>
           </div>
         </div>
+        </>}
+
+        {watchSource === 'youtube' && <YouTubeWatchPlayer socket={socket} />}
       </div>
     </div>
   );

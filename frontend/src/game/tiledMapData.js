@@ -48,6 +48,12 @@ const FEATURE_ZONE_DEFINITIONS = {
     hintText: 'Press X to Play Together',
     backendZone: null,
   },
+  music: {
+    id: 'music',
+    feature: 'music',
+    hintText: 'Press X to Listen Together',
+    backendZone: null,
+  },
 };
 
 const SPAWN_ZONE_DEFINITIONS = {

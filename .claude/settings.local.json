@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:developers.airconsole.com)",
+      "WebFetch(domain:gamedistribution.com)",
+      "WebFetch(domain:docs.joinplayroom.com)"
+    ]
+  }
+}

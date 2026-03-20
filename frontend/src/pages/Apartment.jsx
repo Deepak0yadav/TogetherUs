@@ -15,6 +15,7 @@ import AIChatPanel from '../components/AIChatPanel';
 const WatchMode = lazy(() => import('../components/WatchMode'));
 const FocusMode = lazy(() => import('../components/FocusMode'));
 const ProximityVideo = lazy(() => import('../components/ProximityVideo'));
+const MusicPlayer = lazy(() => import('../components/MusicPlayer'));
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || 'http://localhost:4001';
 const AUTO_ZONE_FEATURES = {
@@ -70,6 +71,7 @@ export default function Apartment() {
   const [screenShareOpen, setScreenShareOpen] = useState(false);
   const [whiteboardOpen, setWhiteboardOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [musicOpen, setMusicOpen] = useState(false);
   const [studyTool, setStudyTool] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const token = useAuthStore((s) => s.token);
@@ -126,10 +128,13 @@ export default function Apartment() {
       setActiveFeature(featureZone || null);
     };
 
+    sock.on('music:open', () => setMusicOpen(true));
+
     setSocket(sock);
 
     return () => {
       sock.emit('room:leave');
+      sock.off('music:open');
       sock.off('zone:state');
       sock.off('zone:left');
       sock.disconnect();
@@ -149,6 +154,13 @@ export default function Apartment() {
       setStudyTool(null);
     }
   }, [activeFeature?.feature]);
+
+  // When this user opens music via the zone interaction, notify partner
+  useEffect(() => {
+    if (activeFeature?.feature === 'music' && socket) {
+      socket.emit('music:open');
+    }
+  }, [activeFeature?.feature, socket]);
 
   const setMediaStream = useCallback((stream) => { mediaStreamRef.current = stream; }, []);
 
@@ -435,6 +447,12 @@ export default function Apartment() {
         onToggleWhiteboard={() => setWhiteboardOpen((v) => !v)}
         aiOpen={aiOpen}
         onToggleAi={() => setAiOpen((v) => !v)}
+        musicOpen={musicOpen}
+        onToggleMusic={() => {
+          const next = !musicOpen;
+          setMusicOpen(next);
+          if (next) socket?.emit('music:open');
+        }}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
@@ -475,6 +493,9 @@ export default function Apartment() {
         <Suspense fallback={null}>
           {activeFeature?.feature === 'watch' && (
             <WatchMode socket={socket} roomId={room.id} onClose={closeOverlay} />
+          )}
+          {(musicOpen || activeFeature?.feature === 'music') && (
+            <MusicPlayer socket={socket} onClose={() => { setMusicOpen(false); closeOverlay(); }} />
           )}
           {activeFeature?.feature === 'focus' && (
             <FocusMode socket={socket} roomId={room.id} onClose={closeOverlay} />
