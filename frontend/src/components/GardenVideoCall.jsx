@@ -1,0 +1,434 @@
+import { useEffect, useRef, useState, useCallback } from 'react';
+
+const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
+
+// PiP positions the user can snap their mini-video to
+const PIP_POSITIONS = [
+  { bottom: 90, right: 20, label: 'bottom-right' },
+  { bottom: 90, left: 20,  label: 'bottom-left'  },
+  { top: 80,   right: 20,  label: 'top-right'    },
+  { top: 80,   left: 20,   label: 'top-left'     },
+];
+
+export default function GardenVideoCall({ socket, onClose, myName = 'You', partnerName = 'Partner' }) {
+  const localVideoRef  = useRef(null);
+  const remoteVideoRef = useRef(null);
+  const pcRef          = useRef(null);
+  const streamRef      = useRef(null);
+  const remoteStreamRef = useRef(null); // keep remote stream so we can re-attach after mode switch
+
+  const [connected,   setConnected]   = useState(false);
+  const [micOn,       setMicOn]       = useState(true);
+  const [camOn,       setCamOn]       = useState(true);
+  const [error,       setError]       = useState(null);
+  const [fullscreen,  setFullscreen]  = useState(false); // partner video fullscreen
+  const [pipPos,      setPipPos]      = useState(0);     // index into PIP_POSITIONS
+  const [controlsVis, setControlsVis] = useState(true);  // auto-hide controls in fullscreen
+  const hideTimer = useRef(null);
+
+  // Re-attach streams whenever we switch between normal ↔ fullscreen
+  // (React unmounts/remounts video elements on mode change)
+  useEffect(() => {
+    if (localVideoRef.current && streamRef.current) {
+      localVideoRef.current.srcObject = streamRef.current;
+    }
+    if (remoteVideoRef.current && remoteStreamRef.current) {
+      remoteVideoRef.current.srcObject = remoteStreamRef.current;
+    }
+  });
+
+  /* ── Auto-hide controls in fullscreen ── */
+  const showControls = useCallback(() => {
+    setControlsVis(true);
+    clearTimeout(hideTimer.current);
+    if (fullscreen) {
+      hideTimer.current = setTimeout(() => setControlsVis(false), 3000);
+    }
+  }, [fullscreen]);
+
+  useEffect(() => {
+    if (fullscreen) showControls();
+    else { setControlsVis(true); clearTimeout(hideTimer.current); }
+    return () => clearTimeout(hideTimer.current);
+  }, [fullscreen, showControls]);
+
+  /* ── WebRTC ── */
+  const cleanup = useCallback(() => {
+    pcRef.current?.close();
+    pcRef.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setConnected(false);
+  }, []);
+
+  useEffect(() => {
+    if (!socket) return;
+    let mounted = true;
+
+    async function initCall() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        if (!mounted) { stream.getTracks().forEach((t) => t.stop()); return; }
+        streamRef.current = stream;
+        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+
+        const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+        pcRef.current = pc;
+        stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+
+        pc.onicecandidate = (e) => {
+          if (e.candidate) socket.emit('webrtc:ice-candidate', { candidate: e.candidate });
+        };
+        pc.ontrack = (e) => {
+          if (e.streams[0]) {
+            remoteStreamRef.current = e.streams[0];
+            if (remoteVideoRef.current) remoteVideoRef.current.srcObject = e.streams[0];
+            setConnected(true);
+          }
+        };
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') setConnected(false);
+        };
+
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit('webrtc:offer', { offer: pc.localDescription });
+      } catch (e) {
+        if (mounted) setError(e.message || 'Camera/mic access denied');
+      }
+    }
+
+    const onOffer = async ({ offer }) => {
+      try {
+        if (!pcRef.current) return;
+        await pcRef.current.setRemoteDescription(new RTCSessionDescription(offer));
+        const answer = await pcRef.current.createAnswer();
+        await pcRef.current.setLocalDescription(answer);
+        socket.emit('webrtc:answer', { answer: pcRef.current.localDescription });
+      } catch (e) { console.error('[GardenVideoCall] answer', e); }
+    };
+    const onAnswer = async ({ answer }) => {
+      try { if (pcRef.current) await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer)); }
+      catch (e) { console.error('[GardenVideoCall] setRemote', e); }
+    };
+    const onIce = async ({ candidate }) => {
+      try { if (pcRef.current && candidate) await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate)); }
+      catch (e) { console.error('[GardenVideoCall] ice', e); }
+    };
+    const onHangup = () => cleanup();
+
+    socket.on('webrtc:offer',         onOffer);
+    socket.on('webrtc:answer',        onAnswer);
+    socket.on('webrtc:ice-candidate', onIce);
+    socket.on('webrtc:hangup',        onHangup);
+    initCall();
+
+    return () => {
+      mounted = false;
+      socket.off('webrtc:offer',         onOffer);
+      socket.off('webrtc:answer',        onAnswer);
+      socket.off('webrtc:ice-candidate', onIce);
+      socket.off('webrtc:hangup',        onHangup);
+      socket.emit('webrtc:hangup');
+      cleanup();
+    };
+  }, [socket, cleanup]);
+
+  function handleClose() {
+    socket?.emit('webrtc:hangup');
+    cleanup();
+    onClose?.();
+  }
+  function toggleMic() {
+    const t = streamRef.current?.getAudioTracks()[0];
+    if (t) { t.enabled = !t.enabled; setMicOn(t.enabled); }
+  }
+  function toggleCam() {
+    const t = streamRef.current?.getVideoTracks()[0];
+    if (t) { t.enabled = !t.enabled; setCamOn(t.enabled); }
+  }
+  function cyclePipPos() {
+    setPipPos((p) => (p + 1) % PIP_POSITIONS.length);
+  }
+
+  const pip = PIP_POSITIONS[pipPos];
+
+  /* ══════════════════════════════════════════
+     FULLSCREEN MODE — partner fills screen,
+     local video as draggable PiP mini-player
+  ══════════════════════════════════════════ */
+  if (fullscreen) {
+    return (
+      <div
+        style={fs.root}
+        onMouseMove={showControls}
+        onClick={showControls}
+      >
+        {/* Partner — full screen */}
+        <video ref={remoteVideoRef} autoPlay playsInline style={fs.remoteVideo} />
+
+        {!connected && (
+          <div style={fs.waitOverlay}>
+            <span style={{ fontSize: 48 }}>🌸</span>
+            <span style={{ color: '#9ca3af', fontSize: 16, marginTop: 8 }}>Waiting for {partnerName}…</span>
+          </div>
+        )}
+
+        {/* Partner name tag */}
+        <div style={fs.partnerTag}>{partnerName}</div>
+
+        {/* ── PiP mini local video ── */}
+        <div style={{ ...fs.pip, ...pip }}>
+          {/* drag-to-corner button */}
+          <button onClick={cyclePipPos} style={fs.pipMoveBtn} title="Move to next corner">⤡</button>
+
+          <video ref={localVideoRef} autoPlay playsInline muted style={fs.pipVideo} />
+
+          {!camOn && (
+            <div style={fs.pipCamOff}>🚫</div>
+          )}
+
+          <div style={fs.pipNameTag}>
+            {myName} <span style={{ opacity: 0.6, fontSize: 9 }}>(you)</span>
+          </div>
+
+          {/* Expand back to side-by-side */}
+          <button
+            onClick={() => setFullscreen(false)}
+            style={fs.pipExpandBtn}
+            title="Exit fullscreen"
+          >⊡</button>
+        </div>
+
+        {/* ── Floating controls (auto-hide) ── */}
+        <div style={{ ...fs.controls, opacity: controlsVis ? 1 : 0, pointerEvents: controlsVis ? 'auto' : 'none' }}>
+          <div style={fs.statusDot(connected)} />
+          <span style={fs.statusText}>{connected ? 'Connected' : 'Waiting…'}</span>
+          <div style={fs.divider} />
+          <CtrlBtn active={micOn} offColor onClick={toggleMic}>{micOn ? '🎤' : '🔇'}</CtrlBtn>
+          <CtrlBtn active={camOn} offColor onClick={toggleCam}>{camOn ? '📷' : '🚫'}</CtrlBtn>
+          <CtrlBtn red onClick={handleClose}>📵 End</CtrlBtn>
+        </div>
+      </div>
+    );
+  }
+
+  /* ══════════════════════════════════════════
+     NORMAL MODE — side-by-side
+  ══════════════════════════════════════════ */
+  return (
+    <div style={s.overlay}>
+      {/* Header */}
+      <div style={s.header}>
+        <div style={s.headerLeft}>
+          <span style={{ fontSize: 20 }}>🌿</span>
+          <span style={s.title}>Garden Video Call</span>
+        </div>
+        <div style={s.headerRight}>
+          <div style={{ ...s.dot, background: connected ? '#4ade80' : '#fbbf24', boxShadow: `0 0 6px ${connected ? '#4ade80' : '#fbbf24'}` }} />
+          <span style={s.status}>{error ? 'Error' : connected ? 'Connected' : 'Waiting...'}</span>
+        </div>
+      </div>
+
+      {error && <div style={s.errorBanner}>{error}</div>}
+
+      {/* Videos */}
+      <div style={s.videoRow}>
+        {/* Remote — partner */}
+        <div style={s.videoBox}>
+          <video ref={remoteVideoRef} autoPlay playsInline style={s.video} />
+          {!connected && (
+            <div style={s.placeholder}>
+              <span style={{ fontSize: 32 }}>🌸</span>
+              <span style={s.waitingText}>Waiting for {partnerName}…</span>
+            </div>
+          )}
+          <div style={s.nameTag}>{partnerName}</div>
+
+          {/* Fullscreen expand button */}
+          <button
+            onClick={() => setFullscreen(true)}
+            style={s.expandBtn}
+            title="Fullscreen partner video"
+          >
+            ⛶
+          </button>
+        </div>
+
+        {/* Local — you */}
+        <div style={s.videoBox}>
+          <video ref={localVideoRef} autoPlay playsInline muted style={s.video} />
+          {!camOn && (
+            <div style={s.placeholder}>
+              <span style={{ fontSize: 32 }}>🚫</span>
+              <span style={s.waitingText}>Camera off</span>
+            </div>
+          )}
+          <div style={{ ...s.nameTag, background: 'rgba(74,222,128,0.18)', border: '1px solid rgba(74,222,128,0.3)' }}>
+            {myName} <span style={{ fontSize: 10, opacity: 0.7 }}>(you)</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Controls */}
+      <div style={s.controls}>
+        <CtrlBtn active={micOn}  onClick={toggleMic}>{micOn ? '🎤' : '🔇'}</CtrlBtn>
+        <CtrlBtn active={camOn}  onClick={toggleCam}>{camOn ? '📷' : '🚫'}</CtrlBtn>
+        <CtrlBtn red             onClick={handleClose}>📵 End</CtrlBtn>
+      </div>
+    </div>
+  );
+}
+
+/* ── Small reusable button ── */
+function CtrlBtn({ children, onClick, active = true, red = false }) {
+  return (
+    <button
+      onClick={onClick}
+      style={{
+        background: red ? 'rgba(239,68,68,0.22)' : active ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.18)',
+        border: `1px solid ${red ? 'rgba(239,68,68,0.4)' : active ? 'rgba(255,255,255,0.12)' : 'rgba(239,68,68,0.35)'}`,
+        borderRadius: 10,
+        color: red || !active ? '#f87171' : '#e2e8f0',
+        padding: '8px 16px',
+        fontSize: 15,
+        cursor: 'pointer',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        fontWeight: red ? 600 : 400,
+        transition: 'opacity 0.2s',
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/* ══ Normal-mode styles ══ */
+const s = {
+  overlay: {
+    position: 'fixed', inset: 0, zIndex: 600,
+    background: 'rgba(5,15,10,0.92)',
+    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+    gap: 20, backdropFilter: 'blur(6px)',
+  },
+  header: {
+    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+    width: '100%', maxWidth: 860, padding: '0 8px',
+  },
+  headerLeft:  { display: 'flex', alignItems: 'center', gap: 8 },
+  title:       { color: '#d1fae5', fontWeight: 700, fontSize: 18, letterSpacing: 0.3 },
+  headerRight: { display: 'flex', alignItems: 'center', gap: 8 },
+  dot:         { width: 9, height: 9, borderRadius: '50%' },
+  status:      { color: '#6b7280', fontSize: 12 },
+  errorBanner: {
+    background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.35)',
+    color: '#f87171', borderRadius: 10, padding: '8px 16px', fontSize: 13,
+    maxWidth: 860, width: '100%',
+  },
+  videoRow: { display: 'flex', gap: 16, width: '100%', maxWidth: 860 },
+  videoBox: {
+    flex: 1, position: 'relative', aspectRatio: '16 / 9',
+    background: '#0a1a12', borderRadius: 14, overflow: 'hidden',
+    border: '1px solid rgba(74,222,128,0.2)',
+    boxShadow: '0 4px 24px rgba(0,0,0,0.5)',
+  },
+  video: { width: '100%', height: '100%', objectFit: 'cover', display: 'block' },
+  placeholder: {
+    position: 'absolute', inset: 0,
+    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+    gap: 10, background: '#0a1a12',
+  },
+  waitingText: { color: '#6b7280', fontSize: 13 },
+  nameTag: {
+    position: 'absolute', bottom: 10, left: 10,
+    background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.1)',
+    color: '#e2e8f0', fontSize: 12, fontWeight: 600,
+    padding: '3px 10px', borderRadius: 20, backdropFilter: 'blur(4px)',
+  },
+  expandBtn: {
+    position: 'absolute', top: 8, right: 8,
+    background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.15)',
+    borderRadius: 8, color: '#e2e8f0', fontSize: 18,
+    width: 34, height: 34, cursor: 'pointer', display: 'flex',
+    alignItems: 'center', justifyContent: 'center',
+    backdropFilter: 'blur(4px)', transition: 'background 0.15s',
+  },
+  controls: { display: 'flex', gap: 12 },
+};
+
+/* ══ Fullscreen-mode styles ══ */
+const fs = {
+  root: {
+    position: 'fixed', inset: 0, zIndex: 700,
+    background: '#000', cursor: 'default',
+  },
+  remoteVideo: {
+    width: '100%', height: '100%', objectFit: 'cover', display: 'block',
+  },
+  waitOverlay: {
+    position: 'absolute', inset: 0,
+    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+    background: '#050f0a',
+  },
+  partnerTag: {
+    position: 'absolute', top: 16, left: 16,
+    background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.12)',
+    color: '#e2e8f0', fontSize: 13, fontWeight: 600,
+    padding: '4px 14px', borderRadius: 20, backdropFilter: 'blur(4px)',
+  },
+  /* PiP container — position comes from PIP_POSITIONS[pipPos] */
+  pip: {
+    position: 'fixed',
+    width: 200, aspectRatio: '16/9',
+    borderRadius: 12, overflow: 'hidden',
+    border: '2px solid rgba(74,222,128,0.4)',
+    boxShadow: '0 4px 20px rgba(0,0,0,0.7)',
+    background: '#0a1a12',
+    zIndex: 710,
+    transition: 'top 0.25s, bottom 0.25s, left 0.25s, right 0.25s',
+  },
+  pipVideo: { width: '100%', height: '100%', objectFit: 'cover', display: 'block' },
+  pipCamOff: {
+    position: 'absolute', inset: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: '#0a1a12', fontSize: 24,
+  },
+  pipNameTag: {
+    position: 'absolute', bottom: 5, left: 6,
+    background: 'rgba(0,0,0,0.6)', color: '#e2e8f0',
+    fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 10,
+  },
+  pipMoveBtn: {
+    position: 'absolute', top: 4, left: 4, zIndex: 720,
+    background: 'rgba(0,0,0,0.6)', border: 'none',
+    borderRadius: 6, color: '#e2e8f0', fontSize: 13,
+    width: 22, height: 22, cursor: 'pointer',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+  },
+  pipExpandBtn: {
+    position: 'absolute', top: 4, right: 4, zIndex: 720,
+    background: 'rgba(0,0,0,0.6)', border: 'none',
+    borderRadius: 6, color: '#e2e8f0', fontSize: 13,
+    width: 22, height: 22, cursor: 'pointer',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+  },
+  controls: {
+    position: 'fixed', bottom: 28, left: '50%', transform: 'translateX(-50%)',
+    display: 'flex', alignItems: 'center', gap: 10,
+    background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)',
+    border: '1px solid rgba(255,255,255,0.1)',
+    borderRadius: 40, padding: '8px 20px',
+    transition: 'opacity 0.3s',
+    zIndex: 720,
+  },
+  statusDot: (connected) => ({
+    width: 8, height: 8, borderRadius: '50%',
+    background: connected ? '#4ade80' : '#fbbf24',
+    boxShadow: `0 0 6px ${connected ? '#4ade80' : '#fbbf24'}`,
+    flexShrink: 0,
+  }),
+  statusText: { color: '#9ca3af', fontSize: 12, marginRight: 4 },
+  divider: { width: 1, height: 22, background: 'rgba(255,255,255,0.15)', margin: '0 4px' },
+};
