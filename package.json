@@ -2,6 +2,9 @@
   "name": "togetheros",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": "20.x"
+  },
   "description": "A Persistent Virtual Home for Long-Distance Couples",
   "workspaces": [
     "backend",
