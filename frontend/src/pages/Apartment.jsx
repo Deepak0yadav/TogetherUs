@@ -180,8 +180,9 @@ export default function Apartment() {
         return null;
       });
     });
-    sock._featureZoneCallback = (featureZone) => {
-      setActiveFeature(featureZone || null);
+    sock._zoneCallback = (zone) => {
+      if (zone && ZONE_MODE_MAP[zone]) setActiveZone(zone);
+      else setActiveZone(null);
     };
 
     sock.on("music:open", () => setMusicOpen(true));
