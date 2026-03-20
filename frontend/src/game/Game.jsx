@@ -1,16 +1,16 @@
-import { useEffect, useRef } from 'react';
-import Phaser from 'phaser';
-import RoomScene from './scenes/RoomScene';
-import { useAuthStore } from '../store/authStore';
+import { useEffect, useRef } from "react";
+import Phaser from "phaser";
+import RoomScene from "./scenes/RoomScene";
+import { useAuthStore } from "../store/authStore";
 
-const GAME_W = 1216;  // 38 tiles × 32px
-const GAME_H = 768;   // 24 tiles × 32px
+const GAME_W = 1216; // 38 tiles × 32px
+const GAME_H = 768; // 24 tiles × 32px
 const config = {
   type: Phaser.AUTO,
-  parent: 'phaser-container',
+  parent: "phaser-container",
   pixelArt: true,
   roundPixels: true,
-  backgroundColor: '#1a1d28',
+  backgroundColor: "#1a1d28",
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
@@ -18,10 +18,16 @@ const config = {
     height: GAME_H,
   },
   scene: [RoomScene],
-  physics: { default: 'arcade' },
+  physics: { default: "arcade" },
 };
 
-export default function Game({ roomId, layoutJson, socket, character, onFeatureZoneChange }) {
+export default function Game({
+  roomId,
+  layoutJson,
+  socket,
+  character,
+  onFeatureZoneChange,
+}) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
   const pendingPositionsRef = useRef(null);
@@ -29,33 +35,49 @@ export default function Game({ roomId, layoutJson, socket, character, onFeatureZ
 
   useEffect(() => {
     if (!containerRef.current || !roomId || !user?.id) return;
-    console.log('[Game] boot', { roomId, userId: user.id, hasSocket: Boolean(socket), socketConnected: Boolean(socket?.connected) });
+    console.log("[Game] boot", {
+      roomId,
+      userId: user.id,
+      hasSocket: Boolean(socket),
+      socketConnected: Boolean(socket?.connected),
+    });
     const game = new Phaser.Game({
       ...config,
       callbacks: {
         postBoot: (gameInstance) => {
           const sceneData = {
-            layout: layoutJson || { furniture: [], theme: 'day' },
+            layout: layoutJson || { furniture: [], theme: "day" },
             socket: socket || null,
             roomId,
             myUserId: user.id,
-            myUserName: user.name || user.email || 'You',
+            myUserName: user.name || user.email || "You",
             positions: {},
-            character: character || { gender: 'male', palette: 'amber' },
-            onFeatureZoneChange: typeof onFeatureZoneChange === 'function' ? onFeatureZoneChange : null,
+            character: character || { gender: "male", palette: "amber" },
+            onFeatureZoneChange:
+              typeof onFeatureZoneChange === "function"
+                ? onFeatureZoneChange
+                : null,
           };
           // Store character in registry so the scene can always read it, even if init(data) fires before postBoot
-          gameInstance.registry.set('character', sceneData.character);
+          gameInstance.registry.set("character", sceneData.character);
           let started = false;
           const startScene = (positions = {}) => {
             if (started) return;
             started = true;
-            gameInstance.scene.start('RoomScene', { ...sceneData, positions });
+            gameInstance.scene.start("RoomScene", { ...sceneData, positions });
           };
           const applyJoinStateToScene = (positions = {}) => {
-            try { if (!gameInstance.scene) return; } catch { return; }
-            const scene = gameInstance.scene.getScene('RoomScene');
-            if (!scene?.scene?.isActive?.() || !scene?.myAvatar || !scene?.remoteAvatars) {
+            try {
+              if (!gameInstance.scene) return;
+            } catch {
+              return;
+            }
+            const scene = gameInstance.scene.getScene("RoomScene");
+            if (
+              !scene?.scene?.isActive?.() ||
+              !scene?.myAvatar ||
+              !scene?.remoteAvatars
+            ) {
               pendingPositionsRef.current = positions;
               if (scene?.events && !scene._pendingJoinRestoreHooked) {
                 scene._pendingJoinRestoreHooked = true;
@@ -69,7 +91,10 @@ export default function Game({ roomId, layoutJson, socket, character, onFeatureZ
                     scene.sceneData.myUserId = user.id;
                   }
                   scene.bindSocketEvents?.();
-                  scene.restorePositions?.(latestPositions, { applySelf: true, source: 'join' });
+                  scene.restorePositions?.(latestPositions, {
+                    applySelf: true,
+                    source: "join",
+                  });
                   scene.emitMovementState?.(Date.now(), true);
                 });
               }
@@ -82,20 +107,32 @@ export default function Game({ roomId, layoutJson, socket, character, onFeatureZ
               scene.sceneData.myUserId = user.id;
             }
             scene.bindSocketEvents?.();
-            scene.restorePositions?.(positions, { applySelf: true, source: 'join' });
+            scene.restorePositions?.(positions, {
+              applySelf: true,
+              source: "join",
+            });
             scene.emitMovementState?.(Date.now(), true);
           };
           startScene({});
           let fallbackId;
           const joinRoom = () => {
-            console.log('[Game] room:join emit', { roomId, socketId: socket?.id, connected: socket?.connected });
-            socket.emit('room:join', roomId, onJoin);
+            console.log("[Game] room:join emit", {
+              roomId,
+              socketId: socket?.id,
+              connected: socket?.connected,
+            });
+            socket.emit("room:join", roomId, onJoin);
           };
           const onJoin = (res) => {
             if (fallbackId) clearTimeout(fallbackId);
-            if (res?.error) console.error('[Game] room:join error', { roomId, socketId: socket?.id, error: res.error });
+            if (res?.error)
+              console.error("[Game] room:join error", {
+                roomId,
+                socketId: socket?.id,
+                error: res.error,
+              });
             else {
-              console.log('[Game] room:join ack', {
+              console.log("[Game] room:join ack", {
                 roomId,
                 socketId: socket?.id,
                 positionEntries: Object.keys(res?.positions || {}).length,
@@ -108,9 +145,13 @@ export default function Game({ roomId, layoutJson, socket, character, onFeatureZ
             }
           };
           if (socket) {
-            socket.on('connect', joinRoom);
-            socket.on('disconnect', (reason) => {
-              console.warn('[Game] socket disconnected', { roomId, socketId: socket?.id, reason });
+            socket.on("connect", joinRoom);
+            socket.on("disconnect", (reason) => {
+              console.warn("[Game] socket disconnected", {
+                roomId,
+                socketId: socket?.id,
+                reason,
+              });
             });
             if (socket.connected) {
               joinRoom();
@@ -119,10 +160,10 @@ export default function Game({ roomId, layoutJson, socket, character, onFeatureZ
           fallbackId = setTimeout(() => {
             if (!started) startScene({});
           }, 2500);
-          gameInstance.events.once('destroy', () => {
+          gameInstance.events.once("destroy", () => {
             if (fallbackId) clearTimeout(fallbackId);
             if (socket) {
-              socket.off('connect', joinRoom);
+              socket.off("connect", joinRoom);
             }
           });
         },
@@ -131,24 +172,24 @@ export default function Game({ roomId, layoutJson, socket, character, onFeatureZ
     gameRef.current = game;
     window.__phaserGame = game;
     return () => {
-      console.log('[Game] destroy', { roomId, userId: user?.id });
+      console.log("[Game] destroy", { roomId, userId: user?.id });
       pendingPositionsRef.current = null;
       game.destroy(true);
       gameRef.current = null;
       window.__phaserGame = null;
     };
-  }, [roomId, user?.id, socket, character?.gender, character?.palette, onFeatureZoneChange]);
+  }, [roomId, user?.id, socket, character, onFeatureZoneChange]);
 
   return (
     <div
       id="phaser-container"
       ref={containerRef}
       style={{
-        width: '100%',
-        height: '100%',
+        width: "100%",
+        height: "100%",
         minHeight: 300,
-        background: '#1a1d28',
-        position: 'absolute',
+        background: "#1a1d28",
+        position: "absolute",
         inset: 0,
       }}
     />

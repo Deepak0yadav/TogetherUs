@@ -107,6 +107,17 @@ export class InteractionManager {
     return key && Phaser.Input.Keyboard.JustDown(key);
   }
 
+  hasDirectionalInput() {
+    const cursors = this.scene?.movementController?.cursors;
+    if (!cursors) return false;
+    return Boolean(
+      cursors.left?.isDown ||
+      cursors.right?.isDown ||
+      cursors.up?.isDown ||
+      cursors.down?.isDown
+    );
+  }
+
   /**
    * Update: detect zone, show hint or trigger interaction.
    * @returns {{ inZone: boolean, object: object|null, shouldLock: boolean, position?: number[], tweenOutThenCloseDoor?: boolean, safeTile?: { gx: number, gy: number }, doorData?: object }}
@@ -120,6 +131,11 @@ export class InteractionManager {
     if (isInteracting) {
       this.showHint('Press X to get up');
       if (this.isInteractKeyDown()) {
+        this.stateMachine.enterIdle();
+        this.hideHint();
+        return { inZone: false, object: null, shouldLock: false };
+      }
+      if (this.hasDirectionalInput()) {
         this.stateMachine.enterIdle();
         this.hideHint();
         return { inZone: false, object: null, shouldLock: false };

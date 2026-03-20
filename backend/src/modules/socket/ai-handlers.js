@@ -136,6 +136,7 @@ export function registerAiHandlers(io, socket) {
   }
 
   socket.on('ai:history', (payload = {}, cb) => {
+    payload = payload || {};
     const roomId = payload.roomId || socket.roomId;
     if (!roomId || socket.roomId !== roomId) {
       return cb?.({ error: 'Not in room' });
@@ -149,6 +150,7 @@ export function registerAiHandlers(io, socket) {
   });
 
   socket.on('ai:prompt', async (payload = {}, cb) => {
+    payload = payload || {};
     const roomId = payload.roomId || socket.roomId;
     if (!roomId || socket.roomId !== roomId) {
       return cb?.({ error: 'Not in room' });

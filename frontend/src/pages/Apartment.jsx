@@ -18,6 +18,7 @@ import Game from "../game/Game";
 import GameHUD from "../components/GameHUD";
 import CharacterSelect from "../components/CharacterSelect";
 import ChatPanel from "../components/ChatPanel";
+import AIChatPanel from "../components/AIChatPanel";
 import EmojiReactions from "../components/EmojiReactions";
 import ScreenShare from "../components/ScreenShare";
 import SettingsPanel from "../components/SettingsPanel";
@@ -126,10 +127,23 @@ export default function Apartment() {
   const [screenShareOpen, setScreenShareOpen] = useState(false);
   const [whiteboardOpen, setWhiteboardOpen] = useState(false);
   const [musicOpen, setMusicOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [studyTool, setStudyTool] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
+
+  const focusGameCanvas = useCallback(() => {
+    // Keep keyboard controls responsive after closing overlays.
+    const canvas = document.querySelector("#phaser-container canvas");
+    if (!canvas) return;
+    if (!canvas.hasAttribute("tabindex")) canvas.setAttribute("tabindex", "-1");
+    canvas.focus();
+  }, []);
+
+  const handleFeatureZoneChange = useCallback((featureZone) => {
+    setActiveFeature(featureZone || null);
+  }, []);
 
   useEffect(() => {
     if (!room?.id || !token) return;
@@ -177,8 +191,9 @@ export default function Apartment() {
       if (!user?.id || data?.userId !== user.id) return;
       setLocalZone(null);
       setActiveFeature((current) => {
-        if (current?.source !== 'zone') return current;
-        if (current.feature === 'watch' || current.feature === 'games') return current;
+        if (current?.source !== "zone") return current;
+        if (current.feature === "watch" || current.feature === "games")
+          return current;
         return null;
       });
     });
@@ -187,43 +202,59 @@ export default function Apartment() {
       else setActiveZone(null);
     };
 
-    sock.on('music:open', () => setMusicOpen(true));
+    sock.on("music:open", () => setMusicOpen(true));
 
     // ── Feature open/close sync ──────────────────────────────────────────────
-    sock.on('feature:open', ({ feature, studyTool: tool, zone: featureZone } = {}) => {
-      // HUD features: always open on partner
-      if (feature === 'music') { setMusicOpen(true); return; }
-      if (feature === 'whiteboard') { setWhiteboardOpen(true); return; }
-      if (feature === 'ai') { setAiOpen(true); return; }
+    sock.on(
+      "feature:open",
+      ({ feature, studyTool: tool, zone: featureZone } = {}) => {
+        // HUD features: always open on partner
+        if (feature === "music") {
+          setMusicOpen(true);
+          return;
+        }
+        if (feature === "whiteboard") {
+          setWhiteboardOpen(true);
+          return;
+        }
+        if (feature === "ai") {
+          setAiOpen(true);
+          return;
+        }
 
-      // Zone features: only open/sync if the local user is confirmed inside the same zone
-      // This prevents the wall-approach false trigger from spreading to the partner
-      if (feature === 'study' && tool) {
-        setActiveFeature((current) => {
-          if (current?.feature !== 'study') return current;
-          setStudyTool(tool);
-          return current;
-        });
-        return;
-      }
-      if (featureZone) {
-        // Open zone overlay only if local user is already in that zone
-        setLocalZone((lz) => {
-          if (lz !== featureZone) return lz; // not in zone — ignore
-          const feat = AUTO_ZONE_FEATURES[featureZone];
-          if (feat) {
-            setActiveFeature((current) => {
-              if (current?.feature === feat.feature && current?.source === 'zone') return current;
-              return { ...feat, source: 'remote' };
-            });
-          }
-          return lz;
-        });
-      }
-    });
+        // Zone features: only open/sync if the local user is confirmed inside the same zone
+        // This prevents the wall-approach false trigger from spreading to the partner
+        if (feature === "study" && tool) {
+          setActiveFeature((current) => {
+            if (current?.feature !== "study") return current;
+            setStudyTool(tool);
+            return current;
+          });
+          return;
+        }
+        if (featureZone) {
+          // Open zone overlay only if local user is already in that zone
+          setLocalZone((lz) => {
+            if (lz !== featureZone) return lz; // not in zone — ignore
+            const feat = AUTO_ZONE_FEATURES[featureZone];
+            if (feat) {
+              setActiveFeature((current) => {
+                if (
+                  current?.feature === feat.feature &&
+                  current?.source === "zone"
+                )
+                  return current;
+                return { ...feat, source: "remote" };
+              });
+            }
+            return lz;
+          });
+        }
+      },
+    );
 
-    sock.on('feature:close', ({ scope } = {}) => {
-      if (scope === 'hud') {
+    sock.on("feature:close", ({ scope } = {}) => {
+      if (scope === "hud") {
         // Only close HUD features — zone overlays are controlled by zone events
         setMusicOpen(false);
         setWhiteboardOpen(false);
@@ -242,12 +273,12 @@ export default function Apartment() {
     setSocket(sock);
 
     return () => {
-      sock.emit('room:leave');
-      sock.off('music:open');
-      sock.off('feature:open');
-      sock.off('feature:close');
-      sock.off('zone:state');
-      sock.off('zone:left');
+      sock.emit("room:leave");
+      sock.off("music:open");
+      sock.off("feature:open");
+      sock.off("feature:close");
+      sock.off("zone:state");
+      sock.off("zone:left");
       sock.disconnect();
       setSocket(null);
       setActiveFeature(null);
@@ -258,8 +289,9 @@ export default function Apartment() {
     setActiveFeature(null);
     setStudyTool(null);
     setScreenShareOpen(false);
-    socket?.emit('feature:close', {}); // full close — partner should also close zone overlay
-  }, [socket]);
+    socket?.emit("feature:close", {}); // full close — partner should also close zone overlay
+    requestAnimationFrame(focusGameCanvas);
+  }, [focusGameCanvas, socket]);
 
   useEffect(() => {
     if (activeFeature?.feature !== "study") {
@@ -270,15 +302,15 @@ export default function Apartment() {
   // When this user's zone feature changes, tell partner so they can mirror it
   // (only emits if local user is confirmed inside a zone; partner checks their own localZone before opening)
   useEffect(() => {
-    if (!socket || !activeFeature || activeFeature.source === 'remote') return;
-    if (activeFeature.feature === 'music') {
-      socket.emit('music:open'); // legacy
+    if (!socket || !activeFeature || activeFeature.source === "remote") return;
+    if (activeFeature.feature === "music") {
+      socket.emit("music:open"); // legacy
       // music zone doesn't have a zone id — handled via music:open only
       return;
     }
     const zone = activeFeature.zone || localZone;
-    if (zone && activeFeature.source === 'zone') {
-      socket.emit('feature:open', {
+    if (zone && activeFeature.source === "zone") {
+      socket.emit("feature:open", {
         feature: activeFeature.feature,
         zone,
         studyTool: studyTool || null,
@@ -645,25 +677,25 @@ export default function Apartment() {
         onToggleWhiteboard={() => {
           const next = !whiteboardOpen;
           setWhiteboardOpen(next);
-          if (next) socket?.emit('feature:open', { feature: 'whiteboard' });
-          else socket?.emit('feature:close', { scope: 'hud' });
+          if (next) socket?.emit("feature:open", { feature: "whiteboard" });
+          else socket?.emit("feature:close", { scope: "hud" });
         }}
         aiOpen={aiOpen}
         onToggleAi={() => {
           const next = !aiOpen;
           setAiOpen(next);
-          if (next) socket?.emit('feature:open', { feature: 'ai' });
-          else socket?.emit('feature:close', { scope: 'hud' });
+          if (next) socket?.emit("feature:open", { feature: "ai" });
+          else socket?.emit("feature:close", { scope: "hud" });
         }}
         musicOpen={musicOpen}
         onToggleMusic={() => {
           const next = !musicOpen;
           setMusicOpen(next);
           if (next) {
-            socket?.emit('music:open');
-            socket?.emit('feature:open', { feature: 'music' });
+            socket?.emit("music:open");
+            socket?.emit("feature:open", { feature: "music" });
           } else {
-            socket?.emit('feature:close', { scope: 'hud' });
+            socket?.emit("feature:close", { scope: "hud" });
           }
         }}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -707,7 +739,7 @@ export default function Apartment() {
             layoutJson={room.layout_json}
             socket={socket}
             character={character}
-            onFeatureZoneChange={(featureZone) => setActiveFeature(featureZone || null)}
+            onFeatureZoneChange={handleFeatureZoneChange}
           />
         )}
       </div>
@@ -721,8 +753,15 @@ export default function Apartment() {
               onClose={closeOverlay}
             />
           )}
-          {(musicOpen || activeFeature?.feature === 'music') && (
-            <MusicPlayer socket={socket} onClose={() => { setMusicOpen(false); closeOverlay(); socket?.emit('feature:close', { scope: 'hud' }); }} />
+          {(musicOpen || activeFeature?.feature === "music") && (
+            <MusicPlayer
+              socket={socket}
+              onClose={() => {
+                setMusicOpen(false);
+                closeOverlay();
+                socket?.emit("feature:close", { scope: "hud" });
+              }}
+            />
           )}
           {activeFeature?.feature === "focus" && (
             <FocusMode
@@ -774,7 +813,13 @@ export default function Apartment() {
                 </p>
                 <div style={{ display: "grid", gap: 10 }}>
                   <button
-                    onClick={() => { setStudyTool('focus'); socket?.emit('feature:open', { feature: 'study', studyTool: 'focus' }); }}
+                    onClick={() => {
+                      setStudyTool("focus");
+                      socket?.emit("feature:open", {
+                        feature: "study",
+                        studyTool: "focus",
+                      });
+                    }}
                     style={{
                       borderRadius: 10,
                       border: "1px solid rgba(20,184,166,0.45)",
@@ -788,7 +833,13 @@ export default function Apartment() {
                     Pomodoro Timer
                   </button>
                   <button
-                    onClick={() => { setStudyTool('whiteboard'); socket?.emit('feature:open', { feature: 'study', studyTool: 'whiteboard' }); }}
+                    onClick={() => {
+                      setStudyTool("whiteboard");
+                      socket?.emit("feature:open", {
+                        feature: "study",
+                        studyTool: "whiteboard",
+                      });
+                    }}
                     style={{
                       borderRadius: 10,
                       border: "1px solid rgba(124,58,237,0.45)",
@@ -802,33 +853,43 @@ export default function Apartment() {
                     Whiteboard
                   </button>
                   <button
-                    onClick={() => { setStudyTool('paint'); socket?.emit('feature:open', { feature: 'study', studyTool: 'paint' }); }}
+                    onClick={() => {
+                      setStudyTool("paint");
+                      socket?.emit("feature:open", {
+                        feature: "study",
+                        studyTool: "paint",
+                      });
+                    }}
                     style={{
                       borderRadius: 10,
-                      border: '1px solid rgba(59,130,246,0.45)',
-                      background: 'rgba(59,130,246,0.14)',
-                      color: '#93c5fd',
-                      padding: '12px 14px',
-                      textAlign: 'left',
-                      cursor: 'pointer',
+                      border: "1px solid rgba(59,130,246,0.45)",
+                      background: "rgba(59,130,246,0.14)",
+                      color: "#93c5fd",
+                      padding: "12px 14px",
+                      textAlign: "left",
+                      cursor: "pointer",
                       fontWeight: 700,
-                    }}
-                  >
+                    }}>
                     Paint (Realtime)
                   </button>
                   <button
-                    onClick={() => { setStudyTool('ai'); socket?.emit('feature:open', { feature: 'study', studyTool: 'ai' }); }}
+                    onClick={() => {
+                      setStudyTool("ai");
+                      socket?.emit("feature:open", {
+                        feature: "study",
+                        studyTool: "ai",
+                      });
+                    }}
                     style={{
                       borderRadius: 10,
-                      border: '1px solid rgba(16,185,129,0.45)',
-                      background: 'rgba(16,185,129,0.14)',
-                      color: '#6ee7b7',
-                      padding: '12px 14px',
-                      textAlign: 'left',
-                      cursor: 'pointer',
+                      border: "1px solid rgba(16,185,129,0.45)",
+                      background: "rgba(16,185,129,0.14)",
+                      color: "#6ee7b7",
+                      padding: "12px 14px",
+                      textAlign: "left",
+                      cursor: "pointer",
                       fontWeight: 700,
-                    }}
-                  >
+                    }}>
                     ChatGPT Assistant
                   </button>
                 </div>
@@ -896,7 +957,10 @@ export default function Apartment() {
           roomId={room.id}
           boardKey="whiteboard"
           title="Shared Whiteboard"
-          onClose={() => { setWhiteboardOpen(false); socket?.emit('feature:close', { scope: 'hud' }); }}
+          onClose={() => {
+            setWhiteboardOpen(false);
+            socket?.emit("feature:close", { scope: "hud" });
+          }}
         />
       )}
 
@@ -904,12 +968,15 @@ export default function Apartment() {
       <AIChatPanel
         socket={socket}
         roomId={room.id}
-        open={aiOpen || (activeFeature?.feature === 'study' && studyTool === 'ai')}
+        open={
+          aiOpen || (activeFeature?.feature === "study" && studyTool === "ai")
+        }
         onClose={() => {
           setAiOpen(false);
-          if (activeFeature?.feature === 'study' && studyTool === 'ai') {
+          if (activeFeature?.feature === "study" && studyTool === "ai") {
             setStudyTool(null);
           }
+          requestAnimationFrame(focusGameCanvas);
         }}
       />
 
