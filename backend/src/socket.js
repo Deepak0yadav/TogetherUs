@@ -16,14 +16,32 @@ import { registerFeatureHandlers } from './modules/socket/feature-handlers.js';
 
 let io;
 
+function normalizeOrigin(value = '') {
+  return String(value).trim().replace(/\/$/, '');
+}
+
+const configuredOrigins = [
+  process.env.FRONTEND_URL,
+  ...(process.env.FRONTEND_URLS || '').split(',').map((v) => v.trim()).filter(Boolean),
+]
+  .map(normalizeOrigin)
+  .filter(Boolean);
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  const normalized = normalizeOrigin(origin);
+  if (configuredOrigins.includes(normalized)) return true;
+  if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(normalized)) return true;
+  if (/^http:\/\/localhost:51\d{2}$/i.test(normalized)) return true;
+  if (/^http:\/\/127\.0\.0\.1:51\d{2}$/i.test(normalized)) return true;
+  return false;
+}
+
 export function initSocket(server) {
-  const allowedOrigin = process.env.FRONTEND_URL || 'http://localhost:5173';
   io = new Server(server, {
     cors: {
       origin: (origin, cb) => {
-        const allowed = !origin || origin === allowedOrigin ||
-          /^http:\/\/localhost:51\d{2}$/.test(origin) ||
-          /^http:\/\/127\.0\.0\.1:51\d{2}$/.test(origin);
+        const allowed = isAllowedOrigin(origin);
         if (!allowed) console.warn('[socket] CORS rejected origin:', origin);
         cb(null, allowed);
       },
