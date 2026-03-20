@@ -487,7 +487,13 @@ export default function Apartment() {
         zIndex: 1,
       }}>
         {socket && (
-          <Game roomId={room.id} layoutJson={room.layout_json} socket={socket} character={character} />
+          <Game
+            roomId={room.id}
+            layoutJson={room.layout_json}
+            socket={socket}
+            character={character}
+            onFeatureZoneChange={(featureZone) => setActiveFeature(featureZone || null)}
+          />
         )}
       </div>
 

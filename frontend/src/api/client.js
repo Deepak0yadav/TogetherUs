@@ -1,6 +1,7 @@
 import { useAuthStore } from '../store/authStore';
 
-const BASE = '/api';
+const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const BASE = API_ORIGIN ? `${API_ORIGIN}/api` : '/api';
 
 async function request(path, options = {}) {
   const hasBody = options.body !== undefined && options.body !== null;

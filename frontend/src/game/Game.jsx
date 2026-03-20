@@ -21,7 +21,7 @@ const config = {
   physics: { default: 'arcade' },
 };
 
-export default function Game({ roomId, layoutJson, socket, character }) {
+export default function Game({ roomId, layoutJson, socket, character, onFeatureZoneChange }) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
   const pendingPositionsRef = useRef(null);
@@ -42,6 +42,7 @@ export default function Game({ roomId, layoutJson, socket, character }) {
             myUserName: user.name || user.email || 'You',
             positions: {},
             character: character || { gender: 'male', palette: 'amber' },
+            onFeatureZoneChange: typeof onFeatureZoneChange === 'function' ? onFeatureZoneChange : null,
           };
           let started = false;
           const startScene = (positions = {}) => {
@@ -133,7 +134,7 @@ export default function Game({ roomId, layoutJson, socket, character }) {
       gameRef.current = null;
       window.__phaserGame = null;
     };
-  }, [roomId, user?.id, socket]);
+  }, [roomId, user?.id, socket, onFeatureZoneChange]);
 
   return (
     <div
