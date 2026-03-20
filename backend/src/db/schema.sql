@@ -1,6 +1,8 @@
 -- TogetherOS Database Schema
 -- Run via: psql $DATABASE_URL -f src/db/schema.sql
 
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 -- Users (email or Google)
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -10,6 +12,33 @@ CREATE TABLE IF NOT EXISTS users (
   google_id TEXT UNIQUE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'users_email_key'
+  ) THEN
+    ALTER TABLE users ADD CONSTRAINT users_email_key UNIQUE (email);
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'users_google_id_key'
+  ) THEN
+    ALTER TABLE users ADD CONSTRAINT users_google_id_key UNIQUE (google_id);
+  END IF;
+END $$;
 
 -- Couples (unique 2-user binding)
 CREATE TABLE IF NOT EXISTS couples (

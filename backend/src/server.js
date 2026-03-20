@@ -1,12 +1,31 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import http from 'http';
-import { app } from './app.js';
-import { initSocket } from './socket.js';
-import { initDb } from './db/client.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const envPath = path.resolve(__dirname, '../.env');
+const envResult = dotenv.config({ path: envPath });
+
+if (envResult.error) {
+  // Fallback to default dotenv lookup for non-standard setups.
+  dotenv.config();
+}
 
 const PORT = process.env.PORT || 4000;
 
 async function start() {
+  if (!process.env.OPENAI_API_KEY) {
+    console.warn(`[backend] OPENAI_API_KEY is missing. AI chat will be unavailable. (loaded env path: ${envPath})`);
+  }
+
+  const [{ app }, { initSocket }, { initDb }] = await Promise.all([
+    import('./app.js'),
+    import('./socket.js'),
+    import('./db/client.js'),
+  ]);
+
   const maxAttempts = 3;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {

@@ -74,7 +74,16 @@ export default function ScreenShare({ socket, open, onClose }) {
 
   async function startSharing() {
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: true,
+        });
+      } catch {
+        // Some browsers/devices reject audio capture for display streams.
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      }
       streamRef.current = stream;
       setSharing(true);
 

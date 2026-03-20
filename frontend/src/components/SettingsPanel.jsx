@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { useAuthStore } from '../store/authStore';
 
 const PALETTES = {
-  amber:  { label: 'Classic',  shirt: '#3b82f6', hair: '#6b4226' },
-  rose:   { label: 'Rose',     shirt: '#f472b6', hair: '#b45c82' },
-  teal:   { label: 'Teal',     shirt: '#14b8a6', hair: '#2d6070' },
-  violet: { label: 'Violet',   shirt: '#8b5cf6', hair: '#5b3b9e' },
-  sage:   { label: 'Sage',     shirt: '#4ade80', hair: '#3d6b3d' },
-  coral:  { label: 'Coral',    shirt: '#f97316', hair: '#8b4040' },
+  amber: { label: 'Classic', shirt: '#3b82f6', hair: '#6b4226' },
+  rose: { label: 'Rose', shirt: '#f472b6', hair: '#b45c82' },
+  teal: { label: 'Teal', shirt: '#14b8a6', hair: '#2d6070' },
+  violet: { label: 'Violet', shirt: '#8b5cf6', hair: '#5b3b9e' },
+  sage: { label: 'Sage', shirt: '#4ade80', hair: '#3d6b3d' },
+  coral: { label: 'Coral', shirt: '#f97316', hair: '#8b4040' },
 };
 
 export default function SettingsPanel({ open, onClose, character, onCharacterChange }) {

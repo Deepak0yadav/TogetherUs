@@ -1,6 +1,10 @@
 import pg from 'pg';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 const { Pool } = pg;
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const connectionString = process.env.DATABASE_URL;
 const pool = new Pool({
@@ -25,6 +29,11 @@ export async function initDb() {
   const client = await pool.connect();
   try {
     await client.query('SELECT 1');
+
+    // Auto-apply schema so fresh environments have required tables.
+    const schemaPath = path.join(__dirname, 'schema.sql');
+    const schemaSql = fs.readFileSync(schemaPath, 'utf8');
+    await client.query(schemaSql);
   } finally {
     client.release();
   }

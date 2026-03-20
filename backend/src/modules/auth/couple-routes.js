@@ -10,7 +10,21 @@ const { verify } = pkg;
 const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'togetheros-secret';
 
 function requireAuth(req, res, next) {
-  if (req.user) return next();
+  async function ensureUserExistsAndContinue() {
+    try {
+      const { rows } = await query('SELECT id FROM users WHERE id = $1', [req.user.id]);
+      if (!rows.length) {
+        return res.status(401).json({ error: 'User session is stale. Please log in again.' });
+      }
+      return next();
+    } catch (e) {
+      return res.status(500).json({ error: 'Failed to validate user session' });
+    }
+  }
+
+  if (req.user) {
+    return ensureUserExistsAndContinue();
+  }
 
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -21,7 +35,7 @@ function requireAuth(req, res, next) {
   try {
     const decoded = verify(token, JWT_SECRET);
     req.user = { id: decoded.userId };
-    next();
+    return ensureUserExistsAndContinue();
   } catch (e) {
     return res.status(401).json({ error: 'Invalid token' });
   }

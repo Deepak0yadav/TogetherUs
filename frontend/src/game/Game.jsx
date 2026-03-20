@@ -17,25 +17,27 @@ const config = {
     width: GAME_W,
     height: GAME_H,
   },
-  scene: [],
+  scene: [RoomScene],
   physics: { default: 'arcade' },
 };
 
 export default function Game({ roomId, layoutJson, socket, character }) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
+  const pendingPositionsRef = useRef(null);
   const user = useAuthStore((s) => s.user);
 
   useEffect(() => {
-    if (!containerRef.current || !roomId || !user?.id || !socket) return;
+    if (!containerRef.current || !roomId || !user?.id) return;
+    console.log('[Game] boot', { roomId, userId: user.id, hasSocket: Boolean(socket), socketConnected: Boolean(socket?.connected) });
     const game = new Phaser.Game({
       ...config,
       callbacks: {
         postBoot: (gameInstance) => {
-          gameInstance.scene.add('RoomScene', RoomScene, false);
           const sceneData = {
             layout: layoutJson || { furniture: [], theme: 'day' },
             socket: socket || null,
+            roomId,
             myUserId: user.id,
             myUserName: user.name || user.email || 'You',
             positions: {},
@@ -47,60 +49,90 @@ export default function Game({ roomId, layoutJson, socket, character }) {
             started = true;
             gameInstance.scene.start('RoomScene', { ...sceneData, positions });
           };
-          let fallbackId;
-          const onJoin = (res) => {
-            if (fallbackId) clearTimeout(fallbackId);
-            console.log(
-              `[game][room:join:ack] roomId=${roomId} myUserId=${user.id} error=${res?.error ?? 'none'} positionUserIds=${Object.keys(res?.positions ?? {}).join(',') || 'none'}`
-            );
-            if (res?.error) console.error('room:join', res.error);
-            if (!started) {
-              startScene(res?.positions ?? {});
+          const applyJoinStateToScene = (positions = {}) => {
+            const scene = gameInstance.scene.getScene('RoomScene');
+            if (!scene?.scene?.isActive?.() || !scene?.myAvatar || !scene?.remoteAvatars) {
+              pendingPositionsRef.current = positions;
+              if (scene?.events && !scene._pendingJoinRestoreHooked) {
+                scene._pendingJoinRestoreHooked = true;
+                scene.events.once(Phaser.Scenes.Events.CREATE, () => {
+                  scene._pendingJoinRestoreHooked = false;
+                  const latestPositions = pendingPositionsRef.current ?? {};
+                  pendingPositionsRef.current = null;
+                  if (scene.sceneData) {
+                    scene.sceneData.socket = socket;
+                    scene.sceneData.roomId = roomId;
+                    scene.sceneData.myUserId = user.id;
+                  }
+                  scene.bindSocketEvents?.();
+                  scene.restorePositions?.(latestPositions, { applySelf: true, source: 'join' });
+                  scene.emitMovementState?.(Date.now(), true);
+                });
+              }
               return;
             }
-            const scene = gameInstance.scene.getScene('RoomScene');
-            scene.restorePositions?.(res?.positions ?? {});
-            scene.onRoomJoined?.();
+
+            if (scene.sceneData) {
+              scene.sceneData.socket = socket;
+              scene.sceneData.roomId = roomId;
+              scene.sceneData.myUserId = user.id;
+            }
+            scene.bindSocketEvents?.();
+            scene.restorePositions?.(positions, { applySelf: true, source: 'join' });
+            scene.emitMovementState?.(Date.now(), true);
           };
+          startScene({});
+          let fallbackId;
           const joinRoom = () => {
-            console.log(
-              `[game][room:join:emit] roomId=${roomId} myUserId=${user.id} socketId=${socket.id ?? 'none'}`
-            );
-            socket.emit('room:join', { roomId, character: sceneData.character }, onJoin);
+            console.log('[Game] room:join emit', { roomId, socketId: socket?.id, connected: socket?.connected });
+            socket.emit('room:join', roomId, onJoin);
           };
-          const handleConnect = () => {
-            console.log('[game][socket:connect]', {
-              roomId,
-              myUserId: user.id,
-              socketId: socket.id ?? null,
+          const onJoin = (res) => {
+            if (fallbackId) clearTimeout(fallbackId);
+            if (res?.error) console.error('[Game] room:join error', { roomId, socketId: socket?.id, error: res.error });
+            else {
+              console.log('[Game] room:join ack', {
+                roomId,
+                socketId: socket?.id,
+                positionEntries: Object.keys(res?.positions || {}).length,
+              });
+            }
+            if (!started) {
+              startScene(res?.positions ?? {});
+            } else {
+              applyJoinStateToScene(res?.positions ?? {});
+            }
+          };
+          if (socket) {
+            socket.on('connect', joinRoom);
+            socket.on('disconnect', (reason) => {
+              console.warn('[Game] socket disconnected', { roomId, socketId: socket?.id, reason });
             });
-            joinRoom();
-          };
-          const handleDisconnect = (reason) => {
-            console.log('[game][socket:disconnect]', {
-              roomId,
-              myUserId: user.id,
-              reason,
-            });
-          };
-          if (socket.connected) {
-            joinRoom();
+            if (socket.connected) {
+              joinRoom();
+            }
           }
-          socket.on('connect', handleConnect);
-          socket.on('disconnect', handleDisconnect);
-          gameInstance.events.once('shutdown', () => {
-            socket.off('connect', handleConnect);
-            socket.off('disconnect', handleDisconnect);
-          });
           fallbackId = setTimeout(() => {
             if (!started) startScene({});
           }, 2500);
-          gameInstance.events.once('shutdown', () => { if (fallbackId) clearTimeout(fallbackId); });
+          gameInstance.events.once('shutdown', () => {
+            if (fallbackId) clearTimeout(fallbackId);
+            if (socket) {
+              socket.off('connect', joinRoom);
+            }
+          });
         },
       },
     });
     gameRef.current = game;
-    return () => { game.destroy(true); gameRef.current = null; };
+    window.__phaserGame = game;
+    return () => {
+      console.log('[Game] destroy', { roomId, userId: user?.id });
+      pendingPositionsRef.current = null;
+      game.destroy(true);
+      gameRef.current = null;
+      window.__phaserGame = null;
+    };
   }, [roomId, user?.id, socket]);
 
   return (
@@ -115,21 +147,6 @@ export default function Game({ roomId, layoutJson, socket, character }) {
         position: 'absolute',
         inset: 0,
       }}
-    >
-      {!socket && (
-        <div style={{
-          position: 'absolute',
-          inset: 0,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: '#9ca3af',
-          fontSize: 14,
-          background: '#1a1d28',
-        }}>
-          Connecting...
-        </div>
-      )}
-    </div>
+    />
   );
 }

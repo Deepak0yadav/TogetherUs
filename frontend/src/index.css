@@ -1,37 +1,40 @@
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ───────── ROOT VARIABLES ───────── */
 :root {
-  --gather-bg: #0f0f1a;
-  --gather-surface: #16182a;
-  --gather-border: #2a2d4a;
-  --gather-purple: #7c3aed;
-  --gather-purple-light: #a78bfa;
-  --gather-purple-dark: #5b21b6;
-  --gather-teal: #14b8a6;
-  --gather-gold: #f59e0b;
-  --gather-text: #e8e8f0;
-  --gather-muted: #6b7280;
-  --gather-hud-bg: rgba(15, 15, 26, 0.88);
-  --gather-glass: rgba(22, 24, 42, 0.85);
+  --love-primary: #FF4D6D;
+  --love-secondary: #FF8FA3;
+  --love-accent: #FFC2D1;
+  --love-bg: #1a0f1f;
+  --love-surface: #2a1536;
+  --love-border: rgba(255, 77, 109, 0.25);
+  --love-text: #fce4ec;
+  --love-muted: #b0a0b8;
+  --love-glass: rgba(42, 21, 54, 0.65);
+  --love-glow: 0 0 20px rgba(255, 77, 109, 0.3), 0 0 60px rgba(255, 77, 109, 0.1);
 }
 
-*, *::before, *::after {
+/* ───────── RESET ───────── */
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
-html, body {
+html,
+body {
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--gather-bg);
-  color: var(--gather-text);
-  font-family: 'Inter', system-ui, sans-serif;
+  background: linear-gradient(160deg, #1a0f1f 0%, #2a0f2f 50%, #1a0f1f 100%);
+  color: var(--love-text);
+  font-family: 'Poppins', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -41,181 +44,322 @@ html, body {
   overflow: hidden;
 }
 
-/* Center Phaser game canvas in its container */
+/* ───────── SCROLLBAR ───────── */
+::-webkit-scrollbar {
+  width: 8px;
+  background: var(--love-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--love-surface);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--love-primary);
+}
+
+/* ───────── PHASER GAME ───────── */
 #phaser-container {
   overflow: hidden;
 }
+
 #phaser-container canvas {
   display: block;
   margin: auto;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+  image-rendering: pixelated;
 }
 
-.pixel-font {
-  font-family: 'Press Start 2P', monospace;
-}
-
-/* Scrollable pages (auth, landing) get scroll back */
+/* ───────── PAGE SCROLL ───────── */
 .page-scroll {
   overflow-y: auto;
+  overflow-x: hidden;
   height: 100vh;
+  scroll-behavior: smooth;
 }
 
-/* Gather-style purple glow */
-.purple-glow {
-  box-shadow: 0 0 30px rgba(124, 58, 237, 0.35), 0 0 60px rgba(124, 58, 237, 0.1);
-}
-
-/* Glassmorphism card */
+/* ───────── GLASSMORPHISM CARD ───────── */
 .glass-card {
-  background: var(--gather-glass);
+  background: var(--love-glass);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid var(--gather-border);
-  border-radius: 16px;
+  border: 1px solid var(--love-border);
+  border-radius: 24px;
+  box-shadow: var(--love-glow);
 }
 
-/* HUD button base */
+/* ───────── ANIMATIONS ───────── */
+@keyframes float-up {
+
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes float-heart {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateY(-80px) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes star-twinkle {
+
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes glow-pulse {
+
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes pixel-walk {
+  0% {
+    transform: translateX(-100px);
+  }
+
+  100% {
+    transform: translateX(calc(100vw + 100px));
+  }
+}
+
+@keyframes pixel-walk-reverse {
+  0% {
+    transform: translateX(calc(100vw + 100px)) scaleX(-1);
+  }
+
+  100% {
+    transform: translateX(-100px) scaleX(-1);
+  }
+}
+
+@keyframes sway {
+
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes moon-glow {
+
+  0%,
+  100% {
+    box-shadow: 0 0 40px 10px rgba(255, 249, 196, 0.3);
+  }
+
+  50% {
+    box-shadow: 0 0 60px 20px rgba(255, 249, 196, 0.45);
+  }
+}
+
+/* ───────── INPUTS ───────── */
+.love-input {
+  background: rgba(26, 15, 31, 0.6);
+  border: 1.5px solid rgba(255, 77, 109, 0.2);
+  border-radius: 14px;
+  color: var(--love-text);
+  padding: 14px 18px;
+  width: 100%;
+  font-family: 'Poppins', sans-serif;
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.3s, box-shadow 0.3s, background 0.3s;
+}
+
+.love-input::placeholder {
+  color: var(--love-muted);
+}
+
+.love-input:focus {
+  border-color: var(--love-primary);
+  box-shadow: 0 0 0 3px rgba(255, 77, 109, 0.15), 0 0 20px rgba(255, 77, 109, 0.1);
+  background: rgba(42, 21, 54, 0.5);
+}
+
+/* ───────── PRIMARY BUTTON ───────── */
+.btn-love {
+  position: relative;
+  background: linear-gradient(135deg, #FF4D6D, #FF8FA3);
+  color: #fff;
+  border: none;
+  border-radius: 14px;
+  padding: 14px 28px;
+  font-family: 'Poppins', sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  width: 100%;
+  text-align: center;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 4px 20px rgba(255, 77, 109, 0.4);
+  transition: transform 0.2s, box-shadow 0.2s;
+  overflow: hidden;
+}
+
+.btn-love:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 8px 30px rgba(255, 77, 109, 0.55);
+}
+
+.btn-love:active {
+  transform: translateY(1px) scale(0.98);
+  box-shadow: 0 2px 10px rgba(255, 77, 109, 0.3);
+}
+
+.btn-love:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ───────── SECONDARY / OUTLINE BUTTON ───────── */
+.btn-love-outline {
+  position: relative;
+  background: transparent;
+  color: var(--love-accent);
+  border: 1.5px solid var(--love-border);
+  border-radius: 14px;
+  padding: 14px 28px;
+  font-family: 'Poppins', sans-serif;
+  font-weight: 500;
+  font-size: 15px;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.25s;
+}
+
+.btn-love-outline:hover {
+  background: rgba(255, 77, 109, 0.1);
+  border-color: var(--love-primary);
+  color: #fff;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 20px rgba(255, 77, 109, 0.2);
+}
+
+/* ───────── HUD BUTTONS (game) ───────── */
 .hud-btn {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 48px;
   height: 48px;
-  border-radius: 12px;
-  background: rgba(255,255,255,0.07);
-  border: 1px solid rgba(255,255,255,0.1);
-  color: #c4c4d4;
+  background: var(--love-glass);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--love-border);
+  border-radius: 14px;
+  color: var(--love-accent);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.2s;
   position: relative;
 }
+
 .hud-btn:hover {
-  background: rgba(124, 58, 237, 0.25);
-  border-color: rgba(124, 58, 237, 0.5);
+  background: rgba(255, 77, 109, 0.2);
+  border-color: var(--love-primary);
   color: #fff;
   transform: translateY(-2px);
-}
-.hud-btn.active {
-  background: rgba(124, 58, 237, 0.4);
-  border-color: var(--gather-purple);
-  color: #fff;
-}
-.hud-btn.danger {
-  background: rgba(239, 68, 68, 0.2);
-  border-color: rgba(239, 68, 68, 0.4);
-  color: #f87171;
+  box-shadow: 0 4px 16px rgba(255, 77, 109, 0.3);
 }
 
-/* Tooltip */
+.hud-btn.active {
+  background: rgba(255, 77, 109, 0.3);
+  border-color: var(--love-primary);
+  color: #fff;
+}
+
+.hud-btn.danger {
+  background: rgba(220, 38, 38, 0.2);
+  border-color: rgba(220, 38, 38, 0.4);
+  color: #fca5a5;
+}
+
 .hud-btn .tooltip {
   position: absolute;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 10px);
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(0,0,0,0.85);
-  color: #fff;
+  background: var(--love-surface);
+  border: 1px solid var(--love-border);
+  border-radius: 8px;
+  color: var(--love-accent);
   font-size: 11px;
   white-space: nowrap;
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 6px 10px;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.15s;
+  z-index: 50;
 }
+
 .hud-btn:hover .tooltip {
   opacity: 1;
 }
 
-/* Pixel walking animation */
-@keyframes pixel-walk {
-  0%   { transform: translateX(-80px); }
-  100% { transform: translateX(calc(100vw + 80px)); }
-}
-@keyframes pixel-walk-reverse {
-  0%   { transform: translateX(calc(100vw + 80px)) scaleX(-1); }
-  100% { transform: translateX(-80px) scaleX(-1); }
-}
-@keyframes float-up {
-  0%, 100% { transform: translateY(0px); }
-  50%       { transform: translateY(-12px); }
-}
-@keyframes glow-pulse {
-  0%, 100% { opacity: 0.7; }
-  50%       { opacity: 1; }
-}
-@keyframes star-twinkle {
-  0%, 100% { opacity: 0.2; }
-  50%       { opacity: 0.8; }
-}
-
-/* Input focus */
+/* keep old class names working for game components */
 .gather-input {
-  background: rgba(255,255,255,0.05);
-  border: 1px solid var(--gather-border);
-  border-radius: 10px;
-  color: var(--gather-text);
-  padding: 12px 16px;
+  background: rgba(26, 15, 31, 0.6);
+  border: 1.5px solid rgba(255, 77, 109, 0.2);
+  border-radius: 14px;
+  color: var(--love-text);
+  padding: 14px 18px;
   width: 100%;
-  font-family: 'Inter', sans-serif;
-  font-size: 14px;
+  font-family: 'Poppins', sans-serif;
+  font-size: 15px;
   outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color 0.3s, box-shadow 0.3s, background 0.3s;
 }
+
 .gather-input::placeholder {
-  color: var(--gather-muted);
+  color: var(--love-muted);
 }
+
 .gather-input:focus {
-  border-color: var(--gather-purple);
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.2);
-}
-
-/* Primary button */
-.btn-primary {
-  background: linear-gradient(135deg, #7c3aed, #6d28d9);
-  color: #fff;
-  border: none;
-  border-radius: 10px;
-  padding: 12px 24px;
-  font-family: 'Inter', sans-serif;
-  font-weight: 600;
-  font-size: 14px;
-  cursor: pointer;
-  width: 100%;
-  transition: all 0.2s;
-  box-shadow: 0 4px 15px rgba(124, 58, 237, 0.4);
-}
-.btn-primary:hover {
-  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
-  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.55);
-  transform: translateY(-1px);
-}
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  transform: none;
-}
-
-/* Secondary button */
-.btn-secondary {
-  background: rgba(255,255,255,0.06);
-  color: var(--gather-text);
-  border: 1px solid var(--gather-border);
-  border-radius: 10px;
-  padding: 12px 24px;
-  font-family: 'Inter', sans-serif;
-  font-weight: 500;
-  font-size: 14px;
-  cursor: pointer;
-  width: 100%;
-  transition: all 0.2s;
-  text-align: center;
-  text-decoration: none;
-  display: block;
-}
-.btn-secondary:hover {
-  background: rgba(255,255,255,0.1);
-  border-color: rgba(255,255,255,0.2);
+  border-color: var(--love-primary);
+  box-shadow: 0 0 0 3px rgba(255, 77, 109, 0.15), 0 0 20px rgba(255, 77, 109, 0.1);
+  background: rgba(42, 21, 54, 0.5);
 }

@@ -8,6 +8,10 @@ import { registerWatchHandlers } from './modules/socket/watch-handlers.js';
 import { registerFocusHandlers } from './modules/socket/focus-handlers.js';
 import { registerWebRTCHandlers } from './modules/socket/webrtc-handlers.js';
 import { registerChatHandlers } from './modules/socket/chat-handlers.js';
+import { registerWhiteboardHandlers } from './modules/socket/whiteboard-handlers.js';
+import { registerAiHandlers } from './modules/socket/ai-handlers.js';
+import { registerWatchTogetherHandlers } from './modules/watch-together/index.js';
+import { registerMusicHandlers } from './modules/socket/music-handlers.js';
 
 let io;
 
@@ -25,17 +29,18 @@ export function initSocket(server) {
       credentials: true,
     },
     path: '/socket.io',
+    maxHttpBufferSize: 5 * 1024 * 1024,
   });
 
   io.use(socketAuth);
 
   io.on('connection', (socket) => {
-    console.log('[socket][connect]', {
+    console.log('[socket] connected', {
       socketId: socket.id,
       userId: socket.user?.id,
-      userName: socket.user?.name,
+      email: socket.user?.email,
+      connectedClients: io.of('/').sockets.size,
     });
-
     registerRoomHandlers(io, socket);
     registerMovementHandlers(io, socket);
     registerZoneHandlers(io, socket);
@@ -43,13 +48,17 @@ export function initSocket(server) {
     registerFocusHandlers(io, socket);
     registerWebRTCHandlers(io, socket);
     registerChatHandlers(io, socket);
+    registerWhiteboardHandlers(io, socket);
+    registerAiHandlers(io, socket);
+    registerWatchTogetherHandlers(io, socket);
+    registerMusicHandlers(io, socket);
 
-    socket.on('disconnecting', () => {
-      console.log('[socket][disconnecting]', {
+    socket.on('disconnect', (reason) => {
+      console.log('[socket] disconnected', {
         socketId: socket.id,
         userId: socket.user?.id,
-        roomId: socket.roomId ?? null,
-        rooms: Array.from(socket.rooms || []),
+        reason,
+        connectedClients: io.of('/').sockets.size,
       });
     });
   });

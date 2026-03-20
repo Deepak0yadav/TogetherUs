@@ -9,14 +9,20 @@ import ChatPanel from '../components/ChatPanel';
 import EmojiReactions from '../components/EmojiReactions';
 import ScreenShare from '../components/ScreenShare';
 import SettingsPanel from '../components/SettingsPanel';
+import Whiteboard from '../components/Whiteboard';
+import AIChatPanel from '../components/AIChatPanel';
 
 const WatchMode = lazy(() => import('../components/WatchMode'));
 const FocusMode = lazy(() => import('../components/FocusMode'));
 const ProximityVideo = lazy(() => import('../components/ProximityVideo'));
+const MusicPlayer = lazy(() => import('../components/MusicPlayer'));
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || 'http://localhost:4001';
-
-const ZONE_MODE_MAP = { lounge: 'watch', office: 'focus', garden: 'video' };
+const AUTO_ZONE_FEATURES = {
+  lounge: { id: 'watch-movie', feature: 'watch', name: 'Watch Movie', source: 'zone', zone: 'lounge' },
+  office: { id: 'study', feature: 'study', name: 'Study', source: 'zone', zone: 'office' },
+  garden: { id: 'sitting-area', feature: 'video', name: 'Sitting Area', source: 'zone', zone: 'garden' },
+};
 
 class OverlayErrorBoundary extends React.Component {
   state = { hasError: false };
@@ -56,15 +62,20 @@ export default function Apartment() {
     try { return JSON.parse(localStorage.getItem('togetheros-character')); } catch { return null; }
   });
   const [socket, setSocket] = useState(null);
-  const [activeZone, setActiveZone] = useState(null);
+  const [activeFeature, setActiveFeature] = useState(null);
   const mediaStreamRef = useRef(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [screenShareOpen, setScreenShareOpen] = useState(false);
+  const [whiteboardOpen, setWhiteboardOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [musicOpen, setMusicOpen] = useState(false);
+  const [studyTool, setStudyTool] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const token = useAuthStore((s) => s.token);
+  const user = useAuthStore((s) => s.user);
 
   useEffect(() => {
     if (!room?.id || !token) return;
@@ -75,29 +86,81 @@ export default function Apartment() {
     });
 
     sock.on('zone:state', (data) => {
-      if (ZONE_MODE_MAP[data.zone]) {
-        setActiveZone(data.zone);
+      const feature = AUTO_ZONE_FEATURES[data.zone];
+      if (!feature) return;
+      const localZone = user?.id ? data.membersInZone?.[user.id] : null;
+      const localUserIsInZone = localZone === data.zone;
+      if (data.active) {
+        if (localUserIsInZone) {
+          setActiveFeature((current) => {
+            if (current?.feature === feature.feature && current?.source === 'zone') {
+              return current;
+            }
+            return feature;
+          });
+        }
+        return;
       }
+      if (!localUserIsInZone) return;
+      setActiveFeature((current) => {
+        if (current?.source !== 'zone' || current?.zone !== data.zone) {
+          return current;
+        }
+        if (current.feature === 'watch' || current.feature === 'games') {
+          return current;
+        }
+        return null;
+      });
     });
-    sock.on('zone:left', () => {
-      setActiveZone(null);
+    sock.on('zone:left', (data) => {
+      if (!user?.id || data?.userId !== user.id) return;
+      setActiveFeature((current) => {
+        if (current?.source !== 'zone') {
+          return current;
+        }
+        if (current.feature === 'watch' || current.feature === 'games') {
+          return current;
+        }
+        return null;
+      });
     });
-    sock._zoneCallback = (zone) => {
-      if (zone && ZONE_MODE_MAP[zone]) setActiveZone(zone);
-      else setActiveZone(null);
+    sock._featureZoneCallback = (featureZone) => {
+      setActiveFeature(featureZone || null);
     };
+
+    sock.on('music:open', () => setMusicOpen(true));
 
     setSocket(sock);
 
     return () => {
       sock.emit('room:leave');
+      sock.off('music:open');
+      sock.off('zone:state');
+      sock.off('zone:left');
       sock.disconnect();
       setSocket(null);
-      setActiveZone(null);
+      setActiveFeature(null);
     };
-  }, [room?.id, token]);
+  }, [room?.id, token, user?.id]);
 
-  const closeOverlay = useCallback(() => setActiveZone(null), []);
+  const closeOverlay = useCallback(() => {
+    setActiveFeature(null);
+    setStudyTool(null);
+    setScreenShareOpen(false);
+  }, []);
+
+  useEffect(() => {
+    if (activeFeature?.feature !== 'study') {
+      setStudyTool(null);
+    }
+  }, [activeFeature?.feature]);
+
+  // When this user opens music via the zone interaction, notify partner
+  useEffect(() => {
+    if (activeFeature?.feature === 'music' && socket) {
+      socket.emit('music:open');
+    }
+  }, [activeFeature?.feature, socket]);
 
   const setMediaStream = useCallback((stream) => { mediaStreamRef.current = stream; }, []);
 
@@ -169,7 +232,7 @@ export default function Apartment() {
       setCreating(false);
     }
   }
-  
+
   async function handleJoinSpace() {
     if (!joinCodeInput.trim()) return;
     setJoining(true);
@@ -267,7 +330,7 @@ export default function Apartment() {
               {error}
             </div>
           )}
-          
+
           <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
             <button
               onClick={handleCreateCouple}
@@ -296,8 +359,8 @@ export default function Apartment() {
             </div>
 
             <div style={{ display: 'flex', gap: 10 }}>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 placeholder="Enter Space Code..."
                 value={joinCodeInput}
                 onChange={e => setJoinCodeInput(e.target.value)}
@@ -313,7 +376,7 @@ export default function Apartment() {
                   fontFamily: 'Inter, monospace'
                 }}
               />
-              <button 
+              <button
                 onClick={handleJoinSpace}
                 disabled={joining || creating || !joinCodeInput.trim()}
                 style={{
@@ -380,11 +443,21 @@ export default function Apartment() {
         onToggleChat={() => setChatOpen((v) => !v)}
         onToggleEmoji={() => setEmojiOpen((v) => !v)}
         onToggleScreenShare={() => setScreenShareOpen((v) => !v)}
+        whiteboardOpen={whiteboardOpen}
+        onToggleWhiteboard={() => setWhiteboardOpen((v) => !v)}
+        aiOpen={aiOpen}
+        onToggleAi={() => setAiOpen((v) => !v)}
+        musicOpen={musicOpen}
+        onToggleMusic={() => {
+          const next = !musicOpen;
+          setMusicOpen(next);
+          if (next) socket?.emit('music:open');
+        }}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
       {/* Copy feedback toast */}
-      {copied && (
+          {copied && (
         <div style={{
           position: 'fixed',
           top: 64,
@@ -418,13 +491,131 @@ export default function Apartment() {
 
       <OverlayErrorBoundary onClose={closeOverlay}>
         <Suspense fallback={null}>
-          {activeZone === 'lounge' && (
+          {activeFeature?.feature === 'watch' && (
             <WatchMode socket={socket} roomId={room.id} onClose={closeOverlay} />
           )}
-          {activeZone === 'office' && (
+          {(musicOpen || activeFeature?.feature === 'music') && (
+            <MusicPlayer socket={socket} onClose={() => { setMusicOpen(false); closeOverlay(); }} />
+          )}
+          {activeFeature?.feature === 'focus' && (
             <FocusMode socket={socket} roomId={room.id} onClose={closeOverlay} />
           )}
-          {activeZone === 'garden' && (
+          {activeFeature?.feature === 'study' && !studyTool && (
+            <div
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 510,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'rgba(0,0,0,0.74)',
+                backdropFilter: 'blur(6px)',
+              }}
+              onClick={(e) => e.target === e.currentTarget && closeOverlay()}
+            >
+              <div
+                style={{
+                  width: '90%',
+                  maxWidth: 440,
+                  background: '#16162a',
+                  border: '1px solid rgba(124,58,237,0.25)',
+                  borderRadius: 16,
+                  padding: 24,
+                  boxShadow: '0 12px 60px rgba(0,0,0,0.7)',
+                }}
+              >
+                <h3 style={{ color: '#e8e8f0', margin: 0, marginBottom: 8, fontSize: 20 }}>Study Room</h3>
+                <p style={{ color: '#9ca3af', margin: 0, marginBottom: 18, fontSize: 14 }}>
+                  Choose how you want to collaborate.
+                </p>
+                <div style={{ display: 'grid', gap: 10 }}>
+                  <button
+                    onClick={() => setStudyTool('focus')}
+                    style={{
+                      borderRadius: 10,
+                      border: '1px solid rgba(20,184,166,0.45)',
+                      background: 'rgba(20,184,166,0.16)',
+                      color: '#5eead4',
+                      padding: '12px 14px',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                    }}
+                  >
+                    Pomodoro Timer
+                  </button>
+                  <button
+                    onClick={() => setStudyTool('whiteboard')}
+                    style={{
+                      borderRadius: 10,
+                      border: '1px solid rgba(124,58,237,0.45)',
+                      background: 'rgba(124,58,237,0.16)',
+                      color: '#c4b5fd',
+                      padding: '12px 14px',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                    }}
+                  >
+                    Whiteboard
+                  </button>
+                  <button
+                    onClick={() => setStudyTool('paint')}
+                    style={{
+                      borderRadius: 10,
+                      border: '1px solid rgba(59,130,246,0.45)',
+                      background: 'rgba(59,130,246,0.14)',
+                      color: '#93c5fd',
+                      padding: '12px 14px',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                    }}
+                  >
+                    Paint (Realtime)
+                  </button>
+                  <button
+                    onClick={() => setStudyTool('ai')}
+                    style={{
+                      borderRadius: 10,
+                      border: '1px solid rgba(16,185,129,0.45)',
+                      background: 'rgba(16,185,129,0.14)',
+                      color: '#6ee7b7',
+                      padding: '12px 14px',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                    }}
+                  >
+                    ChatGPT Assistant
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          {activeFeature?.feature === 'study' && studyTool === 'focus' && (
+            <FocusMode socket={socket} roomId={room.id} onClose={closeOverlay} />
+          )}
+          {activeFeature?.feature === 'study' && studyTool === 'whiteboard' && (
+            <Whiteboard
+              socket={socket}
+              roomId={room.id}
+              boardKey="whiteboard"
+              title="Shared Whiteboard"
+              onClose={closeOverlay}
+            />
+          )}
+          {activeFeature?.feature === 'study' && studyTool === 'paint' && (
+            <Whiteboard
+              socket={socket}
+              roomId={room.id}
+              boardKey="paint"
+              title="Realtime Paint"
+              onClose={closeOverlay}
+            />
+          )}
+          {activeFeature?.feature === 'video' && (
             <ProximityVideo
               socket={socket}
               onClose={closeOverlay}
@@ -445,7 +636,35 @@ export default function Apartment() {
       <EmojiReactions socket={socket} open={emojiOpen} onClose={() => setEmojiOpen(false)} />
 
       {/* Screen share */}
-      <ScreenShare socket={socket} open={screenShareOpen} onClose={() => setScreenShareOpen(false)} />
+      <ScreenShare
+        socket={socket}
+        open={screenShareOpen || activeFeature?.feature === 'games'}
+        onClose={closeOverlay}
+      />
+
+      {/* Shared whiteboard */}
+      {whiteboardOpen && (
+        <Whiteboard
+          socket={socket}
+          roomId={room.id}
+          boardKey="whiteboard"
+          title="Shared Whiteboard"
+          onClose={() => setWhiteboardOpen(false)}
+        />
+      )}
+
+      {/* ChatGPT realtime shared assistant */}
+      <AIChatPanel
+        socket={socket}
+        roomId={room.id}
+        open={aiOpen || (activeFeature?.feature === 'study' && studyTool === 'ai')}
+        onClose={() => {
+          setAiOpen(false);
+          if (activeFeature?.feature === 'study' && studyTool === 'ai') {
+            setStudyTool(null);
+          }
+        }}
+      />
 
       {/* Settings */}
       <SettingsPanel
