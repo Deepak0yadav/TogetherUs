@@ -15,13 +15,14 @@ import AIChatPanel from '../components/AIChatPanel';
 const WatchMode = lazy(() => import('../components/WatchMode'));
 const FocusMode = lazy(() => import('../components/FocusMode'));
 const ProximityVideo = lazy(() => import('../components/ProximityVideo'));
+const GardenVideoCall = lazy(() => import('../components/GardenVideoCall'));
 const MusicPlayer = lazy(() => import('../components/MusicPlayer'));
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || 'http://localhost:4001';
 const AUTO_ZONE_FEATURES = {
   lounge: { id: 'watch-movie', feature: 'watch', name: 'Watch Movie', source: 'zone', zone: 'lounge' },
   office: { id: 'study', feature: 'study', name: 'Study', source: 'zone', zone: 'office' },
-  garden: { id: 'sitting-area', feature: 'video', name: 'Sitting Area', source: 'zone', zone: 'garden' },
+  garden: { id: 'sitting-area', feature: 'garden-call', name: 'Garden Video Call', source: 'zone', zone: 'garden' },
 };
 
 class OverlayErrorBoundary extends React.Component {
@@ -708,6 +709,13 @@ export default function Apartment() {
               camOn={camOn}
               onToggleMic={toggleMic}
               onToggleCam={toggleCam}
+            />
+          )}
+          {activeFeature?.feature === 'garden-call' && (
+            <GardenVideoCall
+              socket={socket}
+              onClose={closeOverlay}
+              myName={user?.name || user?.email || 'You'}
             />
           )}
         </Suspense>

@@ -38,8 +38,8 @@ const FEATURE_ZONE_DEFINITIONS = {
   },
   'sitting area': {
     id: 'sitting-area',
-    feature: 'video',
-    hintText: 'Press X to Start Video Chat',
+    feature: 'garden-call',
+    hintText: 'Press X to Start Garden Video Call',
     backendZone: 'garden',
   },
   games: {

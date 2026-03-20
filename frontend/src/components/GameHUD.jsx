@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuthStore } from '../store/authStore';
-import { Mic, MicOff, Video, VideoOff, MessageSquare, SmilePlus, MonitorUp, PenSquare, Bot, Maximize, Minimize, Settings, LogOut, Copy, ArrowRightLeft, Music2 } from 'lucide-react';
+import { Mic, MicOff, MessageSquare, MonitorUp, PenSquare, Maximize, Minimize, Settings, LogOut, Copy, ArrowRightLeft } from 'lucide-react';
 
 
 function HudButton({ icon, label, active, danger, onClick, id }) {
@@ -159,18 +159,12 @@ export default function GameHUD({
         <HudButton id="hud-mic" icon={micOn ? <Mic size={20} /> : <MicOff size={20} />}
           label={micOn ? 'Mute mic' : 'Unmute mic'} active={micOn} danger={!micOn}
           onClick={onToggleMic} />
-        <HudButton id="hud-cam" icon={camOn ? <Video size={20} /> : <VideoOff size={20} />}
-          label={camOn ? 'Turn off camera' : 'Turn on camera'} active={camOn} danger={!camOn}
-          onClick={onToggleCam} />
 
         <div style={{ width: 1, height: 32, background: 'rgba(255,255,255,0.1)', margin: '0 4px' }} />
 
         <HudButton id="hud-chat" icon={<MessageSquare size={20} />} label="Chat" active={chatOpen} onClick={onToggleChat} />
-        <HudButton id="hud-emoji" icon={<SmilePlus size={20} />} label="React" onClick={onToggleEmoji} />
         <HudButton id="hud-share" icon={<MonitorUp size={20} />} label="Share screen" onClick={onToggleScreenShare} />
         <HudButton id="hud-whiteboard" icon={<PenSquare size={20} />} label="Whiteboard" active={whiteboardOpen} onClick={onToggleWhiteboard} />
-        <HudButton id="hud-ai" icon={<Bot size={20} />} label="ChatGPT" active={aiOpen} onClick={onToggleAi} />
-        <HudButton id="hud-music" icon={<Music2 size={20} />} label="Listen Together" active={musicOpen} onClick={onToggleMusic} />
 
         <div style={{ width: 1, height: 32, background: 'rgba(255,255,255,0.1)', margin: '0 4px' }} />
 
