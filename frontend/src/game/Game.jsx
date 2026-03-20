@@ -115,7 +115,7 @@ export default function Game({ roomId, layoutJson, socket, character }) {
           fallbackId = setTimeout(() => {
             if (!started) startScene({});
           }, 2500);
-          gameInstance.events.once('shutdown', () => {
+          gameInstance.events.once('destroy', () => {
             if (fallbackId) clearTimeout(fallbackId);
             if (socket) {
               socket.off('connect', joinRoom);

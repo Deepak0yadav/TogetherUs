@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import { query } from '../../db/client.js';
+import { query, pool } from '../../db/client.js';
 
 const router = Router();
 
@@ -46,12 +46,15 @@ router.use(requireAuth);
 router.post('/create', async (req, res) => {
   try {
     const userId = req.user.id;
+    console.log('[couples/create] userId:', userId);
     const { rows: existing } = await query(
       'SELECT c.id, c.invite_code, r.id as room_id FROM couple_members cm JOIN couples c ON c.id = cm.couple_id LEFT JOIN rooms r ON r.couple_id = c.id WHERE cm.user_id = $1',
       [userId]
     );
+    console.log('[couples/create] existing couple found:', existing.length > 0);
     if (existing.length > 0) {
       const { id, invite_code, room_id } = existing[0];
+      console.log('[couples/create] returning existing couple:', id, 'room:', room_id);
       return res.status(200).json({
         couple_id: id,
         invite_code: invite_code,
@@ -62,14 +65,23 @@ router.post('/create', async (req, res) => {
     const inviteCode = uuidv4().replace(/-/g, '').slice(0, 12);
     const coupleId = uuidv4();
     const roomId = uuidv4();
-    await query('BEGIN');
-    await query('INSERT INTO couples (id, invite_code) VALUES ($1, $2)', [coupleId, inviteCode]);
-    await query('INSERT INTO couple_members (couple_id, user_id) VALUES ($1, $2)', [coupleId, userId]);
-    await query(
-      'INSERT INTO rooms (id, couple_id, layout_json) VALUES ($1, $2, $3)',
-      [roomId, coupleId, JSON.stringify({ furniture: [], theme: 'night' })]
-    );
-    await query('COMMIT');
+    // Use a dedicated client so BEGIN/COMMIT stay on the same connection
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('INSERT INTO couples (id, invite_code) VALUES ($1, $2)', [coupleId, inviteCode]);
+      await client.query('INSERT INTO couple_members (couple_id, user_id) VALUES ($1, $2)', [coupleId, userId]);
+      await client.query(
+        'INSERT INTO rooms (id, couple_id, layout_json) VALUES ($1, $2, $3)',
+        [roomId, coupleId, JSON.stringify({ furniture: [], theme: 'night' })]
+      );
+      await client.query('COMMIT');
+    } catch (txErr) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw txErr;
+    } finally {
+      client.release();
+    }
     res.status(201).json({
       couple_id: coupleId,
       invite_code: inviteCode,
@@ -77,7 +89,7 @@ router.post('/create', async (req, res) => {
       room_id: roomId,
     });
   } catch (e) {
-    await query('ROLLBACK').catch(() => { });
+    console.error('[couples/create] error:', e.message);
     res.status(500).json({ error: e.message });
   }
 });

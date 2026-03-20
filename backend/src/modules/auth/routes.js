@@ -6,6 +6,16 @@ import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './firebase-adm
 
 const router = Router();
 
+// Log every auth request
+router.use((req, _res, next) => {
+  console.log(`[auth] ${req.method} ${req.path}`, {
+    origin: req.headers.origin || '(no origin)',
+    hasBody: Boolean(req.body && Object.keys(req.body).length),
+    bodyKeys: req.body ? Object.keys(req.body) : [],
+  });
+  next();
+});
+
 router.get('/me', (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
   res.json({ ...req.user, token: createToken(req.user.id) });
@@ -28,20 +38,17 @@ router.get(
 router.post('/register', async (req, res) => {
   try {
     const { email, password, name } = req.body;
+    console.log('[auth] register attempt:', email, name || '(no name)');
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
     const existing = await authService.findUserByEmail(email);
+    console.log('[auth] email already exists:', Boolean(existing));
     if (existing) return res.status(409).json({ error: 'Email already registered' });
     const password_hash = await authService.hashPassword(password);
     const user = await authService.createUser({ email, name: name || email, password_hash });
-    req.login(user, (err) => {
-      if (err) {
-        console.error('[auth] register session error:', err);
-        return res.status(500).json({ error: 'Session error' });
-      }
-      res.status(201).json({ ...user, token: createToken(user.id) });
-    });
+    console.log('[auth] user created:', user.id, user.email);
+    res.status(201).json({ id: user.id, email: user.email, name: user.name, token: createToken(user.id) });
   } catch (e) {
-    console.error('[auth] register error:', e);
+    console.error('[auth] register error:', e.message, e.stack);
     res.status(500).json({ error: e.message });
   }
 });
@@ -49,32 +56,34 @@ router.post('/register', async (req, res) => {
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
+    console.log('[auth] login attempt:', email);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
     const user = await authService.findUserByEmail(email);
+    console.log('[auth] user found by email:', user ? `id=${user.id}` : 'NOT FOUND');
     if (!user || !user.password_hash) return res.status(401).json({ error: 'Invalid credentials' });
     const ok = await authService.verifyPassword(password, user.password_hash);
+    console.log('[auth] password match:', ok);
     if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
-    req.login({ id: user.id, email: user.email, name: user.name }, (err) => {
-      if (err) {
-        console.error('[auth] login session error:', err);
-        return res.status(500).json({ error: 'Session error' });
-      }
-      res.json({ ...req.user, token: createToken(user.id) });
-    });
+    console.log('[auth] login success:', user.email);
+    res.json({ id: user.id, email: user.email, name: user.name, token: createToken(user.id) });
   } catch (e) {
-    console.error('[auth] login error:', e);
+    console.error('[auth] login error:', e.message, e.stack);
     res.status(500).json({ error: e.message });
   }
 });
 
 router.post('/firebase/google', async (req, res) => {
   try {
-    if (!isFirebaseAdminConfigured()) {
+    console.log('[auth] firebase/google called');
+    const configured = isFirebaseAdminConfigured();
+    if (!configured) {
+      console.error('[auth] firebase/google BLOCKED — Firebase Admin not configured on server');
       return res.status(503).json({ error: 'Firebase auth is not configured on server' });
     }
 
     const { idToken } = req.body;
     if (!idToken) return res.status(400).json({ error: 'idToken is required' });
+    console.log('[auth] firebase/google — idToken received, length:', idToken.length);
 
     const decoded = await verifyFirebaseIdToken(idToken);
     const firebaseUid = decoded.uid;
@@ -101,13 +110,8 @@ router.post('/firebase/google', async (req, res) => {
       }
     }
 
-    req.login({ id: user.id, email: user.email, name: user.name }, (err) => {
-      if (err) {
-        console.error('[auth] firebase login session error:', err);
-        return res.status(500).json({ error: 'Session error' });
-      }
-      res.json({ ...req.user, token: createToken(user.id) });
-    });
+    console.log('[auth] firebase/google success — userId:', user.id, 'email:', user.email);
+    res.json({ id: user.id, email: user.email, name: user.name, token: createToken(user.id) });
   } catch (e) {
     console.error('[auth] firebase login error:', e);
     res.status(401).json({ error: 'Invalid Firebase token' });

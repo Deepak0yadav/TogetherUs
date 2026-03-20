@@ -18,7 +18,16 @@ function getFirebaseConfig() {
 
 export function isFirebaseAdminConfigured() {
   const config = getFirebaseConfig();
-  return config.hasServiceAccount || config.hasProjectIdOnly || config.hasApplicationDefault;
+  const result = config.hasServiceAccount || config.hasProjectIdOnly || config.hasApplicationDefault;
+  console.log('[firebase-admin] isConfigured:', result, {
+    hasServiceAccount: config.hasServiceAccount,
+    hasProjectIdOnly: config.hasProjectIdOnly,
+    hasApplicationDefault: config.hasApplicationDefault,
+    projectId: config.projectId || '(missing)',
+    clientEmail: config.clientEmail ? config.clientEmail.substring(0, 20) + '…' : '(missing)',
+    privateKey: config.privateKey ? 'SET (' + config.privateKey.length + ' chars)' : '(missing)',
+  });
+  return result;
 }
 
 function getFirebaseApp() {
@@ -53,6 +62,14 @@ function getFirebaseApp() {
 }
 
 export async function verifyFirebaseIdToken(idToken) {
-  const app = getFirebaseApp();
-  return getAuth(app).verifyIdToken(idToken);
+  console.log('[firebase-admin] verifyIdToken called, token length:', idToken?.length);
+  try {
+    const app = getFirebaseApp();
+    const decoded = await getAuth(app).verifyIdToken(idToken);
+    console.log('[firebase-admin] token verified OK — uid:', decoded.uid, 'email:', decoded.email);
+    return decoded;
+  } catch (e) {
+    console.error('[firebase-admin] verifyIdToken FAILED:', e.code, e.message);
+    throw e;
+  }
 }

@@ -20,11 +20,11 @@ export function initSocket(server) {
   io = new Server(server, {
     cors: {
       origin: (origin, cb) => {
-        if (!origin || origin === allowedOrigin || /^http:\/\/localhost:51\d{2}$/.test(origin)) {
-          cb(null, true);
-        } else {
-          cb(null, false);
-        }
+        const allowed = !origin || origin === allowedOrigin ||
+          /^http:\/\/localhost:51\d{2}$/.test(origin) ||
+          /^http:\/\/127\.0\.0\.1:51\d{2}$/.test(origin);
+        if (!allowed) console.warn('[socket] CORS rejected origin:', origin);
+        cb(null, allowed);
       },
       credentials: true,
     },

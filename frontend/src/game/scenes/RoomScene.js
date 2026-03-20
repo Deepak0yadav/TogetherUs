@@ -145,14 +145,6 @@ class RoomScene extends Phaser.Scene {
 
     this.onAvatarMove = (payload = {}) => {
       this.lastRemoteMoveAt = Date.now();
-      console.log('[RoomScene] avatar:move received', {
-        roomId,
-        socketId: socket.id,
-        fromSocketId: payload.socketId,
-        fromUserId: payload.userId,
-        x: payload.x,
-        y: payload.y,
-      });
       this.upsertRemoteAvatar(payload, 'event');
     };
 
@@ -163,8 +155,14 @@ class RoomScene extends Phaser.Scene {
       this.removeRemoteAvatar(avatarId);
     };
 
+    this.onRoomPositions = (positions) => {
+      if (!positions || typeof positions !== 'object') return;
+      this.restorePositions(positions, { applySelf: false, source: 'broadcast', snapshotOnlyMissing: false });
+    };
+
     socket.on('avatar:move', this.onAvatarMove);
     socket.on('avatar:left', this.onAvatarLeft);
+    socket.on('room:positions', this.onRoomPositions);
 
     this.snapshotIntervalId = setInterval(() => {
       const now = Date.now();
@@ -212,12 +210,14 @@ class RoomScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       socket.off('avatar:move', this.onAvatarMove);
       socket.off('avatar:left', this.onAvatarLeft);
+      socket.off('room:positions', this.onRoomPositions);
       if (this.snapshotIntervalId) {
         clearInterval(this.snapshotIntervalId);
         this.snapshotIntervalId = null;
       }
       this.onAvatarMove = null;
       this.onAvatarLeft = null;
+      this.onRoomPositions = null;
       this.socketEventsBound = false;
       this.remoteAvatars.forEach((avatar) => avatar.destroy());
       this.remoteAvatars.clear();
@@ -500,10 +500,11 @@ class RoomScene extends Phaser.Scene {
     socket?._zoneCallback?.(featureZone.id);
   }
 
-  emitMovementState(time, force = false) {
+  emitMovementState(_time, force = false) {
     const socket = this.sceneData?.socket;
     if (!socket || !this.myAvatar) return;
-    if (!force && time - this.lastMoveEmitAt < MOVE_EMIT_INTERVAL_MS) return;
+    const now = Date.now();
+    if (!force && now - this.lastMoveEmitAt < MOVE_EMIT_INTERVAL_MS) return;
     const payload = {
       x: Number(this.myAvatar.x.toFixed(2)),
       y: Number(this.myAvatar.y.toFixed(2)),
@@ -519,18 +520,9 @@ class RoomScene extends Phaser.Scene {
     ) {
       return;
     }
-    this.lastMoveEmitAt = time;
+    this.lastMoveEmitAt = now;
     this.lastMovePayload = payload;
     socket.emit('move', payload);
-    if (force) {
-      console.log('[RoomScene] forced move emit', {
-        roomId: this.sceneData?.roomId,
-        socketId: socket.id,
-        x: payload.x,
-        y: payload.y,
-        direction: payload.direction,
-      });
-    }
   }
 
   createPlayer(worldX, worldY, character = {}) {
@@ -654,14 +646,6 @@ class RoomScene extends Phaser.Scene {
     }
     avatar.lastNetworkAt = Date.now();
     setPlayerDepth(avatar);
-    console.log('[RoomScene] remote avatar updated', {
-      roomId: this.sceneData?.roomId,
-      avatarId,
-      userId,
-      x: targetX,
-      y: targetY,
-      remoteCount: this.remoteAvatars.size,
-    });
 
     const direction = payload.direction || 'down';
     const emote = payload.emote || null;

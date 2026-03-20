@@ -22,13 +22,16 @@ export default function Login() {
     e.preventDefault();
     setError('');
     setLoading(true);
+    console.log('[login] email/password submit:', email);
     try {
       const data = await login(email, password);
+      console.log('[login] success, user:', data.email, 'token:', data.token ? 'present' : 'MISSING');
       const { token, ...user } = data;
       setAuth(user, token);
       const from = location.state?.from || '/home';
       navigate(from);
     } catch (e) {
+      console.error('[login] failed:', e.message);
       setError(e.message || 'Login failed');
     } finally {
       setLoading(false);
@@ -36,6 +39,8 @@ export default function Login() {
   }
 
   async function handleGoogleLogin() {
+    console.log('[login] Google login clicked');
+    console.log('[login] isFirebaseConfigured:', isFirebaseConfigured, 'auth:', Boolean(auth), 'provider:', Boolean(googleProvider));
     if (!isFirebaseConfigured || !auth || !googleProvider) {
       setError('Firebase Google login is not configured');
       return;
@@ -44,14 +49,19 @@ export default function Login() {
     setError('');
     setGoogleLoading(true);
     try {
+      console.log('[login] opening Google popup...');
       const credential = await signInWithPopup(auth, googleProvider);
+      console.log('[login] Google popup success, user:', credential.user.email);
       const idToken = await credential.user.getIdToken();
+      console.log('[login] got idToken, length:', idToken.length, '— sending to backend...');
       const data = await loginWithFirebase(idToken);
+      console.log('[login] firebase/google backend success, token:', data.token ? 'present' : 'MISSING');
       const { token, ...user } = data;
       setAuth(user, token);
       const from = location.state?.from || '/home';
       navigate(from);
     } catch (e) {
+      console.error('[login] Google login failed:', e.code, e.message);
       setError(e.message || 'Google login failed');
     } finally {
       setGoogleLoading(false);

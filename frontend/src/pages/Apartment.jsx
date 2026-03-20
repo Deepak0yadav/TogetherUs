@@ -486,7 +486,9 @@ export default function Apartment() {
         minHeight: 200,
         zIndex: 1,
       }}>
-        <Game roomId={room.id} layoutJson={room.layout_json} socket={socket} character={character} />
+        {socket && (
+          <Game roomId={room.id} layoutJson={room.layout_json} socket={socket} character={character} />
+        )}
       </div>
 
       <OverlayErrorBoundary onClose={closeOverlay}>

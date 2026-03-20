@@ -13,25 +13,40 @@ export function registerRoomHandlers(io, socket) {
       const members = await getCoupleMembers(room.couple_id);
       if (!members.includes(socket.user.id)) {
         console.warn('[room:join] membership denied', {
-          socketId: socket.id,
-          userId: socket.user?.id,
-          roomId,
-          coupleId: room.couple_id,
-          members,
+          socketId: socket.id, userId: socket.user?.id, roomId,
         });
         return cb?.({ error: 'Not a member of this couple' });
       }
+
       await socket.join(roomId);
       socket.roomId = roomId;
+
+      // ── Sweep stale positions ────────────────────────────────────────────
+      // Any Redis entry whose socketId is no longer connected gets deleted.
       const redis = getRedis();
-      const positions = await redis.hgetall(roomPositionsKey(roomId));
+      const key = roomPositionsKey(roomId);
+      const raw = await redis.hgetall(key) || {};
+
+      const roomSockets = await io.in(roomId).fetchSockets();
+      const activeIds = new Set(roomSockets.map((s) => s.id));
+
+      const staleKeys = Object.keys(raw).filter((sid) => !activeIds.has(sid));
+      if (staleKeys.length > 0) {
+        await redis.hdel(key, ...staleKeys);
+        console.log('[room:join] swept stale positions', { staleKeys, roomId });
+      }
+
+      const positions = await redis.hgetall(key) || {};
+
       console.log('[room:join] success', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-        roomId,
-        positionEntries: Object.keys(positions || {}).length,
+        socketId: socket.id, userId: socket.user?.id, roomId,
+        positionEntries: Object.keys(positions).length,
+        swept: staleKeys.length,
       });
-      cb?.({ ok: true, positions: positions || {} });
+
+      // Broadcast the clean snapshot to everyone in the room
+      io.to(roomId).emit('room:positions', positions);
+      cb?.({ ok: true, positions });
     } catch (e) {
       console.error('[room:join] error', { socketId: socket.id, roomId, message: e.message });
       cb?.({ error: e.message });
@@ -39,16 +54,18 @@ export function registerRoomHandlers(io, socket) {
   });
 
   socket.on('disconnect', async () => {
-    if (socket.roomId) {
-      const redis = getRedis();
-      await redis.hdel(roomPositionsKey(socket.roomId), socket.id);
-      console.log('[room:disconnect] cleaned position', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-        roomId: socket.roomId,
-      });
-      socket.to(socket.roomId).emit('avatar:left', { socketId: socket.id, userId: socket.user.id });
-    }
+    if (!socket.roomId) return;
+    const redis = getRedis();
+    await redis.hdel(roomPositionsKey(socket.roomId), socket.id);
+    console.log('[room:disconnect] removed position', {
+      socketId: socket.id, userId: socket.user?.id, roomId: socket.roomId,
+    });
+    // Tell remaining users to remove this avatar immediately
+    socket.to(socket.roomId).emit('avatar:left', { socketId: socket.id, userId: socket.user.id });
+    // Broadcast updated clean positions to the rest of the room
+    const key = roomPositionsKey(socket.roomId);
+    const positions = await getRedis().hgetall(key) || {};
+    io.to(socket.roomId).emit('room:positions', positions);
   });
 
   socket.on('room:positions', async (_payload, cb) => {
