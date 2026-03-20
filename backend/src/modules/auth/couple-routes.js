@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../db/client.js';
+import { getIO } from '../../socket.js';
 
 const router = Router();
 
@@ -78,7 +79,34 @@ router.post('/join', async (req, res) => {
     const coupleId = couples[0].id;
     const { rows: members } = await query('SELECT user_id FROM couple_members WHERE couple_id = $1', [coupleId]);
     if (members.some((m) => m.user_id === userId)) return res.json({ message: 'Already in couple', couple_id: coupleId });
-    if (members.length >= 2) return res.status(400).json({ error: 'Couple is full' });
+
+    // Check if couple is full: only if both members are actually online/connected
+    if (members.length >= 2) {
+      const io = getIO();
+      const activeMembers = [];
+      if (io) {
+        // Count how many member sockets are actively connected
+        const sockets = io.of('/').sockets;
+        for (const [socketId, socket] of sockets) {
+          if (members.some((m) => m.user_id === socket.user?.id)) {
+            activeMembers.push(socket.user.id);
+          }
+        }
+      }
+
+      // If both members are connected, couple is truly full - reject
+      if (activeMembers.length >= 2) {
+        return res.status(400).json({ error: 'Couple is full' });
+      }
+
+      // If one or both are offline, remove the offline member(s) first
+      for (const member of members) {
+        if (!activeMembers.includes(member.user_id)) {
+          await query('DELETE FROM couple_members WHERE user_id = $1', [member.user_id]);
+        }
+      }
+    }
+
     // User can only be in one couple (UNIQUE user_id); leave current couple before joining the new one (switch space)
     await query('DELETE FROM couple_members WHERE user_id = $1', [userId]);
     await query('INSERT INTO couple_members (couple_id, user_id) VALUES ($1, $2)', [coupleId, userId]);

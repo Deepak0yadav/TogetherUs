@@ -1,0 +1,365 @@
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Excalidraw, reconcileElements } from "@excalidraw/excalidraw";
+import "@excalidraw/excalidraw/index.css";
+
+const panelStyle = {
+  position: "fixed",
+  inset: 0,
+  zIndex: 520,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  background: "rgba(0,0,0,0.72)",
+  backdropFilter: "blur(6px)",
+};
+
+const boardShellStyle = {
+  width: "94vw",
+  maxWidth: 1320,
+  height: "86vh",
+  background: "#16162a",
+  border: "1px solid rgba(124,58,237,0.28)",
+  borderRadius: 18,
+  boxShadow: "0 14px 60px rgba(0,0,0,0.72)",
+  overflow: "hidden",
+  display: "flex",
+  flexDirection: "column",
+};
+
+const toolbarStyle = {
+  display: "flex",
+  alignItems: "center",
+  gap: 12,
+  padding: "12px 14px",
+  borderBottom: "1px solid rgba(255,255,255,0.08)",
+  background: "rgba(255,255,255,0.03)",
+  flexShrink: 0,
+};
+
+const boardBodyStyle = {
+  flex: 1,
+  minHeight: 0,
+  background: "#ffffff",
+};
+
+const EMPTY_SCENE = {
+  elements: [],
+  files: {},
+  appState: {
+    viewBackgroundColor: "#ffffff",
+    name: "Shared Whiteboard",
+  },
+};
+
+function throttle(fn, delay = 120) {
+  let timeoutId = null;
+  let latestArgs = null;
+
+  return (...args) => {
+    latestArgs = args;
+    if (timeoutId) return;
+
+    timeoutId = setTimeout(() => {
+      timeoutId = null;
+      if (latestArgs) {
+        fn(...latestArgs);
+        latestArgs = null;
+      }
+    }, delay);
+  };
+}
+
+function createSceneSignature(scene = EMPTY_SCENE) {
+  const elements = Array.isArray(scene.elements) ? scene.elements : [];
+  const files =
+    scene.files && typeof scene.files === "object" ? scene.files : {};
+  const fileKeys = Object.keys(files).sort();
+
+  const elementPart = elements
+    .map(
+      (element) =>
+        `${element.id}:${element.version}:${element.versionNonce}:${element.isDeleted ? 1 : 0}`,
+    )
+    .join("|");
+
+  const filePart = fileKeys
+    .map((key) => {
+      const file = files[key] || {};
+      return `${key}:${file.version || 0}:${typeof file.dataURL === "string" ? file.dataURL.length : 0}`;
+    })
+    .join("|");
+
+  return [
+    scene.appState?.name || "",
+    scene.appState?.viewBackgroundColor || "",
+    elementPart,
+    filePart,
+  ].join("::");
+}
+
+function buildSharedScene(elements, appState, files, title) {
+  return {
+    elements: Array.isArray(elements) ? elements : [],
+    files: files && typeof files === "object" ? files : {},
+    appState: {
+      name: appState?.name || title,
+      viewBackgroundColor: appState?.viewBackgroundColor || "#ffffff",
+    },
+  };
+}
+
+export default function Whiteboard({
+  socket,
+  roomId,
+  onClose,
+  boardKey = "whiteboard",
+  title = "Shared Whiteboard",
+}) {
+  const excalidrawApiRef = useRef(null);
+  const pendingSceneRef = useRef(null);
+  const applyingRemoteSceneRef = useRef(false);
+  const lastSceneSignatureRef = useRef("");
+  const releaseRemoteLockRef = useRef(null);
+
+  const applyScene = useCallback(
+    (scene, { merge = false, resetHistory = false } = {}) => {
+      const api = excalidrawApiRef.current;
+      if (!api) {
+        pendingSceneRef.current = {
+          scene: scene || EMPTY_SCENE,
+          options: { merge, resetHistory },
+        };
+        return;
+      }
+
+      const nextScene = scene || EMPTY_SCENE;
+      const currentAppState = api.getAppState();
+      const currentFiles = api.getFiles();
+      const localElements = api.getSceneElementsIncludingDeleted();
+
+      const nextElements = merge
+        ? reconcileElements(
+            localElements,
+            nextScene.elements || [],
+            currentAppState,
+          )
+        : nextScene.elements || [];
+
+      const nextFiles = merge
+        ? { ...currentFiles, ...(nextScene.files || {}) }
+        : nextScene.files || {};
+
+      const nextAppState = {
+        viewBackgroundColor:
+          nextScene.appState?.viewBackgroundColor ||
+          currentAppState.viewBackgroundColor ||
+          "#ffffff",
+        name: nextScene.appState?.name || title,
+      };
+
+      if (releaseRemoteLockRef.current) {
+        clearTimeout(releaseRemoteLockRef.current);
+      }
+
+      applyingRemoteSceneRef.current = true;
+      api.updateScene({
+        elements: nextElements,
+        files: nextFiles,
+        appState: nextAppState,
+      });
+
+      if (resetHistory) {
+        api.history.clear();
+      }
+
+      lastSceneSignatureRef.current = createSceneSignature({
+        elements: nextElements,
+        files: nextFiles,
+        appState: nextAppState,
+      });
+
+      releaseRemoteLockRef.current = setTimeout(() => {
+        applyingRemoteSceneRef.current = false;
+        releaseRemoteLockRef.current = null;
+      }, 0);
+    },
+    [title],
+  );
+
+  const emitSceneThrottled = useMemo(() => {
+    return throttle((scene) => {
+      socket?.emit("board:scene", {
+        roomId,
+        board: boardKey,
+        scene,
+      });
+    }, 120);
+  }, [socket, roomId, boardKey]);
+
+  useEffect(() => {
+    if (!socket || !roomId) return undefined;
+
+    const onBoardLoaded = (payload = {}) => {
+      if (payload.roomId !== roomId || payload.board !== boardKey) return;
+      applyScene(payload.scene || EMPTY_SCENE, {
+        merge: false,
+        resetHistory: true,
+      });
+    };
+
+    const onBoardScene = (payload = {}) => {
+      if (
+        payload.roomId !== roomId ||
+        payload.board !== boardKey ||
+        !payload.scene
+      )
+        return;
+      applyScene(payload.scene, { merge: true });
+    };
+
+    const onBoardCleared = (payload = {}) => {
+      if (payload.roomId !== roomId || payload.board !== boardKey) return;
+      applyScene(
+        {
+          ...EMPTY_SCENE,
+          appState: {
+            ...EMPTY_SCENE.appState,
+            name: title,
+          },
+        },
+        { merge: false, resetHistory: true },
+      );
+    };
+
+    socket.on("load-board", onBoardLoaded);
+    socket.on("board:scene", onBoardScene);
+    socket.on("clear-board", onBoardCleared);
+    socket.emit("load-board", { roomId, board: boardKey });
+
+    return () => {
+      socket.off("load-board", onBoardLoaded);
+      socket.off("board:scene", onBoardScene);
+      socket.off("clear-board", onBoardCleared);
+    };
+  }, [applyScene, boardKey, roomId, socket, title]);
+
+  useEffect(() => {
+    return () => {
+      if (releaseRemoteLockRef.current) {
+        clearTimeout(releaseRemoteLockRef.current);
+      }
+      pendingSceneRef.current = null;
+    };
+  }, []);
+
+  const handleChange = useCallback(
+    (elements, appState, files) => {
+      if (applyingRemoteSceneRef.current) {
+        return;
+      }
+
+      const scene = buildSharedScene(elements, appState, files, title);
+      const nextSignature = createSceneSignature(scene);
+      if (nextSignature === lastSceneSignatureRef.current) {
+        return;
+      }
+
+      lastSceneSignatureRef.current = nextSignature;
+      emitSceneThrottled(scene);
+    },
+    [emitSceneThrottled, title],
+  );
+
+  const clearBoard = useCallback(() => {
+    applyScene(
+      {
+        ...EMPTY_SCENE,
+        appState: {
+          ...EMPTY_SCENE.appState,
+          name: title,
+        },
+      },
+      { merge: false, resetHistory: true },
+    );
+
+    socket?.emit("clear-board", { roomId, board: boardKey });
+  }, [applyScene, boardKey, roomId, socket, title]);
+
+  return (
+    <div
+      style={panelStyle}
+      onClick={(event) => event.target === event.currentTarget && onClose?.()}>
+      <div style={boardShellStyle}>
+        <div style={toolbarStyle}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <strong style={{ color: "#e8e8f0", fontSize: 15 }}>{title}</strong>
+            <span style={{ color: "#9aa4c3", fontSize: 12 }}>
+              Shared live board for everyone in this room.
+            </span>
+          </div>
+
+          <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+            <button
+              onClick={clearBoard}
+              style={{
+                background: "rgba(239,68,68,0.18)",
+                color: "#f87171",
+                border: "1px solid rgba(239,68,68,0.4)",
+                borderRadius: 8,
+                padding: "8px 12px",
+                cursor: "pointer",
+                fontWeight: 600,
+              }}>
+              Clear Board
+            </button>
+            <button
+              onClick={onClose}
+              style={{
+                background: "rgba(255,255,255,0.08)",
+                color: "#d1d5db",
+                border: "1px solid rgba(255,255,255,0.18)",
+                borderRadius: 8,
+                padding: "8px 12px",
+                cursor: "pointer",
+                fontWeight: 600,
+              }}>
+              Close
+            </button>
+          </div>
+        </div>
+
+        <div style={boardBodyStyle}>
+          <Excalidraw
+            theme="light"
+            initialData={{
+              ...EMPTY_SCENE,
+              appState: {
+                ...EMPTY_SCENE.appState,
+                name: title,
+              },
+            }}
+            excalidrawAPI={(api) => {
+              excalidrawApiRef.current = api;
+
+              if (api && pendingSceneRef.current) {
+                const pending = pendingSceneRef.current;
+                pendingSceneRef.current = null;
+                applyScene(pending.scene, pending.options);
+              }
+            }}
+            onChange={handleChange}
+            UIOptions={{
+              tools: {
+                image: false,
+              },
+              canvasActions: {
+                loadScene: false,
+                saveToActiveFile: false,
+              },
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

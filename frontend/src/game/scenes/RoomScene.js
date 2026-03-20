@@ -54,7 +54,14 @@ class RoomScene extends Phaser.Scene {
       this.myAvatar = this.createPlayer(spawn.x, spawn.y, data.character);
 
       this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
-      this.interactionManager = new InteractionManager(this, this.stateMachine, null, this.interactiveObjects);
+      this.input.keyboard.removeCapture(Phaser.Input.Keyboard.KeyCodes.SPACE);
+      this.interactionManager = new InteractionManager(
+        this,
+        this.stateMachine,
+        null,
+        this.interactiveObjects,
+        this.featureZones
+      );
 
       this.movementController = new MovementController(this, {
         player: this.myAvatar,

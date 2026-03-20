@@ -5,13 +5,30 @@ import { createToken } from './jwt.js';
 
 const router = Router();
 
+function normalizeEmail(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().toLowerCase();
+}
+
+function readAuthPayload(body) {
+  const safeBody = body && typeof body === 'object' ? body : {};
+  const email = normalizeEmail(safeBody.email);
+  const password = typeof safeBody.password === 'string' ? safeBody.password : '';
+  const name = typeof safeBody.name === 'string' ? safeBody.name.trim() : '';
+  return { email, password, name };
+}
+
+function isUniqueViolation(err) {
+  return err?.code === '23505';
+}
+
 router.get('/me', (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
   res.json({ ...req.user, token: createToken(req.user.id) });
 });
 
 router.post('/logout', (req, res) => {
-  req.logout(() => {});
+  req.logout(() => { });
   res.json({ ok: true });
 });
 
@@ -26,7 +43,7 @@ router.get(
 
 router.post('/register', async (req, res) => {
   try {
-    const { email, password, name } = req.body;
+    const { email, password, name } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
     const existing = await authService.findUserByEmail(email);
     if (existing) return res.status(409).json({ error: 'Email already registered' });
@@ -40,6 +57,9 @@ router.post('/register', async (req, res) => {
       res.status(201).json({ ...user, token: createToken(user.id) });
     });
   } catch (e) {
+    if (isUniqueViolation(e)) {
+      return res.status(409).json({ error: 'Email already registered' });
+    }
     console.error('[auth] register error:', e);
     res.status(500).json({ error: e.message });
   }
@@ -47,7 +67,7 @@ router.post('/register', async (req, res) => {
 
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
     const user = await authService.findUserByEmail(email);
     if (!user || !user.password_hash) return res.status(401).json({ error: 'Invalid credentials' });
