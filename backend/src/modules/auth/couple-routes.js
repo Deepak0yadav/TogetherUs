@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import { query } from '../../db/client.js';
+import { query, pool } from '../../db/client.js';
 import { getIO } from '../../socket.js';
 
 const router = Router();
@@ -78,7 +78,7 @@ router.post('/create', async (req, res) => {
       );
       await client.query('COMMIT');
     } catch (txErr) {
-      await client.query('ROLLBACK').catch(() => {});
+      await client.query('ROLLBACK').catch(() => { });
       throw txErr;
     } finally {
       client.release();
