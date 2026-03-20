@@ -32,8 +32,8 @@ const FEATURE_ZONE_DEFINITIONS = {
   },
   study: {
     id: 'study',
-    feature: 'focus',
-    hintText: 'Press X to Focus Together',
+    feature: 'study',
+    hintText: 'Press X to Open Study Tools',
     backendZone: 'office',
   },
   'sitting area': {

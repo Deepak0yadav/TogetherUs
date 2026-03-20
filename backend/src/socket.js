@@ -8,6 +8,8 @@ import { registerWatchHandlers } from './modules/socket/watch-handlers.js';
 import { registerFocusHandlers } from './modules/socket/focus-handlers.js';
 import { registerWebRTCHandlers } from './modules/socket/webrtc-handlers.js';
 import { registerChatHandlers } from './modules/socket/chat-handlers.js';
+import { registerWhiteboardHandlers } from './modules/socket/whiteboard-handlers.js';
+import { registerAiHandlers } from './modules/socket/ai-handlers.js';
 import { registerWatchTogetherHandlers } from './modules/watch-together/index.js';
 
 let io;
@@ -45,6 +47,8 @@ export function initSocket(server) {
     registerFocusHandlers(io, socket);
     registerWebRTCHandlers(io, socket);
     registerChatHandlers(io, socket);
+    registerWhiteboardHandlers(io, socket);
+    registerAiHandlers(io, socket);
     registerWatchTogetherHandlers(io, socket);
 
     socket.on('disconnect', (reason) => {
