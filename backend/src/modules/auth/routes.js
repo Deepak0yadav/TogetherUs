@@ -6,15 +6,22 @@ import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './firebase-adm
 
 const router = Router();
 
-// Log every auth request
-router.use((req, _res, next) => {
-  console.log(`[auth] ${req.method} ${req.path}`, {
-    origin: req.headers.origin || '(no origin)',
-    hasBody: Boolean(req.body && Object.keys(req.body).length),
-    bodyKeys: req.body ? Object.keys(req.body) : [],
-  });
-  next();
-});
+function normalizeEmail(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().toLowerCase();
+}
+
+function readAuthPayload(body) {
+  const safeBody = body && typeof body === 'object' ? body : {};
+  const email = normalizeEmail(safeBody.email);
+  const password = typeof safeBody.password === 'string' ? safeBody.password : '';
+  const name = typeof safeBody.name === 'string' ? safeBody.name.trim() : '';
+  return { email, password, name };
+}
+
+function isUniqueViolation(err) {
+  return err?.code === '23505';
+}
 
 router.get('/me', (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
@@ -22,7 +29,7 @@ router.get('/me', (req, res) => {
 });
 
 router.post('/logout', (req, res) => {
-  req.logout(() => {});
+  req.logout(() => { });
   res.json({ ok: true });
 });
 
@@ -37,8 +44,7 @@ router.get(
 
 router.post('/register', async (req, res) => {
   try {
-    const { email, password, name } = req.body;
-    console.log('[auth] register attempt:', email, name || '(no name)');
+    const { email, password, name } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
     const existing = await authService.findUserByEmail(email);
     console.log('[auth] email already exists:', Boolean(existing));
@@ -48,15 +54,17 @@ router.post('/register', async (req, res) => {
     console.log('[auth] user created:', user.id, user.email);
     res.status(201).json({ id: user.id, email: user.email, name: user.name, token: createToken(user.id) });
   } catch (e) {
-    console.error('[auth] register error:', e.message, e.stack);
+    if (isUniqueViolation(e)) {
+      return res.status(409).json({ error: 'Email already registered' });
+    }
+    console.error('[auth] register error:', e);
     res.status(500).json({ error: e.message });
   }
 });
 
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
-    console.log('[auth] login attempt:', email);
+    const { email, password } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
     const user = await authService.findUserByEmail(email);
     console.log('[auth] user found by email:', user ? `id=${user.id}` : 'NOT FOUND');
