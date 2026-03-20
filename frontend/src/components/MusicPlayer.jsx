@@ -225,9 +225,9 @@ export default function MusicPlayer({ socket, onClose }) {
       <div style={{
         background: '#0f0f0f',
         border: '1px solid rgba(255,255,255,0.08)',
-        borderRadius: 20,
-        width: '92%', maxWidth: 540,
-        maxHeight: '88vh',
+        borderRadius: 16,
+        width: '96%', maxWidth: 620,
+        maxHeight: '90vh',
         display: 'flex', flexDirection: 'column',
         boxShadow: '0 20px 80px rgba(0,0,0,0.9)',
         overflow: 'hidden',
@@ -288,34 +288,52 @@ export default function MusicPlayer({ socket, onClose }) {
           {/* ── SEARCH TAB ──────────────────────────────────────────────── */}
           {tab === 'search' && (
             <div style={{ display: 'grid', gap: 14 }}>
-              {/* Search bar */}
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input
-                  type="text"
-                  placeholder="Search songs, artists, albums…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') handleSearch(); }}
-                  onFocus={disablePhaser}
-                  onBlur={enablePhaser}
-                  style={{
-                    flex: 1, background: 'rgba(255,255,255,0.07)',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    borderRadius: 10, padding: '11px 14px',
-                    color: '#fff', fontSize: 13, outline: 'none',
-                  }}
-                />
+              {/* Search bar — YouTube style */}
+              <div style={{ display: 'flex', gap: 0 }}>
+                <div style={{ flex: 1, position: 'relative' }}>
+                  <span style={{
+                    position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)',
+                    color: '#aaa', fontSize: 14, pointerEvents: 'none',
+                  }}>🔍</span>
+                  <input
+                    type="text"
+                    placeholder="Search YouTube…"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') handleSearch(); }}
+                    onFocus={(e) => { disablePhaser(); e.target.parentNode.style.borderColor = '#065fd4'; }}
+                    onBlur={(e) => { enablePhaser(); e.target.parentNode.style.borderColor = 'rgba(255,255,255,0.15)'; }}
+                    style={{
+                      width: '100%', boxSizing: 'border-box',
+                      background: '#121212',
+                      border: '1px solid rgba(255,255,255,0.15)',
+                      borderRight: 'none',
+                      borderRadius: '24px 0 0 24px',
+                      padding: '11px 14px 11px 38px',
+                      color: '#fff', fontSize: 14, outline: 'none',
+                      transition: 'border-color 0.15s',
+                    }}
+                  />
+                </div>
                 <button
                   onClick={handleSearch}
                   disabled={searching}
                   style={{
-                    background: '#ff0000', border: 'none', borderRadius: 10,
-                    padding: '11px 18px', color: '#fff', fontWeight: 700,
-                    fontSize: 13, cursor: searching ? 'not-allowed' : 'pointer',
-                    opacity: searching ? 0.7 : 1, whiteSpace: 'nowrap',
+                    background: '#272727',
+                    border: '1px solid rgba(255,255,255,0.15)',
+                    borderLeft: 'none',
+                    borderRadius: '0 24px 24px 0',
+                    padding: '11px 20px', color: '#fff',
+                    fontSize: 15, cursor: searching ? 'not-allowed' : 'pointer',
+                    opacity: searching ? 0.7 : 1,
+                    display: 'flex', alignItems: 'center', gap: 6,
                   }}
                 >
-                  {searching ? '…' : 'Search'}
+                  {searching ? (
+                    <span style={{ fontSize: 12, color: '#aaa' }}>Searching…</span>
+                  ) : (
+                    <span>🔍</span>
+                  )}
                 </button>
               </div>
 
@@ -324,57 +342,134 @@ export default function MusicPlayer({ socket, onClose }) {
                 <div style={{ color: '#f87171', fontSize: 12, textAlign: 'center' }}>{searchError}</div>
               )}
 
-              {/* Results */}
+              {/* Results — YouTube-style cards */}
               {searchResults.length > 0 && (
-                <div style={{ display: 'grid', gap: 2 }}>
+                <div style={{ display: 'grid', gap: 16 }}>
                   {searchResults.map((r) => (
                     <button
                       key={r.videoId}
                       onClick={() => handlePickTrack(r)}
                       style={{
-                        display: 'flex', alignItems: 'center', gap: 12,
+                        display: 'flex', gap: 12,
                         background: 'none', border: 'none',
-                        borderRadius: 10, padding: '8px 10px',
+                        borderRadius: 12, padding: '8px',
                         cursor: 'pointer', textAlign: 'left', width: '100%',
-                        transition: 'background 0.12s',
+                        transition: 'background 0.15s',
+                        alignItems: 'flex-start',
                       }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.06)'}
-                      onMouseLeave={(e) => e.currentTarget.style.background = 'none'}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = 'rgba(255,255,255,0.06)';
+                        e.currentTarget.querySelector('.yt-play-overlay').style.opacity = '1';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = 'none';
+                        e.currentTarget.querySelector('.yt-play-overlay').style.opacity = '0';
+                      }}
                     >
-                      <div style={{ position: 'relative', flexShrink: 0 }}>
+                      {/* Thumbnail — 16:9 like YouTube */}
+                      <div style={{ position: 'relative', flexShrink: 0, width: 160, borderRadius: 8, overflow: 'hidden' }}>
                         <img
                           src={r.thumbnail}
                           alt=""
-                          style={{ width: 72, height: 48, borderRadius: 6, objectFit: 'cover', display: 'block' }}
+                          style={{ width: 160, height: 90, objectFit: 'cover', display: 'block' }}
                         />
+                        {/* Play overlay on hover */}
+                        <div
+                          className="yt-play-overlay"
+                          style={{
+                            position: 'absolute', inset: 0,
+                            background: 'rgba(0,0,0,0.5)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            opacity: 0, transition: 'opacity 0.15s',
+                          }}
+                        >
+                          <div style={{
+                            width: 36, height: 36, borderRadius: '50%',
+                            background: 'rgba(255,0,0,0.9)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontSize: 14, color: '#fff', paddingLeft: 3,
+                          }}>▶</div>
+                        </div>
+                        {/* Duration badge */}
                         {r.duration && (
                           <span style={{
-                            position: 'absolute', bottom: 3, right: 3,
-                            background: 'rgba(0,0,0,0.8)', color: '#fff',
-                            fontSize: 9, padding: '1px 4px', borderRadius: 3,
+                            position: 'absolute', bottom: 4, right: 4,
+                            background: 'rgba(0,0,0,0.85)', color: '#fff',
+                            fontSize: 10, fontWeight: 700,
+                            padding: '2px 5px', borderRadius: 4,
+                            letterSpacing: '0.3px',
                           }}>{r.duration}</span>
                         )}
                       </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
+
+                      {/* Text info */}
+                      <div style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>
                         <div style={{
-                          color: '#fff', fontSize: 13, fontWeight: 600,
-                          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                          color: '#f1f1f1', fontSize: 13, fontWeight: 600,
+                          lineHeight: '1.4',
+                          display: '-webkit-box',
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: 'vertical',
+                          overflow: 'hidden',
                         }}>{r.title}</div>
-                        <div style={{ color: '#9ca3af', fontSize: 11, marginTop: 2 }}>{r.channel}</div>
+                        <div style={{
+                          color: '#aaa', fontSize: 11, marginTop: 5,
+                          display: 'flex', alignItems: 'center', gap: 4,
+                        }}>
+                          {/* Channel icon dot */}
+                          <span style={{
+                            width: 16, height: 16, borderRadius: '50%',
+                            background: 'linear-gradient(135deg, #ff0000, #cc0000)',
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            fontSize: 8, color: '#fff', flexShrink: 0,
+                          }}>▶</span>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {r.channel}
+                          </span>
+                        </div>
+                        <div style={{
+                          marginTop: 8,
+                          display: 'inline-block',
+                          background: 'rgba(255,0,0,0.1)',
+                          border: '1px solid rgba(255,0,0,0.25)',
+                          color: '#ff4444', borderRadius: 4,
+                          padding: '2px 8px', fontSize: 9, fontWeight: 700, letterSpacing: 1,
+                        }}>PLAY</div>
                       </div>
-                      <span style={{ color: '#ff0000', fontSize: 18, flexShrink: 0 }}>▶</span>
                     </button>
                   ))}
                 </div>
               )}
 
               {/* Empty state */}
-              {!searching && searchResults.length === 0 && !searchQuery && (
-                <div style={{ textAlign: 'center', padding: '32px 0', color: '#374151' }}>
-                  <div style={{ fontSize: 40, marginBottom: 10 }}>🎵</div>
-                  <div style={{ color: '#6b7280', fontSize: 13 }}>
-                    Search for any song to start listening together
-                  </div>
+              {!searching && searchResults.length === 0 && (
+                <div style={{ textAlign: 'center', padding: '40px 0' }}>
+                  {searchQuery && !searching ? (
+                    <>
+                      <div style={{ fontSize: 36, marginBottom: 10 }}>😶</div>
+                      <div style={{ color: '#aaa', fontSize: 13 }}>No results for "{searchQuery}"</div>
+                      <div style={{ color: '#555', fontSize: 11, marginTop: 6 }}>Try different keywords</div>
+                    </>
+                  ) : (
+                    <>
+                      {/* Mini YouTube logo */}
+                      <div style={{
+                        width: 56, height: 56, borderRadius: 14, margin: '0 auto 14px',
+                        background: 'linear-gradient(135deg, #ff0000, #cc0000)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: 26,
+                      }}>▶</div>
+                      <div style={{ color: '#f1f1f1', fontSize: 14, fontWeight: 600 }}>
+                        Search YouTube
+                      </div>
+                      <div style={{ color: '#717171', fontSize: 12, marginTop: 6 }}>
+                        Find any song, music video, or playlist
+                      </div>
+                      <div style={{ color: '#717171', fontSize: 12, marginTop: 2 }}>
+                        and listen together in sync
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>

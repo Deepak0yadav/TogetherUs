@@ -81,7 +81,9 @@ export function drawPixelCharacter(
     return buildSleepingFallback(scene, x, y);
   }
 
-  const sprite = scene.add.sprite(x, y, getSheetKey(gender), getStandingFrame(direction));
+  const sheetKey = getSheetKey(gender);
+  console.log('[characters] drawPixelCharacter', { gender, sheetKey, textureExists: scene.textures.exists(sheetKey) });
+  const sprite = scene.add.sprite(x, y, sheetKey, getStandingFrame(direction));
   sprite.setOrigin(0.5, 1);
   sprite.setScale(SPRITE_SCALE);
 
