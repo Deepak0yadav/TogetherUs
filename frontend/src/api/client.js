@@ -115,3 +115,13 @@ export async function uploadPdf(file) {
   if (!res.ok) throw new Error(data.error || res.statusText || 'Upload failed');
   return data;
 }
+
+export async function searchGiphyMedia({ q, type = 'gif', limit = 30, offset = 0 } = {}) {
+  const query = new URLSearchParams({
+    q: q || '',
+    type,
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return api.get(`/chat/giphy/search?${query.toString()}`);
+}
