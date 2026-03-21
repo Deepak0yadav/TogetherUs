@@ -55,7 +55,21 @@ const mockGames = [
   },
 ];
 
-function GameCard({ game, onSelect }) {
+interface Game {
+  id: number;
+  title: string;
+  slug: string;
+  type: string;
+  image: string;
+}
+
+interface GamePortalProps {
+  open?: boolean;
+  onClose?: () => void;
+  socket?: any;
+}
+
+function GameCard({ game, onSelect }: { game: Game; onSelect: (game: Game) => void }) {
   const [imageFailed, setImageFailed] = useState(false);
   const initials = (game.title || "Game")
     .split(" ")
@@ -67,7 +81,7 @@ function GameCard({ game, onSelect }) {
   const gradientSeed =
     (game.slug || "")
       .split("")
-      .reduce((sum, char) => sum + char.charCodeAt(0), 0) % 3;
+      .reduce((sum: any, char: string) => sum + char.charCodeAt(0), 0) % 3;
   const posterGradient =
     gradientSeed === 0
       ? "from-fuchsia-700 via-violet-700 to-indigo-800"
@@ -115,7 +129,7 @@ function GameCard({ game, onSelect }) {
   );
 }
 
-export default function GamePortal({ open = false, onClose, socket = null }) {
+export default function GamePortal({ open = false, onClose, socket = null }: GamePortalProps) {
   const currentGameSlug = useArcadeStore((s) => s.currentGameSlug);
   const currentRoomCode = useArcadeStore((s) => s.currentRoomCode);
   const setCurrentGameSlug = useArcadeStore((s) => s.setCurrentGameSlug);
@@ -132,7 +146,7 @@ export default function GamePortal({ open = false, onClose, socket = null }) {
             slug: currentGameSlug,
             title: currentGameSlug
               .split("-")
-              .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+              .map((part: string) => part.charAt(0).toUpperCase() + part.slice(1))
               .join(" "),
             type: "Multiplayer",
             image: "",
@@ -141,7 +155,7 @@ export default function GamePortal({ open = false, onClose, socket = null }) {
     [currentGameSlug],
   );
 
-  function openGame(game) {
+  function openGame(game: { slug: any; }) {
     setCurrentGameSlug(game.slug);
   }
 

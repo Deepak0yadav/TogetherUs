@@ -131,12 +131,10 @@ export default function ChatPanel({ socket, open, onClose }) {
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
   const emojiPickerRef = useRef(null);
-  const emojiPickerRef = useRef(null);
 
   /* ── Socket listeners ──────────────────────────────────── */
   useEffect(() => {
     if (!socket) return;
-    socket.emit("chat:history", null, (history) => {
     socket.emit("chat:history", null, (history) => {
       if (Array.isArray(history)) setMessages(history);
     });
@@ -145,18 +143,14 @@ export default function ChatPanel({ socket, open, onClose }) {
       setMessages((prev) => {
         const exists = prev.some((m) => m.id === msg.id);
         if (exists) return prev.map((m) => (m.id === msg.id ? msg : m));
-        if (exists) return prev.map((m) => (m.id === msg.id ? msg : m));
         return [...prev.slice(-99), msg];
       });
     };
     socket.on("chat:message", handler);
     return () => socket.off("chat:message", handler);
-    socket.on("chat:message", handler);
-    return () => socket.off("chat:message", handler);
   }, [socket]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
@@ -328,7 +322,6 @@ export default function ChatPanel({ socket, open, onClose }) {
             No messages yet. Say hi!
           </div>
         )}
-
 
         {messages.map((m) => (
           <div
@@ -576,7 +569,6 @@ export default function ChatPanel({ socket, open, onClose }) {
                 }}>
                 Send
               </button>
-            </div>
             </div>
           </div>
         </div>

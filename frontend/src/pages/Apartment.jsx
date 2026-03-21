@@ -128,6 +128,7 @@ export default function Apartment() {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [screenShareOpen, setScreenShareOpen] = useState(false);
   const [whiteboardOpen, setWhiteboardOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [musicOpen, setMusicOpen] = useState(false);
   const [studyTool, setStudyTool] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -238,6 +239,7 @@ export default function Apartment() {
     setActiveFeature(null);
     setStudyTool(null);
     setScreenShareOpen(false);
+    setAiOpen(false);
   }, []);
 
   useEffect(() => {
@@ -612,25 +614,25 @@ export default function Apartment() {
         onToggleWhiteboard={() => {
           const next = !whiteboardOpen;
           setWhiteboardOpen(next);
-          if (next) socket?.emit('feature:open', { feature: 'whiteboard' });
-          else socket?.emit('feature:close', { scope: 'hud' });
+          if (next) socket?.emit("feature:open", { feature: "whiteboard" });
+          else socket?.emit("feature:close", { scope: "hud" });
         }}
         aiOpen={aiOpen}
         onToggleAi={() => {
           const next = !aiOpen;
           setAiOpen(next);
-          if (next) socket?.emit('feature:open', { feature: 'ai' });
-          else socket?.emit('feature:close', { scope: 'hud' });
+          if (next) socket?.emit("feature:open", { feature: "ai" });
+          else socket?.emit("feature:close", { scope: "hud" });
         }}
         musicOpen={musicOpen}
         onToggleMusic={() => {
           const next = !musicOpen;
           setMusicOpen(next);
           if (next) {
-            socket?.emit('music:open');
-            socket?.emit('feature:open', { feature: 'music' });
+            socket?.emit("music:open");
+            socket?.emit("feature:open", { feature: "music" });
           } else {
-            socket?.emit('feature:close', { scope: 'hud' });
+            socket?.emit("feature:close", { scope: "hud" });
           }
         }}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -810,11 +812,11 @@ export default function Apartment() {
               onToggleCam={toggleCam}
             />
           )}
-          {activeFeature?.feature === 'garden-call' && (
+          {activeFeature?.feature === "garden-call" && (
             <GardenVideoCall
               socket={socket}
               onClose={closeOverlay}
-              myName={user?.name || user?.email || 'You'}
+              myName={user?.name || user?.email || "You"}
             />
           )}
         </Suspense>
