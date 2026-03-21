@@ -1,5 +1,11 @@
 import { getRoomById, getCoupleMembers } from '../room/service.js';
 import { getRedis, roomPositionsKey } from '../../db/redis.js';
+import { getSharedPdfState } from './feature-handlers.js';
+
+function normalizeRoomKey(value) {
+  if (value === null || value === undefined) return '';
+  return String(value).trim();
+}
 
 export function registerRoomHandlers(io, socket) {
   socket.on('room:join', async (roomId, cb) => {
@@ -46,6 +52,27 @@ export function registerRoomHandlers(io, socket) {
 
       // Broadcast the clean snapshot to everyone in the room
       io.to(roomId).emit('room:positions', positions);
+
+      const normalizedRoomId = normalizeRoomKey(roomId);
+      const activePdf = getSharedPdfState(normalizedRoomId);
+      console.log('[pdf-debug][join] room join pdf state lookup', {
+        socketId: socket.id,
+        roomId,
+        normalizedRoomId,
+        hasActivePdf: Boolean(activePdf?.url),
+        page: activePdf?.page,
+      });
+      if (activePdf?.url) {
+        console.log('[pdf-debug][join] sending existing shared pdf to joining socket', {
+          socketId: socket.id,
+          normalizedRoomId,
+          url: activePdf.url,
+          page: activePdf.page || 1,
+        });
+        socket.emit('pdf-uploaded', { roomId: normalizedRoomId, url: activePdf.url });
+        socket.emit('pdf-change', { roomId: normalizedRoomId, page: activePdf.page || 1 });
+      }
+
       cb?.({ ok: true, positions });
     } catch (e) {
       console.error('[room:join] error', { socketId: socket.id, roomId, message: e.message });
