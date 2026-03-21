@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuthStore } from '../store/authStore';
-import { Mic, MicOff, MessageSquare, MonitorUp, PenSquare, Maximize, Minimize, Settings, LogOut, Copy, ArrowRightLeft } from 'lucide-react';
+import { Mic, MicOff, MessageSquare, MonitorUp, PenSquare, Maximize, Minimize, Settings, LogOut, Copy, ArrowRightLeft, Video } from 'lucide-react';
 
 
 function HudButton({ icon, label, active, danger, onClick, id, badge }) {
@@ -55,7 +55,9 @@ export default function GameHUD({
   musicOpen,
   onToggleMusic,
   onOpenSettings,
-  unreadCount = 0,
+  pipOpen,
+  onTogglePip,
+  featureActive,
 }) {
   const user = useAuthStore((s) => s.user);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -91,7 +93,7 @@ export default function GameHUD({
         backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
         borderBottom: '1px solid rgba(255,255,255,0.07)',
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '0 20px', zIndex: 200, pointerEvents: 'auto',
+        padding: '0 20px', zIndex: 540, pointerEvents: 'auto',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{
@@ -128,12 +130,31 @@ export default function GameHUD({
             }}><ArrowRightLeft size={14}/> Switch Space</button>
           </div>
         )}
+
+        {/* Video call toggle — always accessible in top bar */}
+        {onTogglePip && (
+          <button
+            onClick={onTogglePip}
+            title={pipOpen ? 'Stop video call' : 'Start video call'}
+            style={{
+              marginLeft: spaceCode ? 12 : 'auto',
+              background: pipOpen ? 'rgba(139,92,246,0.3)' : 'rgba(255,255,255,0.07)',
+              border: `1px solid ${pipOpen ? 'rgba(139,92,246,0.6)' : 'rgba(255,255,255,0.15)'}`,
+              borderRadius: 8, color: pipOpen ? '#c4b5fd' : '#9ca3af',
+              padding: '5px 12px', fontSize: 12, fontWeight: 600,
+              cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
+              transition: 'all 0.2s',
+            }}
+          >
+            <Video size={14} /> {pipOpen ? 'Video On' : 'Video'}
+          </button>
+        )}
       </div>
 
       {/* ── Switch Space Modal ───────────────────────────────── */}
       {showSwitchModal && (
         <div style={{
-          position: 'fixed', inset: 0, zIndex: 300,
+          position: 'fixed', inset: 0, zIndex: 550,
           background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
@@ -171,10 +192,10 @@ export default function GameHUD({
         </div>
       )}
 
-      {/* ── Bottom HUD toolbar ──────────────────────────────── */}
-      <div style={{
+      {/* ── Bottom HUD toolbar — hidden when a feature overlay is open ── */}
+      {!featureActive && <div style={{
         position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)',
-        zIndex: 200, pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 6,
+        zIndex: 540, pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 6,
         background: 'rgba(10, 10, 22, 0.88)',
         backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)',
         border: '1px solid rgba(255,255,255,0.1)', borderRadius: 18,
@@ -184,6 +205,8 @@ export default function GameHUD({
         <HudButton id="hud-mic" icon={micOn ? <Mic size={20} /> : <MicOff size={20} />}
           label={micOn ? 'Mute mic' : 'Unmute mic'} active={micOn} danger={!micOn}
           onClick={onToggleMic} />
+
+
 
         <div style={{ width: 1, height: 32, background: 'rgba(255,255,255,0.1)', margin: '0 4px' }} />
 
@@ -222,7 +245,7 @@ export default function GameHUD({
             <LogOut size={16} />
           </button>
         </div>
-      </div>
+      </div>}
     </>
 
   );

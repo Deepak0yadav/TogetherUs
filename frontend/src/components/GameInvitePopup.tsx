@@ -1,62 +1,75 @@
+import { useEffect, useRef } from "react";
 import { useArcadeStore } from "../store/arcadeStore";
 
-function getInviteTitle(invite: { gameTitle: any; gameSlug: string; }) {
-  if (invite?.gameTitle) return invite.gameTitle;
-  if (!invite?.gameSlug) return "a game";
-  return invite.gameSlug
+const AUTO_DISMISS_MS = 20_000;
+
+function formatTitle(slug: string) {
+  return slug
     .split("-")
-    .map((part: string) => part.charAt(0).toUpperCase() + part.slice(1))
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
 }
 
 export default function GameInvitePopup() {
-  const incomingInvite = useArcadeStore((s) => s.incomingInvite);
-  const dismissInvite = useArcadeStore((s) => s.dismissInvite);
-  const openArcade = useArcadeStore((s) => s.openArcade);
+  const incomingGameSelect = useArcadeStore((s) => s.incomingGameSelect);
+  const dismissGameSelect = useArcadeStore((s) => s.dismissGameSelect);
+  const acceptGameSelect = useArcadeStore((s) => s.acceptGameSelect);
+  const barRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  if (!incomingInvite) return null;
+  useEffect(() => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    if (!incomingGameSelect) {
+      if (barRef.current) barRef.current.style.width = "100%";
+      return;
+    }
+    const start = Date.now();
+    timerRef.current = setInterval(() => {
+      const pct = Math.max(0, 100 - ((Date.now() - start) / AUTO_DISMISS_MS) * 100);
+      if (barRef.current) barRef.current.style.width = `${pct}%`;
+      if (pct === 0) { dismissGameSelect(); clearInterval(timerRef.current!); }
+    }, 80);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, [incomingGameSelect, dismissGameSelect]);
 
-  const gameTitle = getInviteTitle(incomingInvite);
-  const hostName =
-    incomingInvite.senderName || incomingInvite.hostName || "Your partner";
-  const inviteCode =
-    incomingInvite.inviteCode ||
-    incomingInvite.roomCode ||
-    incomingInvite.inviteData ||
-    "";
+  if (!incomingGameSelect) return null;
 
-  function handleAccept() {
-    openArcade(incomingInvite.gameSlug, inviteCode);
-    dismissInvite();
-  }
+  const gameTitle = formatTitle(incomingGameSelect.gameSlug || "");
+  const hostName = incomingGameSelect.senderName || "Your partner";
 
   return (
-    <div className="fixed right-5 top-5 z-[560] w-[min(92vw,430px)] font-['Press_Start_2P','VT323',monospace]">
-      <div className="rounded-xl border-2 border-purple-500 bg-gray-900/95 p-4 shadow-[0_0_0_3px_rgba(147,51,234,0.25),0_20px_50px_rgba(0,0,0,0.6)]">
-        <p className="mb-3 text-[12px] leading-relaxed text-purple-100">
-          {"\uD83C\uDFAE"} {hostName} invited you to play {gameTitle}!
+    <div className="fixed right-4 top-4 z-[560] w-[min(92vw,400px)] overflow-hidden rounded-xl border-2 border-purple-500 bg-gray-950 shadow-[0_0_0_4px_rgba(147,51,234,0.2),0_24px_60px_rgba(0,0,0,0.75)]">
+      {/* Auto-dismiss progress bar */}
+      <div
+        ref={barRef}
+        className="h-[3px] w-full bg-gradient-to-r from-pink-500 to-purple-500 transition-[width] duration-75"
+      />
+
+      <div className="p-5">
+        {/* Header */}
+        <p className="mb-1 font-['Press_Start_2P'] text-[8px] uppercase tracking-[0.2em] text-purple-400">
+          Game Invite
+        </p>
+        <p className="mb-4 font-['Press_Start_2P'] text-[11px] leading-6 text-white">
+          🎮 {hostName} wants to play{" "}
+          <span className="text-pink-300">{gameTitle}</span>!
         </p>
 
-        {inviteCode ? (
-          <div className="mb-3 rounded border border-purple-400/40 bg-purple-900/30 px-3 py-2 text-[10px] text-purple-200">
-            Room Code: {inviteCode}
-          </div>
-        ) : null}
-
-        <div className="flex flex-wrap gap-2">
+        {/* Actions */}
+        <div className="flex gap-2">
           <button
             type="button"
-            onClick={handleAccept}
-            className="rounded border border-pink-300/50 bg-gradient-to-r from-pink-600 to-purple-600 px-3 py-2 text-[10px] text-white hover:from-pink-500 hover:to-purple-500"
+            onClick={acceptGameSelect}
+            className="flex-1 rounded-lg border border-pink-400/40 bg-gradient-to-r from-pink-600 to-purple-600 py-2.5 font-['Press_Start_2P'] text-[9px] text-white shadow-[0_4px_16px_rgba(219,39,119,0.3)] transition-all hover:from-pink-500 hover:to-purple-500 active:scale-95"
           >
-            Accept
+            ▶ Join
           </button>
           <button
             type="button"
-            onClick={dismissInvite}
-            className="ml-auto rounded border border-gray-600 bg-gray-800 px-3 py-2 text-[10px] text-gray-300 hover:bg-gray-700"
+            onClick={dismissGameSelect}
+            className="rounded-lg border border-gray-700 bg-gray-800 px-5 py-2.5 font-['Press_Start_2P'] text-[9px] text-gray-400 transition-colors hover:bg-gray-700"
           >
-            Decline
+            Ignore
           </button>
         </div>
       </div>

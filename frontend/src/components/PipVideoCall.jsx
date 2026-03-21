@@ -1,0 +1,295 @@
+import { useEffect, useRef, useState, useCallback } from 'react';
+
+const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
+
+// Top: 56px = below the HUD top bar (48px) + 8px gap
+const TOP = 56;
+
+export default function PipVideoCall({ socket, onClose, myName = 'You', partnerName = 'Partner' }) {
+  const localVideoRef  = useRef(null);
+  const remoteVideoRef = useRef(null);
+  const pcRef          = useRef(null);
+  const streamRef      = useRef(null);
+  const remoteStreamRef = useRef(null);
+
+  const [connected,  setConnected]  = useState(false);
+  const [micOn,      setMicOn]      = useState(true);
+  const [camOn,      setCamOn]      = useState(true);
+  const [minimized,  setMinimized]  = useState(false);
+
+  // Re-attach streams on every render (handles video element remounts)
+  useEffect(() => {
+    if (localVideoRef.current && streamRef.current)
+      localVideoRef.current.srcObject = streamRef.current;
+    if (remoteVideoRef.current && remoteStreamRef.current)
+      remoteVideoRef.current.srcObject = remoteStreamRef.current;
+  });
+
+  const cleanup = useCallback(() => {
+    pcRef.current?.close();
+    pcRef.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setConnected(false);
+  }, []);
+
+  useEffect(() => {
+    if (!socket) return;
+    let mounted = true;
+
+    async function initCall() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        if (!mounted) { stream.getTracks().forEach((t) => t.stop()); return; }
+        streamRef.current = stream;
+        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+
+        const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+        pcRef.current = pc;
+        stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+
+        pc.onicecandidate = (e) => {
+          if (e.candidate) socket.emit('pip:ice', { candidate: e.candidate });
+        };
+        pc.ontrack = (e) => {
+          if (e.streams[0]) {
+            remoteStreamRef.current = e.streams[0];
+            if (remoteVideoRef.current) remoteVideoRef.current.srcObject = e.streams[0];
+            setConnected(true);
+          }
+        };
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')
+            setConnected(false);
+        };
+
+        // 500ms delay for glare avoidance
+        await new Promise((r) => setTimeout(r, 500));
+        if (!mounted || !pcRef.current) return;
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit('pip:offer', { offer: pc.localDescription });
+      } catch (e) {
+        console.error('[PipVideoCall] initCall', e);
+      }
+    }
+
+    const onOffer = async ({ offer }) => {
+      try {
+        if (!pcRef.current) return;
+        await pcRef.current.setRemoteDescription(new RTCSessionDescription(offer));
+        const answer = await pcRef.current.createAnswer();
+        await pcRef.current.setLocalDescription(answer);
+        socket.emit('pip:answer', { answer: pcRef.current.localDescription });
+      } catch (e) { console.error('[PipVideoCall] answer', e); }
+    };
+    const onAnswer = async ({ answer }) => {
+      try {
+        if (pcRef.current) await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+      } catch (e) { console.error('[PipVideoCall] setRemote', e); }
+    };
+    const onIce = async ({ candidate }) => {
+      try {
+        if (pcRef.current && candidate)
+          await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (e) { console.error('[PipVideoCall] ice', e); }
+    };
+    const onHangup = () => setConnected(false);
+
+    socket.on('pip:offer',  onOffer);
+    socket.on('pip:answer', onAnswer);
+    socket.on('pip:ice',    onIce);
+    socket.on('pip:hangup', onHangup);
+    initCall();
+
+    return () => {
+      mounted = false;
+      socket.off('pip:offer',  onOffer);
+      socket.off('pip:answer', onAnswer);
+      socket.off('pip:ice',    onIce);
+      socket.off('pip:hangup', onHangup);
+      socket.emit('pip:hangup');
+      cleanup();
+    };
+  }, [socket, cleanup]);
+
+  function handleClose() {
+    socket?.emit('pip:hangup');
+    cleanup();
+    onClose?.();
+  }
+  function toggleMic() {
+    const t = streamRef.current?.getAudioTracks()[0];
+    if (t) { t.enabled = !t.enabled; setMicOn(t.enabled); }
+  }
+  function toggleCam() {
+    const t = streamRef.current?.getVideoTracks()[0];
+    if (t) { t.enabled = !t.enabled; setCamOn(t.enabled); }
+  }
+
+  /* ── Minimized: two tiny pills at top corners ── */
+  if (minimized) {
+    return (
+      <>
+        {/* Left pill — you */}
+        <div
+          onClick={() => setMinimized(false)}
+          title="Expand video"
+          style={{
+            position: 'fixed', top: TOP, left: 16, zIndex: 570,
+            display: 'flex', alignItems: 'center', gap: 6,
+            background: 'rgba(10,10,22,0.92)',
+            border: '1px solid rgba(74,222,128,0.4)',
+            borderRadius: 20, padding: '5px 12px',
+            cursor: 'pointer', backdropFilter: 'blur(12px)',
+            boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
+          }}
+        >
+          <span style={{ fontSize: 13 }}>📷</span>
+          <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>{myName}</span>
+        </div>
+
+        {/* Right pill — partner */}
+        <div
+          onClick={() => setMinimized(false)}
+          title="Expand video"
+          style={{
+            position: 'fixed', top: TOP, right: 16, zIndex: 570,
+            display: 'flex', alignItems: 'center', gap: 6,
+            background: 'rgba(10,10,22,0.92)',
+            border: `1px solid ${connected ? 'rgba(139,92,246,0.5)' : 'rgba(251,191,36,0.4)'}`,
+            borderRadius: 20, padding: '5px 12px',
+            cursor: 'pointer', backdropFilter: 'blur(12px)',
+            boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
+          }}
+        >
+          <span style={{
+            width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
+            background: connected ? '#4ade80' : '#fbbf24',
+            boxShadow: `0 0 5px ${connected ? '#4ade80' : '#fbbf24'}`,
+          }} />
+          <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>{partnerName}</span>
+        </div>
+      </>
+    );
+  }
+
+  /* ── Expanded: two video boxes at top corners ── */
+  const BOX_W = 220;
+  const BOX_H = Math.round(BOX_W * 9 / 16); // 123px
+
+  const boxBase = {
+    position: 'fixed', top: TOP, zIndex: 570, width: BOX_W,
+    borderRadius: 14, overflow: 'hidden',
+    backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
+    boxShadow: '0 8px 32px rgba(0,0,0,0.7)',
+    background: '#0a0a18',
+  };
+
+  return (
+    <>
+      {/* ── LEFT BOX — You ──────────────────────────────── */}
+      <div style={{ ...boxBase, left: 16, border: '1.5px solid rgba(74,222,128,0.45)' }}>
+        {/* Video */}
+        <div style={{ position: 'relative', width: BOX_W, height: BOX_H }}>
+          <video
+            ref={localVideoRef}
+            autoPlay playsInline muted
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          />
+          {!camOn && (
+            <div style={{
+              position: 'absolute', inset: 0, background: '#0a0a18',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22,
+            }}>🚫</div>
+          )}
+          {/* Name tag */}
+          <div style={styles.nameTag}>{myName} <span style={{ opacity: 0.6, fontSize: 9 }}>(you)</span></div>
+        </div>
+
+        {/* Controls row */}
+        <div style={styles.controls}>
+          <button onClick={toggleMic} title={micOn ? 'Mute' : 'Unmute'} style={styles.ctrlBtn(micOn)}>
+            {micOn ? '🎤' : '🔇'}
+          </button>
+          <button onClick={toggleCam} title={camOn ? 'Cam off' : 'Cam on'} style={styles.ctrlBtn(camOn)}>
+            {camOn ? '📷' : '🚫'}
+          </button>
+          <div style={{ flex: 1 }} />
+          <button onClick={() => setMinimized(true)} title="Minimize" style={styles.iconBtn}>─</button>
+          <button onClick={handleClose} title="End call" style={{ ...styles.iconBtn, color: '#f87171' }}>✕</button>
+        </div>
+      </div>
+
+      {/* ── RIGHT BOX — Partner ─────────────────────────── */}
+      <div style={{
+        ...boxBase, right: 16,
+        border: `1.5px solid ${connected ? 'rgba(139,92,246,0.5)' : 'rgba(251,191,36,0.35)'}`,
+      }}>
+        {/* Video */}
+        <div style={{ position: 'relative', width: BOX_W, height: BOX_H }}>
+          <video
+            ref={remoteVideoRef}
+            autoPlay playsInline
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          />
+          {/* Waiting placeholder */}
+          {!connected && (
+            <div style={{
+              position: 'absolute', inset: 0, background: '#0a0a18',
+              display: 'flex', flexDirection: 'column', alignItems: 'center',
+              justifyContent: 'center', gap: 6,
+            }}>
+              <span style={{ fontSize: 22 }}>🌸</span>
+              <span style={{ color: '#6b7280', fontSize: 11 }}>Waiting...</span>
+            </div>
+          )}
+          {/* Status dot */}
+          <div style={{
+            position: 'absolute', top: 7, right: 8,
+            width: 8, height: 8, borderRadius: '50%',
+            background: connected ? '#4ade80' : '#fbbf24',
+            boxShadow: `0 0 6px ${connected ? '#4ade80' : '#fbbf24'}`,
+          }} />
+          {/* Name tag */}
+          <div style={styles.nameTag}>{partnerName}</div>
+        </div>
+
+        {/* Empty row just to match height with left box controls */}
+        <div style={{ ...styles.controls, justifyContent: 'flex-end' }}>
+          <span style={{ color: '#6b7280', fontSize: 10 }}>
+            {connected ? '● Connected' : '○ Waiting'}
+          </span>
+        </div>
+      </div>
+    </>
+  );
+}
+
+const styles = {
+  nameTag: {
+    position: 'absolute', bottom: 6, left: 8,
+    background: 'rgba(0,0,0,0.6)', border: '1px solid rgba(255,255,255,0.1)',
+    color: '#e2e8f0', fontSize: 10, fontWeight: 600,
+    padding: '2px 8px', borderRadius: 10, backdropFilter: 'blur(4px)',
+  },
+  controls: {
+    display: 'flex', alignItems: 'center', gap: 4,
+    padding: '5px 8px',
+    borderTop: '1px solid rgba(255,255,255,0.07)',
+    background: 'rgba(10,10,22,0.8)',
+  },
+  ctrlBtn: (active) => ({
+    background: active ? 'rgba(255,255,255,0.07)' : 'rgba(239,68,68,0.18)',
+    border: `1px solid ${active ? 'rgba(255,255,255,0.1)' : 'rgba(239,68,68,0.3)'}`,
+    borderRadius: 7, color: active ? '#e2e8f0' : '#f87171',
+    fontSize: 13, padding: '3px 7px', cursor: 'pointer', lineHeight: 1,
+  }),
+  iconBtn: {
+    background: 'rgba(255,255,255,0.06)',
+    border: '1px solid rgba(255,255,255,0.1)',
+    borderRadius: 7, color: '#9ca3af',
+    fontSize: 11, width: 22, height: 22, cursor: 'pointer',
+    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0,
+  },
+};

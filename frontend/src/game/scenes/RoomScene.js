@@ -473,6 +473,14 @@ class RoomScene extends Phaser.Scene {
   canMoveTo(gx, gy) {
     if (gx < 0 || gx >= this.mapWidth || gy < 0 || gy >= this.mapHeight) return false;
     if (this.blocked[gy] && this.blocked[gy][gx]) return false;
+    // Block tiles occupied by remote avatars
+    if (this.remoteAvatars) {
+      for (const avatar of this.remoteAvatars.values()) {
+        const ax = Math.floor(avatar.x / this.tileSize);
+        const ay = Math.floor(avatar.y / this.tileSize);
+        if (ax === gx && ay === gy) return false;
+      }
+    }
     return true;
   }
 

@@ -3,49 +3,23 @@ import { create } from "zustand";
 export const useArcadeStore = create((set, get) => ({
   isArcadeOpen: false,
   currentGameSlug: "",
-  currentRoomCode: "",
-  incomingInvite: null,
+  incomingGameSelect: null, // { gameSlug, senderName, sentAt }
 
-  openArcade: (gameSlug = "", roomCode = "") =>
-    set({
-      isArcadeOpen: true,
-      currentGameSlug: gameSlug || "",
-      currentRoomCode: roomCode || "",
-    }),
+  openArcade: (gameSlug = "") =>
+    set({ isArcadeOpen: true, currentGameSlug: gameSlug || "" }),
 
   closeArcade: () =>
-    set({
-      isArcadeOpen: false,
-      currentGameSlug: "",
-      currentRoomCode: "",
-    }),
+    set({ isArcadeOpen: false, currentGameSlug: "" }),
 
   setCurrentGameSlug: (gameSlug = "") =>
-    set({
-      currentGameSlug: gameSlug,
-      isArcadeOpen: true,
-    }),
+    set({ currentGameSlug: gameSlug || "", isArcadeOpen: gameSlug ? true : get().isArcadeOpen }),
 
-  setCurrentRoomCode: (roomCode = "") =>
-    set({
-      currentRoomCode: roomCode,
-      isArcadeOpen: true,
-    }),
+  setIncomingGameSelect: (data) => set({ incomingGameSelect: data || null }),
+  dismissGameSelect: () => set({ incomingGameSelect: null }),
 
-  setIncomingInvite: (invite) => set({ incomingInvite: invite || null }),
-  dismissInvite: () => set({ incomingInvite: null }),
-
-  joinInvite: () => {
-    const invite = get().incomingInvite;
-    if (!invite?.gameSlug) {
-      set({ incomingInvite: null });
-      return;
-    }
-    set({
-      isArcadeOpen: true,
-      currentGameSlug: invite.gameSlug,
-      currentRoomCode: invite.inviteData || invite.roomCode || "",
-      incomingInvite: null,
-    });
+  acceptGameSelect: () => {
+    const gs = get().incomingGameSelect;
+    if (!gs?.gameSlug) { set({ incomingGameSelect: null }); return; }
+    set({ isArcadeOpen: true, currentGameSlug: gs.gameSlug, incomingGameSelect: null });
   },
 }));

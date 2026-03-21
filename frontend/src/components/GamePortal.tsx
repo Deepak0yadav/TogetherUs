@@ -3,14 +3,6 @@ import CrazyGamesPlayer from "./CrazyGamesPlayer";
 import { useArcadeStore } from "../store/arcadeStore";
 
 const mockGames = [
-  // Verified multiplayer games
-  {
-    id: 1,
-    title: "Skribblio",
-    slug: "skribblio",
-    type: "Multiplayer",
-    image: "https://images.crazygames.com/games/skribblio/cover-1588092787964.png?auto=format,compress&q=75&cs=strip",
-  },
   {
     id: 2,
     title: "Smash Karts",
@@ -66,6 +58,7 @@ interface Game {
 interface GamePortalProps {
   open?: boolean;
   onClose?: () => void;
+  onShareScreen?: () => void;
   socket?: any;
 }
 
@@ -129,11 +122,9 @@ function GameCard({ game, onSelect }: { game: Game; onSelect: (game: Game) => vo
   );
 }
 
-export default function GamePortal({ open = false, onClose, socket = null }: GamePortalProps) {
+export default function GamePortal({ open = false, onClose, onShareScreen, socket = null }: GamePortalProps) {
   const currentGameSlug = useArcadeStore((s) => s.currentGameSlug);
-  const currentRoomCode = useArcadeStore((s) => s.currentRoomCode);
   const setCurrentGameSlug = useArcadeStore((s) => s.setCurrentGameSlug);
-  const setCurrentRoomCode = useArcadeStore((s) => s.setCurrentRoomCode);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const featuredGames = useMemo(() => mockGames.slice(0, 6), []);
 
@@ -157,6 +148,7 @@ export default function GamePortal({ open = false, onClose, socket = null }: Gam
 
   function openGame(game: { slug: any; }) {
     setCurrentGameSlug(game.slug);
+    socket?.emit?.("game:select", { gameSlug: game.slug });
   }
 
   if (!open) return null;
@@ -166,9 +158,8 @@ export default function GamePortal({ open = false, onClose, socket = null }: Gam
       <CrazyGamesPlayer
         activeGameSlug={activeGame.slug}
         title={activeGame.title}
-        roomCode={currentRoomCode}
-        onRoomCodeChange={setCurrentRoomCode}
         socket={socket}
+        onShareScreen={onShareScreen}
         onBack={() => setCurrentGameSlug("")}
         onClose={() => {
           closeArcade();
