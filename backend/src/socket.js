@@ -1,5 +1,7 @@
 import { Server } from 'socket.io';
 import { initRedis } from './db/redis.js';
+import { getRedis } from './db/redis.js';
+import { createAdapter } from '@socket.io/redis-adapter';
 import { socketAuth } from './modules/auth/socket-auth.js';
 import { registerRoomHandlers } from './modules/socket/room-handlers.js';
 import { registerMovementHandlers } from './modules/socket/movement-handlers.js';
@@ -53,6 +55,19 @@ export function initSocket(server) {
   });
 
   io.use(socketAuth);
+
+  // Enable cross-instance socket event propagation in deployment.
+  (async () => {
+    try {
+      await initRedis();
+      const pubClient = getRedis();
+      const subClient = pubClient.duplicate();
+      io.adapter(createAdapter(pubClient, subClient));
+      console.log('[socket] Redis adapter enabled for cross-instance broadcasting');
+    } catch (error) {
+      console.warn('[socket] Redis adapter disabled, falling back to single-instance mode:', error?.message || error);
+    }
+  })();
 
   io.on('connection', (socket) => {
     console.log('[socket] connected', {
