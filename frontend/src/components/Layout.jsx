@@ -1,84 +1,91 @@
-import { Outlet, useLocation } from 'react-router-dom';
-import { useAuthStore } from '../store/authStore';
-import { Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Outlet, useLocation } from "react-router-dom";
+import { useAuthStore } from "../store/authStore";
+import { Link } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
 
-const GAME_ROUTES = ['/home'];
+const GAME_ROUTES = ["/home"];
 
 export default function Layout() {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
   const isGameRoute = GAME_ROUTES.some((r) => location.pathname.startsWith(r));
-  const isHome = location.pathname === '/';
+  const isHome = location.pathname === "/";
 
   if (isGameRoute) {
     return (
-      <div style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
+      <div style={{ width: "100vw", height: "100vh", overflow: "hidden" }}>
         <Outlet />
       </div>
     );
   }
 
   return (
-    <div className="page-scroll" style={{ background: 'linear-gradient(160deg, #1a0f1f, #2a0f2f, #1a0f1f)' }}>
-      {/* ── Glass Nav Bar ── */}
-      <header style={{
-        position: 'fixed',
-        top: 0, left: 0, right: 0,
-        padding: '16px 36px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        zIndex: 50,
-        background: isHome ? 'transparent' : 'rgba(26, 15, 31, 0.7)',
-        backdropFilter: isHome ? 'none' : 'blur(16px)',
-        WebkitBackdropFilter: isHome ? 'none' : 'blur(16px)',
-        borderBottom: isHome ? 'none' : '1px solid rgba(255,77,109,0.1)',
+    <div
+      className="page-scroll"
+      style={{
+        background: "linear-gradient(160deg, #1a0f1f, #2a0f2f, #1a0f1f)",
       }}>
-        <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 22 }}>💖</span>
-          <span style={{
-            fontSize: 18,
-            fontWeight: 700,
-            background: 'linear-gradient(135deg, #FF4D6D, #FFC2D1)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            letterSpacing: '0.5px',
+      {/* ── Glass Nav Bar ── */}
+      <header
+        style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          right: 0,
+          padding: "16px 36px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          zIndex: 50,
+          background: isHome ? "transparent" : "rgba(26, 15, 31, 0.7)",
+          backdropFilter: isHome ? "none" : "blur(16px)",
+          WebkitBackdropFilter: isHome ? "none" : "blur(16px)",
+          borderBottom: isHome ? "none" : "1px solid rgba(255,77,109,0.1)",
+        }}>
+        <Link
+          to="/"
+          style={{
+            textDecoration: "none",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
           }}>
+          <span style={{ fontSize: 22 }}>💖</span>
+          <span
+            style={{
+              fontSize: 18,
+              fontWeight: 700,
+              background: "linear-gradient(135deg, #FF4D6D, #FFC2D1)",
+              WebkitBackgroundClip: "text",
+              WebkitTextFillColor: "transparent",
+              letterSpacing: "0.5px",
+            }}>
             TogetherUs
           </span>
         </Link>
 
-        <nav style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        <nav style={{ display: "flex", alignItems: "center", gap: 16 }}>
           {user ? (
             <>
-              <Link to="/home" style={{
-                color: '#FFC2D1', fontSize: 14, textDecoration: 'none', fontWeight: 500,
-                transition: 'color 0.2s',
-              }}>
+              <Link
+                to="/home"
+                style={{
+                  color: "#FFC2D1",
+                  fontSize: 14,
+                  textDecoration: "none",
+                  fontWeight: 500,
+                  transition: "color 0.2s",
+                }}>
                 Your Space
               </Link>
               <button
                 onClick={() => useAuthStore.getState().logout()}
                 className="btn-love-outline"
-                style={{ padding: '8px 18px', fontSize: 13, width: 'auto' }}
-              >
+                style={{ padding: "8px 18px", fontSize: 13, width: "auto" }}>
                 Logout
               </button>
             </>
-          ) : (
-            <>
-              <Link to="/login" style={{
-                color: '#FFC2D1', fontSize: 14, textDecoration: 'none', fontWeight: 500,
-                transition: 'color 0.2s',
-              }}>
-                Log In
-              </Link>
-              <Link to="/register" className="btn-love" style={{ padding: '10px 22px', fontSize: 13, width: 'auto' }}>
-                Sign Up 💕
-              </Link>
-            </>
-          )}
+          ) : null}
         </nav>
       </header>
 
@@ -89,8 +96,7 @@ export default function Layout() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.3 }}
-          >
+            transition={{ duration: 0.3 }}>
             <Outlet />
           </motion.div>
         </AnimatePresence>
