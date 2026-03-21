@@ -121,6 +121,8 @@ export default function Apartment() {
   });
   const [socket, setSocket] = useState(null);
   const [activeFeature, setActiveFeature] = useState(null);
+  const [localZone, setLocalZone] = useState(null); // zone the local user is confirmed inside
+  const localZoneRef = useRef(null);              // ref so callbacks always read current zone
   const mediaStreamRef = useRef(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
@@ -146,11 +148,16 @@ export default function Apartment() {
       transports: ["websocket", "polling"],
     });
 
-    sock.on("zone:state", (data) => {
+    sock.on('zone:state', (data) => {
+      const myZone = user?.id ? data.membersInZone?.[user.id] : null;
+      const localUserIsInZone = myZone === data.zone;
+
+      // Always track local user's zone regardless of whether it has a feature
+      if (localUserIsInZone) { localZoneRef.current = data.zone; setLocalZone(data.zone); }
+
       const feature = AUTO_ZONE_FEATURES[data.zone];
-      if (!feature) return;
-      const localZone = user?.id ? data.membersInZone?.[user.id] : null;
-      const localUserIsInZone = localZone === data.zone;
+      if (!feature) return; // no feature mapped for this zone — nothing to open/close
+
       if (data.active) {
         if (localUserIsInZone) {
           setActiveFeature((current) => {
@@ -178,6 +185,8 @@ export default function Apartment() {
     });
     sock.on("zone:left", (data) => {
       if (!user?.id || data?.userId !== user.id) return;
+      localZoneRef.current = null;
+      setLocalZone(null);
       setActiveFeature((current) => {
         if (current?.source !== "zone") {
           return current;
@@ -189,7 +198,13 @@ export default function Apartment() {
       });
     });
     sock._featureZoneCallback = (featureZone) => {
-      setActiveFeature(featureZone || null);
+      if (!featureZone) { setActiveFeature(null); return; }
+      // If the feature requires a specific backend zone, only activate when
+      // the local player is confirmed inside that zone (prevents X triggering
+      // garden-call / watch / study in wrong rooms via TMX object overlap)
+      const requiredZone = featureZone.backendZone || null;
+      if (requiredZone && localZoneRef.current !== requiredZone) return;
+      setActiveFeature(featureZone);
     };
 
     sock.on("music:open", () => setMusicOpen(true));
