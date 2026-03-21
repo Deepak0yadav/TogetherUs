@@ -467,10 +467,24 @@ export default function ChatPanel({ socket, open, onClose }) {
     const trimmedText = text.trim();
     if ((!trimmedText && !attachment && !selectedMedia) || !socket) return;
 
-    socket.emit("chat:message", {
+    const payload = {
       text: text,
       attachment,
       media: selectedMedia,
+    };
+
+    socket.emit("chat:message", payload, (res) => {
+      if (res?.ok) {
+        console.log("[chat][client] send ack", { messageId: res.id });
+        return;
+      }
+      console.error("[chat][client] send failed", {
+        error: res?.error || "Unknown chat send failure",
+        hasText: Boolean(trimmedText),
+        hasAttachment: Boolean(attachment),
+        hasMedia: Boolean(selectedMedia),
+      });
+      setComposerError(res?.error || "Message failed to send. Please retry.");
     });
 
     setText("");

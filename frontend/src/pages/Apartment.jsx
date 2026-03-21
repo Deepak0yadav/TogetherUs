@@ -152,6 +152,42 @@ export default function Apartment() {
       transports: ["websocket", "polling"],
     });
 
+    const joinRoomForRealtime = () => {
+      const roomId = String(room.id);
+      console.log("[socket][apartment] room:join emit", {
+        roomId,
+        socketId: sock.id,
+        connected: sock.connected,
+      });
+      sock.emit("room:join", roomId, (res) => {
+        if (res?.error) {
+          console.error("[socket][apartment] room:join error", {
+            roomId,
+            socketId: sock.id,
+            error: res.error,
+          });
+          return;
+        }
+        console.log("[socket][apartment] room:join ack", {
+          roomId,
+          socketId: sock.id,
+          positionEntries: Object.keys(res?.positions || {}).length,
+        });
+      });
+    };
+
+    sock.on("connect", joinRoomForRealtime);
+    sock.on("disconnect", (reason) => {
+      console.warn("[socket][apartment] disconnected", {
+        socketId: sock.id,
+        reason,
+      });
+    });
+
+    if (sock.connected) {
+      joinRoomForRealtime();
+    }
+
     sock.on("zone:state", (data) => {
       const feature = AUTO_ZONE_FEATURES[data.zone];
       if (!feature) return;
@@ -268,6 +304,8 @@ export default function Apartment() {
 
     return () => {
       sock.emit("room:leave");
+      sock.off("connect", joinRoomForRealtime);
+      sock.off("disconnect");
       sock.off("music:open");
       sock.off("whiteboard:open");
       sock.off("whiteboard:close");
