@@ -10,12 +10,23 @@ const PIP_POSITIONS = [
   { top: 80,   left: 20,   label: 'top-left'     },
 ];
 
-export default function GardenVideoCall({ socket, onClose, myName = 'You', partnerName = 'Partner' }) {
+export default function GardenVideoCall({
+  socket,
+  onClose,
+  onStreamReady,
+  onMicStateChange,
+  onCamStateChange,
+  micOn: globalMicOn = true,
+  camOn: globalCamOn = true,
+  myName = 'You',
+  partnerName = 'Partner',
+}) {
   const localVideoRef  = useRef(null);
   const remoteVideoRef = useRef(null);
   const pcRef          = useRef(null);
   const streamRef      = useRef(null);
   const remoteStreamRef = useRef(null); // keep remote stream so we can re-attach after mode switch
+  const debugIdRef = useRef(`gv-${Math.random().toString(36).slice(2, 8)}`);
 
   const [connected,   setConnected]   = useState(false);
   const [micOn,       setMicOn]       = useState(true);
@@ -25,6 +36,15 @@ export default function GardenVideoCall({ socket, onClose, myName = 'You', partn
   const [pipPos,      setPipPos]      = useState(0);     // index into PIP_POSITIONS
   const [controlsVis, setControlsVis] = useState(true);  // auto-hide controls in fullscreen
   const hideTimer = useRef(null);
+
+  function logGarden(tag, extra = {}) {
+    console.log('[mic-debug][garden]', tag, {
+      debugId: debugIdRef.current,
+      socketConnected: Boolean(socket?.connected),
+      socketId: socket?.id || null,
+      ...extra,
+    });
+  }
 
   // Re-attach streams whenever we switch between normal ↔ fullscreen
   // (React unmounts/remounts video elements on mode change)
@@ -54,22 +74,45 @@ export default function GardenVideoCall({ socket, onClose, myName = 'You', partn
 
   /* ── WebRTC ── */
   const cleanup = useCallback(() => {
+    logGarden('cleanup start', {
+      hasPc: Boolean(pcRef.current),
+      signalingState: pcRef.current?.signalingState,
+      hasStream: Boolean(streamRef.current),
+      trackCount: streamRef.current?.getTracks?.().length || 0,
+    });
     pcRef.current?.close();
     pcRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     setConnected(false);
+    logGarden('cleanup complete');
   }, []);
 
   useEffect(() => {
     if (!socket) return;
     let mounted = true;
+    logGarden('effect mounted', { micOn: globalMicOn, camOn: globalCamOn });
 
     async function initCall() {
       try {
+        logGarden('requesting local media');
         const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
         if (!mounted) { stream.getTracks().forEach((t) => t.stop()); return; }
+        const initialAudioTrack = stream.getAudioTracks()[0];
+        const initialVideoTrack = stream.getVideoTracks()[0];
+        if (initialAudioTrack) initialAudioTrack.enabled = Boolean(globalMicOn);
+        if (initialVideoTrack) initialVideoTrack.enabled = Boolean(globalCamOn);
+
         streamRef.current = stream;
+        logGarden('local media ready', {
+          audioTracks: stream.getAudioTracks().map((t) => ({ id: t.id, enabled: t.enabled, readyState: t.readyState })),
+          videoTracks: stream.getVideoTracks().map((t) => ({ id: t.id, enabled: t.enabled, readyState: t.readyState })),
+        });
+        onStreamReady?.(stream);
+        setMicOn(initialAudioTrack?.enabled !== false);
+        setCamOn(initialVideoTrack?.enabled !== false);
+        onMicStateChange?.(initialAudioTrack?.enabled !== false);
+        onCamStateChange?.(initialVideoTrack?.enabled !== false);
         if (localVideoRef.current) localVideoRef.current.srcObject = stream;
 
         const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
@@ -77,75 +120,144 @@ export default function GardenVideoCall({ socket, onClose, myName = 'You', partn
         stream.getTracks().forEach((t) => pc.addTrack(t, stream));
 
         pc.onicecandidate = (e) => {
-          if (e.candidate) socket.emit('webrtc:ice-candidate', { candidate: e.candidate });
+          if (!e.candidate) return;
+          logGarden('emitting ice-candidate', {
+            candidateType: e.candidate.type || null,
+            protocol: e.candidate.protocol || null,
+          });
+          socket.emit('webrtc:ice-candidate', { candidate: e.candidate });
         };
         pc.ontrack = (e) => {
           if (e.streams[0]) {
+            logGarden('remote track received', {
+              kinds: e.streams[0].getTracks().map((t) => t.kind),
+            });
             remoteStreamRef.current = e.streams[0];
             if (remoteVideoRef.current) remoteVideoRef.current.srcObject = e.streams[0];
             setConnected(true);
           }
         };
         pc.onconnectionstatechange = () => {
+          logGarden('connection state changed', {
+            connectionState: pc.connectionState,
+            iceConnectionState: pc.iceConnectionState,
+          });
           if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') setConnected(false);
         };
 
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
+        logGarden('emitting offer', { hasSdp: Boolean(pc.localDescription?.sdp) });
         socket.emit('webrtc:offer', { offer: pc.localDescription });
       } catch (e) {
+        console.error('[mic-debug][garden] init error', {
+          debugId: debugIdRef.current,
+          message: e?.message,
+          name: e?.name,
+        });
         if (mounted) setError(e.message || 'Camera/mic access denied');
       }
     }
 
     const onOffer = async ({ offer }) => {
       try {
-        if (!pcRef.current) return;
+        if (!pcRef.current) {
+          logGarden('offer received but peer not ready');
+          return;
+        }
+        logGarden('offer received', { hasSdp: Boolean(offer?.sdp) });
         await pcRef.current.setRemoteDescription(new RTCSessionDescription(offer));
         const answer = await pcRef.current.createAnswer();
         await pcRef.current.setLocalDescription(answer);
+        logGarden('emitting answer', { hasSdp: Boolean(pcRef.current.localDescription?.sdp) });
         socket.emit('webrtc:answer', { answer: pcRef.current.localDescription });
       } catch (e) { console.error('[GardenVideoCall] answer', e); }
     };
     const onAnswer = async ({ answer }) => {
-      try { if (pcRef.current) await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer)); }
+      try {
+        if (pcRef.current) {
+          logGarden('answer received', { hasSdp: Boolean(answer?.sdp) });
+          await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+        }
+      }
       catch (e) { console.error('[GardenVideoCall] setRemote', e); }
     };
     const onIce = async ({ candidate }) => {
-      try { if (pcRef.current && candidate) await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate)); }
+      try {
+        if (pcRef.current && candidate) {
+          logGarden('ice-candidate received', {
+            candidateType: candidate?.type || null,
+            protocol: candidate?.protocol || null,
+          });
+          await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+        }
+      }
       catch (e) { console.error('[GardenVideoCall] ice', e); }
     };
-    const onHangup = () => cleanup();
+    const onHangup = () => {
+      logGarden('hangup received');
+      cleanup();
+    };
+
+    const onSocketConnect = () => logGarden('socket connected event');
+    const onSocketDisconnect = (reason) => logGarden('socket disconnected event', { reason });
 
     socket.on('webrtc:offer',         onOffer);
     socket.on('webrtc:answer',        onAnswer);
     socket.on('webrtc:ice-candidate', onIce);
     socket.on('webrtc:hangup',        onHangup);
+    socket.on('connect', onSocketConnect);
+    socket.on('disconnect', onSocketDisconnect);
     initCall();
 
     return () => {
       mounted = false;
+      logGarden('effect cleanup');
       socket.off('webrtc:offer',         onOffer);
       socket.off('webrtc:answer',        onAnswer);
       socket.off('webrtc:ice-candidate', onIce);
       socket.off('webrtc:hangup',        onHangup);
+      socket.off('connect', onSocketConnect);
+      socket.off('disconnect', onSocketDisconnect);
       socket.emit('webrtc:hangup');
       cleanup();
+      onStreamReady?.(null);
     };
-  }, [socket, cleanup]);
+  }, [socket, cleanup, onStreamReady, onMicStateChange, onCamStateChange, globalMicOn, globalCamOn]);
 
   function handleClose() {
     socket?.emit('webrtc:hangup');
     cleanup();
+    onStreamReady?.(null);
     onClose?.();
   }
   function toggleMic() {
-    const t = streamRef.current?.getAudioTracks()[0];
-    if (t) { t.enabled = !t.enabled; setMicOn(t.enabled); }
+    const tracks = streamRef.current?.getAudioTracks?.() || [];
+    const nextEnabled = !micOn;
+    if (tracks.length > 0) {
+      tracks.forEach((t) => {
+        t.enabled = nextEnabled;
+      });
+      pcRef.current?.getSenders?.().forEach((sender) => {
+        if (sender.track?.kind === 'audio') {
+          sender.track.enabled = nextEnabled;
+        }
+      });
+      logGarden('toggle mic', {
+        nextEnabled,
+        tracks: tracks.map((t) => ({ id: t.id, enabled: t.enabled, readyState: t.readyState })),
+      });
+      setMicOn(nextEnabled);
+      onMicStateChange?.(nextEnabled);
+    }
   }
   function toggleCam() {
     const t = streamRef.current?.getVideoTracks()[0];
-    if (t) { t.enabled = !t.enabled; setCamOn(t.enabled); }
+    if (t) {
+      t.enabled = !t.enabled;
+      setCamOn(t.enabled);
+      onCamStateChange?.(t.enabled);
+    }
   }
   function cyclePipPos() {
     setPipPos((p) => (p + 1) % PIP_POSITIONS.length);

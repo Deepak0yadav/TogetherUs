@@ -1,6 +1,25 @@
 export function registerWebRTCHandlers(io, socket) {
+  const roomSize = () => {
+    if (!socket.roomId) return 0;
+    return io?.sockets?.adapter?.rooms?.get(socket.roomId)?.size || 0;
+  };
+
   socket.on('webrtc:offer', ({ offer }) => {
-    if (!socket.roomId) return;
+    if (!socket.roomId) {
+      console.warn('[mic-debug][relay] offer dropped: no roomId', {
+        from: socket.user?.id,
+        socketId: socket.id,
+        connected: socket.connected,
+      });
+      return;
+    }
+    console.log('[mic-debug][relay] offer', {
+      from: socket.user?.id,
+      roomId: socket.roomId,
+      socketId: socket.id,
+      hasSdp: Boolean(offer?.sdp),
+      roomSize: roomSize(),
+    });
     socket.to(socket.roomId).emit('webrtc:offer', {
       offer,
       from: socket.user.id,
@@ -8,7 +27,21 @@ export function registerWebRTCHandlers(io, socket) {
   });
 
   socket.on('webrtc:answer', ({ answer }) => {
-    if (!socket.roomId) return;
+    if (!socket.roomId) {
+      console.warn('[mic-debug][relay] answer dropped: no roomId', {
+        from: socket.user?.id,
+        socketId: socket.id,
+        connected: socket.connected,
+      });
+      return;
+    }
+    console.log('[mic-debug][relay] answer', {
+      from: socket.user?.id,
+      roomId: socket.roomId,
+      socketId: socket.id,
+      hasSdp: Boolean(answer?.sdp),
+      roomSize: roomSize(),
+    });
     socket.to(socket.roomId).emit('webrtc:answer', {
       answer,
       from: socket.user.id,
@@ -16,7 +49,21 @@ export function registerWebRTCHandlers(io, socket) {
   });
 
   socket.on('webrtc:ice-candidate', ({ candidate }) => {
-    if (!socket.roomId) return;
+    if (!socket.roomId) {
+      console.warn('[mic-debug][relay] ice-candidate dropped: no roomId', {
+        from: socket.user?.id,
+        socketId: socket.id,
+        connected: socket.connected,
+      });
+      return;
+    }
+    console.log('[mic-debug][relay] ice-candidate', {
+      from: socket.user?.id,
+      roomId: socket.roomId,
+      socketId: socket.id,
+      hasCandidate: Boolean(candidate?.candidate),
+      roomSize: roomSize(),
+    });
     socket.to(socket.roomId).emit('webrtc:ice-candidate', {
       candidate,
       from: socket.user.id,
@@ -24,7 +71,20 @@ export function registerWebRTCHandlers(io, socket) {
   });
 
   socket.on('webrtc:hangup', () => {
-    if (!socket.roomId) return;
+    if (!socket.roomId) {
+      console.warn('[mic-debug][relay] hangup dropped: no roomId', {
+        from: socket.user?.id,
+        socketId: socket.id,
+        connected: socket.connected,
+      });
+      return;
+    }
+    console.log('[mic-debug][relay] hangup', {
+      from: socket.user?.id,
+      roomId: socket.roomId,
+      socketId: socket.id,
+      roomSize: roomSize(),
+    });
     socket.to(socket.roomId).emit('webrtc:hangup', { from: socket.user.id });
   });
 }

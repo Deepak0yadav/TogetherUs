@@ -334,35 +334,142 @@ export default function Apartment() {
 
   const setMediaStream = useCallback((stream) => {
     mediaStreamRef.current = stream;
+    console.log("[mic-debug][hud] media stream ref updated", {
+      hasStream: Boolean(stream),
+      audioTracks: stream?.getAudioTracks?.().map((t) => ({
+        id: t.id,
+        enabled: t.enabled,
+        readyState: t.readyState,
+      })) || [],
+      videoTracks: stream?.getVideoTracks?.().map((t) => ({
+        id: t.id,
+        enabled: t.enabled,
+        readyState: t.readyState,
+      })) || [],
+    });
   }, []);
 
   const toggleMic = useCallback(async () => {
+    const nextEnabled = !micOn;
+    console.log("[mic-debug][hud] toggle requested", {
+      nextEnabled,
+      hasStream: Boolean(mediaStreamRef.current),
+      audioTracks: mediaStreamRef.current?.getAudioTracks?.().length || 0,
+      activeFeature: activeFeature?.feature || null,
+      socketConnected: Boolean(socket?.connected),
+    });
+
     if (mediaStreamRef.current) {
-      const track = mediaStreamRef.current.getAudioTracks()[0];
-      if (track) {
-        track.enabled = !track.enabled;
-        setMicOn(track.enabled);
+      const audioTracks = mediaStreamRef.current.getAudioTracks();
+      if (audioTracks.length > 0) {
+        audioTracks.forEach((track) => {
+          track.enabled = nextEnabled;
+        });
+        console.log("[mic-debug][hud] existing tracks toggled", {
+          count: audioTracks.length,
+          tracks: audioTracks.map((track) => ({
+            trackEnabled: track.enabled,
+            trackId: track.id,
+            readyState: track.readyState,
+          })),
+        });
+        setMicOn(nextEnabled);
+        return;
+      }
+
+      if (!nextEnabled) {
+        setMicOn(false);
+        return;
+      }
+
+      try {
+        const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const newAudioTrack = audioOnly.getAudioTracks()[0];
+        if (newAudioTrack) {
+          newAudioTrack.enabled = true;
+          mediaStreamRef.current.addTrack(newAudioTrack);
+          console.log("[mic-debug][hud] audio track added to existing stream", {
+            trackId: newAudioTrack.id,
+            readyState: newAudioTrack.readyState,
+          });
+          setMicOn(true);
+          return;
+        }
+      } catch {
+        console.warn("[mic-debug][hud] failed to acquire audio track for existing stream");
+        setMicOn(false);
         return;
       }
     }
+
+    if (!nextEnabled) {
+      setMicOn(false);
+      return;
+    }
+
+    if (nextEnabled && !mediaStreamRef.current) {
+      setActiveFeature((current) => {
+        if (current?.feature === "video" || current?.feature === "garden-call") {
+          return current;
+        }
+        console.log("[mic-debug][hud] no active call stream, opening proximity voice channel");
+        return {
+          id: "sitting-area",
+          feature: "video",
+          name: "Voice Chat",
+          source: "hud",
+          zone: "garden",
+        };
+      });
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
+      console.log("[mic-debug][hud] created new audio stream", {
+        audioTracks: stream.getAudioTracks().map((t) => ({ id: t.id, enabled: t.enabled, readyState: t.readyState })),
+      });
       setMicOn(true);
     } catch {
-      setMicOn((v) => !v);
+      console.warn("[mic-debug][hud] failed to create new audio stream");
+      setMicOn(false);
     }
-  }, []);
+  }, [micOn, activeFeature?.feature, socket]);
+
+  useEffect(() => {
+    console.log("[mic-debug][hud] mic state changed", {
+      micOn,
+      hasStream: Boolean(mediaStreamRef.current),
+      audioTracks: mediaStreamRef.current?.getAudioTracks?.().map((t) => ({
+        id: t.id,
+        enabled: t.enabled,
+        readyState: t.readyState,
+      })) || [],
+    });
+  }, [micOn]);
 
   const toggleCam = useCallback(async () => {
+    const nextEnabled = !camOn;
+
     if (mediaStreamRef.current) {
       const track = mediaStreamRef.current.getVideoTracks()[0];
       if (track) {
-        track.enabled = !track.enabled;
+        track.enabled = nextEnabled;
         setCamOn(track.enabled);
         return;
       }
+
+      if (!nextEnabled) {
+        setCamOn(false);
+        return;
+      }
     }
+
+    if (!nextEnabled) {
+      setCamOn(false);
+      return;
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
       if (mediaStreamRef.current) {
@@ -372,9 +479,9 @@ export default function Apartment() {
       }
       setCamOn(true);
     } catch {
-      setCamOn((v) => !v);
+      setCamOn(false);
     }
-  }, []);
+  }, [camOn]);
 
   async function loadSpaceData() {
     setLoading(true);
@@ -924,6 +1031,8 @@ export default function Apartment() {
               socket={socket}
               onClose={closeOverlay}
               onStreamReady={setMediaStream}
+              onMicStateChange={setMicOn}
+              onCamStateChange={setCamOn}
               micOn={micOn}
               camOn={camOn}
               onToggleMic={toggleMic}
@@ -934,6 +1043,11 @@ export default function Apartment() {
             <GardenVideoCall
               socket={socket}
               onClose={closeOverlay}
+              onStreamReady={setMediaStream}
+              onMicStateChange={setMicOn}
+              onCamStateChange={setCamOn}
+              micOn={micOn}
+              camOn={camOn}
               myName={user?.name || user?.email || "You"}
             />
           )}
