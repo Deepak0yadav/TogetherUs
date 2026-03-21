@@ -1,38 +1,100 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { useAuthStore } from '../store/authStore';
+import { useEffect, useRef, useState } from 'react';
 
-/* ── Curated emoji list ───────────────────────────────────── */
-const EMOJI_CATEGORIES = [
-  { label: 'Love', emojis: ['❤️','💕','💖','💗','💘','💝','😍','🥰','😘','💑','💏','💞','💓','💌','🫶'] },
-  { label: 'Smileys', emojis: ['😊','😄','😂','🤣','😁','😆','🥹','😅','😉','🙃','😋','😎','🤩','🤗','😇'] },
-  { label: 'Gestures', emojis: ['👋','👍','👎','👏','🤝','✌️','🤟','🤙','💪','🫡','🙌','🤞','🫰','👀','🫂'] },
-  { label: 'Fun', emojis: ['🎉','🎊','🔥','⭐','✨','🌈','🦋','🌸','🍕','☕','🧸','🎮','🎵','💫','🪄'] },
-  { label: 'Animals', emojis: ['🐶','🐱','🐻','🐼','🦊','🐰','🐸','🐧','🦄','🐝','🦋','🐢','🐙','🐳','🦀'] },
-];
+const DRAWER_TOP = 48;
+const DRAWER_BOTTOM = 88;
+const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+const ACCEPTED_FILE_TYPES = [
+  'image/*',
+  'video/*',
+  'audio/*',
+  '.pdf',
+  '.txt',
+  '.zip',
+  '.doc',
+  '.docx',
+].join(',');
+const EMOJI_OPTIONS = ['😀', '😂', '😍', '🥹', '❤️', '🔥', '🎉', '👍', '👀', '😭', '😴', '✨'];
 
-/* ── Built-in GIF collection (curated, no API key needed) ── */
-const BUILTIN_GIFS = [
-  { id: '1', url: 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOTVlN2M5NjFlZGIxZWNhZjA4NzQ5OGRhZDE1ZmFjN2QwMWJmNyZlcD12MV9naWZzX3NlYXJjaCZjdD1n/MDJ9IbxxvDUQM/giphy.gif', label: 'Heart' },
-  { id: '2', url: 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYTRmOTlkMzVjMzBhYjY1YjA3MjEyNjQ3OWYzMjFlZjI5YjhkNSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/26BRv0ThflsHCqDrG/giphy.gif', label: 'Love' },
-  { id: '3', url: 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYjc0NjY3NGQxOGEzMzE0ZjhkYjg2YTJjMDk3ODE0ZmE2NjFjNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l0MYt5jPR6QX5pnqM/giphy.gif', label: 'Hug' },
-  { id: '4', url: 'https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif', label: 'Thumbs Up' },
-  { id: '5', url: 'https://media.giphy.com/media/l0HlBO7eyXzSZkJri/giphy.gif', label: 'Dance' },
-  { id: '6', url: 'https://media.giphy.com/media/xT9IgG50Fb7Mi0prBC/giphy.gif', label: 'Celebrate' },
-  { id: '7', url: 'https://media.giphy.com/media/3oz8xIsloV7zOmt81G/giphy.gif', label: 'Wave' },
-  { id: '8', url: 'https://media.giphy.com/media/xUPGGDNsLvqsBOhuU0/giphy.gif', label: 'LOL' },
-  { id: '9', url: 'https://media.giphy.com/media/l4pTdcifPZLpDjL1e/giphy.gif', label: 'Cute' },
-  { id: '10', url: 'https://media.giphy.com/media/11sBLVxNs7v6WA/giphy.gif', label: 'Excited' },
-  { id: '11', url: 'https://media.giphy.com/media/ZfK4cXKJTTay1Ber7V/giphy.gif', label: 'Kiss' },
-  { id: '12', url: 'https://media.giphy.com/media/l3q2K5jinAlChoCLS/giphy.gif', label: 'Sparkle' },
-];
+function formatFileSize(size = 0) {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
 
-const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Failed to read file.'));
+    reader.readAsDataURL(file);
+  });
+}
 
-/* ── Helper: disable/enable Phaser keyboard ────────────── */
+function renderAttachmentPreview(attachment) {
+  if (!attachment) return null;
+
+  if (attachment.kind === 'image') {
+    return (
+      <img
+        src={attachment.dataUrl}
+        alt={attachment.name}
+        style={{
+          maxWidth: '100%',
+          maxHeight: 220,
+          borderRadius: 12,
+          display: 'block',
+        }}
+      />
+    );
+  }
+
+  if (attachment.kind === 'video') {
+    return (
+      <video
+        src={attachment.dataUrl}
+        controls
+        style={{
+          width: '100%',
+          maxHeight: 240,
+          borderRadius: 12,
+          display: 'block',
+          background: '#0f1222',
+        }}
+      />
+    );
+  }
+
+  if (attachment.kind === 'audio') {
+    return <audio src={attachment.dataUrl} controls style={{ width: '100%' }} />;
+  }
+
+  return (
+    <a
+      href={attachment.dataUrl}
+      download={attachment.name}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        textDecoration: 'none',
+        color: '#e8e8f0',
+        background: 'rgba(255,255,255,0.04)',
+        border: '1px solid rgba(255,255,255,0.08)',
+        borderRadius: 12,
+        padding: '12px 14px',
+      }}
+    >
+      <span style={{ fontSize: 20 }}>📎</span>
+      <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <span style={{ fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis' }}>{attachment.name}</span>
+        <span style={{ color: '#9aa4c3', fontSize: 12 }}>{formatFileSize(attachment.size)}</span>
+      </span>
+    </a>
+  );
+}
+
 function setPhaserKeyboard(enabled) {
-  const game = window.__phaserGame;
-  if (!game) return;
-  const scene = game.scene?.getScene?.('RoomScene');
+  const scene = window.__phaserGame?.scene?.getScene?.('RoomScene');
   if (scene?.input?.keyboard) {
     scene.input.keyboard.enabled = enabled;
   }
@@ -41,330 +103,403 @@ function setPhaserKeyboard(enabled) {
 export default function ChatPanel({ socket, open, onClose }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
-  const [showEmoji, setShowEmoji] = useState(false);
-  const [showGif, setShowGif] = useState(false);
-  const [emojiCat, setEmojiCat] = useState(0);
+  const [attachment, setAttachment] = useState(null);
+  const [composerError, setComposerError] = useState('');
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
+  const emojiPickerRef = useRef(null);
 
   /* ── Socket listeners ──────────────────────────────────── */
   useEffect(() => {
     if (!socket) return;
-    socket.emit('chat:history', null, (history) => {
+    socket.emit("chat:history", null, (history) => {
       if (Array.isArray(history)) setMessages(history);
     });
     const handler = (msg) => {
       // Deduplicate: replace optimistic message if IDs match, otherwise append
       setMessages((prev) => {
         const exists = prev.some((m) => m.id === msg.id);
-        if (exists) return prev.map((m) => m.id === msg.id ? msg : m);
+        if (exists) return prev.map((m) => (m.id === msg.id ? msg : m));
         return [...prev.slice(-99), msg];
       });
     };
-    socket.on('chat:message', handler);
-    return () => socket.off('chat:message', handler);
+    socket.on("chat:message", handler);
+    return () => socket.off("chat:message", handler);
   }, [socket]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
-    else {
+    if (open) {
+      setPhaserKeyboard(false);
+      inputRef.current?.focus();
+    } else {
       setPhaserKeyboard(true);
-      setShowEmoji(false);
-      setShowGif(false);
+      setEmojiOpen(false);
     }
   }, [open]);
 
-  /* ── Focus/blur to fix spacebar ────────────────────────── */
-  const handleFocus = useCallback(() => setPhaserKeyboard(false), []);
-  const handleBlur = useCallback(() => {
-    // Delay re-enable so clicking sub-panels doesn't re-enable too early
-    setTimeout(() => {
-      if (!inputRef.current || document.activeElement !== inputRef.current) {
-        setPhaserKeyboard(true);
+  useEffect(() => () => setPhaserKeyboard(true), []);
+
+  useEffect(() => {
+    if (!emojiOpen) return undefined;
+
+    const handlePointerDown = (event) => {
+      if (!emojiPickerRef.current?.contains(event.target)) {
+        setEmojiOpen(false);
       }
-    }, 100);
-  }, []);
+    };
 
-  /* ── Send a text message ───────────────────────────────── */
-  function send() {
-    const t = text.trim();
-    if (!t || !socket) return;
-    const optimisticId = `opt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const user = useAuthStore.getState().user;
-    const userName = user?.name || user?.email?.split('@')[0] || 'You';
-    const optimistic = { id: optimisticId, userId: user?.id, userName, type: 'text', text: t, ts: Date.now() };
-    setMessages((prev) => [...prev.slice(-99), optimistic]);
-    socket.emit('chat:message', { text: t, type: 'text' });
-    setText('');
-    setShowEmoji(false);
-    setShowGif(false);
-  }
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [emojiOpen]);
 
-  /* ── Send a GIF ────────────────────────────────────────── */
-  function sendGif(url) {
-    if (!socket) return;
-    const optimisticId = `opt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const user = useAuthStore.getState().user;
-    const userName = user?.name || user?.email?.split('@')[0] || 'You';
-    const optimistic = { id: optimisticId, userId: user?.id, userName, type: 'gif', url, text: '[GIF]', ts: Date.now() };
-    setMessages((prev) => [...prev.slice(-99), optimistic]);
-    socket.emit('chat:message', { type: 'gif', url, text: '[GIF]' });
-    setShowGif(false);
-  }
-
-  /* ── Insert emoji into text ────────────────────────────── */
-  function insertEmoji(emoji) {
-    setText((prev) => prev + emoji);
-    inputRef.current?.focus();
-  }
-
-  /* ── File attachment ───────────────────────────────────── */
-  function handleFileSelect(e) {
-    const file = e.target.files?.[0];
+  async function handleFileChange(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-    if (file.size > MAX_FILE_SIZE) {
-      alert('File is too large. Maximum size is 2 MB.');
+
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setComposerError('File must be under 2 MB.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (!socket) return;
-      const optimisticId = `opt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const user = useAuthStore.getState().user;
-      const userName = user?.name || user?.email?.split('@')[0] || 'You';
-      const payload = { type: 'file', fileName: file.name, fileType: file.type, dataUrl: reader.result, text: `[File: ${file.name}]` };
-      const optimistic = { id: optimisticId, userId: user?.id, userName, ts: Date.now(), ...payload };
-      setMessages((prev) => [...prev.slice(-99), optimistic]);
-      socket.emit('chat:message', payload);
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      const mimeType = file.type || 'application/octet-stream';
+      const kind = mimeType.startsWith('image/')
+        ? 'image'
+        : mimeType.startsWith('video/')
+          ? 'video'
+          : mimeType.startsWith('audio/')
+            ? 'audio'
+            : 'file';
+
+      setAttachment({
+        name: file.name,
+        mimeType,
+        size: file.size,
+        dataUrl,
+        kind,
+      });
+      setComposerError('');
+    } catch (error) {
+      setComposerError(error.message || 'Failed to attach file.');
+    }
   }
 
-  if (!open) return null;
+  function insertEmoji(emoji) {
+    const input = inputRef.current;
+    const selectionStart = input?.selectionStart ?? text.length;
+    const selectionEnd = input?.selectionEnd ?? text.length;
+    const nextText = `${text.slice(0, selectionStart)}${emoji}${text.slice(selectionEnd)}`;
 
-  /* ── Render a single message ───────────────────────────── */
-  function renderMessageContent(m) {
-    if (m.type === 'gif' && m.url) {
-      return (
-        <img
-          src={m.url} alt="GIF"
-          style={{ maxWidth: 200, maxHeight: 180, borderRadius: 8, marginTop: 4, display: 'block' }}
-          loading="lazy"
-        />
-      );
+    setText(nextText);
+    setComposerError('');
+    setEmojiOpen(false);
+
+    requestAnimationFrame(() => {
+      input?.focus();
+      const nextCaret = selectionStart + emoji.length;
+      input?.setSelectionRange(nextCaret, nextCaret);
+    });
+  }
+
+  function send() {
+    const trimmedText = text.trim();
+    if ((!trimmedText && !attachment) || !socket) return;
+
+    socket.emit('chat:message', {
+      text: text,
+      attachment,
+    });
+
+    setText('');
+    setAttachment(null);
+    setComposerError('');
+    setEmojiOpen(false);
+  }
+
+  function handleComposerKeyDown(event) {
+    event.stopPropagation();
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      send();
     }
-    if (m.type === 'file' && m.dataUrl) {
-      if (m.fileType?.startsWith('image/')) {
-        return (
-          <img
-            src={m.dataUrl} alt={m.fileName || 'Image'}
-            style={{ maxWidth: 220, maxHeight: 200, borderRadius: 8, marginTop: 4, display: 'block', cursor: 'pointer' }}
-            onClick={() => window.open(m.dataUrl, '_blank')}
-            loading="lazy"
-          />
-        );
-      }
-      if (m.fileType?.startsWith('video/')) {
-        return (
-          <video
-            src={m.dataUrl} controls
-            style={{ maxWidth: 240, maxHeight: 200, borderRadius: 8, marginTop: 4, display: 'block' }}
-          />
-        );
-      }
-      return (
-        <div style={{
-          marginTop: 4, padding: '8px 12px', background: 'rgba(124,58,237,0.15)',
-          border: '1px solid rgba(124,58,237,0.3)', borderRadius: 8, fontSize: 12,
-          color: '#c4b5fd', display: 'flex', alignItems: 'center', gap: 6,
-        }}>
-          📎 {m.fileName || 'File'}
-        </div>
-      );
-    }
-    return (
-      <div style={{ color: '#d1d5db', fontSize: 13, lineHeight: 1.5, marginTop: 2, wordBreak: 'break-word' }}>
-        {m.text}
-      </div>
-    );
   }
 
   return (
-    <div style={{
-      position: 'fixed', right: 16, bottom: 100, width: 370, maxHeight: 540,
-      background: 'rgba(10,10,22,0.96)', backdropFilter: 'blur(20px)',
-      border: '1px solid rgba(255,255,255,0.1)', borderRadius: 16,
-      display: 'flex', flexDirection: 'column', zIndex: 200,
-      boxShadow: '0 12px 48px rgba(0,0,0,0.6), 0 0 0 1px rgba(124,58,237,0.1)',
-    }}>
-      {/* ── Header ─────────────────────────────────────────── */}
+    <div
+      aria-hidden={!open}
+      style={{
+        position: 'fixed',
+        top: DRAWER_TOP,
+        right: 0,
+        bottom: DRAWER_BOTTOM,
+        width: 'min(380px, calc(100vw - 24px))',
+        background: 'rgba(25, 27, 48, 0.97)',
+        backdropFilter: 'blur(18px)',
+        WebkitBackdropFilter: 'blur(18px)',
+        borderLeft: '1px solid rgba(255,255,255,0.08)',
+        display: 'flex',
+        flexDirection: 'column',
+        zIndex: 180,
+        boxShadow: '-20px 0 40px rgba(0,0,0,0.28)',
+        transform: open ? 'translateX(0)' : 'translateX(100%)',
+        opacity: open ? 1 : 0,
+        pointerEvents: open ? 'auto' : 'none',
+        transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
+      }}
+    >
       <div style={{
-        padding: '14px 16px', borderBottom: '1px solid rgba(255,255,255,0.08)',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        padding: '22px 24px 18px',
+        borderBottom: '1px solid rgba(255,255,255,0.07)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
       }}>
-        <span style={{ color: '#e8e8f0', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
-          💬 Chat
-        </span>
-        <button onClick={onClose} style={{
-          background: 'rgba(255,255,255,0.06)', border: 'none', color: '#6b7280',
-          cursor: 'pointer', fontSize: 14, width: 28, height: 28, borderRadius: 8,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          transition: 'all 0.2s',
-        }}>✕</button>
+        <span style={{ color: '#ffffff', fontWeight: 700, fontSize: 18, letterSpacing: '0.01em' }}>Chat</span>
+        <button
+          onClick={onClose}
+          style={{
+            background: 'transparent',
+            border: 'none',
+            color: '#cbd5e1',
+            cursor: 'pointer',
+            fontSize: 18,
+            width: 32,
+            height: 32,
+            borderRadius: 8,
+          }}
+        >
+          x
+        </button>
       </div>
 
-      {/* ── Messages ───────────────────────────────────────── */}
       <div style={{
-        flex: 1, overflowY: 'auto', padding: '12px 14px', minHeight: 200, maxHeight: 340,
+        flex: 1,
+        overflowY: 'auto',
+        padding: '18px 18px 24px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
       }}>
         {messages.length === 0 && (
-          <div style={{ color: '#4b5563', fontSize: 12, textAlign: 'center', marginTop: 40 }}>
-            No messages yet. Say hi! 👋
+          <div style={{
+            margin: 'auto 12px',
+            textAlign: 'center',
+            color: '#7c859f',
+            fontSize: 14,
+            lineHeight: 1.6,
+          }}>
+            No messages yet. Say hi!
           </div>
         )}
+
         {messages.map((m) => (
-          <div key={m.id} style={{ marginBottom: 10 }}>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
-              <span style={{ color: '#a78bfa', fontWeight: 600, fontSize: 12 }}>{m.userName}</span>
-              <span style={{ color: '#4b5563', fontSize: 10 }}>
+          <div
+            key={m.id}
+            style={{
+              alignSelf: 'stretch',
+              background: 'rgba(255,255,255,0.03)',
+              border: '1px solid rgba(255,255,255,0.05)',
+              borderRadius: 14,
+              padding: '12px 14px',
+            }}
+          >
+            <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 4 }}>
+              <span style={{ color: '#ffffff', fontWeight: 600, fontSize: 13 }}>{m.userName}</span>
+              <span style={{ color: '#7c859f', fontSize: 11 }}>
                 {new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
             </div>
-            {renderMessageContent(m)}
+            {m.text ? (
+              <div style={{ color: '#dde3f1', fontSize: 14, lineHeight: 1.55, marginBottom: m.attachment ? 10 : 0, wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
+                {m.text}
+              </div>
+            ) : null}
+            {m.attachment ? renderAttachmentPreview(m.attachment) : null}
           </div>
         ))}
         <div ref={bottomRef} />
       </div>
 
-      {/* ── Emoji Picker Panel ─────────────────────────────── */}
-      {showEmoji && (
-        <div style={{
-          borderTop: '1px solid rgba(255,255,255,0.08)',
-          padding: '10px 12px', maxHeight: 220, overflowY: 'auto',
-        }}>
-          <div style={{ display: 'flex', gap: 4, marginBottom: 8, flexWrap: 'wrap' }}>
-            {EMOJI_CATEGORIES.map((cat, i) => (
-              <button key={cat.label} onClick={() => setEmojiCat(i)} style={{
-                background: emojiCat === i ? 'rgba(124,58,237,0.3)' : 'rgba(255,255,255,0.06)',
-                border: emojiCat === i ? '1px solid rgba(124,58,237,0.5)' : '1px solid transparent',
-                borderRadius: 6, padding: '3px 8px', fontSize: 10, color: '#c4c4d4',
-                cursor: 'pointer', transition: 'all 0.15s',
-              }}>{cat.label}</button>
-            ))}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 2 }}>
-            {EMOJI_CATEGORIES[emojiCat].emojis.map((emoji) => (
-              <button key={emoji} onClick={() => insertEmoji(emoji)} style={{
-                background: 'none', border: 'none', fontSize: 20, cursor: 'pointer',
-                padding: 4, borderRadius: 6, transition: 'background 0.15s',
-              }}
-              onMouseEnter={(e) => e.target.style.background = 'rgba(255,255,255,0.1)'}
-              onMouseLeave={(e) => e.target.style.background = 'none'}>
-                {emoji}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── GIF Picker Panel ───────────────────────────────── */}
-      {showGif && (
-        <div style={{
-          borderTop: '1px solid rgba(255,255,255,0.08)',
-          padding: '10px 12px', maxHeight: 240, overflowY: 'auto',
-        }}>
-          <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 8, fontWeight: 500 }}>Pick a GIF</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-            {BUILTIN_GIFS.map((gif) => (
-              <button key={gif.id} onClick={() => sendGif(gif.url)} title={gif.label} style={{
-                background: 'none', border: '2px solid transparent', borderRadius: 8,
-                cursor: 'pointer', padding: 0, overflow: 'hidden', transition: 'border-color 0.2s',
-                height: 80,
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.borderColor = '#7c3aed'}
-              onMouseLeave={(e) => e.currentTarget.style.borderColor = 'transparent'}>
-                <img src={gif.url} alt={gif.label} loading="lazy" style={{
-                  width: '100%', height: '100%', objectFit: 'cover', display: 'block',
-                }} />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── Input bar ──────────────────────────────────────── */}
       <div style={{
-        padding: '10px 12px', borderTop: '1px solid rgba(255,255,255,0.08)',
-        display: 'flex', gap: 6, alignItems: 'center',
+        padding: '16px',
+        borderTop: '1px solid rgba(255,255,255,0.07)',
+        background: 'linear-gradient(180deg, rgba(25,27,48,0) 0%, rgba(25,27,48,0.92) 18%)',
       }}>
-        {/* Attachment button */}
-        <button onClick={() => fileInputRef.current?.click()} title="Send file" style={{
-          background: 'none', border: 'none', cursor: 'pointer', fontSize: 18,
-          color: '#6b7280', padding: '4px', borderRadius: 6, transition: 'color 0.2s',
-          flexShrink: 0,
-        }}
-        onMouseEnter={(e) => e.target.style.color = '#a78bfa'}
-        onMouseLeave={(e) => e.target.style.color = '#6b7280'}>
-          📎
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*,video/*"
-          style={{ display: 'none' }}
-          onChange={handleFileSelect}
-        />
+        {attachment ? (
+          <div style={{
+            marginBottom: 12,
+            background: 'rgba(255,255,255,0.04)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: 14,
+            padding: 12,
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ color: '#fff', fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{attachment.name}</div>
+                <div style={{ color: '#98a3c7', fontSize: 12 }}>{formatFileSize(attachment.size)}</div>
+              </div>
+              <button
+                onClick={() => setAttachment(null)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#94a3b8',
+                  cursor: 'pointer',
+                  fontSize: 16,
+                }}
+              >
+                x
+              </button>
+            </div>
+            {renderAttachmentPreview(attachment)}
+          </div>
+        ) : null}
 
-        {/* GIF button */}
-        <button onClick={() => { setShowGif((v) => !v); setShowEmoji(false); }} title="Send GIF" style={{
-          background: showGif ? 'rgba(124,58,237,0.3)' : 'none',
-          border: showGif ? '1px solid rgba(124,58,237,0.5)' : '1px solid transparent',
-          cursor: 'pointer', fontSize: 10, fontWeight: 800,
-          color: showGif ? '#c4b5fd' : '#6b7280', padding: '4px 6px', borderRadius: 6,
-          transition: 'all 0.2s', flexShrink: 0, letterSpacing: 0.5,
-        }}>GIF</button>
+        {composerError ? (
+          <div style={{ color: '#fca5a5', fontSize: 12, marginBottom: 10 }}>{composerError}</div>
+        ) : null}
 
-        {/* Emoji button */}
-        <button onClick={() => { setShowEmoji((v) => !v); setShowGif(false); }} title="Emoji" style={{
-          background: showEmoji ? 'rgba(124,58,237,0.3)' : 'none',
-          border: showEmoji ? '1px solid rgba(124,58,237,0.5)' : '1px solid transparent',
-          cursor: 'pointer', fontSize: 18,
-          color: '#6b7280', padding: '2px 4px', borderRadius: 6,
-          transition: 'all 0.2s', flexShrink: 0,
-        }}>😊</button>
+        <div style={{ position: 'relative' }}>
+          <div style={{
+            background: 'rgba(255,255,255,0.04)',
+            border: '1px solid rgba(255,255,255,0.1)',
+            borderRadius: 18,
+            padding: 12,
+          }}>
+            <textarea
+              ref={inputRef}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                if (composerError) setComposerError('');
+              }}
+              onKeyDown={handleComposerKeyDown}
+              onKeyUp={(e) => e.stopPropagation()}
+              onKeyPress={(e) => e.stopPropagation()}
+              placeholder="Type a message..."
+              rows={2}
+              style={{
+                width: '100%',
+                background: 'transparent',
+                border: 'none',
+                color: '#e8e8f0',
+                fontSize: 15,
+                lineHeight: 1.5,
+                outline: 'none',
+                resize: 'none',
+                fontFamily: 'Inter, system-ui, sans-serif',
+              }}
+            />
 
-        {/* Text input */}
-        <input
-          ref={inputRef}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Enter') send();
-          }}
-          onFocus={handleFocus}
-          onBlur={handleBlur}
-          placeholder="Type a message..."
-          style={{
-            flex: 1, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)',
-            borderRadius: 10, padding: '10px 14px', color: '#e8e8f0', fontSize: 13, outline: 'none',
-            minWidth: 0,
-          }}
-        />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={ACCEPTED_FILE_TYPES}
+                  onChange={handleFileChange}
+                  style={{ display: 'none' }}
+                />
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 12,
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    background: 'rgba(255,255,255,0.05)',
+                    color: '#fff',
+                    cursor: 'pointer',
+                    fontSize: 18,
+                  }}
+                  title="Attach file"
+                >
+                  +
+                </button>
+                <div ref={emojiPickerRef} style={{ position: 'relative' }}>
+                  <button
+                    onClick={() => setEmojiOpen((prev) => !prev)}
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 12,
+                      border: '1px solid rgba(255,255,255,0.1)',
+                      background: 'rgba(255,255,255,0.05)',
+                      color: '#fff',
+                      cursor: 'pointer',
+                      fontSize: 18,
+                    }}
+                    title="Add emoji"
+                  >
+                    🙂
+                  </button>
 
-        {/* Send button */}
-        <button onClick={send} style={{
-          background: text.trim() ? '#7c3aed' : 'rgba(124,58,237,0.3)',
-          border: 'none', borderRadius: 10, padding: '0 14px', height: 38,
-          color: '#fff', fontWeight: 600, cursor: text.trim() ? 'pointer' : 'default',
-          fontSize: 14, transition: 'background 0.2s', flexShrink: 0,
-        }}>Send</button>
+                  {emojiOpen ? (
+                    <div style={{
+                      position: 'absolute',
+                      left: 0,
+                      bottom: 46,
+                      width: 220,
+                      background: 'rgba(18, 20, 36, 0.98)',
+                      border: '1px solid rgba(255,255,255,0.08)',
+                      borderRadius: 16,
+                      padding: 12,
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(6, 1fr)',
+                      gap: 8,
+                      boxShadow: '0 16px 32px rgba(0,0,0,0.35)',
+                    }}>
+                      {EMOJI_OPTIONS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          onClick={() => insertEmoji(emoji)}
+                          style={{
+                            width: 28,
+                            height: 28,
+                            border: 'none',
+                            background: 'transparent',
+                            cursor: 'pointer',
+                            fontSize: 20,
+                          }}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              <button
+                onClick={send}
+                disabled={!text.trim() && !attachment}
+                style={{
+                  background: !text.trim() && !attachment
+                    ? 'rgba(124,58,237,0.35)'
+                    : 'linear-gradient(135deg, #7c3aed, #6d28d9)',
+                  border: 'none',
+                  borderRadius: 14,
+                  padding: '12px 18px',
+                  color: '#fff',
+                  fontWeight: 700,
+                  cursor: !text.trim() && !attachment ? 'not-allowed' : 'pointer',
+                  fontSize: 14,
+                  minWidth: 82,
+                }}
+              >
+                Send
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
