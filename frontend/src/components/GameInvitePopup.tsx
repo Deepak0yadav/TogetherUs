@@ -1,11 +1,11 @@
 import { useArcadeStore } from "../store/arcadeStore";
 
-function getInviteTitle(invite) {
+function getInviteTitle(invite: { gameTitle: any; gameSlug: string; }) {
   if (invite?.gameTitle) return invite.gameTitle;
   if (!invite?.gameSlug) return "a game";
   return invite.gameSlug
     .split("-")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .map((part: string) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
 }
 

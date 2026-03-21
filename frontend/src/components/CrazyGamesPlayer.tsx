@@ -5,6 +5,16 @@ import {
   formatGameEmbedUrl,
 } from "../utils/gameParser";
 
+interface CrazyGamesPlayerProps {
+  activeGameSlug: string;
+  title?: string;
+  roomCode?: string;
+  onRoomCodeChange?: (code: string) => void;
+  socket?: any;
+  onBack: () => void;
+  onClose: () => void;
+}
+
 export default function CrazyGamesPlayer({
   activeGameSlug,
   title = "Arcade Game",
@@ -13,7 +23,7 @@ export default function CrazyGamesPlayer({
   socket = null,
   onBack,
   onClose,
-}) {
+}: CrazyGamesPlayerProps) {
   const [inviteSent, setInviteSent] = useState(false);
   const [pasteBusy, setPasteBusy] = useState(false);
   const [shareRoomInput, setShareRoomInput] = useState(() =>
