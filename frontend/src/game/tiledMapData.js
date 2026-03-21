@@ -68,7 +68,7 @@ export const TOGETHER_LAYOUT = {
     { id: 'bedroom', x: 41, y: 23, width: 14, height: 10, label: 'BF Bedroom', color: 0xec4899 },
     { id: 'bedroom', x: 55, y: 23, width: 18, height: 10, label: 'GF Bedroom', color: 0xf472b6 },
     { id: 'kitchen', x: 40, y: 31, width: 13, height: 14, label: 'Kitchen', color: 0xf59e0b },
-    { id: 'garden', x: 56, y: 40, width: 15, height: 16, label: 'Garden', color: 0x22c55e },
+    { id: 'garden', x: 56, y: 50, width: 15, height: 6, label: 'Garden', color: 0x22c55e },
     { id: 'lounge', x: 43, y: 60, width: 12, height: 7, label: 'Movie Room', color: 0x8b5cf6 },
     { id: 'office', x: 60, y: 60, width: 12, height: 7, label: 'Study Room', color: 0x14b8a6 },
   ],
