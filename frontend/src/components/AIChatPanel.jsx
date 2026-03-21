@@ -14,27 +14,80 @@ export default function AIChatPanel({ socket, roomId, open, onClose }) {
   useEffect(() => {
     if (!socket) return;
 
-    socket.emit("ai:history", null, (history) => {
-      if (Array.isArray(history)) setMessages(history);
+    socket.emit("ai:history", { roomId }, (res) => {
+      if (res?.ok && Array.isArray(res.messages)) {
+        setMessages(res.messages);
+      }
     });
 
-    const handleMessage = (msg) => {
+    const upsertMessage = (msg) => {
+      if (!msg?.id) return;
       setMessages((prev) => {
         const exists = prev.some((m) => m.id === msg.id);
         if (exists) return prev.map((m) => (m.id === msg.id ? msg : m));
         return [...prev.slice(-99), msg];
       });
+    };
+
+    const handleUserMessage = (msg) => {
+      upsertMessage(msg);
+    };
+
+    const handleAssistantStart = ({ id, ts }) => {
+      upsertMessage({
+        id,
+        type: "assistant",
+        text: "",
+        ts: ts || Date.now(),
+      });
+      setLoading(true);
+    };
+
+    const handleAssistantChunk = ({ id, delta }) => {
+      if (!id || typeof delta !== "string") return;
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === id
+            ? {
+                ...m,
+                type: "assistant",
+                text: `${m.text || ""}${delta}`,
+              }
+            : m,
+        ),
+      );
+    };
+
+    const handleAssistantDone = (msg) => {
+      upsertMessage(msg);
       setLoading(false);
     };
 
-    socket.on("ai:message", handleMessage);
-    socket.on("ai:response", handleMessage);
+    const handleAiError = (error) => {
+      setLoading(false);
+      if (!error?.message) return;
+      upsertMessage({
+        id: `ai-error-${Date.now()}`,
+        type: "assistant",
+        text: `Error: ${error.message}`,
+        ts: Date.now(),
+      });
+    };
+
+    socket.on("ai:user-message", handleUserMessage);
+    socket.on("ai:assistant-start", handleAssistantStart);
+    socket.on("ai:assistant-chunk", handleAssistantChunk);
+    socket.on("ai:assistant-done", handleAssistantDone);
+    socket.on("ai:error", handleAiError);
 
     return () => {
-      socket.off("ai:message", handleMessage);
-      socket.off("ai:response", handleMessage);
+      socket.off("ai:user-message", handleUserMessage);
+      socket.off("ai:assistant-start", handleAssistantStart);
+      socket.off("ai:assistant-chunk", handleAssistantChunk);
+      socket.off("ai:assistant-done", handleAssistantDone);
+      socket.off("ai:error", handleAiError);
     };
-  }, [socket]);
+  }, [socket, roomId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -47,21 +100,24 @@ export default function AIChatPanel({ socket, roomId, open, onClose }) {
   function send() {
     const trimmedText = text.trim();
     if (!trimmedText || !socket || loading) return;
-
-    // Add user message to local state
-    const userMessage = {
-      id: `msg-${Date.now()}`,
-      role: "user",
-      text: trimmedText,
-      timestamp: new Date().toISOString(),
-    };
-
-    setMessages((prev) => [...prev, userMessage]);
     setLoading(true);
 
-    socket.emit("ai:message", {
+    socket.emit("ai:prompt", {
       text: trimmedText,
       roomId,
+    }, (res) => {
+      if (res?.error) {
+        setLoading(false);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ai-error-${Date.now()}`,
+            type: "assistant",
+            text: `Error: ${res.error}`,
+            ts: Date.now(),
+          },
+        ]);
+      }
     });
 
     setText("");
@@ -157,14 +213,14 @@ export default function AIChatPanel({ socket, roomId, open, onClose }) {
           <div
             key={m.id}
             style={{
-              alignSelf: m.role === "user" ? "flex-end" : "flex-start",
+              alignSelf: m.type === "user" ? "flex-end" : "flex-start",
               maxWidth: "85%",
               background:
-                m.role === "user"
+                m.type === "user"
                   ? "rgba(168, 85, 247, 0.15)"
                   : "rgba(100, 200, 255, 0.15)",
               border:
-                m.role === "user"
+                m.type === "user"
                   ? "1px solid rgba(168, 85, 247, 0.3)"
                   : "1px solid rgba(100, 200, 255, 0.3)",
               borderRadius: 14,

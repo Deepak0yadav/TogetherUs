@@ -30,6 +30,8 @@ const WatchMode = lazy(() => import("../components/WatchMode"));
 const FocusMode = lazy(() => import("../components/FocusMode"));
 const ProximityVideo = lazy(() => import("../components/ProximityVideo"));
 const Whiteboard = lazy(() => import("../components/Whiteboard"));
+const AIChatPanel = lazy(() => import("../components/AIChatPanel"));
+const PDFStudyPanel = lazy(() => import("../components/PDFStudyPanel"));
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "http://localhost:4001";
 const AUTO_ZONE_FEATURES = {
@@ -132,6 +134,7 @@ export default function Apartment() {
   const [musicOpen, setMusicOpen] = useState(false);
   const [studyTool, setStudyTool] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [incomingSharedPdf, setIncomingSharedPdf] = useState(null);
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
@@ -198,6 +201,44 @@ export default function Apartment() {
       setWhiteboardOpen(false);
       setStudyTool((current) => (current === "whiteboard" ? null : current));
     });
+    sock.on("ai:open", () => {
+      setAiOpen(true);
+      setStudyTool("ai");
+    });
+    sock.on("ai:close", () => {
+      setAiOpen(false);
+      setStudyTool((current) => (current === "ai" ? null : current));
+    });
+    sock.on("pdf-uploaded", (payload) => {
+      const normalizedPayloadRoomId = String(payload?.roomId ?? "").trim();
+      const normalizedLocalRoomId = String(room.id ?? "").trim();
+      console.log("[pdf-debug][apartment] received pdf-uploaded", {
+        socketId: sock.id,
+        payloadRoomId: payload?.roomId,
+        localRoomId: room.id,
+        normalizedPayloadRoomId,
+        normalizedLocalRoomId,
+        hasUrl: Boolean(payload?.url),
+      });
+      if (normalizedPayloadRoomId !== normalizedLocalRoomId || !payload?.url) return;
+      setIncomingSharedPdf({
+        roomId: normalizedPayloadRoomId,
+        url: payload.url,
+        page: 1,
+        receivedAt: Date.now(),
+      });
+      setActiveFeature((current) => {
+        if (current?.feature === "study") return current;
+        return {
+          id: "study",
+          feature: "study",
+          name: "Study",
+          source: "socket",
+          zone: "office",
+        };
+      });
+      setStudyTool("pdf");
+    });
 
     setSocket(sock);
 
@@ -206,11 +247,15 @@ export default function Apartment() {
       sock.off("music:open");
       sock.off("whiteboard:open");
       sock.off("whiteboard:close");
+      sock.off("ai:open");
+      sock.off("ai:close");
+      sock.off("pdf-uploaded");
       sock.off("zone:state");
       sock.off("zone:left");
       sock.disconnect();
       setSocket(null);
       setActiveFeature(null);
+      setIncomingSharedPdf(null);
     };
   }, [room?.id, token, user?.id]);
 
@@ -778,6 +823,38 @@ export default function Apartment() {
                     }}>
                     Whiteboard
                   </button>
+                  <button
+                    onClick={() => {
+                      setAiOpen(true);
+                      setStudyTool("ai");
+                      socket?.emit("ai:open");
+                    }}
+                    style={{
+                      borderRadius: 10,
+                      border: "1px solid rgba(244,114,182,0.45)",
+                      background: "rgba(244,114,182,0.16)",
+                      color: "#f9a8d4",
+                      padding: "12px 14px",
+                      textAlign: "left",
+                      cursor: "pointer",
+                      fontWeight: 700,
+                    }}>
+                    ChatGPT Assistant
+                  </button>
+                  <button
+                    onClick={() => setStudyTool("pdf")}
+                    style={{
+                      borderRadius: 10,
+                      border: "1px solid rgba(56,189,248,0.45)",
+                      background: "rgba(14,116,144,0.16)",
+                      color: "#67e8f9",
+                      padding: "12px 14px",
+                      textAlign: "left",
+                      cursor: "pointer",
+                      fontWeight: 700,
+                    }}>
+                    PDF Study Viewer
+                  </button>
                 </div>
               </div>
             </div>
@@ -799,6 +876,14 @@ export default function Apartment() {
                 socket?.emit("whiteboard:close");
                 closeOverlay();
               }}
+            />
+          )}
+          {activeFeature?.feature === "study" && studyTool === "pdf" && (
+            <PDFStudyPanel
+              socket={socket}
+              roomId={room.id}
+              initialSharedPdf={incomingSharedPdf}
+              onClose={closeOverlay}
             />
           )}
           {activeFeature?.feature === "video" && (
@@ -823,6 +908,25 @@ export default function Apartment() {
       </OverlayErrorBoundary>
 
       {/* Chat panel */}
+      <Suspense fallback={null}>
+        <AIChatPanel
+          socket={socket}
+          roomId={room.id}
+          open={
+            aiOpen ||
+            (activeFeature?.feature === "study" && studyTool === "ai")
+          }
+          onClose={() => {
+            socket?.emit("ai:close");
+            setAiOpen(false);
+            setStudyTool((current) => (current === "ai" ? null : current));
+            if (activeFeature?.feature === "study") {
+              closeOverlay();
+            }
+          }}
+        />
+      </Suspense>
+
       <ChatPanel
         socket={socket}
         open={chatOpen}

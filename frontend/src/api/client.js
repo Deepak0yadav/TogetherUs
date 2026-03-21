@@ -3,18 +3,22 @@ import { useAuthStore } from '../store/authStore';
 const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const BASE = API_ORIGIN ? `${API_ORIGIN}/api` : '/api';
 
+function getStoredAuthToken() {
+  try {
+    const raw = localStorage.getItem('togetherUs-auth');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed.state?.token || null;
+  } catch (_e) {
+    return null;
+  }
+}
+
 async function request(path, options = {}) {
   const hasBody = options.body !== undefined && options.body !== null;
 
   // Pull token from Zustand persist storage (must match authStore persist name)
-  let token = null;
-  try {
-    const raw = localStorage.getItem('togetherUs-auth');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed.state?.token) token = parsed.state.token;
-    }
-  } catch (e) { }
+  const token = getStoredAuthToken();
 
   const headers = {
     ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
@@ -89,4 +93,25 @@ export async function createSession(roomId, data) {
 
 export async function getSessions(roomId, limit = 20, offset = 0) {
   return api.get(`/rooms/${roomId}/sessions?limit=${limit}&offset=${offset}`);
+}
+
+export async function uploadPdf(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const token = getStoredAuthToken();
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const endpoint = `${BASE}/upload-pdf`;
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: formData,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) useAuthStore.getState().logout();
+  if (!res.ok) throw new Error(data.error || res.statusText || 'Upload failed');
+  return data;
 }

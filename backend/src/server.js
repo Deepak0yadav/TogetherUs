@@ -27,8 +27,10 @@ async function start() {
     FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY ? 'SET' : '(missing)',
   });
 
-  if (!process.env.OPENAI_API_KEY) {
-    console.warn(`[backend] OPENAI_API_KEY is missing. AI chat will be unavailable. (loaded env path: ${envPath})`);
+  if (!process.env.GEMINI_API_KEY && !process.env.OPENROUTER_API_KEY && !process.env.OPENAI_API_KEY) {
+    console.warn(
+      `[backend] GEMINI_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY is missing. AI chat will be unavailable. (loaded env path: ${envPath})`,
+    );
   }
 
   const [{ app }, { initSocket }, { initDb }, { initRedis }] = await Promise.all([
