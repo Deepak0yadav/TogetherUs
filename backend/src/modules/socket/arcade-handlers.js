@@ -1,6 +1,13 @@
 const MAX_GAME_SLUG_LENGTH = 120;
-const MAX_INVITE_DATA_LENGTH = 2048;
 const MAX_NAME_LENGTH = 80;
+const MAX_GAME_CHAT_TEXT = 300;
+const MAX_GAME_CHAT_HISTORY = 50;
+
+// Ephemeral per-room game chat — cleared when both users leave
+const gameChatHistory = new Map();
+
+// Last game selection per room — so late-joining sockets can catch up
+const pendingGameSelect = new Map();
 
 function sanitizeString(value, maxLength) {
   if (value == null) return "";
@@ -23,41 +30,80 @@ function normalizeSenderName(socket, payload) {
   );
 }
 
-function normalizeInvitePayload(socket, payload = {}) {
-  const gameSlug = sanitizeSlug(payload.gameSlug);
-  if (!gameSlug) return null;
-
-  const inviteCode =
-    sanitizeString(payload.inviteCode, MAX_INVITE_DATA_LENGTH) ||
-    sanitizeString(payload.inviteData, MAX_INVITE_DATA_LENGTH);
-
-  return {
-    senderId: sanitizeString(payload.senderId, 128) || socket.user?.id || null,
-    senderName: normalizeSenderName(socket, payload),
-    gameSlug,
-    inviteCode,
-    inviteData: inviteCode,
-    sentAt: Date.now(),
-  };
-}
-
 export function registerArcadeHandlers(io, socket) {
-  const handleInviteBroadcast = (payload = {}, cb) => {
-    if (!socket.roomId) {
-      cb?.({ error: "Not in a room" });
-      return;
-    }
-
-    const normalized = normalizeInvitePayload(socket, payload);
-    if (!normalized) {
-      cb?.({ error: "Invalid invite payload" });
-      return;
-    }
-
-    socket.to(socket.roomId).emit("receive_game_invite", normalized);
+  // Host picked a game — notify partner with a toast + cache for late joiners
+  socket.on("game:select", (payload = {}, cb) => {
+    if (!socket.roomId) { cb?.({ error: "Not in a room" }); return; }
+    const gameSlug = sanitizeSlug(payload.gameSlug);
+    if (!gameSlug) { cb?.({ error: "Invalid game slug" }); return; }
+    const data = {
+      gameSlug,
+      senderName: normalizeSenderName(socket, payload),
+      senderUserId: socket.user?.id,
+      sentAt: Date.now(),
+    };
+    // Cache so a partner who connects late can still get the invite
+    pendingGameSelect.set(socket.roomId, data);
+    socket.to(socket.roomId).emit("game:select", data);
     cb?.({ ok: true });
-  };
+  });
 
-  socket.on("broadcast_game_invite", handleInviteBroadcast);
-  socket.on("send_game_invite", handleInviteBroadcast);
+  // Partner fetches any missed invite on connect.
+  // Accepts roomId from client because socket.roomId may not be set yet
+  // (this can arrive before room:join completes on the backend).
+  socket.on("game:select:fetch", (payload, cb) => {
+    if (typeof cb !== "function") return;
+    // Prefer socket.roomId (set after room:join), fall back to client-provided roomId
+    const roomId = socket.roomId || (typeof payload === "string" ? payload : payload?.roomId);
+    if (!roomId) { cb(null); return; }
+    const pending = pendingGameSelect.get(roomId);
+    // Only deliver if sent within last 30 seconds AND not by this user
+    if (
+      pending &&
+      (Date.now() - pending.sentAt) < 30_000 &&
+      pending.senderUserId !== socket.user?.id
+    ) {
+      cb(pending);
+    } else {
+      cb(null);
+    }
+  });
+
+  // Ephemeral in-game chat — NOT stored in the main chat history
+  socket.on("game:chat:message", (payload = {}) => {
+    if (!socket.roomId) return;
+    const text = sanitizeString(payload.text, MAX_GAME_CHAT_TEXT);
+    if (!text) return;
+
+    const msg = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      userName: socket.user?.name || socket.user?.email?.split("@")[0] || "Player",
+      text,
+      ts: Date.now(),
+    };
+
+    if (!gameChatHistory.has(socket.roomId)) gameChatHistory.set(socket.roomId, []);
+    const history = gameChatHistory.get(socket.roomId);
+    history.push(msg);
+    if (history.length > MAX_GAME_CHAT_HISTORY) history.shift();
+
+    io.to(socket.roomId).emit("game:chat:message", msg);
+  });
+
+  socket.on("game:chat:history", (_, cb) => {
+    if (typeof cb !== "function") return;
+    const history = gameChatHistory.get(socket.roomId) || [];
+    cb(history.slice(-MAX_GAME_CHAT_HISTORY));
+  });
+
+  // Clear ephemeral game chat when user disconnects (room cleans up naturally)
+  socket.on("disconnect", () => {
+    if (!socket.roomId) return;
+    // Only clear if no sockets remain in the room
+    const room = io.sockets.adapter.rooms.get(socket.roomId);
+    if (!room || room.size === 0) {
+      gameChatHistory.delete(socket.roomId);
+      pendingGameSelect.delete(socket.roomId);
+    }
+  });
 }

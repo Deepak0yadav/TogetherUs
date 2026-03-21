@@ -72,16 +72,6 @@ export function registerChatHandlers(io, socket) {
       ts: Date.now(),
     };
 
-    // Attach media fields
-    if (type === 'gif') {
-      msg.url = payload.url.slice(0, 2048);
-    }
-    if (type === 'file') {
-      msg.fileName = (payload.fileName || 'file').slice(0, 255);
-      msg.fileType = (payload.fileType || '').slice(0, 100);
-      msg.dataUrl = payload.dataUrl;
-    }
-
     if (!chatHistory.has(socket.roomId)) chatHistory.set(socket.roomId, []);
     const history = chatHistory.get(socket.roomId);
     history.push(msg);

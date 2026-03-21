@@ -27,4 +27,34 @@ export function registerWebRTCHandlers(io, socket) {
     if (!socket.roomId) return;
     socket.to(socket.roomId).emit('webrtc:hangup', { from: socket.user.id });
   });
+
+  // ── PiP video call handlers (separate namespace from garden call) ──
+  socket.on('pip:offer', ({ offer }) => {
+    if (!socket.roomId) return;
+    socket.to(socket.roomId).emit('pip:offer', {
+      offer,
+      from: socket.user.id,
+    });
+  });
+
+  socket.on('pip:answer', ({ answer }) => {
+    if (!socket.roomId) return;
+    socket.to(socket.roomId).emit('pip:answer', {
+      answer,
+      from: socket.user.id,
+    });
+  });
+
+  socket.on('pip:ice', ({ candidate }) => {
+    if (!socket.roomId) return;
+    socket.to(socket.roomId).emit('pip:ice', {
+      candidate,
+      from: socket.user.id,
+    });
+  });
+
+  socket.on('pip:hangup', () => {
+    if (!socket.roomId) return;
+    socket.to(socket.roomId).emit('pip:hangup', { from: socket.user.id });
+  });
 }

@@ -13,6 +13,7 @@ import { registerAiHandlers } from './modules/socket/ai-handlers.js';
 import { registerWatchTogetherHandlers } from './modules/watch-together/index.js';
 import { registerMusicHandlers } from './modules/socket/music-handlers.js';
 import { registerFeatureHandlers } from './modules/socket/feature-handlers.js';
+import { registerArcadeHandlers } from './modules/socket/arcade-handlers.js';
 
 let io;
 
@@ -79,6 +80,7 @@ export function initSocket(server) {
     registerWatchTogetherHandlers(io, socket);
     registerMusicHandlers(io, socket);
     registerFeatureHandlers(io, socket);
+    registerArcadeHandlers(io, socket);
 
     socket.on('disconnect', (reason) => {
       console.log('[socket] disconnected', {

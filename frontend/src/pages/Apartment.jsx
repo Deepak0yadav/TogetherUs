@@ -24,12 +24,14 @@ import SettingsPanel from "../components/SettingsPanel";
 import MusicPlayer from "../components/MusicPlayer";
 import GamePortal from "../components/GamePortal";
 import GameInvitePopup from "../components/GameInvitePopup";
+import PipVideoCall from "../components/PipVideoCall";
 import { useArcadeStore } from "../store/arcadeStore";
 
 const WatchMode = lazy(() => import("../components/WatchMode"));
 const FocusMode = lazy(() => import("../components/FocusMode"));
 const ProximityVideo = lazy(() => import("../components/ProximityVideo"));
 const Whiteboard = lazy(() => import("../components/Whiteboard"));
+const GardenVideoCall = lazy(() => import("../components/GardenVideoCall"));
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "http://localhost:4001";
 const AUTO_ZONE_FEATURES = {
@@ -49,7 +51,7 @@ const AUTO_ZONE_FEATURES = {
   },
   garden: {
     id: "sitting-area",
-    feature: "video",
+    feature: "garden-call",
     name: "Sitting Area",
     source: "zone",
     zone: "garden",
@@ -123,6 +125,7 @@ export default function Apartment() {
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null); // zone the local user is confirmed inside
   const localZoneRef = useRef(null);              // ref so callbacks always read current zone
+  const activeZoneRef = useRef(null);             // zone where BOTH users are present
   const mediaStreamRef = useRef(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
@@ -133,12 +136,13 @@ export default function Apartment() {
   const [aiOpen, setAiOpen] = useState(false);
   const [musicOpen, setMusicOpen] = useState(false);
   const [studyTool, setStudyTool] = useState(null);
+  const [pipOpen, setPipOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
-  const setIncomingInvite = useArcadeStore((s) => s.setIncomingInvite);
+  const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
 
   useEffect(() => {
     if (!room?.id || !token) return;
@@ -154,6 +158,13 @@ export default function Apartment() {
 
       // Always track local user's zone regardless of whether it has a feature
       if (localUserIsInZone) { localZoneRef.current = data.zone; setLocalZone(data.zone); }
+
+      // Track when BOTH users are in the same zone
+      if (data.active && localUserIsInZone) {
+        activeZoneRef.current = data.zone;
+      } else if (!data.active && activeZoneRef.current === data.zone) {
+        activeZoneRef.current = null;
+      }
 
       const feature = AUTO_ZONE_FEATURES[data.zone];
       if (!feature) return; // no feature mapped for this zone — nothing to open/close
@@ -172,12 +183,10 @@ export default function Apartment() {
         }
         return;
       }
+      // Partner left zone — close the feature if it was zone-triggered
       if (!localUserIsInZone) return;
       setActiveFeature((current) => {
         if (current?.source !== "zone" || current?.zone !== data.zone) {
-          return current;
-        }
-        if (current.feature === "watch" || current.feature === "games") {
           return current;
         }
         return null;
@@ -186,24 +195,22 @@ export default function Apartment() {
     sock.on("zone:left", (data) => {
       if (!user?.id || data?.userId !== user.id) return;
       localZoneRef.current = null;
+      activeZoneRef.current = null;
       setLocalZone(null);
       setActiveFeature((current) => {
-        if (current?.source !== "zone") {
-          return current;
-        }
-        if (current.feature === "watch" || current.feature === "games") {
-          return current;
-        }
+        if (current?.source !== "zone") return current;
         return null;
       });
     });
     sock._featureZoneCallback = (featureZone) => {
       if (!featureZone) { setActiveFeature(null); return; }
-      // If the feature requires a specific backend zone, only activate when
-      // the local player is confirmed inside that zone (prevents X triggering
-      // garden-call / watch / study in wrong rooms via TMX object overlap)
+      // If the feature requires a specific backend zone, require:
+      // 1. Local user is in that zone (localZoneRef)
+      // 2. Both users are in that zone (activeZoneRef) — prevents X triggering
+      //    features when partner is not present in the same zone
       const requiredZone = featureZone.backendZone || null;
       if (requiredZone && localZoneRef.current !== requiredZone) return;
+      if (requiredZone && activeZoneRef.current !== requiredZone) return;
       setActiveFeature(featureZone);
     };
 
@@ -230,25 +237,30 @@ export default function Apartment() {
   }, [room?.id, token, user?.id]);
 
   useEffect(() => {
-    if (!socket?.on) return;
-
-    const handleReceiveGameInvite = (inviteData) => {
-      if (!inviteData?.gameSlug) return;
-      if (
-        inviteData?.senderId &&
-        user?.id &&
-        String(inviteData.senderId) === String(user.id)
-      ) {
-        return;
-      }
-      setIncomingInvite(inviteData);
+    if (!socket?.on || !room?.id) return;
+    const handleGameSelect = (data) => {
+      if (!data?.gameSlug) return;
+      setIncomingGameSelect(data);
     };
+    socket.on("game:select", handleGameSelect);
 
-    socket.on("receive_game_invite", handleReceiveGameInvite);
+    // Fetch any invite the partner may have sent before our listener was ready.
+    // Send roomId because socket.roomId may not be set on the backend yet
+    // (room:join is async and can complete after this effect runs).
+    // Retry once after 2 s to cover the race where room:join hasn't finished yet.
+    const fetchPending = () => {
+      socket.emit("game:select:fetch", { roomId: room.id }, (pending) => {
+        if (pending?.gameSlug) setIncomingGameSelect(pending);
+      });
+    };
+    fetchPending();
+    const retryTimer = setTimeout(fetchPending, 2000);
+
     return () => {
-      socket?.off?.("receive_game_invite", handleReceiveGameInvite);
+      clearTimeout(retryTimer);
+      socket?.off?.("game:select", handleGameSelect);
     };
-  }, [setIncomingInvite, socket, user?.id]);
+  }, [setIncomingGameSelect, socket, room?.id]);
 
   const closeOverlay = useCallback(() => {
     setActiveFeature(null);
@@ -651,6 +663,9 @@ export default function Apartment() {
           }
         }}
         onOpenSettings={() => setSettingsOpen(true)}
+        pipOpen={pipOpen}
+        onTogglePip={() => setPipOpen((o) => !o)}
+        featureActive={!!(activeFeature || isArcadeOpen)}
       />
 
       {/* Copy feedback toast */}
@@ -861,11 +876,21 @@ export default function Apartment() {
       <GamePortal
         open={activeFeature?.feature === "games" || isArcadeOpen}
         socket={socket}
+        onShareScreen={() => setScreenShareOpen(true)}
         onClose={() => {
           closeArcade();
           closeOverlay();
         }}
       />
+
+      {pipOpen && activeFeature?.feature !== 'garden-call' && (
+        <PipVideoCall
+          socket={socket}
+          onClose={() => setPipOpen(false)}
+          myName={user?.name || user?.email?.split('@')[0] || 'You'}
+          partnerName="Partner"
+        />
+      )}
 
       <GameInvitePopup />
 
