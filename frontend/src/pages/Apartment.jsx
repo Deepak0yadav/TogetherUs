@@ -25,6 +25,7 @@ import MusicPlayer from "../components/MusicPlayer";
 import GamePortal from "../components/GamePortal";
 import GameInvitePopup from "../components/GameInvitePopup";
 import { useArcadeStore } from "../store/arcadeStore";
+import ChatNotification from "../components/ChatNotification";
 
 const WatchMode = lazy(() => import("../components/WatchMode"));
 const FocusMode = lazy(() => import("../components/FocusMode"));
@@ -135,6 +136,8 @@ export default function Apartment() {
   const [studyTool, setStudyTool] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [incomingSharedPdf, setIncomingSharedPdf] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
@@ -240,6 +243,27 @@ export default function Apartment() {
       setStudyTool("pdf");
     });
 
+    sock.on("chat:message", (msg) => {
+      // Don't show notification for own messages
+      if (msg.userId === user?.id) return;
+      
+      const notifId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setNotifications((prev) => [
+        ...prev,
+        {
+          id: notifId,
+          userName: msg.userName,
+          text: msg.text || "",
+          ts: msg.ts,
+        },
+      ]);
+
+      // Increment unread count only if chat is not open
+      if (!chatOpen) {
+        setUnreadCount((prev) => prev + 1);
+      }
+    });
+
     setSocket(sock);
 
     return () => {
@@ -250,6 +274,7 @@ export default function Apartment() {
       sock.off("ai:open");
       sock.off("ai:close");
       sock.off("pdf-uploaded");
+      sock.off("chat:message");
       sock.off("zone:state");
       sock.off("zone:left");
       sock.disconnect();
@@ -299,6 +324,13 @@ export default function Apartment() {
       socket.emit("music:open");
     }
   }, [activeFeature?.feature, socket]);
+
+  // Reset unread count when chat is opened
+  useEffect(() => {
+    if (chatOpen) {
+      setUnreadCount(0);
+    }
+  }, [chatOpen]);
 
   const setMediaStream = useCallback((stream) => {
     mediaStreamRef.current = stream;
@@ -681,6 +713,7 @@ export default function Apartment() {
           }
         }}
         onOpenSettings={() => setSettingsOpen(true)}
+        unreadCount={unreadCount}
       />
 
       {/* Copy feedback toast */}
@@ -980,6 +1013,15 @@ export default function Apartment() {
         onClose={() => setSettingsOpen(false)}
         character={character}
         onCharacterChange={setCharacter}
+      />
+
+      {/* Chat notifications */}
+      <ChatNotification
+        notifications={notifications}
+        onDismiss={(id) => {
+          setNotifications((prev) => prev.filter((n) => n.id !== id));
+        }}
+        onNotificationClick={() => setChatOpen(true)}
       />
     </div>
   );

@@ -3,7 +3,7 @@ import { useAuthStore } from '../store/authStore';
 import { Mic, MicOff, MessageSquare, MonitorUp, PenSquare, Maximize, Minimize, Settings, LogOut, Copy, ArrowRightLeft } from 'lucide-react';
 
 
-function HudButton({ icon, label, active, danger, onClick, id }) {
+function HudButton({ icon, label, active, danger, onClick, id, badge }) {
   return (
     <button
       id={id}
@@ -11,9 +11,33 @@ function HudButton({ icon, label, active, danger, onClick, id }) {
       className={`hud-btn${active ? ' active' : ''}${danger ? ' danger' : ''}`}
       title={label}
       aria-label={label}
+      style={{ position: 'relative' }}
     >
       <span className="tooltip">{label}</span>
       <span style={{ fontSize: 20, lineHeight: 1 }}>{icon}</span>
+      {Number.isInteger(badge) && badge > 0 && (
+        <div
+          style={{
+            position: 'absolute',
+            top: -4,
+            right: -4,
+            background: 'linear-gradient(135deg, #ef4444, #dc2626)',
+            color: '#fff',
+            borderRadius: '50%',
+            width: 20,
+            height: 20,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 11,
+            fontWeight: 700,
+            boxShadow: '0 0 10px rgba(239, 68, 68, 0.6)',
+            border: '2px solid #0a0a14',
+          }}
+        >
+          {badge > 99 ? '99+' : badge}
+        </div>
+      )}
     </button>
   );
 }
@@ -31,6 +55,7 @@ export default function GameHUD({
   musicOpen,
   onToggleMusic,
   onOpenSettings,
+  unreadCount = 0,
 }) {
   const user = useAuthStore((s) => s.user);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -162,7 +187,7 @@ export default function GameHUD({
 
         <div style={{ width: 1, height: 32, background: 'rgba(255,255,255,0.1)', margin: '0 4px' }} />
 
-        <HudButton id="hud-chat" icon={<MessageSquare size={20} />} label="Chat" active={chatOpen} onClick={onToggleChat} />
+        <HudButton id="hud-chat" icon={<MessageSquare size={20} />} label="Chat" active={chatOpen} onClick={onToggleChat} badge={unreadCount} />
         <HudButton id="hud-share" icon={<MonitorUp size={20} />} label="Share screen" onClick={onToggleScreenShare} />
         <HudButton id="hud-whiteboard" icon={<PenSquare size={20} />} label="Whiteboard" active={whiteboardOpen} onClick={onToggleWhiteboard} />
 

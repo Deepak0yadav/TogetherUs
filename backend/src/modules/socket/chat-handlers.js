@@ -3,7 +3,9 @@ const MAX_HISTORY = 100;
 const MAX_TEXT_LENGTH = 500;
 const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
 const MAX_ATTACHMENT_NAME_LENGTH = 120;
+const MAX_MEDIA_URL_LENGTH = 2048;
 const ALLOWED_MIME_PREFIXES = ['image/', 'video/', 'audio/'];
+const ALLOWED_MEDIA_KINDS = new Set(['gif', 'sticker']);
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
   'text/plain',
@@ -55,13 +57,26 @@ function normalizeAttachment(attachment) {
   };
 }
 
+function normalizeMedia(media) {
+  if (!media || typeof media !== 'object') return null;
+
+  const kind = typeof media.kind === 'string' ? media.kind.trim().toLowerCase() : '';
+  const url = typeof media.url === 'string' ? media.url.trim().slice(0, MAX_MEDIA_URL_LENGTH) : '';
+
+  if (!ALLOWED_MEDIA_KINDS.has(kind)) return null;
+  if (!url || !/^https:\/\//.test(url)) return null;
+
+  return { kind, url };
+}
+
 export function registerChatHandlers(io, socket) {
   socket.on('chat:message', (payload = {}) => {
     if (!socket.roomId) return;
 
     const text = normalizeText(payload.text);
     const attachment = normalizeAttachment(payload.attachment);
-    if (!text && !attachment) return;
+    const media = normalizeMedia(payload.media);
+    if (!text && !attachment && !media) return;
 
     const msg = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -69,23 +84,24 @@ export function registerChatHandlers(io, socket) {
       userName: socket.user.name || socket.user.email?.split('@')[0] || 'Anon',
       text,
       attachment,
+      media,
       ts: Date.now(),
     };
-
-    // Attach media fields
-    if (type === 'gif') {
-      msg.url = payload.url.slice(0, 2048);
-    }
-    if (type === 'file') {
-      msg.fileName = (payload.fileName || 'file').slice(0, 255);
-      msg.fileType = (payload.fileType || '').slice(0, 100);
-      msg.dataUrl = payload.dataUrl;
-    }
 
     if (!chatHistory.has(socket.roomId)) chatHistory.set(socket.roomId, []);
     const history = chatHistory.get(socket.roomId);
     history.push(msg);
     if (history.length > MAX_HISTORY) history.shift();
+
+    console.log('[chat] message sent', {
+      socketId: socket.id,
+      roomId: socket.roomId,
+      userId: socket.user.id,
+      messageId: msg.id,
+      hasText: Boolean(text),
+      hasAttachment: Boolean(attachment),
+      hasMedia: Boolean(media),
+    });
 
     io.to(socket.roomId).emit('chat:message', msg);
   });
