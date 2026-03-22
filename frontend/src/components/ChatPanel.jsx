@@ -386,7 +386,9 @@ export default function ChatPanel({ socket, open, onClose }) {
   const sharedKeysRef = useRef(new Map());
 
   async function ensureE2EEKeys() {
+    console.log("[chat/e2ee] ensureE2EEKeys called", { selfUserId, socketConnected: socket?.connected, roomId: socket?.roomId ?? "(unknown)" });
     if (!hasCryptoSupport()) {
+      console.warn("[chat/e2ee] crypto unsupported");
       setE2eeStatus("unsupported");
       return false;
     }
@@ -430,8 +432,10 @@ export default function ChatPanel({ socket, open, onClose }) {
 
     if (socket && socket.connected) {
       socket.emit("chat:e2ee:key", { publicKey: e2eePublicKeyRef.current });
+      console.log("[chat/e2ee] emitted chat:e2ee:key, requesting chat:e2ee:keys");
       socket.emit("chat:e2ee:keys", null, async (res) => {
         const keys = Array.isArray(res?.keys) ? res.keys : [];
+        console.log("[chat/e2ee] chat:e2ee:keys response", { keysCount: keys.length, peerIds: keys.map((k) => k?.userId) });
         for (const item of keys) {
           if (!item?.userId || !item?.publicKey || String(item.userId) === String(selfUserId)) continue;
           try {
@@ -445,13 +449,17 @@ export default function ChatPanel({ socket, open, onClose }) {
             );
             peerPublicKeysRef.current.set(String(item.userId), imported);
             saveStoredPeerKey(selfUserId, item.userId, item.publicKey);
-          } catch {
-            // ignore invalid peer keys
+            console.log("[chat/e2ee] imported peer key", { peerUserId: item.userId });
+          } catch (err) {
+            console.warn("[chat/e2ee] failed to import peer key", { peerUserId: item?.userId, err: err?.message });
           }
         }
-        setE2eeStatus(peerPublicKeysRef.current.size > 0 ? "ready" : "waiting");
+        const status = peerPublicKeysRef.current.size > 0 ? "ready" : "waiting";
+        console.log("[chat/e2ee] status after keys fetch", { status, peerCount: peerPublicKeysRef.current.size });
+        setE2eeStatus(status);
       });
     } else {
+      console.warn("[chat/e2ee] socket not connected, status=waiting");
       setE2eeStatus("waiting");
     }
 
@@ -588,6 +596,7 @@ export default function ChatPanel({ socket, open, onClose }) {
     };
 
     const onE2EEKey = async ({ userId, publicKey } = {}) => {
+      console.log("[chat/e2ee] received chat:e2ee:key event", { userId, hasPublicKey: Boolean(publicKey), selfUserId });
       if (!userId || !publicKey || String(userId) === String(selfUserId)) return;
       try {
         const imported = await window.crypto.subtle.importKey(
@@ -601,8 +610,9 @@ export default function ChatPanel({ socket, open, onClose }) {
         saveStoredPeerKey(selfUserId, userId, publicKey);
         sharedKeysRef.current.delete(String(userId));
         setE2eeStatus("ready");
-      } catch {
-        // ignore invalid key payload
+        console.log("[chat/e2ee] imported key from event, status=ready", { peerUserId: userId });
+      } catch (err) {
+        console.warn("[chat/e2ee] failed to import key from event", { userId, err: err?.message });
       }
     };
 
@@ -613,6 +623,7 @@ export default function ChatPanel({ socket, open, onClose }) {
     // Periodic retries for deployment: room:join can complete after E2EE init, and latency is higher
     const intervalId = setInterval(() => {
       if (!active || peerPublicKeysRef.current.size > 0) return;
+      console.log("[chat/e2ee] periodic retry (no peer keys yet)");
       ensureE2EEKeys().catch(() => {});
     }, 3000);
     const maxRetriesId = setTimeout(() => clearInterval(intervalId), 60000);
@@ -829,6 +840,7 @@ export default function ChatPanel({ socket, open, onClose }) {
       return;
     }
     if (!peerIds.length) {
+      console.warn("[chat/e2ee] send blocked: no peer keys", { peerCount: peerPublicKeysRef.current.size });
       setComposerError("Waiting for partner secure connection...");
       setE2eeStatus("waiting");
       return;
