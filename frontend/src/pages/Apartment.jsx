@@ -28,6 +28,7 @@ import PipVideoCall from "../components/PipVideoCall";
 import { useArcadeStore } from "../store/arcadeStore";
 import ChatNotification from "../components/ChatNotification";
 import { getTogetherMapData } from "../game/tiledMapData";
+import { useOverlay } from "../context/OverlayContext";
 
 const WatchMode = lazy(() => import("../components/WatchMode"));
 const FocusMode = lazy(() => import("../components/FocusMode"));
@@ -166,6 +167,7 @@ class OverlayErrorBoundary extends React.Component {
 }
 
 export default function Apartment() {
+  // Core state (not moved to context)
   const [couple, setCouple] = useState(null);
   const [room, setRoom] = useState(null);
   const [spaceCode, setSpaceCode] = useState("");
@@ -183,31 +185,93 @@ export default function Apartment() {
     }
   });
   const [socket, setSocket] = useState(null);
+  const socketRef = useRef(null);
   const [activeFeature, setActiveFeature] = useState(null);
-  const [localZone, setLocalZone] = useState(null); // zone the local user is confirmed inside
-  const localZoneRef = useRef(null); // ref so callbacks always read current zone
+  const [localZone, setLocalZone] = useState(null);
+  const localZoneRef = useRef(null);
   const mediaStreamRef = useRef(null);
-  const [micOn, setMicOn] = useState(true);
-  const [camOn, setCamOn] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [emojiOpen, setEmojiOpen] = useState(false);
-  const [screenShareOpen, setScreenShareOpen] = useState(false);
-  const [whiteboardOpen, setWhiteboardOpen] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
-  const [musicOpen, setMusicOpen] = useState(false);
-  const [studyTool, setStudyTool] = useState(null);
-  const [pipOpen, setPipOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [incomingSharedPdf, setIncomingSharedPdf] = useState(null);
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
   const dismissedZoneFeatureRef = useRef(null);
+
+  // UI state from context (prevents Game re-renders when UI toggles)
+  const {
+    chatOpen,
+    setChatOpen,
+    micOn,
+    setMicOn,
+    camOn,
+    setCamOn,
+    pipOpen,
+    setPipOpen,
+    emojiOpen,
+    setEmojiOpen,
+    screenShareOpen,
+    setScreenShareOpen,
+    whiteboardOpen,
+    setWhiteboardOpen,
+    aiOpen,
+    setAiOpen,
+    musicOpen,
+    setMusicOpen,
+    settingsOpen,
+    setSettingsOpen,
+    studyTool,
+    setStudyTool,
+    unreadCount,
+    setUnreadCount,
+    incomingSharedPdf,
+    setIncomingSharedPdf,
+    notifications,
+    setNotifications,
+    toggleChat,
+    closeAllOverlays,
+  } = useOverlay();
+
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
+
+  useEffect(() => {
+    socketRef.current = socket;
+  }, [socket]);
+
+  function openSyncedZoneFeature(
+    featureZone,
+    targetSocket = socketRef.current,
+  ) {
+    if (!featureZone) {
+      setActiveFeature(null);
+      return;
+    }
+
+    const zone = featureZone.backendZone || featureZone.zone || null;
+    if (zone && dismissedZoneFeatureRef.current === zone) {
+      dismissedZoneFeatureRef.current = null;
+      setDismissedZoneFeature(null);
+    }
+
+    const payload = {
+      ...featureZone,
+      source: "zone",
+      zone,
+      backendZone: zone,
+    };
+
+    setActiveFeature(payload);
+
+    if (targetSocket && isSyncedZoneFeature(payload.feature)) {
+      targetSocket.emit("feature:open", {
+        id: payload.id,
+        feature: payload.feature,
+        name: payload.name,
+        zone,
+        backendZone: zone,
+        objectId: payload.objectId ?? null,
+      });
+    }
+  }
 
   useEffect(() => {
     if (!room?.id || !token) return;
@@ -376,35 +440,7 @@ export default function Apartment() {
     });
 
     sock._featureZoneCallback = (featureZone) => {
-      if (!featureZone) {
-        setActiveFeature(null);
-        return;
-      }
-      // Triggering from map object layer should always open this feature locally.
-      // A manual X press also clears any previous local dismissal for this zone.
-      const zone = featureZone.backendZone || featureZone.zone || null;
-      if (zone && dismissedZoneFeatureRef.current === zone) {
-        clearDismissedZoneFeatureInSocketEffect(zone);
-      }
-
-      const payload = {
-        ...featureZone,
-        source: "zone",
-        zone,
-        backendZone: zone,
-      };
-      setActiveFeature(payload);
-
-      if (isSyncedZoneFeature(payload.feature)) {
-        sock.emit("feature:open", {
-          id: payload.id,
-          feature: payload.feature,
-          name: payload.name,
-          zone,
-          backendZone: zone,
-          objectId: payload.objectId ?? null,
-        });
-      }
+      openSyncedZoneFeature(featureZone, sock);
     };
 
     sock.on("music:open", () => setMusicOpen(true));
@@ -562,7 +598,7 @@ export default function Apartment() {
     setStudyTool(null);
     setScreenShareOpen(false);
     setAiOpen(false);
-  }, []);
+  }, [setStudyTool, setScreenShareOpen, setAiOpen]);
 
   const dismissZoneFeature = useCallback((zone) => {
     if (!zone) return;
@@ -711,18 +747,6 @@ export default function Apartment() {
       console.warn("[mic-debug][hud] failed to create new audio stream");
       setMicOn(false);
     }
-  }, [micOn, activeFeature?.feature, socket]);
-
-  useEffect(() => {
-    console.log("[mic-debug][hud] mic state changed", {
-      micOn,
-      hasStream: Boolean(mediaStreamRef.current),
-      audioTracks: mediaStreamRef.current?.getAudioTracks?.().map((t) => ({
-        id: t.id,
-        enabled: t.enabled,
-        readyState: t.readyState,
-      })) || [],
-    });
   }, [micOn]);
 
   const toggleCam = useCallback(async () => {
@@ -1069,7 +1093,7 @@ export default function Apartment() {
         pipOpen={pipOpen}
         onTogglePip={() => setPipOpen((o) => !o)}
         chatOpen={chatOpen}
-        onToggleChat={() => setChatOpen((v) => !v)}
+        onToggleChat={toggleChat}
         unreadCount={unreadCount}
       />
 
@@ -1111,6 +1135,7 @@ export default function Apartment() {
             layoutJson={room.layout_json}
             socket={socket}
             character={character}
+            onFeatureZoneChange={openSyncedZoneFeature}
           />
         )}
       </div>
@@ -1324,6 +1349,8 @@ export default function Apartment() {
               onCamStateChange={setCamOn}
               micOn={micOn}
               camOn={camOn}
+              onToggleMic={toggleMic}
+              onToggleCam={toggleCam}
               myName={user?.name || user?.email || "You"}
             />
           )}

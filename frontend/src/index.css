@@ -303,7 +303,7 @@ body {
   border-radius: 14px;
   color: var(--love-accent);
   cursor: pointer;
-  transition: all 0.2s;
+  /* Removed transition that caused flickering */
   position: relative;
 }
 
@@ -341,7 +341,7 @@ body {
   padding: 6px 10px;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.15s;
+  /* Removed transition that caused flickering */
   z-index: 50;
 }
 

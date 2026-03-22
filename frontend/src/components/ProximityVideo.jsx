@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import React, { useEffect } from 'react';
 import useWebRTC, { WEBRTC_EVENTS } from '../hooks/useWebRTC';
 
 const overlayStyle = {
@@ -13,7 +13,7 @@ const videoStyle = {
   borderRadius: 10, background: '#000', width: '100%', objectFit: 'cover',
 };
 
-export default function ProximityVideo({
+function ProximityVideo({
   socket,
   onClose,
   onStreamReady,
@@ -127,3 +127,5 @@ export default function ProximityVideo({
     </div>
   );
 }
+
+export default React.memo(ProximityVideo);
