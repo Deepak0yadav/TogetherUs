@@ -26,6 +26,8 @@ export default function GardenVideoCall({
   const pcRef          = useRef(null);
   const streamRef      = useRef(null);
   const remoteStreamRef = useRef(null); // keep remote stream so we can re-attach after mode switch
+  const pendingOfferRef = useRef(null);
+  const makingOfferRef = useRef(false);
   const debugIdRef = useRef(`gv-${Math.random().toString(36).slice(2, 8)}`);
 
   const [connected,   setConnected]   = useState(false);
@@ -36,6 +38,26 @@ export default function GardenVideoCall({
   const [pipPos,      setPipPos]      = useState(0);     // index into PIP_POSITIONS
   const [controlsVis, setControlsVis] = useState(true);  // auto-hide controls in fullscreen
   const hideTimer = useRef(null);
+
+  const attachRemoteStream = useCallback((stream) => {
+    const videoEl = remoteVideoRef.current;
+    if (!videoEl || !stream) return;
+
+    videoEl.srcObject = stream;
+
+    const tryPlay = () => {
+      videoEl.play?.().catch(() => {
+      });
+    };
+
+    videoEl.onloadedmetadata = tryPlay;
+    videoEl.oncanplay = tryPlay;
+    requestAnimationFrame(tryPlay);
+
+    stream.getTracks().forEach((track) => {
+      track.onunmute = tryPlay;
+    });
+  }, []);
 
   function logGarden(tag, extra = {}) {
     console.log('[mic-debug][garden]', tag, {
@@ -53,7 +75,7 @@ export default function GardenVideoCall({
       localVideoRef.current.srcObject = streamRef.current;
     }
     if (remoteVideoRef.current && remoteStreamRef.current) {
-      remoteVideoRef.current.srcObject = remoteStreamRef.current;
+      attachRemoteStream(remoteStreamRef.current);
     }
   });
 
@@ -92,6 +114,33 @@ export default function GardenVideoCall({
     if (!socket) return;
     let mounted = true;
     logGarden('effect mounted', { micOn: globalMicOn, camOn: globalCamOn });
+
+    const acceptOffer = async (offer) => {
+      const pc = pcRef.current;
+      if (!pc) {
+        pendingOfferRef.current = offer;
+        logGarden('offer received before peer ready; queued');
+        return;
+      }
+
+      const offerCollision = makingOfferRef.current || pc.signalingState !== 'stable';
+      if (offerCollision) {
+        logGarden('offer collision detected; rolling back local description', {
+          signalingState: pc.signalingState,
+        });
+        try {
+          await pc.setLocalDescription({ type: 'rollback' });
+        } catch (_rollbackError) {
+          return;
+        }
+      }
+
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      logGarden('emitting answer', { hasSdp: Boolean(pc.localDescription?.sdp) });
+      socket.emit('webrtc:answer', { answer: pc.localDescription });
+    };
 
     async function initCall() {
       try {
@@ -133,7 +182,7 @@ export default function GardenVideoCall({
               kinds: e.streams[0].getTracks().map((t) => t.kind),
             });
             remoteStreamRef.current = e.streams[0];
-            if (remoteVideoRef.current) remoteVideoRef.current.srcObject = e.streams[0];
+            attachRemoteStream(e.streams[0]);
             setConnected(true);
           }
         };
@@ -145,10 +194,23 @@ export default function GardenVideoCall({
           if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') setConnected(false);
         };
 
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        logGarden('emitting offer', { hasSdp: Boolean(pc.localDescription?.sdp) });
-        socket.emit('webrtc:offer', { offer: pc.localDescription });
+        if (pendingOfferRef.current) {
+          const queuedOffer = pendingOfferRef.current;
+          pendingOfferRef.current = null;
+          logGarden('processing queued offer instead of creating offer');
+          await acceptOffer(queuedOffer);
+          return;
+        }
+
+        makingOfferRef.current = true;
+        try {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          logGarden('emitting offer', { hasSdp: Boolean(pc.localDescription?.sdp) });
+          socket.emit('webrtc:offer', { offer: pc.localDescription });
+        } finally {
+          makingOfferRef.current = false;
+        }
       } catch (e) {
         console.error('[mic-debug][garden] init error', {
           debugId: debugIdRef.current,
@@ -161,21 +223,16 @@ export default function GardenVideoCall({
 
     const onOffer = async ({ offer }) => {
       try {
-        if (!pcRef.current) {
-          logGarden('offer received but peer not ready');
-          return;
-        }
         logGarden('offer received', { hasSdp: Boolean(offer?.sdp) });
-        await pcRef.current.setRemoteDescription(new RTCSessionDescription(offer));
-        const answer = await pcRef.current.createAnswer();
-        await pcRef.current.setLocalDescription(answer);
-        logGarden('emitting answer', { hasSdp: Boolean(pcRef.current.localDescription?.sdp) });
-        socket.emit('webrtc:answer', { answer: pcRef.current.localDescription });
+        await acceptOffer(offer);
       } catch (e) { console.error('[GardenVideoCall] answer', e); }
     };
     const onAnswer = async ({ answer }) => {
       try {
         if (pcRef.current) {
+          if (pcRef.current.signalingState !== 'have-local-offer') {
+            return;
+          }
           logGarden('answer received', { hasSdp: Boolean(answer?.sdp) });
           await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer));
         }
@@ -213,6 +270,8 @@ export default function GardenVideoCall({
     return () => {
       mounted = false;
       logGarden('effect cleanup');
+      pendingOfferRef.current = null;
+      makingOfferRef.current = false;
       socket.off('webrtc:offer',         onOffer);
       socket.off('webrtc:answer',        onAnswer);
       socket.off('webrtc:ice-candidate', onIce);
@@ -223,7 +282,7 @@ export default function GardenVideoCall({
       cleanup();
       onStreamReady?.(null);
     };
-  }, [socket, cleanup, onStreamReady, onMicStateChange, onCamStateChange, globalMicOn, globalCamOn]);
+  }, [socket, cleanup, onStreamReady, onMicStateChange, onCamStateChange, globalMicOn, globalCamOn, attachRemoteStream]);
 
   function handleClose() {
     socket?.emit('webrtc:hangup');

@@ -11,18 +11,40 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
   const pcRef          = useRef(null);
   const streamRef      = useRef(null);
   const remoteStreamRef = useRef(null);
+  const pendingOfferRef = useRef(null);
+  const makingOfferRef = useRef(false);
 
   const [connected,  setConnected]  = useState(false);
   const [micOn,      setMicOn]      = useState(true);
   const [camOn,      setCamOn]      = useState(true);
   const [minimized,  setMinimized]  = useState(false);
 
+  const attachRemoteStream = useCallback((stream) => {
+    const videoEl = remoteVideoRef.current;
+    if (!videoEl || !stream) return;
+
+    videoEl.srcObject = stream;
+
+    const tryPlay = () => {
+      videoEl.play?.().catch(() => {
+      });
+    };
+
+    videoEl.onloadedmetadata = tryPlay;
+    videoEl.oncanplay = tryPlay;
+    requestAnimationFrame(tryPlay);
+
+    stream.getTracks().forEach((track) => {
+      track.onunmute = tryPlay;
+    });
+  }, []);
+
   // Re-attach streams on every render (handles video element remounts)
   useEffect(() => {
     if (localVideoRef.current && streamRef.current)
       localVideoRef.current.srcObject = streamRef.current;
     if (remoteVideoRef.current && remoteStreamRef.current)
-      remoteVideoRef.current.srcObject = remoteStreamRef.current;
+      attachRemoteStream(remoteStreamRef.current);
   });
 
   const cleanup = useCallback(() => {
@@ -36,6 +58,28 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
   useEffect(() => {
     if (!socket) return;
     let mounted = true;
+
+    const acceptOffer = async (offer) => {
+      const pc = pcRef.current;
+      if (!pc) {
+        pendingOfferRef.current = offer;
+        return;
+      }
+
+      const offerCollision = makingOfferRef.current || pc.signalingState !== 'stable';
+      if (offerCollision) {
+        try {
+          await pc.setLocalDescription({ type: 'rollback' });
+        } catch (_rollbackError) {
+          return;
+        }
+      }
+
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socket.emit('pip:answer', { answer: pc.localDescription });
+    };
 
     async function initCall() {
       try {
@@ -54,7 +98,7 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
         pc.ontrack = (e) => {
           if (e.streams[0]) {
             remoteStreamRef.current = e.streams[0];
-            if (remoteVideoRef.current) remoteVideoRef.current.srcObject = e.streams[0];
+            attachRemoteStream(e.streams[0]);
             setConnected(true);
           }
         };
@@ -63,12 +107,24 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
             setConnected(false);
         };
 
-        // 500ms delay for glare avoidance
-        await new Promise((r) => setTimeout(r, 500));
-        if (!mounted || !pcRef.current) return;
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        socket.emit('pip:offer', { offer: pc.localDescription });
+        if (pendingOfferRef.current) {
+          const queuedOffer = pendingOfferRef.current;
+          pendingOfferRef.current = null;
+          await acceptOffer(queuedOffer);
+          return;
+        }
+
+        makingOfferRef.current = true;
+        try {
+          // keep a small delay to reduce simultaneous offers under normal startup
+          await new Promise((r) => setTimeout(r, 250));
+          if (!mounted || !pcRef.current) return;
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          socket.emit('pip:offer', { offer: pc.localDescription });
+        } finally {
+          makingOfferRef.current = false;
+        }
       } catch (e) {
         console.error('[PipVideoCall] initCall', e);
       }
@@ -76,16 +132,14 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
 
     const onOffer = async ({ offer }) => {
       try {
-        if (!pcRef.current) return;
-        await pcRef.current.setRemoteDescription(new RTCSessionDescription(offer));
-        const answer = await pcRef.current.createAnswer();
-        await pcRef.current.setLocalDescription(answer);
-        socket.emit('pip:answer', { answer: pcRef.current.localDescription });
+        await acceptOffer(offer);
       } catch (e) { console.error('[PipVideoCall] answer', e); }
     };
     const onAnswer = async ({ answer }) => {
       try {
-        if (pcRef.current) await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+        if (pcRef.current && pcRef.current.signalingState === 'have-local-offer') {
+          await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+        }
       } catch (e) { console.error('[PipVideoCall] setRemote', e); }
     };
     const onIce = async ({ candidate }) => {
@@ -104,6 +158,8 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
 
     return () => {
       mounted = false;
+      pendingOfferRef.current = null;
+      makingOfferRef.current = false;
       socket.off('pip:offer',  onOffer);
       socket.off('pip:answer', onAnswer);
       socket.off('pip:ice',    onIce);
@@ -111,7 +167,7 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
       socket.emit('pip:hangup');
       cleanup();
     };
-  }, [socket, cleanup]);
+  }, [socket, cleanup, attachRemoteStream]);
 
   function handleClose() {
     socket?.emit('pip:hangup');
