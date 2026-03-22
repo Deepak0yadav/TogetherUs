@@ -3,6 +3,7 @@ import { motion, useScroll, useMotionValueEvent, useTransform, useMotionValue, u
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { getMyCouple } from '../api/client';
+import ScrollIndicator from './ScrollIndicator';
 
 const FRAME_COUNT = 192; // Number of frames extracted
 
@@ -201,32 +202,37 @@ export default function SkyDescentScroll() {
                 {/* Beat 1: Centered, Top (0%) */}
                 <motion.div style={{ opacity: o1, y: y1 }} className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-4 bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.4)_0%,transparent_50%)]">
                     <h1 style={{ fontFamily: '"Press Start 2P", monospace' }} className="text-white text-3xl md:text-5xl drop-shadow-[0_5px_8px_rgba(0,0,0,0.9)] mb-4 md:mb-6 text-center leading-normal">
-                        TogetherUs.
+                        TogetherUs
                     </h1>
-                    <p style={{ fontFamily: '"VT323", monospace' }} className="text-[#FFD1DC] text-2xl md:text-4xl text-center font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
-                        A private universe for two.
+                    <p style={{ fontFamily: '"VT323", monospace' }} className="text-[#FFD1DC] text-xl md:text-3xl text-center font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
+                        A private universe for two
                     </p>
                 </motion.div>
 
+                {/* The new ScrollIndicator linked to the first beat's opacity */}
+                <motion.div style={{ opacity: o1, zIndex: 50 }}>
+                    <ScrollIndicator />
+                </motion.div>
+
                 {/* Beat 2: Left Aligned (25%) */}
-                <motion.div style={{ opacity: o2, y: y2 }} className="absolute inset-x-0 top-[40%] px-8 md:px-24 flex flex-col items-start pointer-events-none">
-                    <div className="bg-[radial-gradient(ellipse_at_left,rgba(0,0,0,0.5)_0%,transparent_70%)] p-8 -ml-8">
-                        <h2 style={{ fontFamily: '"Press Start 2P", monospace' }} className="text-white text-2xl md:text-4xl drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)] mb-4 md:mb-6 leading-normal">
+                <motion.div style={{ opacity: o2, y: y2 }} className="absolute inset-x-0 top-[40%] px-6 md:px-16 flex flex-col items-start pointer-events-none">
+                    <div className="bg-[radial-gradient(ellipse_at_left,rgba(0,0,0,0.5)_0%,transparent_70%)] p-6 -ml-6">
+                        <h2 style={{ fontFamily: '"Press Start 2P", monospace' }} className="text-white text-xl md:text-2xl drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)] mb-3 md:mb-4 leading-normal">
                             Dive in together.
                         </h2>
-                        <p style={{ fontFamily: '"VT323", monospace' }} className="text-[#FFD1DC] text-2xl md:text-4xl font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
+                        <p style={{ fontFamily: '"VT323", monospace' }} className="text-[#FFD1DC] text-lg md:text-2xl font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
                             Leave the noise behind.
                         </p>
                     </div>
                 </motion.div>
 
                 {/* Beat 3: Right Aligned (60%) */}
-                <motion.div style={{ opacity: o3, y: y3 }} className="absolute inset-x-0 top-[40%] px-8 md:px-24 flex flex-col items-end pointer-events-none">
-                    <div className="bg-[radial-gradient(ellipse_at_right,rgba(0,0,0,0.5)_0%,transparent_70%)] p-8 -mr-8">
-                        <h2 style={{ fontFamily: '"Press Start 2P", monospace' }} className="text-white text-2xl md:text-4xl drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)] mb-4 md:mb-6 text-right leading-normal">
+                <motion.div style={{ opacity: o3, y: y3 }} className="absolute inset-x-0 top-[40%] px-6 md:px-16 flex flex-col items-end pointer-events-none">
+                    <div className="bg-[radial-gradient(ellipse_at_right,rgba(0,0,0,0.5)_0%,transparent_70%)] p-6 -mr-6">
+                        <h2 style={{ fontFamily: '"Press Start 2P", monospace' }} className="text-white text-xl md:text-2xl drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)] mb-3 md:mb-4 text-right leading-normal">
                             Your cozy space awaits.
                         </h2>
-                        <p style={{ fontFamily: '"VT323", monospace' }} className="text-[#FFD1DC] text-2xl md:text-4xl text-right font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
+                        <p style={{ fontFamily: '"VT323", monospace' }} className="text-[#FFD1DC] text-lg md:text-2xl text-right font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
                             Watch, listen, study, and talk.
                         </p>
                     </div>
@@ -234,6 +240,7 @@ export default function SkyDescentScroll() {
 
                 {/* Beat 4: RPG Dialog Footer CTA (90%-100%) */}
                 <motion.div
+                    id="auth-section"
                     style={{ opacity: endOpacity, y: endY, pointerEvents: endPointer }}
                     className="absolute bottom-16 w-full flex justify-center px-4"
                 >
@@ -273,19 +280,19 @@ export default function SkyDescentScroll() {
             }
           `}</style>
 
-                    <div className="w-full max-w-[750px] bg-black/70 p-[32px_24px] md:p-[40px_32px] pixel-shadow-border">
-                        <p style={{ fontFamily: '"Press Start 2P", monospace', lineHeight: '1.8' }} className="text-white text-base md:text-lg mb-[32px] drop-shadow-[2px_2px_0_#000]">
+                    <div className="w-full max-w-[450px] bg-black/70 p-[16px_12px] md:p-[20px_16px] pixel-shadow-border">
+                        <p style={{ fontFamily: '"Press Start 2P", monospace', lineHeight: '1.8' }} className="text-white text-[10px] md:text-xs mb-[12px] drop-shadow-[2px_2px_0_#000]">
                             * You have arrived in a safe place. Our shared pixel world awaits.
                         </p>
-                        <div className="flex flex-wrap gap-x-6 gap-y-6 justify-center items-center pb-2 mt-4">
+                        <div className="flex flex-wrap gap-4 md:gap-6 justify-center items-center pb-2 mt-4">
                             <Link to={user ? "/home" : "/register"} className="block" style={{ textDecoration: 'none' }}>
-                                <button className="pixel-btn pixel-btn-primary px-8 py-5 text-xs md:text-sm tracking-wider">
+                                <button className="pixel-btn pixel-btn-primary px-4 py-3 text-[8px] md:text-[10px] tracking-wider">
                                     {user ? "Enter Your Space" : "Start our journey"}
                                 </button>
                             </Link>
                             {!user && (
                                 <Link to="/login" className="block" style={{ textDecoration: 'none' }}>
-                                    <button className="pixel-btn pixel-btn-secondary px-8 py-5 text-xs md:text-sm tracking-wider">
+                                    <button className="pixel-btn pixel-btn-secondary px-4 py-3 text-[8px] md:text-[10px] tracking-wider">
                                         Login
                                     </button>
                                 </Link>
