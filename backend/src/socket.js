@@ -76,12 +76,6 @@ export function initSocket(server) {
       email: socket.user?.email,
       connectedClients: io.of('/').sockets.size,
     });
-    console.log('[socket] connected', {
-      socketId: socket.id,
-      userId: socket.user?.id,
-      email: socket.user?.email,
-      connectedClients: io.of('/').sockets.size,
-    });
     registerRoomHandlers(io, socket);
     registerMovementHandlers(io, socket);
     registerZoneHandlers(io, socket);

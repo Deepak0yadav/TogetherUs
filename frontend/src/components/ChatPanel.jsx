@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { searchGiphyMedia, uploadChatMedia } from "../api/client";
+import { searchGiphyMedia, uploadChatMedia, getChatE2EEKeys, sendChatMessage, getChatHistory } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 
 const DRAWER_TOP = 48;
@@ -434,48 +434,67 @@ export default function ChatPanel({ socket, socketConnected = false, roomJoined 
       }
     }
 
+    const processKeys = async (keys) => {
+      for (const item of keys) {
+        if (!item?.userId || !item?.publicKey || String(item.userId) === String(selfUserId)) continue;
+        try {
+          const keyBuffer = base64ToArrayBuffer(item.publicKey);
+          const imported = await window.crypto.subtle.importKey(
+            "raw",
+            keyBuffer,
+            { name: "ECDH", namedCurve: "P-256" },
+            false,
+            []
+          );
+          peerPublicKeysRef.current.set(String(item.userId), imported);
+          saveStoredPeerKey(selfUserId, item.userId, item.publicKey);
+          console.log("[chat/e2ee] imported peer key", { peerUserId: item.userId });
+        } catch (err) {
+          console.warn("[chat/e2ee] failed to import peer key", { peerUserId: item?.userId, err: err?.message });
+        }
+      }
+      const status = peerPublicKeysRef.current.size > 0 ? "ready" : "waiting";
+      console.log("[chat/e2ee] status after keys fetch", { status, peerCount: peerPublicKeysRef.current.size });
+      setE2eeStatus(status);
+    };
+
     if (socket && socket.connected && roomJoined) {
       socket.emit("chat:e2ee:key", { publicKey: e2eePublicKeyRef.current });
-      console.log("[chat/e2ee] emitted chat:e2ee:key, requesting chat:e2ee:keys");
-      let ackReceived = false;
-      const ackTimeout = setTimeout(() => {
-        if (!ackReceived) {
-          console.warn("[chat/e2ee] chat:e2ee:keys no response after 10s, retrying in 3s");
-          setTimeout(() => ensureE2EEKeys().catch(() => {}), 3000);
-        }
-      }, 10000);
-      socket.emit("chat:e2ee:keys", null, async (res) => {
-        ackReceived = true;
-        clearTimeout(ackTimeout);
-        const keys = Array.isArray(res?.keys) ? res.keys : [];
-        console.log("[chat/e2ee] chat:e2ee:keys response", { keysCount: keys.length, peerIds: keys.map((k) => k?.userId) });
-        for (const item of keys) {
-          if (!item?.userId || !item?.publicKey || String(item.userId) === String(selfUserId)) continue;
-          try {
-            const keyBuffer = base64ToArrayBuffer(item.publicKey);
-            const imported = await window.crypto.subtle.importKey(
-              "raw",
-              keyBuffer,
-              { name: "ECDH", namedCurve: "P-256" },
-              false,
-              []
-            );
-            peerPublicKeysRef.current.set(String(item.userId), imported);
-            saveStoredPeerKey(selfUserId, item.userId, item.publicKey);
-            console.log("[chat/e2ee] imported peer key", { peerUserId: item.userId });
-          } catch (err) {
-            console.warn("[chat/e2ee] failed to import peer key", { peerUserId: item?.userId, err: err?.message });
-          }
-        }
-        const status = peerPublicKeysRef.current.size > 0 ? "ready" : "waiting";
-        console.log("[chat/e2ee] status after keys fetch", { status, peerCount: peerPublicKeysRef.current.size });
-        setE2eeStatus(status);
-      });
-    } else {
-      console.warn("[chat/e2ee] socket not connected, status=waiting");
-      setE2eeStatus("waiting");
     }
 
+    if (roomJoined) {
+      // Primary: REST API (WhatsApp-style dedicated key fetch, survives socket flakiness)
+      try {
+        const { keys } = await getChatE2EEKeys();
+        const keyList = Array.isArray(keys) ? keys : [];
+        console.log("[chat/e2ee] REST e2ee-keys response", { keysCount: keyList.length, peerIds: keyList.map((k) => k?.userId) });
+        await processKeys(keyList);
+        if (peerPublicKeysRef.current.size > 0) return true;
+      } catch (err) {
+        console.warn("[chat/e2ee] REST e2ee-keys failed, trying socket", err?.message);
+      }
+
+      // Fallback: socket ack (when REST fails or returns empty)
+      if (socket?.connected) {
+        return new Promise((resolve) => {
+          const timeout = setTimeout(() => {
+            setE2eeStatus("waiting");
+            console.warn("[chat/e2ee] socket keys timeout, will retry");
+            resolve();
+          }, 8000);
+          socket.emit("chat:e2ee:keys", null, async (res) => {
+            clearTimeout(timeout);
+            const keys = Array.isArray(res?.keys) ? res.keys : [];
+            await processKeys(keys);
+            resolve();
+          });
+        });
+      }
+      setE2eeStatus("waiting");
+    } else {
+      console.warn("[chat/e2ee] socket not connected or room not joined");
+      setE2eeStatus("waiting");
+    }
     return true;
   }
 
@@ -585,17 +604,22 @@ export default function ChatPanel({ socket, socketConnected = false, roomJoined 
 
     let active = true;
 
-    const fetchHistory = () => {
-      socket.emit("chat:history", null, (history) => {
+    const fetchHistory = async () => {
+      try {
+        const history = await getChatHistory();
         if (!Array.isArray(history) || !active) return;
-        Promise.all(history.map((item) => decryptChatPayload(item).catch(() => item)))
-          .then((resolved) => {
-            if (active) setMessages(resolved);
-          })
-          .catch(() => {
-            if (active) setMessages(history);
+        const resolved = await Promise.all(history.map((item) => decryptChatPayload(item).catch(() => item)));
+        if (active) setMessages(resolved);
+      } catch {
+        if (socket?.connected) {
+          socket.emit("chat:history", null, (history) => {
+            if (!Array.isArray(history) || !active) return;
+            Promise.all(history.map((item) => decryptChatPayload(item).catch(() => item)))
+              .then((resolved) => { if (active) setMessages(resolved); })
+              .catch(() => { if (active) setMessages(history); });
           });
-      });
+        }
+      }
     };
 
     ensureE2EEKeys()
@@ -687,6 +711,31 @@ export default function ChatPanel({ socket, socketConnected = false, roomJoined 
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
+  }, [open]);
+
+  // Refetch history when chat opens (in case messages arrived while closed or socket was disconnected)
+  useEffect(() => {
+    if (!open || !socket) return;
+    let active = true;
+    const refetch = async () => {
+      try {
+        const history = await getChatHistory();
+        if (!Array.isArray(history) || !active) return;
+        const resolved = await Promise.all(history.map((item) => decryptChatPayload(item).catch(() => item)));
+        if (active) setMessages(resolved);
+      } catch {
+        if (socket?.connected) {
+          socket.emit("chat:history", null, (history) => {
+            if (!Array.isArray(history) || !active) return;
+            Promise.all(history.map((item) => decryptChatPayload(item).catch(() => item)))
+              .then((resolved) => { if (active) setMessages(resolved); })
+              .catch(() => {});
+          });
+        }
+      }
+    };
+    refetch();
+    return () => { active = false; };
   }, [open]);
 
   // Retry key exchange when socket connects and room is joined (roomJoined set in room:join callback)
@@ -899,9 +948,22 @@ export default function ChatPanel({ socket, socketConnected = false, roomJoined 
       return;
     }
 
-    socket.emit("chat:message", {
-      encrypted,
-    });
+    const payload = { encrypted };
+    try {
+      const res = await sendChatMessage(payload);
+      if (res?.message) {
+        decryptChatPayload(res.message)
+          .then((resolved) => setMessages((prev) => [...prev.slice(-99), resolved]))
+          .catch(() => setMessages((prev) => [...prev.slice(-99), res.message]));
+      }
+    } catch (err) {
+      if (socket?.connected) {
+        socket.emit("chat:message", payload);
+      } else {
+        setComposerError(err?.message || "Failed to send. Check connection.");
+        return;
+      }
+    }
 
     setText("");
     setAttachment(null);
