@@ -184,6 +184,7 @@ export default function Apartment() {
   });
   const [socket, setSocket] = useState(null);
   const [socketConnected, setSocketConnected] = useState(false);
+  const [roomJoined, setRoomJoined] = useState(false);
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null); // zone the local user is confirmed inside
   const localZoneRef = useRef(null); // ref so callbacks always read current zone
@@ -232,8 +233,10 @@ export default function Apartment() {
             socketId: sock.id,
             error: res.error,
           });
+          setRoomJoined(false);
           return;
         }
+        setRoomJoined(true);
         console.log("[socket][apartment] room:join ack", {
           roomId,
           socketId: sock.id,
@@ -248,6 +251,7 @@ export default function Apartment() {
     };
     const onDisconnect = (reason) => {
       setSocketConnected(false);
+      setRoomJoined(false);
       console.warn("[socket][apartment] disconnected", {
         socketId: sock.id,
         reason,
@@ -493,6 +497,7 @@ export default function Apartment() {
       sock.disconnect();
       setSocket(null);
       setSocketConnected(false);
+      setRoomJoined(false);
       setActiveFeature(null);
       setIncomingSharedPdf(null);
     };
@@ -1321,6 +1326,7 @@ export default function Apartment() {
       <ChatPanel
         socket={socket}
         socketConnected={socketConnected}
+        roomJoined={roomJoined}
         open={chatOpen}
         onClose={() => setChatOpen(false)}
       />

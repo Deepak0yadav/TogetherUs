@@ -366,14 +366,20 @@ export function registerChatHandlers(io, socket) {
     cb({ keys });
   });
 
-  socket.on('chat:message', async (payload = {}) => {
-    if (!socket.roomId) return;
+  socket.on('chat:message', async (payload = {}, cb) => {
+    if (!socket.roomId) {
+      console.warn('[chat] message rejected: no roomId', { socketId: socket.id });
+      return;
+    }
 
     const text = normalizeText(payload.text);
     const attachment = normalizeAttachment(payload.attachment);
     const media = normalizeMedia(payload.media);
     const encrypted = normalizeEncryptedPayload(payload.encrypted);
-    if (!text && !attachment && !media && !encrypted) return;
+    if (!text && !attachment && !media && !encrypted) {
+      console.warn('[chat] message rejected: empty payload');
+      return;
+    }
 
     const encryptedHash = encrypted
       ? `sha256:${createHash('sha256').update(`${encrypted.iv}:${encrypted.data}`).digest('hex')}`
@@ -402,12 +408,15 @@ export function registerChatHandlers(io, socket) {
 
     try {
       await persistChatMessage(socket.roomId, msg);
+      console.log('[chat] message persisted to DB', { roomId: socket.roomId, messageId: msg.id });
     } catch (error) {
       console.error('[chat] failed to persist message', {
         roomId: socket.roomId,
-        userId: socket.user.id,
+        userId: socket.user?.id,
         messageId: msg.id,
         error: error.message,
+        code: error.code,
+        detail: error.detail,
       });
       socket.emit('chat:error', { message: 'Failed to save message.' });
     }
