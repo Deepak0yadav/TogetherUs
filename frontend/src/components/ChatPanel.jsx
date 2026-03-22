@@ -359,6 +359,7 @@ function renderMessageMedia(media) {
 
 export default function ChatPanel({ socket, socketConnected = false, roomJoined = false, open, onClose }) {
   const selfUserId = useAuthStore((s) => s.user?.id);
+  const selfUserName = useAuthStore((s) => s.user?.name || s.user?.email?.split("@")[0] || "You");
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
   const [attachment, setAttachment] = useState(null);
@@ -672,6 +673,11 @@ export default function ChatPanel({ socket, socketConnected = false, roomJoined 
           setMessages((prev) => {
             const exists = prev.some((m) => m.id === resolved.id);
             if (exists) return prev.map((m) => (m.id === resolved.id ? resolved : m));
+            const fromSelf = String(resolved.userId) === String(selfUserId);
+            if (fromSelf) {
+              const withoutOptimistic = prev.filter((m) => !m._optimistic);
+              return [...withoutOptimistic.slice(-99), resolved];
+            }
             return [...prev.slice(-99), resolved];
           });
         })
@@ -680,6 +686,11 @@ export default function ChatPanel({ socket, socketConnected = false, roomJoined 
           setMessages((prev) => {
             const exists = prev.some((m) => m.id === msg.id);
             if (exists) return prev.map((m) => (m.id === msg.id ? msg : m));
+            const fromSelf = String(msg.userId) === String(selfUserId);
+            if (fromSelf) {
+              const withoutOptimistic = prev.filter((m) => !m._optimistic);
+              return [...withoutOptimistic.slice(-99), msg];
+            }
             return [...prev.slice(-99), msg];
           });
         });
@@ -949,28 +960,48 @@ export default function ChatPanel({ socket, socketConnected = false, roomJoined 
     }
 
     const payload = { encrypted };
-    try {
-      const res = await sendChatMessage(payload);
-      if (res?.message) {
-        decryptChatPayload(res.message)
-          .then((resolved) => setMessages((prev) => [...prev.slice(-99), resolved]))
-          .catch(() => setMessages((prev) => [...prev.slice(-99), res.message]));
-      }
-    } catch (err) {
-      if (socket?.connected) {
-        socket.emit("chat:message", payload);
-      } else {
-        setComposerError(err?.message || "Failed to send. Check connection.");
-        return;
-      }
-    }
+    const optimisticId = `pending-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const optimisticMsg = {
+      id: optimisticId,
+      userId: selfUserId,
+      userName: selfUserName,
+      text: plainPayload.text,
+      attachment: plainPayload.attachment,
+      media: plainPayload.media,
+      ts: Date.now(),
+      _optimistic: true,
+    };
 
+    setMessages((prev) => [...prev.slice(-99), optimisticMsg]);
     setText("");
     setAttachment(null);
     setSelectedMedia(null);
     setComposerError("");
     setEmojiOpen(false);
     setMediaPickerOpen(false);
+
+    const replaceOptimistic = (realMsg) => {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === optimisticId ? realMsg : m))
+      );
+    };
+
+    try {
+      const res = await sendChatMessage(payload);
+      if (res?.message) {
+        decryptChatPayload(res.message)
+          .then(replaceOptimistic)
+          .catch(() => replaceOptimistic(res.message));
+      }
+    } catch (err) {
+      if (socket?.connected) {
+        socket.emit("chat:message", payload);
+      } else {
+        setComposerError(err?.message || "Failed to send. Check connection.");
+        setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+        return;
+      }
+    }
   }
 
   function handleComposerKeyDown(event) {
