@@ -314,7 +314,7 @@ export default function GameHUD({
         </div>
       )}
 
-      {/* ── Bottom HUD toolbar — hidden when a feature overlay is open ── */}
+      {/* ── Bottom HUD toolbar — full when idle, compact when in overlay ── */}
       {!featureActive && (
         <div
           style={{
@@ -473,6 +473,50 @@ export default function GameHUD({
               <LogOut size={16} />
             </button>
           </div>
+        </div>
+      )}
+
+      {/* ── Compact video/audio/chat bar when in movie, study, music, or game ── */}
+      {featureActive && (
+        <div
+          style={{
+            position: "fixed",
+            bottom: 20,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 540,
+            pointerEvents: "auto",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            background: "rgba(10, 10, 22, 0.88)",
+            backdropFilter: "blur(20px)",
+            WebkitBackdropFilter: "blur(20px)",
+            border: "1px solid rgba(255,255,255,0.1)",
+            borderRadius: 14,
+            padding: "8px 14px",
+            boxShadow: "0 8px 32px rgba(0,0,0,0.5), 0 0 0 1px rgba(124,58,237,0.15)",
+          }}>
+          <HudButton
+            icon={micOn ? <Mic size={18} /> : <MicOff size={18} />}
+            label={micOn ? "Mute mic" : "Unmute mic"}
+            active={micOn}
+            danger={!micOn}
+            onClick={onToggleMic}
+          />
+          <HudButton
+            icon={<Video size={18} />}
+            label={pipOpen ? "Stop video call" : "Start video call"}
+            active={pipOpen}
+            onClick={onTogglePip}
+          />
+          <HudButton
+            icon={<MessageSquare size={18} />}
+            label="Chat"
+            active={chatOpen}
+            onClick={onToggleChat}
+            badge={unreadCount}
+          />
         </div>
       )}
     </>

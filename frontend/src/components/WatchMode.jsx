@@ -7,13 +7,15 @@ const API = import.meta.env.VITE_API_URL || 'http://localhost:4001';
 let _ytState = 'idle';
 let _ytCbs = [];
 function loadYouTubeAPI(cb) {
-  if (_ytState === 'ready' && window.YT?.Player) { cb(); return; }
+  if (window.YT?.Player) { _ytState = 'ready'; cb(); return; }
+  if (_ytState === 'ready') { cb(); return; }
   _ytCbs.push(cb);
   if (_ytState === 'loading') return;
   _ytState = 'loading';
   window.onYouTubeIframeAPIReady = () => { _ytState = 'ready'; _ytCbs.forEach((f) => f()); _ytCbs = []; };
   const s = document.createElement('script');
   s.src = 'https://www.youtube.com/iframe_api';
+  s.onerror = () => { _ytState = 'idle'; _ytCbs = []; };
   document.head.appendChild(s);
 }
 
@@ -34,9 +36,21 @@ function fmtSec(s) {
 }
 
 // ─── YouTubeWatchPlayer ────────────────────────────────────────────────────
+const PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SUPPRESS_MS = 400;
+const QUALITY_PRESETS = ['hd720', 'hd1080', 'highres', 'large', 'medium', 'small'];
+
+const TOLERANCE_SEC = 2.5;
+const HEARTBEAT_INTERVAL_MS = 4000;
+const CATCH_UP_COOLDOWN_MS = 15000;
+
 function YouTubeWatchPlayer({ socket }) {
   const divRef = useRef(null);
   const ytRef = useRef(null);
+  const playerContainerRef = useRef(null);
+  const socketRef = useRef(socket);
+  socketRef.current = socket;
+
   const [ytReady, setYtReady] = useState(false);
   const [urlInput, setUrlInput] = useState('');
   const [urlError, setUrlError] = useState('');
@@ -45,35 +59,115 @@ function YouTubeWatchPlayer({ socket }) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [hasVideo, setHasVideo] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [disconnectNotice, setDisconnectNotice] = useState(null);
+  const [showQualityMenu, setShowQualityMenu] = useState(false);
+
   const suppressRef = useRef(false);
+  const lastStateRef = useRef(null);
+  const disconnectNoticeTimerRef = useRef(null);
+  const hasVideoRef = useRef(false);
+  const lastCatchUpAtRef = useRef(0);
+  const playingRef = useRef(false);
+  const pendingSyncRef = useRef(null);
+  const playerReadyRef = useRef(false);
+  hasVideoRef.current = hasVideo;
+  playingRef.current = playing;
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(null);
-  const [nowPlaying, setNowPlaying] = useState(null); // { title, thumbnail, channel }
+  const [nowPlaying, setNowPlaying] = useState(null);
 
-  // Load YT API
   useEffect(() => { loadYouTubeAPI(() => setYtReady(true)); }, []);
 
-  // Create player
+  const applySyncState = useCallback((state) => {
+    if (!state?.url) return;
+    const id = parseYouTubeId(state.url);
+    if (!id) return;
+    if (!ytRef.current || !playerReadyRef.current) {
+      pendingSyncRef.current = state;
+      return;
+    }
+    pendingSyncRef.current = null;
+    const startSec = Number(state.time) || 0;
+    // cueVideoById loads without autoplay (avoids browser autoplay blocks); loadVideoById auto-plays
+    ytRef.current.cueVideoById({ videoId: id, startSeconds: startSec });
+    if (state.playing) ytRef.current.playVideo(); else ytRef.current.pauseVideo();
+    const rate = typeof state.playbackRate === 'number' ? state.playbackRate : 1;
+    try { ytRef.current.setPlaybackRate?.(rate); } catch (_) {}
+    setPlaybackRate(rate);
+    setHasVideo(true);
+  }, []);
+
   useEffect(() => {
     if (!ytReady || !divRef.current || ytRef.current) return;
+    playerReadyRef.current = false;
+    const ENDED = 0;
+    const PLAYING = 1;
+    // PAUSED=2, BUFFERING=3, CUED=5
+    const PAUSED = 2;
+    const BUFFERING = 3;
+    const CUED = 5;
+
     ytRef.current = new window.YT.Player(divRef.current, {
-      height: '100%', width: '100%', videoId: '',
-      playerVars: { controls: 0, disablekb: 1, rel: 0, modestbranding: 1 },
+      height: '100%',
+      width: '100%',
+      videoId: '',
+      playerVars: {
+        controls: 0,
+        disablekb: 1,
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        enablejsapi: 1,
+        autoplay: 0,
+        fs: 0,
+        iv_load_policy: 3,
+      },
       events: {
-        onReady() {},
+        onReady() {
+          playerReadyRef.current = true;
+          const pending = pendingSyncRef.current;
+          if (pending) applySyncState(pending);
+        },
         onStateChange(e) {
-          const { PLAYING, PAUSED, ENDED } = window.YT.PlayerState;
-          if (e.data === PLAYING) { setPlaying(true); setDuration(ytRef.current?.getDuration() || 0); }
-          else if (e.data === PAUSED || e.data === ENDED) setPlaying(false);
+          const prev = lastStateRef.current;
+          lastStateRef.current = e.data;
+
+          if (e.data === PLAYING) {
+            setPlaying(true);
+            setDuration(ytRef.current?.getDuration() || 0);
+            if (prev === BUFFERING && hasVideoRef.current) {
+              socketRef.current?.emit('watch:get-room-time', null, ({ roomTime }) => {
+                const myTime = ytRef.current?.getCurrentTime?.() ?? 0;
+                const drift = (roomTime ?? 0) - myTime;
+                if (drift > TOLERANCE_SEC && Date.now() - lastCatchUpAtRef.current > CATCH_UP_COOLDOWN_MS) {
+                  lastCatchUpAtRef.current = Date.now();
+                  suppressRef.current = true;
+                  setTimeout(() => { suppressRef.current = false; }, SUPPRESS_MS);
+                  ytRef.current?.seekTo?.(roomTime, true);
+                }
+              });
+            }
+            if (!suppressRef.current && prev !== BUFFERING && prev !== CUED) {
+              const t = ytRef.current?.getCurrentTime?.() ?? 0;
+              socketRef.current?.emit('watch:play', { time: t });
+            }
+          } else if (e.data === PAUSED || e.data === ENDED) {
+            setPlaying(false);
+            if (!suppressRef.current && e.data === PAUSED) {
+              const t = ytRef.current?.getCurrentTime?.() ?? 0;
+              socketRef.current?.emit('watch:pause', { time: t });
+            }
+          }
         },
       },
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ytReady]);
+  }, [ytReady, applySyncState]);
 
   // Poll time
   useEffect(() => {
@@ -86,53 +180,91 @@ function YouTubeWatchPlayer({ socket }) {
     return () => clearInterval(id);
   }, []);
 
+  // Heartbeat + periodic drift check (elastic sync)
+  useEffect(() => {
+    if (!socket || !hasVideo) return;
+    const interval = setInterval(() => {
+      if (!ytRef.current?.getCurrentTime || !hasVideoRef.current) return;
+      const t = ytRef.current.getCurrentTime();
+      const isPlaying = playingRef.current;
+      socket.emit('watch:heartbeat', { time: t, playing: isPlaying });
+
+      if (!isPlaying) return;
+      if (Date.now() - lastCatchUpAtRef.current < CATCH_UP_COOLDOWN_MS) return;
+
+      socket.emit('watch:get-room-time', null, ({ roomTime }) => {
+        if (roomTime == null) return;
+        const drift = roomTime - t;
+        if (drift > TOLERANCE_SEC) {
+          lastCatchUpAtRef.current = Date.now();
+          suppressRef.current = true;
+          setTimeout(() => { suppressRef.current = false; }, SUPPRESS_MS);
+          ytRef.current?.seekTo?.(roomTime, true);
+        }
+      });
+    }, HEARTBEAT_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [socket, hasVideo]);
+
   // Socket events
   useEffect(() => {
     if (!socket) return;
-    socket.emit('watch:sync', null, (state) => {
-      if (!state?.url) return;
-      const id = parseYouTubeId(state.url);
-      if (!id || !ytRef.current) return;
-      ytRef.current.loadVideoById({ videoId: id, startSeconds: state.time || 0 });
-      if (!state.playing) ytRef.current.pauseVideo();
-      setHasVideo(true);
-    });
+    socket.emit('watch:sync', null, applySyncState);
 
     const onLoad = ({ url }) => {
-      const id = parseYouTubeId(url);
-      if (!id || !ytRef.current) return;
-      ytRef.current.loadVideoById({ videoId: id, startSeconds: 0 });
-      ytRef.current.pauseVideo();
-      setHasVideo(true);
+      if (!url) return;
+      applySyncState({ url, time: 0, playing: false, playbackRate: 1 });
     };
     const onPlay = ({ time }) => {
       if (suppressRef.current) return;
+      suppressRef.current = true;
+      setTimeout(() => { suppressRef.current = false; }, SUPPRESS_MS);
       ytRef.current?.seekTo?.(time, true);
       ytRef.current?.playVideo?.();
     };
     const onPause = ({ time }) => {
       if (suppressRef.current) return;
-      ytRef.current?.pauseVideo?.();
+      suppressRef.current = true;
+      setTimeout(() => { suppressRef.current = false; }, SUPPRESS_MS);
       ytRef.current?.seekTo?.(time, true);
+      ytRef.current?.pauseVideo?.();
     };
     const onSeek = ({ time }) => {
       if (suppressRef.current) return;
+      suppressRef.current = true;
+      setTimeout(() => { suppressRef.current = false; }, SUPPRESS_MS);
       ytRef.current?.seekTo?.(time, true);
+    };
+    const onSpeed = ({ rate }) => {
+      if (typeof rate !== 'number' || rate < 0.25 || rate > 2) return;
+      setPlaybackRate(rate);
+      try { ytRef.current?.setPlaybackRate?.(rate); } catch (_) {}
+    };
+    const onPeerDisconnected = ({ userName, remaining }) => {
+      setDisconnectNotice({ userName: userName || 'A partner', remaining });
+      clearTimeout(disconnectNoticeTimerRef.current);
+      disconnectNoticeTimerRef.current = setTimeout(() => setDisconnectNotice(null), 5000);
     };
 
     socket.on('watch:load', onLoad);
     socket.on('watch:play', onPlay);
     socket.on('watch:pause', onPause);
     socket.on('watch:seek', onSeek);
+    socket.on('watch:speed', onSpeed);
+    socket.on('watch:peer-disconnected', onPeerDisconnected);
     return () => {
       socket.off('watch:load', onLoad);
       socket.off('watch:play', onPlay);
       socket.off('watch:pause', onPause);
       socket.off('watch:seek', onSeek);
+      socket.off('watch:speed', onSpeed);
+      socket.off('watch:peer-disconnected', onPeerDisconnected);
     };
-  }, [socket]);
+  }, [socket, applySyncState]);
 
-  function suppress(ms = 250) {
+  useEffect(() => () => clearTimeout(disconnectNoticeTimerRef.current), []);
+
+  function suppress(ms = SUPPRESS_MS) {
     suppressRef.current = true;
     setTimeout(() => { suppressRef.current = false; }, ms);
   }
@@ -140,8 +272,17 @@ function YouTubeWatchPlayer({ socket }) {
   function loadVideoById(id, meta) {
     const url = `https://www.youtube.com/watch?v=${id}`;
     socket?.emit('watch:load', { url });
-    ytRef.current?.loadVideoById({ videoId: id, startSeconds: 0 });
-    ytRef.current?.pauseVideo();
+    const state = { url, time: 0, playing: false, playbackRate };
+    if (!ytRef.current || !playerReadyRef.current) {
+      pendingSyncRef.current = state;
+      setHasVideo(true);
+      if (meta) setNowPlaying(meta);
+      return;
+    }
+    pendingSyncRef.current = null;
+    ytRef.current.cueVideoById({ videoId: id, startSeconds: 0 });
+    ytRef.current.pauseVideo();
+    try { ytRef.current.setPlaybackRate?.(playbackRate); } catch (_) {}
     setHasVideo(true);
     if (meta) setNowPlaying(meta);
   }
@@ -179,7 +320,7 @@ function YouTubeWatchPlayer({ socket }) {
 
   function handlePlayPause() {
     if (!ytRef.current || !hasVideo) return;
-    const time = ytRef.current.getCurrentTime?.() || 0;
+    const time = ytRef.current.getCurrentTime?.() ?? 0;
     suppress();
     if (playing) {
       ytRef.current.pauseVideo();
@@ -198,23 +339,81 @@ function YouTubeWatchPlayer({ socket }) {
     socket?.emit('watch:seek', { time });
   }
 
+  function handleQualityChange(quality) {
+    setShowQualityMenu(false);
+    const el = playerContainerRef.current;
+    if (!el || !ytRef.current) return;
+    try {
+      ytRef.current.setPlaybackQuality?.(quality);
+    } catch (_) {}
+    const [w, h] = quality === 'hd1080' || quality === 'highres' ? [1920, 1080] : quality === 'hd720' ? [1280, 720] : [854, 480];
+    const prevMinW = el.style.minWidth;
+    const prevMinH = el.style.minHeight;
+    el.style.minWidth = `${w}px`;
+    el.style.minHeight = `${h}px`;
+    setTimeout(() => {
+      el.style.minWidth = prevMinW;
+      el.style.minHeight = prevMinH;
+    }, 500);
+  }
+
+  function handleSpeedChange(rate) {
+    setShowSpeedMenu(false);
+    setPlaybackRate(rate);
+    try { ytRef.current?.setPlaybackRate?.(Number(rate)); } catch (_) {}
+    socket?.emit('watch:speed', { rate: Number(rate) });
+  }
+
+  function handleFullscreen(e) {
+    e?.stopPropagation?.();
+    const el = playerContainerRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      el.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.();
+    }
+  }
+
   function disablePhaser() { const s = window.__phaserGame?.scene?.getScene?.('RoomScene'); if (s?.input?.keyboard) s.input.keyboard.enabled = false; }
   function enablePhaser()  { const s = window.__phaserGame?.scene?.getScene?.('RoomScene'); if (s?.input?.keyboard) s.input.keyboard.enabled = true; }
 
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       {/* Player — proper 16:9 */}
-      <div style={{ background: '#000', position: 'relative', paddingTop: '56.25%', borderRadius: 14, overflow: 'hidden', boxShadow: '0 8px 40px rgba(0,0,0,0.8)' }}>
-        <div ref={divRef} style={{ position: 'absolute', inset: 0 }} />
+      <div
+        ref={playerContainerRef}
+        style={{
+          background: '#000',
+          position: 'relative',
+          width: '100%',
+          aspectRatio: '16/9',
+          borderRadius: 14,
+          boxShadow: '0 8px 40px rgba(0,0,0,0.8)',
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          ref={divRef}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            height: '100%',
+            minWidth: 320,
+            minHeight: 180,
+            zIndex: hasVideo ? 1 : 0,
+            pointerEvents: hasVideo ? 'auto' : 'none',
+          }}
+        />
         {!hasVideo && (
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', gap: 12 }}>
-            <div style={{
-              width: 64, height: 64, borderRadius: 16,
-              background: 'linear-gradient(135deg, #ff0000, #cc0000)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 26, color: '#fff',
-              boxShadow: '0 8px 32px rgba(255,0,0,0.35)',
-            }}>▶</div>
+          <div style={{ position: 'absolute', inset: 0, zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, pointerEvents: 'none', background: '#000' }}>
+            <div style={{ width: 68, height: 48, borderRadius: 12, background: '#ff0000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M8 5v14l11-7L8 5z" fill="#fff" />
+              </svg>
+            </div>
             <span style={{ fontSize: 14, color: '#6b7280', fontWeight: 500 }}>Search or paste a link to start watching</span>
           </div>
         )}
@@ -232,25 +431,143 @@ function YouTubeWatchPlayer({ socket }) {
         )}
       </div>
 
+      {disconnectNotice && (
+        <div style={{
+          background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.4)',
+          color: '#fca5a5', borderRadius: 10, padding: '10px 14px', fontSize: 13,
+        }}>
+          {disconnectNotice.userName} left. {disconnectNotice.remaining} {disconnectNotice.remaining === 1 ? 'person' : 'people'} watching.
+        </div>
+      )}
+
       {/* Seek bar + controls row */}
       <div style={{ display: 'grid', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ color: '#6b7280', fontSize: 11, minWidth: 38, fontVariantNumeric: 'tabular-nums' }}>{fmtSec(currentTime)}</span>
-          <input type="range" min={0} max={duration || 1} step={0.5} value={currentTime} onChange={handleSeekBar} disabled={!hasVideo}
-            style={{ flex: 1, accentColor: '#ff0000', cursor: hasVideo ? 'pointer' : 'default', height: 4 }} />
+          <input
+            type="range"
+            min={0}
+            max={duration || 1}
+            step={0.5}
+            value={currentTime}
+            onChange={handleSeekBar}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            disabled={!hasVideo}
+            style={{ flex: 1, accentColor: '#ff0000', cursor: hasVideo ? 'pointer' : 'default', height: 4 }}
+          />
           <span style={{ color: '#6b7280', fontSize: 11, minWidth: 38, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtSec(duration)}</span>
         </div>
-        {/* Play / Pause centred */}
-        <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 4 }}>
-          <button onClick={handlePlayPause} disabled={!hasVideo} style={{
-            background: hasVideo ? '#ff0000' : 'rgba(255,0,0,0.15)',
-            border: 'none', borderRadius: '50%',
-            width: 54, height: 54, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: hasVideo ? 'pointer' : 'not-allowed', fontSize: 21, color: '#fff',
-            boxShadow: hasVideo ? '0 4px 24px rgba(255,0,0,0.5)' : 'none', transition: 'all 0.15s',
-          }}>
+        {/* Play / Pause + Fullscreen + Speed */}
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, paddingBottom: 4, flexWrap: 'wrap' }}>
+          <button
+            onClick={(e) => { e.stopPropagation(); handlePlayPause(); }}
+            disabled={!hasVideo}
+            style={{
+              background: hasVideo ? '#ff0000' : 'rgba(255,0,0,0.15)',
+              border: 'none', borderRadius: '50%',
+              width: 54, height: 54, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: hasVideo ? 'pointer' : 'not-allowed', fontSize: 21, color: '#fff',
+              boxShadow: hasVideo ? '0 4px 24px rgba(255,0,0,0.5)' : 'none', transition: 'all 0.15s',
+            }}
+          >
             {playing ? '⏸' : '▶'}
           </button>
+          <button
+            onClick={handleFullscreen}
+            disabled={!hasVideo}
+            title="Fullscreen"
+            style={{
+              background: hasVideo ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.04)',
+              border: '1px solid rgba(255,255,255,0.15)', borderRadius: 10,
+              width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: hasVideo ? 'pointer' : 'not-allowed', fontSize: 18, color: hasVideo ? '#e8e8f0' : '#6b7280',
+              transition: 'all 0.15s',
+            }}
+          >
+            ⛶
+          </button>
+          <div style={{ position: 'relative' }}>
+            <button
+              onClick={(e) => { e.stopPropagation(); if (hasVideo) setShowSpeedMenu((v) => !v); }}
+              disabled={!hasVideo}
+              title="Playback speed"
+              style={{
+                background: hasVideo ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.04)',
+                border: '1px solid rgba(255,255,255,0.15)', borderRadius: 10,
+                minWidth: 52, height: 44, padding: '0 12px', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                cursor: hasVideo ? 'pointer' : 'not-allowed', fontSize: 13, fontWeight: 600, color: hasVideo ? '#e8e8f0' : '#6b7280',
+                transition: 'all 0.15s',
+              }}
+            >
+              {playbackRate}x
+            </button>
+            {showSpeedMenu && hasVideo && (
+              <>
+                <div style={{ position: 'fixed', inset: 0, zIndex: 1 }} onClick={() => setShowSpeedMenu(false)} aria-hidden />
+                <div style={{
+                  position: 'absolute', left: 0, bottom: '100%', marginBottom: 6, zIndex: 2,
+                  background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10,
+                  padding: 6, boxShadow: '0 8px 24px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', gap: 2,
+                }}>
+                  {PLAYBACK_SPEEDS.map((r) => (
+                    <button
+                      key={r}
+                      onClick={() => handleSpeedChange(r)}
+                      style={{
+                        background: playbackRate === r ? 'rgba(255,0,0,0.2)' : 'transparent',
+                        border: 'none', borderRadius: 6, padding: '8px 14px',
+                        cursor: 'pointer', fontSize: 13, color: '#e8e8f0', textAlign: 'left',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {r}x
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+          <div style={{ position: 'relative' }}>
+            <button
+              onClick={(e) => { e.stopPropagation(); if (hasVideo) setShowQualityMenu((v) => !v); }}
+              disabled={!hasVideo}
+              title="Video quality (may trigger adaptive bitrate)"
+              style={{
+                background: hasVideo ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.04)',
+                border: '1px solid rgba(255,255,255,0.15)', borderRadius: 10,
+                minWidth: 44, height: 44, padding: '0 12px', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                cursor: hasVideo ? 'pointer' : 'not-allowed', fontSize: 12, fontWeight: 600, color: hasVideo ? '#e8e8f0' : '#6b7280',
+                transition: 'all 0.15s',
+              }}
+            >
+              ⚙
+            </button>
+            {showQualityMenu && hasVideo && (
+              <>
+                <div style={{ position: 'fixed', inset: 0, zIndex: 1 }} onClick={() => setShowQualityMenu(false)} aria-hidden />
+                <div style={{
+                  position: 'absolute', right: 0, bottom: '100%', marginBottom: 6, zIndex: 2,
+                  background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10,
+                  padding: 6, boxShadow: '0 8px 24px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', gap: 2,
+                }}>
+                  {QUALITY_PRESETS.map((q) => (
+                    <button
+                      key={q}
+                      onClick={() => handleQualityChange(q)}
+                      style={{
+                        background: 'transparent', border: 'none', borderRadius: 6, padding: '8px 14px',
+                        cursor: 'pointer', fontSize: 13, color: '#e8e8f0', textAlign: 'left',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {q.replace('hd', 'HD ').replace('highres', '4K')}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -438,25 +755,30 @@ const ICE_SERVERS = [
 const overlayStyle = {
   position: 'fixed',
   inset: 0,
-  zIndex: 500,
+  zIndex: 600,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
+  padding: '12px',
+  boxSizing: 'border-box',
   background: 'rgba(0,0,0,0.88)',
   backdropFilter: 'blur(12px)',
+  overflow: 'auto',
 };
 
 const panelStyle = {
   background: '#0d0d1a',
   borderRadius: 20,
   padding: 0,
-  width: '96%',
+  width: '100%',
   maxWidth: 1100,
-  maxHeight: '95vh',
-  overflowY: 'auto',
+  height: 'calc(100vh - 24px)',
+  maxHeight: 'calc(100vh - 24px)',
+  overflow: 'hidden',
   boxShadow: '0 24px 80px rgba(0,0,0,0.9), 0 0 0 1px rgba(124,58,237,0.2)',
   display: 'flex',
   flexDirection: 'column',
+  flexShrink: 0,
 };
 
 function getWatchCache(socket) {
@@ -543,6 +865,23 @@ export default function WatchMode({ socket, roomId, onClose }) {
   useEffect(() => {
     hasJoinedRef.current = hasJoined;
   }, [hasJoined]);
+
+  useEffect(() => {
+    if (!socket) return;
+    socket.emit('watch:sync-tab', null, ({ tab }) => {
+      if (tab === 'youtube' || tab === 'netflix') setWatchSource(tab);
+    });
+    const onTabChange = ({ tab }) => {
+      if (tab === 'youtube' || tab === 'netflix') setWatchSource(tab);
+    };
+    const onVideoLoad = () => setWatchSource('youtube');
+    socket.on('watch:tab-change', onTabChange);
+    socket.on('watch:load', onVideoLoad);
+    return () => {
+      socket.off('watch:tab-change', onTabChange);
+      socket.off('watch:load', onVideoLoad);
+    };
+  }, [socket]);
 
   const updateCachedRoomState = useCallback(
     (patch) => {
@@ -1075,25 +1414,6 @@ export default function WatchMode({ socket, roomId, onClose }) {
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 18, flexShrink: 0,
                 boxShadow: watchSource === 'netflix'
-                /*
-            <button
-              onClick={handleClose}
-              style={{
-                background: 'rgba(255,255,255,0.08)',
-                border: 'none',
-                color: '#9ca3af',
-                borderRadius: 8,
-                width: 32,
-                height: 32,
-                cursor: 'pointer',
-                fontSize: 16,
-                marginLeft: 8,
-              }}
-              aria-label="Close movie overlay"
-            >
-              ✕
-            </button>
-                */
                   ? '0 4px 16px rgba(229,9,20,0.4)'
                   : '0 4px 16px rgba(124,58,237,0.4)',
                 transition: 'all 0.3s',
@@ -1132,7 +1452,13 @@ export default function WatchMode({ socket, roomId, onClose }) {
               { key: 'netflix', label: 'Netflix', icon: '🎬', color: '#e50914' },
               { key: 'youtube', label: 'YouTube', icon: '▶', color: '#ff0000' },
             ].map(({ key, label, icon, color }) => (
-              <button key={key} onClick={() => setWatchSource(key)} style={{
+              <button
+                key={key}
+                onClick={() => {
+                  setWatchSource(key);
+                  socket?.emit('watch:tab-change', { tab: key });
+                }}
+                style={{
                 background: 'none',
                 border: 'none',
                 borderBottom: watchSource === key ? `2px solid ${color}` : '2px solid transparent',
@@ -1149,7 +1475,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
         </div>
 
         {/* ── Body ─────────────────────────────────────────────── */}
-        <div style={{ padding: '20px 24px 24px', flex: 1 }}>
+        <div style={{ padding: '20px 24px 24px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
 
         {watchSource === 'netflix' && <>
         {joinError && (

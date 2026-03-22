@@ -1195,39 +1195,15 @@ export default function Apartment() {
                   padding: 24,
                   boxShadow: "0 12px 60px rgba(0,0,0,0.7)",
                 }}>
-                <div
+                <h3
                   style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    justifyContent: "space-between",
-                    gap: 16,
+                    color: "#e8e8f0",
+                    margin: 0,
                     marginBottom: 8,
+                    fontSize: 20,
                   }}>
-                  <h3
-                    style={{
-                      color: "#e8e8f0",
-                      margin: 0,
-                      fontSize: 20,
-                    }}>
-                    Study Room
-                  </h3>
-                  <button
-                    onClick={closeStudyRoom}
-                    style={{
-                      background: "rgba(255,255,255,0.06)",
-                      border: "1px solid rgba(255,255,255,0.12)",
-                      color: "#cbd5e1",
-                      borderRadius: 8,
-                      width: 32,
-                      height: 32,
-                      cursor: "pointer",
-                      fontSize: 16,
-                      flexShrink: 0,
-                    }}
-                    aria-label="Close study room">
-                    ×
-                  </button>
-                </div>
+                  Study Room
+                </h3>
                 <p
                   style={{
                     color: "#9ca3af",
@@ -1271,24 +1247,6 @@ export default function Apartment() {
                       fontWeight: 700,
                     }}>
                     Whiteboard
-                  </button>
-                  <button
-                    onClick={() => {
-                      setAiOpen(true);
-                      setStudyTool("ai");
-                      socket?.emit("ai:open");
-                    }}
-                    style={{
-                      borderRadius: 10,
-                      border: "1px solid rgba(244,114,182,0.45)",
-                      background: "rgba(244,114,182,0.16)",
-                      color: "#f9a8d4",
-                      padding: "12px 14px",
-                      textAlign: "left",
-                      cursor: "pointer",
-                      fontWeight: 700,
-                    }}>
-                    ChatGPT Assistant
                   </button>
                   <button
                     onClick={() => setStudyTool("pdf")}
@@ -1381,39 +1339,6 @@ export default function Apartment() {
         </Suspense>
       </OverlayErrorBoundary>
 
-      {((activeFeature?.feature === "watch" ||
-        activeFeature?.feature === "study") &&
-        !isDismissedActiveZone) && (
-        <button
-          onClick={
-            activeFeature?.feature === "watch" ? closeWatchRoom : closeStudyRoom
-          }
-          style={{
-            position: "fixed",
-            top: 68,
-            right: 28,
-            zIndex: 560,
-            width: 38,
-            height: 38,
-            borderRadius: 10,
-            border: "1px solid rgba(255,255,255,0.16)",
-            background: "rgba(10,10,20,0.72)",
-            color: "#f8fafc",
-            cursor: "pointer",
-            fontSize: 18,
-            backdropFilter: "blur(10px)",
-            WebkitBackdropFilter: "blur(10px)",
-            boxShadow: "0 10px 28px rgba(0,0,0,0.35)",
-          }}
-          aria-label={
-            activeFeature?.feature === "watch"
-              ? "Close movie room"
-              : "Close study room"
-          }>
-          ×
-        </button>
-      )}
-
       {/* Chat panel */}
       <Suspense fallback={null}>
         <AIChatPanel
@@ -1470,6 +1395,12 @@ export default function Apartment() {
           onClose={() => setPipOpen(false)}
           myName={user?.name || user?.email?.split('@')[0] || 'You'}
           partnerName="Partner"
+          mediaPlaying={!!(
+            activeFeature?.feature === 'watch' ||
+            activeFeature?.feature === 'music' ||
+            isArcadeOpen ||
+            musicOpen
+          )}
         />
       )}
 
