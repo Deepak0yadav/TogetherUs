@@ -357,7 +357,7 @@ function renderMessageMedia(media) {
   );
 }
 
-export default function ChatPanel({ socket, socketConnected = false, open, onClose }) {
+export default function ChatPanel({ socket, socketConnected = false, roomJoined = false, open, onClose }) {
   const selfUserId = useAuthStore((s) => s.user?.id);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
@@ -386,7 +386,11 @@ export default function ChatPanel({ socket, socketConnected = false, open, onClo
   const sharedKeysRef = useRef(new Map());
 
   async function ensureE2EEKeys() {
-    console.log("[chat/e2ee] ensureE2EEKeys called", { selfUserId, socketConnected: socket?.connected, roomId: socket?.roomId ?? "(unknown)" });
+    if (!roomJoined) {
+      console.log("[chat/e2ee] ensureE2EEKeys skipped: room not joined yet");
+      return true;
+    }
+    console.log("[chat/e2ee] ensureE2EEKeys called", { selfUserId, socketConnected: socket?.connected, roomJoined });
     if (!hasCryptoSupport()) {
       console.warn("[chat/e2ee] crypto unsupported");
       setE2eeStatus("unsupported");
@@ -430,10 +434,18 @@ export default function ChatPanel({ socket, socketConnected = false, open, onClo
       }
     }
 
-    if (socket && socket.connected) {
+    if (socket && socket.connected && roomJoined) {
       socket.emit("chat:e2ee:key", { publicKey: e2eePublicKeyRef.current });
       console.log("[chat/e2ee] emitted chat:e2ee:key, requesting chat:e2ee:keys");
+      let ackReceived = false;
+      const ackTimeout = setTimeout(() => {
+        if (!ackReceived) {
+          console.warn("[chat/e2ee] chat:e2ee:keys no response after 5s (roomId may not be set on server yet)");
+        }
+      }, 5000);
       socket.emit("chat:e2ee:keys", null, async (res) => {
+        ackReceived = true;
+        clearTimeout(ackTimeout);
         const keys = Array.isArray(res?.keys) ? res.keys : [];
         console.log("[chat/e2ee] chat:e2ee:keys response", { keysCount: keys.length, peerIds: keys.map((k) => k?.userId) });
         for (const item of keys) {
@@ -648,9 +660,13 @@ export default function ChatPanel({ socket, socketConnected = false, open, onClo
         });
     };
 
+    const onChatError = ({ message } = {}) => {
+      setComposerError(message || "Failed to send message.");
+    };
     socket.on("chat:e2ee:key", onE2EEKey);
     socket.on("connect", onConnect);
     socket.on("chat:message", handler);
+    socket.on("chat:error", onChatError);
     return () => {
       active = false;
       clearTimeout(retryId);
@@ -660,8 +676,9 @@ export default function ChatPanel({ socket, socketConnected = false, open, onClo
       socket.off("connect", onConnect);
       socket.off("chat:e2ee:key", onE2EEKey);
       socket.off("chat:message", handler);
+      socket.off("chat:error", onChatError);
     };
-  }, [socket, selfUserId]);
+  }, [socket, selfUserId, roomJoined]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -671,13 +688,13 @@ export default function ChatPanel({ socket, socketConnected = false, open, onClo
     if (open) inputRef.current?.focus();
   }, [open]);
 
-  // Retry key exchange when socket connects or user opens chat (socketConnected is reactive from Apartment)
+  // Retry key exchange when socket connects and room is joined (roomJoined set in room:join callback)
   useEffect(() => {
-    if (socket && socketConnected && peerPublicKeysRef.current.size === 0) {
-      console.log("[chat/e2ee] retry: socket now connected");
+    if (socket && socketConnected && roomJoined && peerPublicKeysRef.current.size === 0) {
+      console.log("[chat/e2ee] retry: socket connected and room joined");
       ensureE2EEKeys().catch(() => {});
     }
-  }, [socket, socketConnected, open]);
+  }, [socket, socketConnected, roomJoined, open]);
 
   useEffect(() => {
     if (!mediaPickerOpen) return undefined;

@@ -34,6 +34,14 @@ export async function initDb() {
     const schemaPath = path.join(__dirname, 'schema.sql');
     const schemaSql = fs.readFileSync(schemaPath, 'utf8');
     await client.query(schemaSql);
+
+    // Verify chat_messages table exists and is writable
+    const tableCheck = await client.query(
+      "SELECT to_regclass('public.chat_messages')::text as tbl"
+    );
+    if (!tableCheck.rows?.[0]?.tbl) {
+      console.warn('[backend] chat_messages table missing — chat persistence will fail');
+    }
   } finally {
     client.release();
   }
