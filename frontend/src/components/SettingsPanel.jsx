@@ -124,7 +124,7 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
             borderRadius: 12, padding: '14px 16px',
           }}>
             {[
-              ['Movie Zone', 'Walk to the sofa area to watch Netflix / JioHotstar / YouTube together.'],
+              ['Movie Zone', 'Walk to the sofa area to watch NetMirror / JioHotstar / YouTube together.'],
               ['Music Zone', 'Step into the music corner to play and sync songs with your partner.'],
               ['Study Zone', 'Enter the study desk for Pomodoro timer, whiteboard, or PDF viewer.'],
               ['Game Zone', 'Head to the arcade area to play mini-games together.'],
@@ -208,3 +208,4 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
     </div>
   );
 }
+
