@@ -10,7 +10,7 @@ export default function CharacterSelect({ onSelect }) {
   }
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#1b112c] font-['Press_Start_2P','VT323',monospace] text-white flex flex-col items-center select-none">
+    <div className="relative min-h-[100dvh] overflow-y-auto overflow-x-hidden md:h-screen md:overflow-hidden bg-[#1b112c] font-['Press_Start_2P','VT323',monospace] text-white flex flex-col items-center select-none">
       
       {/* ── Twinkling Stars Background ── */}
       <div 
@@ -27,16 +27,16 @@ export default function CharacterSelect({ onSelect }) {
         animate={{ y: [0, -15, 0] }}
         transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
       >
-        <div className="relative w-full h-full max-w-[1000px] flex items-center justify-center">
+        <div className="relative w-full aspect-[4/5] md:aspect-auto md:h-full max-w-[1000px] flex items-center justify-center mt-[-15vh] md:mt-0">
           <img 
             src="/final_island.png" 
             alt="Floating Island"
-            className="w-full h-full object-contain md:object-cover drop-shadow-[0_20px_40px_rgba(0,0,0,0.8)] [image-rendering:pixelated]" 
+            className="w-full h-full object-cover object-bottom md:object-cover drop-shadow-[0_20px_40px_rgba(0,0,0,0.8)] [image-rendering:pixelated]" 
             style={{ opacity: 0.85 }}
           />
 
           {/* ── Single Character Anchored to the Island ── */}
-          <div className="absolute bottom-[15%] md:bottom-[18%] left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+          <div className="absolute bottom-[20%] md:bottom-[18%] left-1/2 -translate-x-1/2 z-20 pointer-events-none">
             <div className="flex flex-col items-center">
               <div className="relative flex justify-center items-end h-[80px] md:h-[120px]">
                 <AnimatePresence mode="popLayout">
@@ -83,10 +83,10 @@ export default function CharacterSelect({ onSelect }) {
         </div>
 
         {/* MIDDLE SECTION: Left Panel */}
-        <div className="flex-1 w-full flex flex-col md:flex-row items-center md:items-start mt-4 md:mt-8 pointer-events-auto">
+        <div className="flex-1 w-full flex flex-col justify-end md:justify-start items-center md:items-start mt-2 md:mt-8 pointer-events-auto">
           
           {/* LEFT PANEL: UI Card */}
-          <div className="w-full md:w-[260px] bg-black/80 shadow-[inset_0_0_0_4px_#ffffff,0_12px_0_rgba(0,0,0,0.6)] p-5 md:p-6 backdrop-blur-md">
+          <div className="w-full max-w-sm md:max-w-none md:w-[260px] bg-black/80 shadow-[inset_0_0_0_4px_#ffffff,0_12px_0_rgba(0,0,0,0.6)] p-5 md:p-6 backdrop-blur-md mb-6 md:mb-0">
             
             <div className="mb-6">
               <label className="block text-[10px] md:text-xs text-gray-300 mb-2 tracking-widest drop-shadow-md">DISPLAY NAME</label>

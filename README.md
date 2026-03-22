@@ -76,7 +76,7 @@ Open **http://localhost:5173**, register an account, create a space, copy the in
 
 | Error | Cause | Fix |
 |-------|-------|-----|
-| `ECONNREFUSED 127.0.0.1:55432` | PostgreSQL not running or wrong DB port in `.env` | Start Docker Desktop, run `docker-compose up -d`, and ensure `DATABASE_URL` uses port `55432` |
+| `ECONNREFUSED 127.0.0.1:5432` | PostgreSQL not running or wrong DB port in `.env` | Start Docker Desktop, run `docker-compose up -d`, and ensure `DATABASE_URL` uses port `5432` |
 | `Backend not running at localhost:4001` | Backend crashed (usually due to DB) | Fix PostgreSQL first; ensure `backend/.env` has `PORT=4001` |
 | `open //./pipe/dockerDesktopLinuxEngine` | Docker Desktop not running | Launch Docker Desktop and wait for it to be ready |
 
@@ -135,7 +135,7 @@ See `backend/.env.example` for all options.
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `DATABASE_URL` | Yes | `postgresql://togetheros:togetheros@localhost:55432/togetheros` | PostgreSQL connection |
+| `DATABASE_URL` | Yes | `postgresql://togetheros:togetheros@localhost:5432/togetheros` | PostgreSQL connection |
 | `REDIS_URL` | Yes | `redis://localhost:6379` | Redis connection |
 | `JWT_SECRET` | No | `togetheros-secret` | JWT signing key |
 | `PORT` | No | `4000` | Backend port |
