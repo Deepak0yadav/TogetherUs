@@ -524,10 +524,11 @@ class RoomScene extends Phaser.Scene {
     // The map designer places only wall/fence/boundary tiles on this layer.
     collectBlocked('walls');
 
-    // objects layer — Gather.town bottom-row-only collision.
-    // Only the BASE tile of each vertical object stack blocks movement.
-    // Upper tiles are handled visually by _renderObjectSprites (they share the
-    // base tile's depth so the player correctly sorts in front/behind).
+    // objects layer — Gather.town bottom-row-only collision for most objects.
+    // Only the BASE tile of each vertical object stack blocks movement so the
+    // character can walk "behind" tall furniture (Y-sort style).
+    // Exception: movie-room objects (sofa, screen, almirahs) are fully blocked
+    // on every row so the character cannot walk into them from any direction.
     //
     // NOT solid: ground.tsx (1-1024), floors.tsx (9401-11448), labels (18505+)
     const isFloorOrLabel = (id) =>
@@ -535,27 +536,55 @@ class RoomScene extends Phaser.Scene {
       (id >= 9401 && id <= 11448) ||
       (id >= 18505);
 
-    // Collect all solid object tiles and block them all.
+    // Movie-room tilesets that must be fully solid on every row.
+    // movie=12243-12260  sofa=12261-12270
+    // movie_room_decor1=18416-18422  movie_room_decor2=18423-18428
+    const isMovieRoomTile = (id) =>
+      (id >= 12243 && id <= 12270) ||
+      (id >= 18416 && id <= 18428);
+
+    // Pass 1 — collect all solid tiles and their IDs.
     const objLayer = this.layers['objects'];
     const solidSet = new Set();
+    const solidTileIds = new Map();
     if (objLayer) {
       for (let y = 0; y < this.mapHeight; y++) {
         for (let x = 0; x < this.mapWidth; x++) {
           const tile = objLayer.getTileAt(x, y);
           if (tile && tile.index > 0 && !isFloorOrLabel(tile.index)) {
-            solidSet.add(`${x},${y}`);
+            const key = `${x},${y}`;
+            solidSet.add(key);
+            solidTileIds.set(key, tile.index);
           }
         }
       }
     }
 
-    // Block ALL solid object tiles.
-    // This prevents the character from entering objects from any direction
-    // (sides, top, or bottom). Visual depth sorting is handled independently
-    // by _renderObjectSprites which uses only the base-row depth per object.
+    const getTsName = (id) => {
+      if (!id || id <= 0) return null;
+      const ts = this.mapData.tilesets.find((t) => t.imageUrl && t.firstgid <= id && t.lastgid >= id);
+      return ts?.name ?? null;
+    };
+
+    // Pass 2 — block tiles.
+    // Movie-room tiles: block every row (fully solid, no walk-through).
+    // All other objects: block only the BASE row (Y-sort style — allows walking behind).
     for (const key of solidSet) {
       const [x, y] = key.split(',').map(Number);
-      blocked[y][x] = true;
+      const thisId = solidTileIds.get(key) ?? 0;
+      if (isMovieRoomTile(thisId)) {
+        blocked[y][x] = true;
+        continue;
+      }
+      const belowKey = `${x},${y + 1}`;
+      if (!solidSet.has(belowKey)) {
+        blocked[y][x] = true;
+      } else {
+        const belowId = solidTileIds.get(belowKey) ?? 0;
+        const thisTs  = getTsName(thisId);
+        const belowTs = getTsName(belowId);
+        if (thisTs !== belowTs || belowId <= thisId) blocked[y][x] = true;
+      }
     }
 
     // Trunk layer — all tree-trunk tiles are solid.
