@@ -2223,7 +2223,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "minmax(0, 2fr) minmax(280px, 1fr)",
+                  gridTemplateColumns: "1fr",
                   gap: 18,
                 }}>
                 <div
@@ -2361,38 +2361,6 @@ export default function WatchMode({ socket, roomId, onClose }) {
                         Full Screen
                       </button>
                     )}
-                    <button
-                      onClick={handleReady}
-                      disabled={
-                        !hasJoined || users.length < 2 || localReady || allReady
-                      }
-                      style={{
-                        background:
-                          !hasJoined ||
-                          users.length < 2 ||
-                          localReady ||
-                          allReady
-                            ? "rgba(20,184,166,0.18)"
-                            : "#14b8a6",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: 10,
-                        padding: "10px 16px",
-                        cursor:
-                          !hasJoined ||
-                          users.length < 2 ||
-                          localReady ||
-                          allReady
-                            ? "not-allowed"
-                            : "pointer",
-                        fontWeight: 600,
-                      }}>
-                      {allReady
-                        ? "Everyone Ready"
-                        : localReady
-                          ? "Ready Sent"
-                          : "Mark Ready"}
-                    </button>
                     {!isController && hasJoined && (
                       <button
                         onClick={handleRequestControl}
@@ -2409,194 +2377,6 @@ export default function WatchMode({ socket, roomId, onClose }) {
                       </button>
                     )}
                   </div>
-                </div>
-
-                <div style={{ display: "grid", gap: 12 }}>
-                  <div
-                    style={{
-                      background: "rgba(255,255,255,0.04)",
-                      border: "1px solid rgba(255,255,255,0.07)",
-                      borderRadius: 14,
-                      padding: 14,
-                    }}>
-                    <div
-                      style={{
-                        color: "#e8e8f0",
-                        fontSize: 14,
-                        fontWeight: 700,
-                        marginBottom: 12,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 6,
-                      }}>
-                      <span style={{ fontSize: 12 }}>📡</span> Room Status
-                    </div>
-                    <div style={{ display: "grid", gap: 8 }}>
-                      {[
-                        { label: "Users", value: `${users.length} / 2` },
-                        {
-                          label: "Host",
-                          value: isHost ? "You" : hostId ? "Partner" : "—",
-                        },
-                        {
-                          label: "Controller",
-                          value: isController
-                            ? "You"
-                            : controllerId
-                              ? "Partner"
-                              : "—",
-                        },
-                        {
-                          label: "Ready",
-                          value: allReady
-                            ? "✅ Synced"
-                            : localReady
-                              ? "⏳ Waiting"
-                              : users.length < 2
-                                ? "Waiting for partner"
-                                : "Not ready",
-                        },
-                      ].map(({ label, value }) => (
-                        <div
-                          key={label}
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            fontSize: 12,
-                          }}>
-                          <span style={{ color: "#6b7280" }}>{label}</span>
-                          <span style={{ color: "#e8e8f0", fontWeight: 600 }}>
-                            {value}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    <div
-                      style={{
-                        marginTop: 12,
-                        padding: "8px 10px",
-                        background: "rgba(255,255,255,0.04)",
-                        borderRadius: 8,
-                        color: "#9ca3af",
-                        fontSize: 11,
-                        lineHeight: 1.6,
-                      }}>
-                      {statusMessage}
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      background: "rgba(255,255,255,0.04)",
-                      border: "1px solid rgba(255,255,255,0.08)",
-                      borderRadius: 14,
-                      padding: 14,
-                    }}>
-                    <div
-                      style={{
-                        color: "#e8e8f0",
-                        fontSize: 15,
-                        fontWeight: 600,
-                        marginBottom: 10,
-                      }}>
-                      Playback Control
-                    </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: 8,
-                        flexWrap: "wrap",
-                        marginBottom: 10,
-                      }}>
-                      <button
-                        onClick={() => sendAction(CONTROL_ACTIONS.PLAY)}
-                        disabled={!isController}
-                        style={{
-                          background: isController
-                            ? "#7c3aed"
-                            : "rgba(124,58,237,0.2)",
-                          color: "#fff",
-                          border: "none",
-                          borderRadius: 10,
-                          padding: "9px 14px",
-                          cursor: isController ? "pointer" : "not-allowed",
-                          fontWeight: 600,
-                        }}>
-                        Play
-                      </button>
-                      <button
-                        onClick={() => sendAction(CONTROL_ACTIONS.PAUSE)}
-                        disabled={!isController}
-                        style={{
-                          background: isController
-                            ? "rgba(255,255,255,0.12)"
-                            : "rgba(255,255,255,0.06)",
-                          color: "#e8e8f0",
-                          border: "1px solid rgba(255,255,255,0.08)",
-                          borderRadius: 10,
-                          padding: "9px 14px",
-                          cursor: isController ? "pointer" : "not-allowed",
-                          fontWeight: 600,
-                        }}>
-                        Pause
-                      </button>
-                    </div>
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <input
-                        type="number"
-                        min="0"
-                        placeholder="Seek seconds"
-                        value={seekSeconds}
-                        onChange={(event) => setSeekSeconds(event.target.value)}
-                        style={{
-                          flex: 1,
-                          background: "rgba(255,255,255,0.06)",
-                          border: "1px solid rgba(255,255,255,0.12)",
-                          borderRadius: 10,
-                          padding: "10px 12px",
-                          color: "#e8e8f0",
-                          fontSize: 13,
-                          outline: "none",
-                        }}
-                      />
-                      <button
-                        onClick={() => {
-                          const seconds = Number(seekSeconds);
-                          if (Number.isFinite(seconds) && seconds >= 0) {
-                            sendAction(CONTROL_ACTIONS.SEEK, seconds);
-                          }
-                        }}
-                        disabled={!isController || seekSeconds === ""}
-                        style={{
-                          background:
-                            isController && seekSeconds !== ""
-                              ? "#14b8a6"
-                              : "rgba(20,184,166,0.2)",
-                          color: "#fff",
-                          border: "none",
-                          borderRadius: 10,
-                          padding: "10px 14px",
-                          cursor:
-                            isController && seekSeconds !== ""
-                              ? "pointer"
-                              : "not-allowed",
-                          fontWeight: 600,
-                        }}>
-                        Seek
-                      </button>
-                    </div>
-                    <div
-                      style={{
-                        marginTop: 10,
-                        color: "#9ca3af",
-                        fontSize: 12,
-                        lineHeight: 1.6,
-                      }}>
-                      {lastActionLabel
-                        ? `Last command: ${lastActionLabel}`
-                        : "Incoming play/pause/seek commands are forwarded to the page for the NetMirror automation bridge."}
-                    </div>
-                  </div>
 
                   {isHost && pendingControlRequest && (
                     <div
@@ -2605,6 +2385,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
                         border: "1px solid rgba(245,158,11,0.24)",
                         borderRadius: 14,
                         padding: 14,
+                        marginTop: 12,
                       }}>
                       <div
                         style={{
@@ -2638,46 +2419,6 @@ export default function WatchMode({ socket, roomId, onClose }) {
                       </button>
                     </div>
                   )}
-
-                  <div
-                    style={{
-                      background: "rgba(255,255,255,0.04)",
-                      border: "1px solid rgba(255,255,255,0.08)",
-                      borderRadius: 14,
-                      padding: 14,
-                    }}>
-                    <div
-                      style={{
-                        color: "#e8e8f0",
-                        fontSize: 15,
-                        fontWeight: 600,
-                        marginBottom: 8,
-                      }}>
-                      How To Use
-                    </div>
-                    <div
-                      style={{
-                        color: "#9ca3af",
-                        fontSize: 12,
-                        lineHeight: 1.7,
-                      }}>
-                      1. Both users enter the movie zone and open this panel.
-                      <br />
-                      2. Host clicks <strong>Open NetMirror And Share</strong>.
-                      <br />
-                      3. The browser opens NetMirror in a separate window and
-                      shows the share picker.
-                      <br />
-                      4. In the share picker, select the NetMirror window and
-                      include tab audio.
-                      <br />
-                      5. Both users press <strong>Mark Ready</strong>.
-                      <br />
-                      6. The current controller uses Play, Pause, and Seek here.
-                      Incoming commands are also emitted to the page as{" "}
-                      <code>together:watch-together-control</code>.
-                    </div>
-                  </div>
                 </div>
               </div>
             </>
