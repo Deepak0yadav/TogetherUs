@@ -16,6 +16,16 @@ const upload = multer({
   limits: { fileSize: MAX_CHAT_UPLOAD_BYTES },
 });
 
+function handleMulterError(err, req, res, next) {
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({ error: `File too large. Maximum size is ${MAX_CHAT_UPLOAD_BYTES / 1024 / 1024}MB` });
+    }
+    return res.status(400).json({ error: err.message || 'Upload error' });
+  }
+  next(err);
+}
+
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
@@ -101,14 +111,14 @@ router.get('/giphy/search', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/upload-media', requireAuth, upload.single('file'), async (req, res) => {
+router.post('/upload-media', requireAuth, upload.single('file'), handleMulterError, async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
     if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
-      return res.status(500).json({ error: 'Cloudinary is not configured' });
+      return res.status(500).json({ error: 'Cloudinary is not configured. Add CLOUDINARY_* env vars.' });
     }
 
     const mimeType = String(req.file.mimetype || '').toLowerCase();
@@ -129,7 +139,7 @@ router.post('/upload-media', requireAuth, upload.single('file'), async (req, res
     const dataUrl = `data:${mimeType || 'application/octet-stream'};base64,${req.file.buffer.toString('base64')}`;
 
     const uploadResult = await cloudinary.uploader.upload(dataUrl, {
-      folder: `togetherus/chat/uploads`,
+      folder: 'togetherus/chat/uploads',
       resource_type: resourceType,
       public_id: `chat-${Date.now()}-${String(req.user?.id || 'anon')}`,
       overwrite: true,
@@ -147,7 +157,10 @@ router.post('/upload-media', requireAuth, upload.single('file'), async (req, res
       resourceType,
     });
   } catch (error) {
-    return res.status(500).json({ error: error.message || 'Failed to upload media' });
+    console.error('[chat/upload-media] error:', error.message, { code: error.code, http_code: error.http_code });
+    const msg = error.message || 'Failed to upload media';
+    const hint = error.http_code === 401 ? ' Check Cloudinary API key and secret.' : '';
+    return res.status(500).json({ error: msg + hint });
   }
 });
 

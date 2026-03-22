@@ -1,9 +1,18 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { query } from '../../db/client.js';
 import { createHash } from 'crypto';
+import { getRedis, chatE2EEKeysKey } from '../../db/redis.js';
 
 const fallbackChatHistory = new Map();
-const roomE2EEPublicKeys = new Map();
+const roomE2EEPublicKeys = new Map(); // fallback when Redis unavailable
+
+function getRedisSafe() {
+  try {
+    return getRedis();
+  } catch {
+    return null;
+  }
+}
 const MAX_FALLBACK_HISTORY = 100;
 const MAX_TEXT_LENGTH = 500;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -256,41 +265,68 @@ async function loadRecentChatHistory(roomId, limit = 50) {
 }
 
 export function registerChatHandlers(io, socket) {
-  socket.on('chat:e2ee:key', ({ publicKey } = {}) => {
+  socket.on('chat:e2ee:key', async ({ publicKey } = {}) => {
     if (!socket.roomId || !socket.user?.id) return;
     const normalized = typeof publicKey === 'string' ? publicKey.trim() : '';
     if (!normalized || normalized.length > 4096) return;
 
+    const userId = String(socket.user.id);
+    const key = chatE2EEKeysKey(socket.roomId);
+    const redis = getRedisSafe();
+    if (redis) {
+      try {
+        await redis.hset(key, userId, normalized);
+        await redis.expire(key, 86400); // 24h TTL
+      } catch (e) {
+        console.warn('[chat] redis e2ee key store failed, using memory:', e?.message);
+      }
+    }
     if (!roomE2EEPublicKeys.has(socket.roomId)) {
       roomE2EEPublicKeys.set(socket.roomId, new Map());
     }
-    const roomKeys = roomE2EEPublicKeys.get(socket.roomId);
-    roomKeys.set(String(socket.user.id), normalized);
+    roomE2EEPublicKeys.get(socket.roomId).set(userId, normalized);
 
     socket.to(socket.roomId).emit('chat:e2ee:key', {
       roomId: socket.roomId,
-      userId: String(socket.user.id),
+      userId,
       publicKey: normalized,
     });
   });
 
-  socket.on('chat:e2ee:keys', (_, cb) => {
+  socket.on('chat:e2ee:keys', async (_, cb) => {
     if (typeof cb !== 'function') return;
     if (!socket.roomId || !socket.user?.id) {
       cb({ keys: [] });
       return;
     }
 
-    const roomKeys = roomE2EEPublicKeys.get(socket.roomId);
-    if (!roomKeys) {
-      cb({ keys: [] });
-      return;
-    }
-
     const currentUserId = String(socket.user.id);
-    const keys = Array.from(roomKeys.entries())
-      .filter(([userId]) => userId !== currentUserId)
-      .map(([userId, publicKey]) => ({ userId, publicKey }));
+    const keys = [];
+
+    const redis = getRedisSafe();
+    if (redis) {
+      try {
+        const key = chatE2EEKeysKey(socket.roomId);
+        const raw = await redis.hgetall(key);
+        if (raw && typeof raw === 'object') {
+          for (const [userId, publicKey] of Object.entries(raw)) {
+            if (userId && publicKey && userId !== currentUserId) {
+              keys.push({ userId, publicKey });
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('[chat] redis e2ee keys fetch failed, trying memory:', e?.message);
+      }
+    }
+    if (keys.length === 0) {
+      const roomKeys = roomE2EEPublicKeys.get(socket.roomId);
+      if (roomKeys) {
+        for (const [userId, publicKey] of roomKeys.entries()) {
+          if (userId !== currentUserId) keys.push({ userId, publicKey });
+        }
+      }
+    }
     cb({ keys });
   });
 
@@ -366,7 +402,11 @@ export function registerChatHandlers(io, socket) {
       const history = await loadRecentChatHistory(socket.roomId, 50);
       if (history.length === 0) {
         const fallback = fallbackChatHistory.get(socket.roomId) || [];
-        cb(fallback.slice(-50));
+        if (fallback.length > 0) {
+          cb(fallback.slice(-50));
+        } else {
+          cb([]);
+        }
         return;
       }
       cb(history);
@@ -375,6 +415,7 @@ export function registerChatHandlers(io, socket) {
         roomId: socket.roomId,
         userId: socket.user?.id,
         error: error.message,
+        stack: error.stack?.slice(0, 300),
       });
       const fallback = fallbackChatHistory.get(socket.roomId) || [];
       cb(fallback.slice(-50));
@@ -407,15 +448,22 @@ export function registerChatHandlers(io, socket) {
     socket.to(socket.roomId).emit('screen:stop', { from: socket.user.id });
   });
 
-  socket.on('disconnect', () => {
+  socket.on('disconnect', async () => {
     const roomId = socket.roomId;
     const userId = socket.user?.id != null ? String(socket.user.id) : null;
     if (!roomId || !userId) return;
+    const redis = getRedisSafe();
+    if (redis) {
+      try {
+        await redis.hdel(chatE2EEKeysKey(roomId), userId);
+      } catch {
+        // ignore
+      }
+    }
     const roomKeys = roomE2EEPublicKeys.get(roomId);
-    if (!roomKeys) return;
-    roomKeys.delete(userId);
-    if (roomKeys.size === 0) {
-      roomE2EEPublicKeys.delete(roomId);
+    if (roomKeys) {
+      roomKeys.delete(userId);
+      if (roomKeys.size === 0) roomE2EEPublicKeys.delete(roomId);
     }
   });
 }
