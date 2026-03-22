@@ -83,6 +83,26 @@ export async function getRoom(roomId) {
   return api.get(`/rooms/${roomId}`);
 }
 
+/** E2EE: Fetch peer public keys via REST (dedicated key API, survives socket flakiness). */
+export async function getChatE2EEKeys() {
+  return api.get('/chat/e2ee-keys');
+}
+
+/** Send chat message via REST (primary; socket is fallback). */
+export async function sendChatMessage(payload) {
+  return api.post('/chat/message', payload);
+}
+
+/** Load chat history via REST (persisted messages from DB). */
+export async function getChatHistory() {
+  return api.get('/chat/history');
+}
+
+/** Debug: room + message count (verify persistence). */
+export async function getChatDebug() {
+  return api.get('/chat/debug');
+}
+
 export async function updateRoomLayout(roomId, layout) {
   return api.patch(`/rooms/${roomId}/layout`, layout);
 }

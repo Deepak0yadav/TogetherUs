@@ -2,6 +2,11 @@ import { Router } from 'express';
 import pkg from 'jsonwebtoken';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
+import { query } from '../../db/client.js';
+import { getRoomIdForUser } from '../room/service.js';
+import { fetchE2EEKeysForRoom, processPersistAndBroadcastMessage, loadRecentChatHistory } from '../socket/chat-handlers.js';
+import { findUserById } from '../auth/service.js';
+import { getIO } from '../../socket.js';
 
 const { verify } = pkg;
 
@@ -49,6 +54,96 @@ function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'Invalid token' });
   }
 }
+
+/** Send chat message via REST. Persists to DB and broadcasts. */
+router.post('/message', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Not authenticated' });
+
+    const roomId = await getRoomIdForUser(userId);
+    if (!roomId) {
+      console.warn('[chat/message] no room for user', userId);
+      return res.status(400).json({ error: 'No room' });
+    }
+
+    const user = await findUserById(userId);
+    const userName = user?.name || user?.email?.split('@')[0] || 'Anon';
+
+    const payload = req.body || {};
+    if (!payload.encrypted && !payload.text && !payload.attachment && !payload.media) {
+      return res.status(400).json({ error: 'Empty message' });
+    }
+
+    const io = getIO?.() ?? null;
+    const result = await processPersistAndBroadcastMessage(io, roomId, userId, userName, payload);
+
+    if (result.error) {
+      console.error('[chat/message] persist failed', result.error);
+      return res.status(500).json({ error: result.error });
+    }
+    return res.json({ ok: true, id: result.msg.id, message: result.msg });
+  } catch (err) {
+    console.error('[chat/message] error', err?.message, err?.stack?.slice(0, 300));
+    return res.status(500).json({ error: err?.message || 'Failed to send message' });
+  }
+});
+
+/** Debug: verify room + message count (for diagnosing persistence). */
+router.get('/debug', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Not authenticated' });
+    const roomId = await getRoomIdForUser(userId);
+    if (!roomId) return res.json({ userId, roomId: null, totalCount: 0, hint: 'No room (not in couple or no room yet)' });
+    const { rows } = await query('SELECT COUNT(*)::int AS n FROM chat_messages WHERE room_id = $1', [roomId]);
+    const totalCount = rows[0]?.n ?? 0;
+    const history = await loadRecentChatHistory(roomId, 5);
+    return res.json({
+      userId,
+      roomId,
+      totalCount,
+      recentCount: history.length,
+      recent: history.map((m) => ({ id: m.id, ts: m.ts })),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message });
+  }
+});
+
+/** Load chat history via REST (persisted messages from DB). */
+router.get('/history', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Not authenticated' });
+
+    const roomId = await getRoomIdForUser(userId);
+    if (!roomId) return res.json([]);
+
+    const history = await loadRecentChatHistory(roomId, 50);
+    return res.json(history);
+  } catch (err) {
+    console.error('[chat/history] error', err?.message);
+    return res.status(500).json({ error: 'Failed to load history' });
+  }
+});
+
+/** E2EE: Fetch peer public keys via REST (WhatsApp-style dedicated key API). Survives socket flakiness. */
+router.get('/e2ee-keys', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Not authenticated' });
+
+    const roomId = await getRoomIdForUser(userId);
+    if (!roomId) return res.json({ keys: [] });
+
+    const keys = await fetchE2EEKeysForRoom(roomId, userId);
+    return res.json({ keys });
+  } catch (err) {
+    console.error('[chat/e2ee-keys] error', err?.message);
+    return res.status(500).json({ error: 'Failed to fetch keys' });
+  }
+});
 
 router.get('/giphy/search', requireAuth, async (req, res) => {
   try {

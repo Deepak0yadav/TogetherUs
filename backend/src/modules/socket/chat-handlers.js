@@ -6,6 +6,39 @@ import { getRedis, chatE2EEKeysKey } from '../../db/redis.js';
 const fallbackChatHistory = new Map();
 const roomE2EEPublicKeys = new Map(); // fallback when Redis unavailable
 
+export async function fetchE2EEKeysForRoom(roomId, currentUserId) {
+  const keys = [];
+  const currentId = String(currentUserId);
+
+  const redis = getRedisSafe();
+  if (redis) {
+    try {
+      const key = chatE2EEKeysKey(roomId);
+      const raw = await redis.hgetall(key);
+      let entries = [];
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        entries = Object.entries(raw);
+      } else if (Array.isArray(raw) && raw.length >= 2) {
+        for (let i = 0; i < raw.length - 1; i += 2) entries.push([raw[i], raw[i + 1]]);
+      }
+      for (const [userId, publicKey] of entries) {
+        if (userId && publicKey && userId !== currentId) keys.push({ userId, publicKey });
+      }
+    } catch {
+      // fall through to memory
+    }
+  }
+  if (keys.length === 0) {
+    const roomKeys = roomE2EEPublicKeys.get(roomId);
+    if (roomKeys) {
+      for (const [userId, publicKey] of roomKeys.entries()) {
+        if (userId !== currentId) keys.push({ userId, publicKey });
+      }
+    }
+  }
+  return keys;
+}
+
 function getRedisSafe() {
   try {
     return getRedis();
@@ -185,6 +218,59 @@ async function uploadImageAttachmentToCloudinary(attachment, roomId, userId) {
   }
 }
 
+/** Shared: process payload, persist to DB, broadcast. Used by socket and REST. */
+export async function processPersistAndBroadcastMessage(io, roomId, userId, userName, payload) {
+  const text = normalizeText(payload.text);
+  const attachment = normalizeAttachment(payload.attachment);
+  const media = normalizeMedia(payload.media);
+  const encrypted = normalizeEncryptedPayload(payload.encrypted);
+  if (!text && !attachment && !media && !encrypted) {
+    return { error: 'Empty payload' };
+  }
+
+  const encryptedHash = encrypted
+    ? `sha256:${createHash('sha256').update(`${encrypted.iv}:${encrypted.data}`).digest('hex')}`
+    : null;
+
+  const finalAttachment = await uploadImageAttachmentToCloudinary(attachment, roomId, userId);
+
+  const msg = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    userId,
+    userName: userName || 'Anon',
+    text: encrypted ? '' : text,
+    attachment: encrypted ? null : finalAttachment,
+    media: encrypted ? null : media,
+    messageHash: encrypted ? encryptedHash : null,
+    encrypted,
+    ts: Date.now(),
+  };
+
+  if (!fallbackChatHistory.has(roomId)) {
+    fallbackChatHistory.set(roomId, []);
+  }
+  const roomFallback = fallbackChatHistory.get(roomId);
+  roomFallback.push(msg);
+  if (roomFallback.length > MAX_FALLBACK_HISTORY) roomFallback.shift();
+
+  try {
+    await persistChatMessage(roomId, msg);
+    console.log('[chat] message persisted to DB', { roomId, messageId: msg.id });
+  } catch (error) {
+    console.error('[chat] failed to persist message', {
+      roomId,
+      userId,
+      messageId: msg.id,
+      error: error.message,
+      code: error.code,
+    });
+    return { error: 'Failed to save message', msg };
+  }
+
+  if (io) io.to(roomId).emit('chat:message', msg);
+  return { msg };
+}
+
 async function persistChatMessage(roomId, msg) {
   await query(
     `
@@ -223,7 +309,7 @@ async function persistChatMessage(roomId, msg) {
       msg.attachment?.mimeType || null,
       msg.attachment?.size || null,
       msg.attachment?.storage === 'cloudinary' ? msg.attachment?.dataUrl || null : null,
-      null,
+      msg.attachment?.storage === 'inline' ? msg.attachment?.dataUrl || null : null,
       msg.attachment?.storage || null,
       Boolean(msg.encrypted),
       msg.encrypted ? JSON.stringify(msg.encrypted) : null,
@@ -263,6 +349,8 @@ async function loadRecentChatHistory(roomId, limit = 50) {
 
   return rows.reverse().map(toSocketMessage);
 }
+
+export { loadRecentChatHistory };
 
 export function registerChatHandlers(io, socket) {
   socket.on('chat:e2ee:key', async ({ publicKey } = {}) => {
@@ -311,7 +399,7 @@ export function registerChatHandlers(io, socket) {
   });
 
   socket.on('chat:e2ee:keys', async (_, cb) => {
-    console.log('[chat/e2ee] keys request', {
+    console.log('[chat/e2ee] keys request (socket)', {
       socketId: socket.id,
       roomId: socket.roomId ?? '(none)',
       userId: socket.user?.id ?? '(none)',
@@ -324,45 +412,8 @@ export function registerChatHandlers(io, socket) {
       return;
     }
 
-    const currentUserId = String(socket.user.id);
-    const keys = [];
-    let source = 'none';
-
-    const redis = getRedisSafe();
-    if (redis) {
-      try {
-        const key = chatE2EEKeysKey(socket.roomId);
-        const raw = await redis.hgetall(key);
-        let entries = [];
-        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-          entries = Object.entries(raw);
-        } else if (Array.isArray(raw) && raw.length >= 2) {
-          for (let i = 0; i < raw.length - 1; i += 2) entries.push([raw[i], raw[i + 1]]);
-        }
-        console.log('[chat/e2ee] Redis hgetall', { roomId: socket.roomId, rawType: typeof raw, isArray: Array.isArray(raw), entriesCount: entries.length, userIds: entries.map(([u]) => u) });
-        for (const [userId, publicKey] of entries) {
-          if (userId && publicKey && userId !== currentUserId) {
-            keys.push({ userId, publicKey });
-          }
-        }
-        if (keys.length > 0) source = 'redis';
-      } catch (e) {
-        console.warn('[chat/e2ee] Redis keys fetch failed', e?.message);
-      }
-    } else {
-      console.warn('[chat/e2ee] Redis unavailable for keys fetch');
-    }
-    if (keys.length === 0) {
-      const roomKeys = roomE2EEPublicKeys.get(socket.roomId);
-      if (roomKeys) {
-        for (const [userId, publicKey] of roomKeys.entries()) {
-          if (userId !== currentUserId) keys.push({ userId, publicKey });
-        }
-        if (keys.length > 0) source = 'memory';
-      }
-      console.log('[chat/e2ee] memory fallback', { roomKeysSize: roomKeys?.size ?? 0, keysFromMemory: keys.length });
-    }
-    console.log('[chat/e2ee] keys response', { roomId: socket.roomId, currentUserId, count: keys.length, source, peerIds: keys.map((k) => k.userId) });
+    const keys = await fetchE2EEKeysForRoom(socket.roomId, socket.user.id);
+    console.log('[chat/e2ee] keys response (socket)', { roomId: socket.roomId, count: keys.length, peerIds: keys.map((k) => k.userId) });
     cb({ keys });
   });
 
@@ -372,68 +423,27 @@ export function registerChatHandlers(io, socket) {
       return;
     }
 
-    const text = normalizeText(payload.text);
-    const attachment = normalizeAttachment(payload.attachment);
-    const media = normalizeMedia(payload.media);
-    const encrypted = normalizeEncryptedPayload(payload.encrypted);
-    if (!text && !attachment && !media && !encrypted) {
-      console.warn('[chat] message rejected: empty payload');
+    const userName = socket.user.name || socket.user.email?.split('@')[0] || 'Anon';
+    const result = await processPersistAndBroadcastMessage(
+      io,
+      socket.roomId,
+      socket.user.id,
+      userName,
+      payload
+    );
+
+    if (result.error) {
+      socket.emit('chat:error', { message: result.error });
       return;
-    }
-
-    const encryptedHash = encrypted
-      ? `sha256:${createHash('sha256').update(`${encrypted.iv}:${encrypted.data}`).digest('hex')}`
-      : null;
-
-    const finalAttachment = await uploadImageAttachmentToCloudinary(attachment, socket.roomId, socket.user.id);
-
-    const msg = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      userId: socket.user.id,
-      userName: socket.user.name || socket.user.email?.split('@')[0] || 'Anon',
-      text: encrypted ? '' : text,
-      attachment: encrypted ? null : finalAttachment,
-      media: encrypted ? null : media,
-      messageHash: encrypted ? encryptedHash : null,
-      encrypted,
-      ts: Date.now(),
-    };
-
-    if (!fallbackChatHistory.has(socket.roomId)) {
-      fallbackChatHistory.set(socket.roomId, []);
-    }
-    const roomFallback = fallbackChatHistory.get(socket.roomId);
-    roomFallback.push(msg);
-    if (roomFallback.length > MAX_FALLBACK_HISTORY) roomFallback.shift();
-
-    try {
-      await persistChatMessage(socket.roomId, msg);
-      console.log('[chat] message persisted to DB', { roomId: socket.roomId, messageId: msg.id });
-    } catch (error) {
-      console.error('[chat] failed to persist message', {
-        roomId: socket.roomId,
-        userId: socket.user?.id,
-        messageId: msg.id,
-        error: error.message,
-        code: error.code,
-        detail: error.detail,
-      });
-      socket.emit('chat:error', { message: 'Failed to save message.' });
     }
 
     console.log('[chat] message sent', {
       socketId: socket.id,
       roomId: socket.roomId,
       userId: socket.user.id,
-      messageId: msg.id,
-      hasText: Boolean(msg.text),
-      hasAttachment: Boolean(msg.attachment),
-      hasMedia: Boolean(msg.media),
-      isEncrypted: Boolean(encrypted),
+      messageId: result.msg.id,
     });
-
-    io.to(socket.roomId).emit('chat:message', msg);
-    cb?.({ ok: true, id: msg.id });
+    cb?.({ ok: true, id: result.msg.id });
   });
 
   socket.on('chat:history', async (_, cb) => {
