@@ -19,6 +19,26 @@ export const PIP_EVENTS = {
   mediaState: 'pip:media-state',
 };
 
+function getMediaErrorMessage(kind, error) {
+  const label = kind === 'video' ? 'Camera' : 'Microphone';
+  const name = error?.name || 'UnknownError';
+
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    return `${label} permission is blocked. Allow access and try again.`;
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return `${label} not found on this device.`;
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return `${label} is busy in another app. Close the other app and try again.`;
+  }
+  if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
+    return `${label} could not start with the requested settings.`;
+  }
+
+  return error?.message || `${label} could not be started.`;
+}
+
 /**
  * Shared WebRTC hook used by PipVideoCall, GardenVideoCall, and ProximityVideo.
  *
@@ -41,6 +61,8 @@ export default function useWebRTC({
   const streamRef = useRef(null);
   const remoteStreamRef = useRef(null);
   const pendingOfferRef = useRef(null);
+  const pendingIceRef = useRef([]);
+  const senderRefs = useRef({ audio: null, video: null });
   const makingOfferRef = useRef(false);
   const negotiationDoneRef = useRef(false);
 
@@ -68,6 +90,33 @@ export default function useWebRTC({
     cbRefs.current = { onStreamReady, onMicStateChange, onCamStateChange };
   }, [onStreamReady, onMicStateChange, onCamStateChange]);
 
+  const clearRemoteStream = useCallback(() => {
+    remoteStreamRef.current = null;
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.srcObject = null;
+    }
+  }, []);
+
+  const ensureLocalStream = useCallback(() => {
+    if (!streamRef.current) {
+      streamRef.current = new MediaStream();
+    }
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = streamRef.current;
+    }
+    return streamRef.current;
+  }, []);
+
+  const flushPendingIceCandidates = useCallback(async () => {
+    const pc = pcRef.current;
+    if (!pc || !pc.remoteDescription) return;
+
+    const queuedCandidates = pendingIceRef.current.splice(0);
+    for (const candidate of queuedCandidates) {
+      await pc.addIceCandidate(new RTCIceCandidate(candidate));
+    }
+  }, []);
+
   const attachRemoteStream = useCallback((stream) => {
     const el = remoteVideoRef.current;
     if (!el || !stream) return;
@@ -87,16 +136,60 @@ export default function useWebRTC({
       attachRemoteStream(remoteStreamRef.current);
   });
 
+  const syncSenderTrack = useCallback(async (kind, track) => {
+    const sender = senderRefs.current[kind];
+    if (!sender) return;
+    await sender.replaceTrack(track || null);
+  }, []);
+
+  const attachLocalTrack = useCallback(async (kind, track) => {
+    if (!track) return null;
+
+    const stream = ensureLocalStream();
+    const existingTrack = kind === 'audio' ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0];
+    if (existingTrack && existingTrack.id !== track.id) {
+      stream.removeTrack(existingTrack);
+      existingTrack.stop();
+    }
+
+    if (!stream.getTracks().some((currentTrack) => currentTrack.id === track.id)) {
+      stream.addTrack(track);
+    }
+
+    await syncSenderTrack(kind, track);
+    return track;
+  }, [ensureLocalStream, syncSenderTrack]);
+
+  const acquireTrack = useCallback(async (kind) => {
+    const constraints = kind === 'video' ? { video: true } : { audio: true };
+    const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+    const track = kind === 'video' ? mediaStream.getVideoTracks()[0] : mediaStream.getAudioTracks()[0];
+
+    mediaStream.getTracks().forEach((streamTrack) => {
+      if (streamTrack !== track) {
+        streamTrack.stop();
+      }
+    });
+
+    return track || null;
+  }, []);
+
   const cleanup = useCallback(() => {
     pcRef.current?.close();
     pcRef.current = null;
     pendingOfferRef.current = null;
+    pendingIceRef.current = [];
+    senderRefs.current = { audio: null, video: null };
     makingOfferRef.current = false;
     negotiationDoneRef.current = false;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = null;
+    }
+    clearRemoteStream();
     setConnected(false);
-  }, []);
+  }, [clearRemoteStream]);
 
   /* ── Main WebRTC lifecycle ── */
   useEffect(() => {
@@ -118,6 +211,7 @@ export default function useWebRTC({
       }
 
       await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      await flushPendingIceCandidates();
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       socket.emit(ev.answer, { answer: pc.localDescription });
@@ -125,18 +219,47 @@ export default function useWebRTC({
 
     async function initCall() {
       try {
-        // Always request both video + audio; toggle via track.enabled
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        if (!mounted) { stream.getTracks().forEach((t) => t.stop()); return; }
+        const stream = ensureLocalStream();
+        const acquireFailures = [];
+        let aTrack = null;
+        let vTrack = null;
 
-        const aTrack = stream.getAudioTracks()[0];
-        const vTrack = stream.getVideoTracks()[0];
-        if (aTrack) aTrack.enabled = Boolean(initMic);
-        if (vTrack) vTrack.enabled = Boolean(initCam);
+        if (initMic) {
+          try {
+            aTrack = await acquireTrack('audio');
+            if (!mounted) {
+              aTrack?.stop();
+              return;
+            }
+            if (aTrack) {
+              aTrack.enabled = true;
+              await attachLocalTrack('audio', aTrack);
+            }
+          } catch (error) {
+            console.error('[useWebRTC] audio init error', error);
+            acquireFailures.push(getMediaErrorMessage('audio', error));
+          }
+        }
 
-        streamRef.current = stream;
-        const micState = aTrack?.enabled !== false;
-        const camState = vTrack?.enabled !== false;
+        if (initCam) {
+          try {
+            vTrack = await acquireTrack('video');
+            if (!mounted) {
+              vTrack?.stop();
+              return;
+            }
+            if (vTrack) {
+              vTrack.enabled = true;
+              await attachLocalTrack('video', vTrack);
+            }
+          } catch (error) {
+            console.error('[useWebRTC] video init error', error);
+            acquireFailures.push(getMediaErrorMessage('video', error));
+          }
+        }
+
+        const micState = Boolean(aTrack && aTrack.enabled !== false);
+        const camState = Boolean(vTrack && vTrack.enabled !== false);
         setMicOn(micState);
         setCamOn(camState);
         micOnRef.current = micState;
@@ -148,7 +271,11 @@ export default function useWebRTC({
 
         const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
         pcRef.current = pc;
-        stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+        senderRefs.current.audio = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
+        senderRefs.current.video = pc.addTransceiver('video', { direction: 'sendrecv' }).sender;
+        if (aTrack) await syncSenderTrack('audio', aTrack);
+        if (vTrack) await syncSenderTrack('video', vTrack);
+        setError(acquireFailures[0] || null);
 
         pc.onicecandidate = (e) => {
           if (e.candidate) socket.emit(ev.ice, { candidate: e.candidate });
@@ -222,16 +349,28 @@ export default function useWebRTC({
         const pc = pcRef.current;
         if (!pc || pc.signalingState === 'closed' || pc.signalingState !== 'have-local-offer') return;
         await pc.setRemoteDescription(new RTCSessionDescription(answer));
+        await flushPendingIceCandidates();
       } catch (e) { console.error('[useWebRTC] answer handler error', e); }
     };
     const onIce = async ({ candidate }) => {
       try {
         const pc = pcRef.current;
-        if (pc && candidate && pc.signalingState !== 'closed')
-          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        if (!candidate) return;
+        if (!pc || pc.signalingState === 'closed') return;
+        if (!pc.remoteDescription) {
+          pendingIceRef.current.push(candidate);
+          return;
+        }
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
       } catch (e) { console.error('[useWebRTC] ice handler error', e); }
     };
     const onHangup = () => {
+      pcRef.current?.close();
+      pcRef.current = null;
+      pendingOfferRef.current = null;
+      pendingIceRef.current = [];
+      negotiationDoneRef.current = false;
+      clearRemoteStream();
       setConnected(false);
       setRemoteMicOn(true);
       setRemoteCamOn(true);
@@ -259,57 +398,90 @@ export default function useWebRTC({
       cleanup();
       cbRefs.current.onStreamReady?.(null);
     };
-  }, [socket, cleanup, attachRemoteStream]);
+  }, [socket, cleanup, attachRemoteStream, clearRemoteStream, flushPendingIceCandidates]);
 
   /* ── Media controls ── */
-  const toggleMic = useCallback(() => {
-    const tracks = streamRef.current?.getAudioTracks() || [];
-    if (!tracks.length) return;
-    const next = !micOnRef.current;
-    tracks.forEach((t) => { t.enabled = next; });
-    pcRef.current?.getSenders?.().forEach((s) => {
-      if (s.track?.kind === 'audio') s.track.enabled = next;
-    });
-    setMicOn(next);
-    micOnRef.current = next;
-    cbRefs.current.onMicStateChange?.(next);
-    socketRef.current?.emit(eventsRef.current.mediaState, { micOn: next, camOn: camOnRef.current });
-  }, []);
-
-  const toggleCam = useCallback(() => {
-    const t = streamRef.current?.getVideoTracks()[0];
-    if (!t) return;
-    const next = !t.enabled;
-    t.enabled = next;
-    setCamOn(next);
-    camOnRef.current = next;
-    cbRefs.current.onCamStateChange?.(next);
-    socketRef.current?.emit(eventsRef.current.mediaState, { micOn: micOnRef.current, camOn: next });
-  }, []);
-
-  const setMicEnabled = useCallback((enabled) => {
+  const setMicEnabled = useCallback(async (enabled) => {
     const en = Boolean(enabled);
-    const tracks = streamRef.current?.getAudioTracks() || [];
-    tracks.forEach((t) => { t.enabled = en; });
-    pcRef.current?.getSenders?.().forEach((s) => {
-      if (s.track?.kind === 'audio') s.track.enabled = en;
-    });
-    setMicOn(en);
-    micOnRef.current = en;
-    cbRefs.current.onMicStateChange?.(en);
-    socketRef.current?.emit(eventsRef.current.mediaState, { micOn: en, camOn: camOnRef.current });
-  }, []);
+    let track = streamRef.current?.getAudioTracks?.()[0] || null;
 
-  const setCamEnabled = useCallback((enabled) => {
+    if (en && (!track || track.readyState === 'ended')) {
+      try {
+        track = await acquireTrack('audio');
+        if (track) {
+          track.enabled = true;
+          await attachLocalTrack('audio', track);
+        }
+        setError(null);
+      } catch (error) {
+        console.error('[useWebRTC] mic acquire error', error);
+        setError(getMediaErrorMessage('audio', error));
+        setMicOn(false);
+        micOnRef.current = false;
+        cbRefs.current.onMicStateChange?.(false);
+        socketRef.current?.emit(eventsRef.current.mediaState, { micOn: false, camOn: camOnRef.current });
+        return;
+      }
+    }
+
+    if (track) {
+      await attachLocalTrack('audio', track);
+      track.enabled = en;
+    }
+
+    setMicOn(en && Boolean(track));
+    micOnRef.current = en && Boolean(track);
+    cbRefs.current.onMicStateChange?.(en && Boolean(track));
+    socketRef.current?.emit(eventsRef.current.mediaState, {
+      micOn: en && Boolean(track),
+      camOn: camOnRef.current,
+    });
+  }, [acquireTrack, attachLocalTrack]);
+
+  const setCamEnabled = useCallback(async (enabled) => {
     const en = Boolean(enabled);
-    const t = streamRef.current?.getVideoTracks()[0];
-    if (!t) return;
-    t.enabled = en;
-    setCamOn(en);
-    camOnRef.current = en;
-    cbRefs.current.onCamStateChange?.(en);
-    socketRef.current?.emit(eventsRef.current.mediaState, { micOn: micOnRef.current, camOn: en });
-  }, []);
+    let track = streamRef.current?.getVideoTracks?.()[0] || null;
+
+    if (en && (!track || track.readyState === 'ended')) {
+      try {
+        track = await acquireTrack('video');
+        if (track) {
+          track.enabled = true;
+          await attachLocalTrack('video', track);
+        }
+        setError(null);
+      } catch (error) {
+        console.error('[useWebRTC] cam acquire error', error);
+        setError(getMediaErrorMessage('video', error));
+        setCamOn(false);
+        camOnRef.current = false;
+        cbRefs.current.onCamStateChange?.(false);
+        socketRef.current?.emit(eventsRef.current.mediaState, { micOn: micOnRef.current, camOn: false });
+        return;
+      }
+    }
+
+    if (track) {
+      await attachLocalTrack('video', track);
+      track.enabled = en;
+    }
+
+    setCamOn(en && Boolean(track));
+    camOnRef.current = en && Boolean(track);
+    cbRefs.current.onCamStateChange?.(en && Boolean(track));
+    socketRef.current?.emit(eventsRef.current.mediaState, {
+      micOn: micOnRef.current,
+      camOn: en && Boolean(track),
+    });
+  }, [acquireTrack, attachLocalTrack]);
+
+  const toggleMic = useCallback(async () => {
+    await setMicEnabled(!micOnRef.current);
+  }, [setMicEnabled]);
+
+  const toggleCam = useCallback(async () => {
+    await setCamEnabled(!camOnRef.current);
+  }, [setCamEnabled]);
 
   const hangup = useCallback(() => {
     socketRef.current?.emit(eventsRef.current.hangup);

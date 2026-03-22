@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useCallback } from "react";
 import Phaser from "phaser";
 import RoomScene from "./scenes/RoomScene";
 import { useAuthStore } from "../store/authStore";
@@ -31,7 +31,7 @@ const config = {
   physics: { default: "arcade" },
 };
 
-export default function Game({
+function GameComponent({
   roomId,
   layoutJson,
   socket,
@@ -277,3 +277,18 @@ export default function Game({
     />
   );
 }
+
+// Memoize Game component to prevent recreation when parent state changes
+// Custom comparison: Only recreate if roomId, socket, character, or layoutJson actually change
+const Game = React.memo(GameComponent, (prevProps, nextProps) => {
+  // Return true if props are equal (skip re-render), false to re-render
+  return (
+    prevProps.roomId === nextProps.roomId &&
+    prevProps.socket === nextProps.socket &&
+    prevProps.character?.gender === nextProps.character?.gender &&
+    prevProps.character?.palette === nextProps.character?.palette &&
+    prevProps.layoutJson === nextProps.layoutJson
+  );
+});
+
+export default Game;

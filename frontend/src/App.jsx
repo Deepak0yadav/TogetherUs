@@ -5,6 +5,7 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Apartment from './pages/Apartment';
+import { OverlayProvider } from './context/OverlayContext';
 
 function ProtectedRoute({ children }) {
   const user = useAuthStore((s) => s.user);
@@ -23,7 +24,9 @@ export default function App() {
           path="home"
           element={
             <ProtectedRoute>
-              <Apartment />
+              <OverlayProvider>
+                <Apartment />
+              </OverlayProvider>
             </ProtectedRoute>
           }
         />
