@@ -23,6 +23,7 @@ export default function Layout() {
     <div
       className="page-scroll"
       style={{
+        position: "relative",
         background: "linear-gradient(160deg, #1a0f1f, #2a0f2f, #1a0f1f)",
       }}>
       {/* ── Glass Nav Bar ── */}

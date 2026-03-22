@@ -74,9 +74,9 @@ export default function Login() {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      padding: '80px 16px 24px',
+      padding: '20px 16px',
       position: 'relative',
-      overflow: 'hidden',
+      overflowY: 'auto',
       backgroundColor: '#0F0C20',
     }}>
       <FloatingHearts count={12} />
@@ -118,8 +118,8 @@ export default function Login() {
         }
         .love-input-pixel {
           font-family: 'VT323', monospace;
-          font-size: 1.25rem;
-          padding: 12px 16px;
+          font-size: 1rem;
+          padding: 8px 12px;
           background: rgba(0,0,0,0.6);
           border: 2px solid #FFB3C6;
           color: white;
@@ -141,8 +141,8 @@ export default function Login() {
         style={{
           display: 'flex',
           width: '100%',
-          maxWidth: 860,
-          minHeight: 520,
+          maxWidth: 600,
+          minHeight: 'auto',
           overflow: 'hidden',
           position: 'relative',
           zIndex: 1,
@@ -179,24 +179,24 @@ export default function Login() {
         {/* Right: Form */}
         <div style={{
           flex: '1 1 55%',
-          padding: '48px 40px',
+          padding: '24px 20px',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'center',
         }}>
           {/* Logo */}
-          <div style={{ textAlign: 'center', marginBottom: 32 }}>
-            <span style={{ fontSize: 28 }}>💖</span>
+          <div style={{ textAlign: 'center', marginBottom: 24 }}>
+            <span style={{ fontSize: 24 }}>💖</span>
             <h2 style={{
               fontFamily: '"Press Start 2P", monospace',
-              fontSize: 18, 
+              fontSize: 16, 
               color: 'white',
-              margin: '16px 0 8px',
+              margin: '12px 0 8px',
               textShadow: '2px 2px 0 #FF4D6D'
             }}>
               Welcome Back
             </h2>
-            <p style={{ fontFamily: '"VT323", monospace', color: '#FFD1DC', fontSize: 20 }}>
+            <p style={{ fontFamily: '"VT323", monospace', color: '#FFD1DC', fontSize: 16 }}>
               Sign in to enter your shared space
             </p>
           </div>
@@ -215,9 +215,9 @@ export default function Login() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div>
-              <label style={{ fontFamily: '"VT323", monospace', color: '#FFC2D1', fontSize: 20, display: 'block', marginBottom: 6 }}>
+              <label style={{ fontFamily: '"VT323", monospace', color: '#FFC2D1', fontSize: 13, display: 'block', marginBottom: 4 }}>
                 Email
               </label>
               <input
@@ -232,7 +232,7 @@ export default function Login() {
               />
             </div>
             <div>
-              <label style={{ fontFamily: '"VT323", monospace', color: '#FFC2D1', fontSize: 20, display: 'block', marginBottom: 6 }}>
+              <label style={{ fontFamily: '"VT323", monospace', color: '#FFC2D1', fontSize: 13, display: 'block', marginBottom: 4 }}>
                 Password
               </label>
               <input
@@ -246,22 +246,22 @@ export default function Login() {
                 id="login-password"
               />
             </div>
-            <button type="submit" className="pixel-btn pixel-btn-primary" disabled={loading} id="login-submit" style={{ marginTop: 12, padding: '16px', fontSize: '12px' }}>
+            <button type="submit" className="pixel-btn pixel-btn-primary" disabled={loading} id="login-submit" style={{ marginTop: 8, padding: '10px', fontSize: '10px' }}>
               {loading ? 'WAIT...' : 'ENTER OUR WORLD'}
             </button>
           </form>
 
           {/* Divider */}
-          <div style={{ position: 'relative', margin: '24px 0', textAlign: 'center' }}>
+          <div style={{ position: 'relative', margin: '16px 0', textAlign: 'center' }}>
             <div style={{ height: 2, background: '#FF4D6D' }} />
             <span style={{
               position: 'absolute', top: '50%', left: '50%',
               transform: 'translate(-50%, -50%)',
               background: '#0a0a0a',
-              padding: '0 12px',
+              padding: '0 8px',
               fontFamily: '"VT323", monospace',
               color: '#FFD1DC',
-              fontSize: 18,
+              fontSize: 14,
             }}>OR</span>
           </div>
 
@@ -270,9 +270,9 @@ export default function Login() {
             onClick={handleGoogleLogin}
             disabled={googleLoading}
             className="pixel-btn pixel-btn-secondary"
-            style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, width: '100%', padding: '16px', fontSize: '10px' }}
+            style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', padding: '12px', fontSize: '10px' }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24">
+            <svg width="16" height="16" viewBox="0 0 24 24">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
               <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
               <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
@@ -281,7 +281,7 @@ export default function Login() {
             {googleLoading ? 'CONNECTING...' : 'CONTINUE WITH GOOGLE'}
           </button>
 
-          <p style={{ fontFamily: '"VT323", monospace', textAlign: 'center', marginTop: 24, color: '#FFD1DC', fontSize: 20 }}>
+          <p style={{ fontFamily: '"VT323", monospace', textAlign: 'center', marginTop: 16, color: '#FFD1DC', fontSize: 16 }}>
             No account?{' '}
             <Link to="/register" style={{ color: '#FF4D6D', textDecoration: 'none', fontWeight: 600 }}>
               Sign up free 💕
