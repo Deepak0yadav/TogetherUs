@@ -168,6 +168,8 @@ class OverlayErrorBoundary extends React.Component {
 export default function Apartment() {
   const [couple, setCouple] = useState(null);
   const [room, setRoom] = useState(null);
+  const [partner, setPartner] = useState(null);
+  const [partnerOnline, setPartnerOnline] = useState(false);
   const [spaceCode, setSpaceCode] = useState("");
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [loading, setLoading] = useState(true);
@@ -260,6 +262,36 @@ export default function Apartment() {
       setSocketConnected(true);
       joinRoomForRealtime();
     }
+
+    const onRoomPositions = (positions) => {
+      // Loop over positions to check if partner is online
+      let foundPartner = false;
+      for (const val of Object.values(positions)) {
+        try {
+          const parsed = typeof val === "string" ? JSON.parse(val) : val;
+          if (parsed && parsed.userId && parsed.userId !== user?.id) {
+            foundPartner = true;
+          }
+        } catch (err) {}
+      }
+      setPartnerOnline(foundPartner);
+    };
+
+    const onAvatarLeft = (data) => {
+      if (data && data.userId && data.userId !== user?.id) {
+        setPartnerOnline(false);
+      }
+    };
+
+    const onAvatarMove = (data) => {
+      if (data && data.userId && data.userId !== user?.id) {
+        setPartnerOnline(true);
+      }
+    };
+
+    sock.on("room:positions", onRoomPositions);
+    sock.on("avatar:left", onAvatarLeft);
+    sock.on("avatar:move", onAvatarMove);
 
     const clearDismissedZoneFeatureInSocketEffect = (zone = null) => {
       if (zone && dismissedZoneFeatureRef.current !== zone) return;
@@ -476,6 +508,9 @@ export default function Apartment() {
       sock.emit("room:leave");
       sock.off("connect", onConnect);
       sock.off("disconnect", onDisconnect);
+      sock.off("room:positions", onRoomPositions);
+      sock.off("avatar:left", onAvatarLeft);
+      sock.off("avatar:move", onAvatarMove);
       sock.off("music:open");
       sock.off("whiteboard:open");
       sock.off("whiteboard:close");
@@ -733,10 +768,12 @@ export default function Apartment() {
       const data = await getMyCouple();
       setCouple(data.couple);
       setRoom(data.room);
+      setPartner(data.partner || null);
       setSpaceCode(data.couple?.invite_code || "");
     } catch {
       setCouple(null);
       setRoom(null);
+      setPartner(null);
       setSpaceCode("");
     } finally {
       setLoading(false);
@@ -1029,6 +1066,8 @@ export default function Apartment() {
       <GameHUD
         spaceCode={spaceCode}
         roomName="Your Space"
+        partner={partner}
+        partnerOnline={partnerOnline}
         onCopyInvite={copyInvite}
         onChangeSpace={handleSwitchSpaceFromHUD}
         micOn={micOn}
