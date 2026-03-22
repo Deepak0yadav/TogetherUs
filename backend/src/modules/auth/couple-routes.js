@@ -154,11 +154,22 @@ router.get('/my', async (req, res) => {
        WHERE cm.user_id = $1`,
       [userId]
     );
-    if (!rows.length) return res.json({ couple: null, room: null });
+    if (!rows.length) return res.json({ couple: null, room: null, partner: null });
     const { couple_id, invite_code, room_id, layout_json } = rows[0];
+
+    const { rows: partnerRows } = await query(
+      `SELECT u.id, u.name, u.email 
+       FROM couple_members cm
+       JOIN users u ON u.id = cm.user_id
+       WHERE cm.couple_id = $1 AND cm.user_id != $2
+       LIMIT 1`,
+      [couple_id, userId]
+    );
+
     res.json({
       couple: { id: couple_id, invite_code },
       room: room_id ? { id: room_id, layout_json } : null,
+      partner: partnerRows.length ? partnerRows[0] : null,
     });
   } catch (e) {
     res.status(500).json({ error: e.message });

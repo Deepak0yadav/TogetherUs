@@ -118,6 +118,8 @@ function useDraggableBar() {
 export default function GameHUD({
   spaceCode,
   roomName,
+  partner,
+  partnerOnline,
   onCopyInvite,
   onChangeSpace,
   micOn,
@@ -270,7 +272,116 @@ export default function GameHUD({
         )}
 
         {/* Right: Settings + Profile */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 120, justifyContent: "flex-end" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 120, justifyContent: "flex-end" }}>
+
+          {/* Two-User Profile Pill */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              background: "rgba(20, 20, 30, 0.7)",
+              border: "1px solid rgba(255,255,255,0.08)",
+              borderRadius: 24,
+              padding: "4px 8px",
+              gap: 12,
+              boxShadow: "inset 0 1px 4px rgba(0,0,0,0.5)",
+              cursor: "default",
+            }}>
+            
+            {/* User 1 (Local) */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <div style={{ position: "relative" }}>
+                <div
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: "50%",
+                    background: "linear-gradient(135deg, #7c3aed, #14b8a6)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: "#fff",
+                    flexShrink: 0,
+                  }}>
+                  {displayName[0]?.toUpperCase()}
+                </div>
+                {/* Status Dot (Local always online) */}
+                <div style={{
+                  position: "absolute",
+                  bottom: -2,
+                  right: -2,
+                  width: 8,
+                  height: 8,
+                  borderRadius: "50%",
+                  background: "#22c55e",
+                  border: "2px solid #14141e",
+                }} />
+              </div>
+              <span
+                style={{
+                  color: "#fff",
+                  fontSize: 12,
+                  fontWeight: 500,
+                  maxWidth: 70,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}>
+                {displayName}
+              </span>
+            </div>
+
+            {/* Divider */}
+            <div style={{ width: 1, height: 16, background: "rgba(255,255,255,0.15)" }} />
+
+            {/* User 2 (Partner) */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <div style={{ position: "relative" }}>
+                <div
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: "50%",
+                    background: partner ? "linear-gradient(135deg, #ec4899, #f43f5e)" : "rgba(255,255,255,0.1)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: "#fff",
+                    flexShrink: 0,
+                  }}>
+                  {partner ? (partner.name || partner.email)?.[0]?.toUpperCase() : "?"}
+                </div>
+                {/* Status Dot (Partner) */}
+                <div style={{
+                  position: "absolute",
+                  bottom: -2,
+                  right: -2,
+                  width: 8,
+                  height: 8,
+                  borderRadius: "50%",
+                  background: partnerOnline ? "#22c55e" : "#ef4444",
+                  border: "2px solid #14141e",
+                }} />
+              </div>
+              <span
+                style={{
+                  color: partner ? "#fff" : "rgba(255,255,255,0.4)",
+                  fontSize: 12,
+                  fontWeight: 500,
+                  maxWidth: 70,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}>
+                {partner ? (partner.name || partner.email?.split("@")[0] || "Partner") : "Waiting"}
+              </span>
+            </div>
+          </div>
+
           <button
             onClick={onOpenSettings}
             title="Settings"
@@ -291,47 +402,6 @@ export default function GameHUD({
             onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.08)"}>
             <Settings size={15} />
           </button>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              background: "rgba(124,58,237,0.18)",
-              border: "1px solid rgba(124,58,237,0.35)",
-              borderRadius: 10,
-              padding: "4px 12px 4px 6px",
-              cursor: "default",
-            }}>
-            <div
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: "50%",
-                background: "linear-gradient(135deg, #7c3aed, #14b8a6)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: 13,
-                fontWeight: 700,
-                color: "#fff",
-                flexShrink: 0,
-              }}>
-              {displayName[0]?.toUpperCase()}
-            </div>
-            <span
-              style={{
-                color: "#e8e8f0",
-                fontSize: 12,
-                fontWeight: 500,
-                maxWidth: 90,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}>
-              {displayName}
-            </span>
-          </div>
 
           <button
             onClick={() => useAuthStore.getState().logout()}
