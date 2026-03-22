@@ -357,7 +357,7 @@ function renderMessageMedia(media) {
   );
 }
 
-export default function ChatPanel({ socket, open, onClose }) {
+export default function ChatPanel({ socket, socketConnected = false, open, onClose }) {
   const selfUserId = useAuthStore((s) => s.user?.id);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
@@ -671,12 +671,13 @@ export default function ChatPanel({ socket, open, onClose }) {
     if (open) inputRef.current?.focus();
   }, [open]);
 
-  // Retry key exchange when user opens chat (e.g. partner joined while chat was closed)
+  // Retry key exchange when socket connects or user opens chat (socketConnected is reactive from Apartment)
   useEffect(() => {
-    if (open && socket?.connected && peerPublicKeysRef.current.size === 0) {
+    if (socket && socketConnected && peerPublicKeysRef.current.size === 0) {
+      console.log("[chat/e2ee] retry: socket now connected");
       ensureE2EEKeys().catch(() => {});
     }
-  }, [open, socket?.connected]);
+  }, [socket, socketConnected, open]);
 
   useEffect(() => {
     if (!mediaPickerOpen) return undefined;
