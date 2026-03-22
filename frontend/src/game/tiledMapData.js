@@ -86,31 +86,43 @@ const SPAWN_ZONE_DEFINITIONS = {
   'girl bed': { id: 'girl-bed', gender: 'female' },
 };
 
+// Map: 65×51 tiles, 32×32 px each.
+// Indoor area: x=13–43, y=8–40. Outdoor: x=0–12.
+// Object positions from TMX objectgroup "Room":
+//   BOY BED  tile(14,9)  3×3   GIRL BED  tile(29,9) 3×3
+//   Games    tile(14,26) 3×3   Music     tile(22,27) 3×2
+//   Sitting  tile(32,22) 4×2   Watch     tile(17,34) 5×2   Study tile(34,32) 7×3
 export const TOGETHER_LAYOUT = {
-  spawn: { x: 46, y: 18 },
-  interiorBounds: { x1: 40, y1: 21, x2: 79, y2: 69 },
+  // Fallback spawn (outdoor, always walkable)
+  spawn: { x: 6, y: 20 },
   zones: [
-    { id: 'bedroom', x: 41, y: 23, width: 14, height: 10, label: 'BF Bedroom', color: 0xec4899 },
-    { id: 'bedroom', x: 55, y: 23, width: 18, height: 10, label: 'GF Bedroom', color: 0xf472b6 },
-    { id: 'kitchen', x: 40, y: 31, width: 13, height: 14, label: 'Kitchen', color: 0xf59e0b },
-    { id: 'garden', x: 56, y: 50, width: 15, height: 6, label: 'Garden', color: 0x22c55e },
-    { id: 'lounge', x: 43, y: 60, width: 12, height: 7, label: 'Movie Room', color: 0x8b5cf6 },
-    { id: 'office', x: 60, y: 60, width: 12, height: 7, label: 'Study Room', color: 0x14b8a6 },
+    // Upper indoor — bedrooms
+    { id: 'bedroom', x: 13, y: 8,  width: 18, height: 9,  label: "Boy's Bedroom",  color: 0xec4899 },
+    { id: 'bedroom', x: 31, y: 8,  width: 13, height: 9,  label: "Girl's Bedroom", color: 0xf472b6 },
+    // Mid indoor — activity rooms
+    { id: 'games',   x: 13, y: 17, width: 9,  height: 13, label: 'Games Room',     color: 0x6366f1 },
+    { id: 'music',   x: 22, y: 17, width: 10, height: 13, label: 'Music Room',     color: 0x8b5cf6 },
+    { id: 'garden',  x: 32, y: 17, width: 12, height: 13, label: 'Garden',         color: 0x22c55e },
+    // Lower indoor — movie + study
+    { id: 'lounge',  x: 13, y: 30, width: 19, height: 10, label: 'Movie Room',     color: 0xa855f7 },
+    { id: 'office',  x: 32, y: 30, width: 12, height: 10, label: 'Study Room',     color: 0x14b8a6 },
   ],
+  // BOY BED tiles: x=14–16, y=9–11  →  stand at y=12 to interact, snap into bed at y=10
+  // GIRL BED tiles: x=29–31, y=9–11 →  stand at y=12 to interact, snap into bed at y=10
   interactions: [
     {
       id: 'bed-left',
       interactionType: 'sleep',
       hintText: 'Press X to Sleep',
-      interactionZone: ['42,27', '43,27'],
-      snapPosition: [42, 26],
+      interactionZone: ['14,12', '15,12', '16,12'],
+      snapPosition: [15, 10],
     },
     {
       id: 'bed-right',
       interactionType: 'sleep',
       hintText: 'Press X to Sleep',
-      interactionZone: ['69,27', '70,27'],
-      snapPosition: [69, 26],
+      interactionZone: ['29,12', '30,12', '31,12'],
+      snapPosition: [30, 10],
     },
   ],
 };

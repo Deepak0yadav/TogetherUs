@@ -117,9 +117,21 @@ export class MovementController {
     const cur = this.getPlayerTile();
     const newX = x + vx;
     const newY = y + vy;
-    const gx = Math.floor(newX / tileSize);
-    const gy = Math.floor(newY / tileSize);
-    const targetOk = this.canMoveTo(gx, gy) && gx >= 0 && gx < mapWidth && gy >= 0 && gy < mapHeight;
+
+    // Foot-box collision: sprite origin is (0.5, 1) so player.y IS the feet position.
+    // Check only at the feet — no downward offset needed.
+    // hw = half-width of the foot contact area (~7 px for 32 px tiles).
+    const hw = Math.floor(tileSize * 0.22);
+
+    const tilePassable = (px, py) => {
+      const gx = Math.floor(px / tileSize);
+      const gy = Math.floor(py / tileSize);
+      return this.canMoveTo(gx, gy) && gx >= 0 && gx < mapWidth && gy >= 0 && gy < mapHeight;
+    };
+
+    const targetOk =
+      tilePassable(newX - hw, newY) &&
+      tilePassable(newX + hw, newY);
 
     let outX = x;
     let outY = y;
@@ -127,14 +139,14 @@ export class MovementController {
       outX = Phaser.Math.Clamp(newX, 0, mapWidth * tileSize - 1);
       outY = Phaser.Math.Clamp(newY, 0, mapHeight * tileSize - 1);
     } else {
-      const tryGx = Math.floor(newX / tileSize);
-      const tryGy = Math.floor(newY / tileSize);
-      const slideX = this.canMoveTo(tryGx, cur.gy) && tryGx >= 0 && tryGx < mapWidth;
-      const slideY = this.canMoveTo(cur.gx, tryGy) && tryGy >= 0 && tryGy < mapHeight;
-      if (slideX) outX = Phaser.Math.Clamp(newX, 0, mapWidth * tileSize - 1);
-      else outX = x;
-      if (slideY) outY = Phaser.Math.Clamp(newY, 0, mapHeight * tileSize - 1);
-      else outY = y;
+      const slideXOk =
+        tilePassable(newX - hw, y) &&
+        tilePassable(newX + hw, y);
+      const slideYOk =
+        tilePassable(x - hw, newY) &&
+        tilePassable(x + hw, newY);
+      if (slideXOk) outX = Phaser.Math.Clamp(newX, 0, mapWidth * tileSize - 1);
+      if (slideYOk) outY = Phaser.Math.Clamp(newY, 0, mapHeight * tileSize - 1);
     }
     this.player.x = outX;
     this.player.y = outY;

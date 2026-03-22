@@ -55,7 +55,12 @@ class RoomScene extends Phaser.Scene {
     preloadCharacterSprites(this);
     mapData.tilesets.forEach((tileset) => {
       if (tileset.imageUrl && !this.textures.exists(tileset.key)) {
-        this.load.image(tileset.key, tileset.imageUrl);
+        // Spritesheets let us create individual tile sprites (needed for
+        // per-tile depth sorting on the objects layer).
+        this.load.spritesheet(tileset.key, tileset.imageUrl, {
+          frameWidth: tileset.tileWidth,
+          frameHeight: tileset.tileHeight,
+        });
       }
     });
   }
@@ -351,7 +356,7 @@ class RoomScene extends Phaser.Scene {
       .map((ts) => ({ first: ts.firstgid, last: ts.lastgid }));
 
     this.layers = {};
-    const layerOrder = ['ground', 'floor', 'walls', 'objects', 'above_ground', 'LABEL'];
+    const layerOrder = ['ground', 'floor', 'walls', 'objects', 'Trunk', 'tree', 'LABEL'];
     layerOrder.forEach((layerName, index) => {
       const layerData = this.layerData.get(layerName);
       if (!layerData) return;
@@ -367,6 +372,113 @@ class RoomScene extends Phaser.Scene {
       layer.setDepth(index === layerOrder.length - 1 ? this.mapHeight * this.tileSize + 100 : index * 10);
       this.layers[layerName] = layer;
     });
+
+    // Hide the objects tilemap layer — visual rendering is handled by
+    // depth-sorted individual sprites created below. The hidden layer stays
+    // in memory so buildBlockedMap can still call getTileAt() on it.
+    if (this.layers['objects']) this.layers['objects'].setAlpha(0);
+    this._renderObjectSprites(validRanges);
+  }
+
+  // Render every objects-layer tile as its own sprite so we can assign each
+  // tile a depth value individually — this is Gather.town's Y-sort technique.
+  //
+  // The key rule: ALL tiles of a multi-tile object share the depth of the
+  // object's BASE tile (the bottommost tile in the column stack).
+  //
+  //  • Player south of the base (player.y > base depth) → player in FRONT ✓
+  //  • Player north of the base (player.y < base depth) → player BEHIND ✓
+  //
+  // Combined with bottom-row-only collision, the character walks physically
+  // behind tall objects (shelf canopy, planter leaves…) and is blocked only
+  // at the base tile — exactly like Gather.town.
+  _renderObjectSprites(validRanges) {
+    const layerData = this.layerData.get('objects');
+    if (!layerData) return;
+
+    const isFloorOrLabel = (id) =>
+      (id >= 1    && id <= 1024) ||
+      (id >= 9401 && id <= 11448) ||
+      (id >= 18505);
+
+    // Pass 1 — collect all solid object tiles and record their tile IDs.
+    const solidSet = new Set();
+    const solidTileIds = new Map(); // `x,y` -> tileIndex
+    for (let y = 0; y < this.mapHeight; y++) {
+      for (let x = 0; x < this.mapWidth; x++) {
+        const tileIndex = layerData.rows[y]?.[x] ?? 0;
+        if (!tileIndex) continue;
+        if (!validRanges.some((r) => tileIndex >= r.first && tileIndex <= r.last)) continue;
+        if (!isFloorOrLabel(tileIndex)) {
+          const key = `${x},${y}`;
+          solidSet.add(key);
+          solidTileIds.set(key, tileIndex);
+        }
+      }
+    }
+
+    // Returns the tileset name for a tile ID (used to detect object boundaries).
+    const getTsName = (id) => {
+      if (!id || id <= 0) return null;
+      const ts = this.mapData.tilesets.find((t) => t.imageUrl && t.firstgid <= id && t.lastgid >= id);
+      return ts?.name ?? null;
+    };
+
+    // Compute depth for tile at (x, y).
+    //
+    // The player's depth = player.y = feet position (tileSize/2 into the row).
+    // Object depth = baseY * tileSize (TOP edge of base tile row).
+    //
+    // This ensures:
+    //   player at same row as base  → player.y (baseY*ts + ts/2) > baseY*ts → IN FRONT ✓
+    //   player one row north of base → player.y ((baseY-1)*ts + ts/2) < baseY*ts → BEHIND ✓
+    //
+    // All tiles of the same object's vertical stack share the base depth (Gather.town Y-sort).
+    // The crawl STOPS when the tile below belongs to a DIFFERENT tileset — this prevents
+    // adjacent separate objects in the same column from merging into one wrong depth group.
+    const getDepth = (x, y) => {
+      if (!solidSet.has(`${x},${y}`)) return 1;
+      const id0 = solidTileIds.get(`${x},${y}`) ?? 0;
+      const ts0 = getTsName(id0);
+
+      // Crawl DOWN to find baseY of this object's stack.
+      // Going downward, tile IDs must strictly INCREASE.
+      // Stop at tileset boundary OR non-increasing IDs (separate adjacent objects).
+      let baseY = y;
+      let prevId = id0;
+      while (solidSet.has(`${x},${baseY + 1}`)) {
+        const nextId = solidTileIds.get(`${x},${baseY + 1}`) ?? 0;
+        const nextTs = getTsName(nextId);
+        if (ts0 !== nextTs || nextId <= prevId) break;
+        prevId = nextId;
+        baseY++;
+      }
+
+      return baseY * this.tileSize;
+    };
+
+    // Pass 2 — one sprite per tile with the correct depth.
+    for (let y = 0; y < this.mapHeight; y++) {
+      for (let x = 0; x < this.mapWidth; x++) {
+        const tileIndex = layerData.rows[y]?.[x] ?? 0;
+        if (!tileIndex) continue;
+        if (!validRanges.some((r) => tileIndex >= r.first && tileIndex <= r.last)) continue;
+
+        const ts = this.mapData.tilesets.find(
+          (t) => t.imageUrl && t.firstgid <= tileIndex && t.lastgid >= tileIndex
+        );
+        if (!ts) continue;
+
+        const sprite = this.add.sprite(
+          x * this.tileSize,
+          y * this.tileSize,
+          ts.key,
+          tileIndex - ts.firstgid
+        );
+        sprite.setOrigin(0, 0);
+        sprite.setDepth(getDepth(x, y));
+      }
+    }
   }
 
   buildInteractionObjects() {
@@ -384,27 +496,78 @@ class RoomScene extends Phaser.Scene {
 
   buildBlockedMap() {
     const blocked = Array(this.mapHeight).fill(null).map(() => Array(this.mapWidth).fill(false));
-    const markLayerBlocked = (layerName, bounds = null) => {
-      const layer = this.layerData.get(layerName);
+
+    // ── Tileset firstgid reference (from together-final.tmx) ─────────────────
+    // ground.tsx=1–1024      random.tsx=1025–2048    furniture.tsx=2049–2560
+    // open_tileset_2x=2561–9400  floors=9401–11448   house_inside=11449–11672
+    // open_tileset.old=11673–12242  movie=12243–12260  sofa=12261–12270
+    // wall1=12271   windows=12272–17391   garden=17392–18415
+    // movie_decor=18416–18428   study+gaming furniture=18429–18504
+    // labels (Alphabet, GamesLabel, VideoLabel…)=18505+
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // Read tile index from Phaser layer using getTileAt() — the Phaser-native API.
+    const collectBlocked = (layerName, shouldBlock) => {
+      const layer = this.layers[layerName];
       if (!layer) return;
-      for (let gy = 0; gy < layer.height; gy++) {
-        for (let gx = 0; gx < layer.width; gx++) {
-          if (!layer.rows[gy][gx]) continue;
-          if (
-            bounds &&
-            (gx < bounds.x1 || gx > bounds.x2 || gy < bounds.y1 || gy > bounds.y2)
-          ) {
-            continue;
-          }
-          blocked[gy][gx] = true;
+      for (let y = 0; y < this.mapHeight; y++) {
+        for (let x = 0; x < this.mapWidth; x++) {
+          const tile = layer.getTileAt(x, y);
+          if (!tile || tile.index <= 0) continue;
+          if (shouldBlock && !shouldBlock(tile.index)) continue;
+          blocked[y][x] = true;
         }
       }
     };
 
-    markLayerBlocked('walls');
-    markLayerBlocked('objects', TOGETHER_LAYOUT.interiorBounds);
-    markLayerBlocked('above_ground', TOGETHER_LAYOUT.interiorBounds);
+    // walls layer — trust ALL non-empty tiles as solid.
+    // The map designer places only wall/fence/boundary tiles on this layer.
+    collectBlocked('walls');
 
+    // objects layer — Gather.town bottom-row-only collision.
+    // Only the BASE tile of each vertical object stack blocks movement.
+    // Upper tiles are handled visually by _renderObjectSprites (they share the
+    // base tile's depth so the player correctly sorts in front/behind).
+    //
+    // NOT solid: ground.tsx (1-1024), floors.tsx (9401-11448), labels (18505+)
+    const isFloorOrLabel = (id) =>
+      (id >= 1    && id <= 1024)  ||
+      (id >= 9401 && id <= 11448) ||
+      (id >= 18505);
+
+    // Collect all solid object tiles and block them all.
+    const objLayer = this.layers['objects'];
+    const solidSet = new Set();
+    if (objLayer) {
+      for (let y = 0; y < this.mapHeight; y++) {
+        for (let x = 0; x < this.mapWidth; x++) {
+          const tile = objLayer.getTileAt(x, y);
+          if (tile && tile.index > 0 && !isFloorOrLabel(tile.index)) {
+            solidSet.add(`${x},${y}`);
+          }
+        }
+      }
+    }
+
+    // Block ALL solid object tiles.
+    // This prevents the character from entering objects from any direction
+    // (sides, top, or bottom). Visual depth sorting is handled independently
+    // by _renderObjectSprites which uses only the base-row depth per object.
+    for (const key of solidSet) {
+      const [x, y] = key.split(',').map(Number);
+      blocked[y][x] = true;
+    }
+
+    // Trunk layer — all tree-trunk tiles are solid.
+    collectBlocked('Trunk');
+
+    // tree layer — scan for solid objects placed here by the map designer
+    // (e.g. BookShelf at study room, window tiles at top boundary).
+    // Exclude canopy tilesets: ground.tsx (1-1024), random.tsx (1025-2048),
+    // open_tileset_2x (2561-9400) — those are visual-only canopy/outdoor tiles.
+    collectBlocked('tree', (id) => !(id >= 1 && id <= 2048) && !(id >= 2561 && id <= 9400));
+
+    // Unblock bed interaction zones so the player can stand there and interact.
     TOGETHER_LAYOUT.interactions.forEach((item) => {
       item.interactionZone.forEach((zoneKey) => {
         const [gx, gy] = zoneKey.split(',').map(Number);
@@ -414,8 +577,6 @@ class RoomScene extends Phaser.Scene {
       if (blocked[snapY]?.[snapX] != null) blocked[snapY][snapX] = false;
     });
 
-    const spawn = TOGETHER_LAYOUT.spawn;
-    if (blocked[spawn.y]?.[spawn.x] != null) blocked[spawn.y][spawn.x] = false;
     return blocked;
   }
 
@@ -478,16 +639,7 @@ class RoomScene extends Phaser.Scene {
 
   canMoveTo(gx, gy) {
     if (gx < 0 || gx >= this.mapWidth || gy < 0 || gy >= this.mapHeight) return false;
-    if (this.blocked[gy] && this.blocked[gy][gx]) return false;
-    // Block tiles occupied by remote avatars
-    if (this.remoteAvatars) {
-      for (const avatar of this.remoteAvatars.values()) {
-        const ax = Math.floor(avatar.x / this.tileSize);
-        const ay = Math.floor(avatar.y / this.tileSize);
-        if (ax === gx && ay === gy) return false;
-      }
-    }
-    return true;
+    return !(this.blocked[gy]?.[gx]);
   }
 
   getZoneAt(gx, gy) {
