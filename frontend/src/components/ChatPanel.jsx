@@ -558,9 +558,9 @@ export default function ChatPanel({ socket, open, onClose }) {
     };
   }
 
-  /* ── Socket listeners ──────────────────────────────────── */
+  /* ── Socket listeners: run even when chat is closed so we receive keys and messages ── */
   useEffect(() => {
-    if (!socket || !open) return;
+    if (!socket) return;
 
     let active = true;
 
@@ -608,6 +608,7 @@ export default function ChatPanel({ socket, open, onClose }) {
 
     fetchHistory();
     const retryId = setTimeout(fetchHistory, 800);
+    const retryKeysId = setTimeout(() => ensureE2EEKeys().catch(() => {}), 2000);
 
     const handler = (msg) => {
       decryptChatPayload(msg)
@@ -635,11 +636,12 @@ export default function ChatPanel({ socket, open, onClose }) {
     return () => {
       active = false;
       clearTimeout(retryId);
+      clearTimeout(retryKeysId);
       socket.off("connect", onConnect);
       socket.off("chat:e2ee:key", onE2EEKey);
       socket.off("chat:message", handler);
     };
-  }, [socket, open, selfUserId]);
+  }, [socket, selfUserId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -882,7 +884,7 @@ export default function ChatPanel({ socket, open, onClose }) {
         borderLeft: "1px solid rgba(255,255,255,0.08)",
         display: "flex",
         flexDirection: "column",
-        zIndex: 180,
+        zIndex: 900,
         boxShadow: "-20px 0 40px rgba(0,0,0,0.28)",
         transform: open ? "translateX(0)" : "translateX(100%)",
         opacity: open ? 1 : 0,
