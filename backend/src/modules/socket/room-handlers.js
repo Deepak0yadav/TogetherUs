@@ -1,5 +1,5 @@
 import { getRoomById, getCoupleMembers } from '../room/service.js';
-import { getRedis, roomPositionsKey } from '../../db/redis.js';
+import { getRedis, roomPositionsKey, focusStateKey } from '../../db/redis.js';
 import { getSharedPdfState } from './feature-handlers.js';
 
 function normalizeRoomKey(value) {
@@ -71,6 +71,18 @@ export function registerRoomHandlers(io, socket) {
         });
         socket.emit('pdf-uploaded', { roomId: normalizedRoomId, url: activePdf.url });
         socket.emit('pdf-change', { roomId: normalizedRoomId, page: activePdf.page || 1 });
+      }
+
+      // Send current focus state if active
+      const focusRaw = await redis.get(focusStateKey(roomId));
+      if (focusRaw) {
+        const focusState = JSON.parse(focusRaw);
+        console.log('[focus-debug][join] sending existing focus state to joining socket', {
+          socketId: socket.id,
+          roomId,
+          remaining: focusState.remaining,
+        });
+        socket.emit('focus:start', { remaining: focusState.remaining, total: focusState.total });
       }
 
       cb?.({ ok: true, positions });

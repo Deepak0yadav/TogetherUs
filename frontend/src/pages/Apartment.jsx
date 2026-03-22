@@ -158,20 +158,43 @@ export default function Apartment() {
       transports: ["websocket", "polling"],
     });
 
-    sock.on('zone:state', (data) => {
-      const myZone = user?.id ? data.membersInZone?.[user.id] : null;
-      const localUserIsInZone = myZone === data.zone;
+    const joinRoomForRealtime = () => {
+      const roomId = String(room.id);
+      console.log("[socket][apartment] room:join emit", {
+        roomId,
+        socketId: sock.id,
+        connected: sock.connected,
+      });
+      sock.emit("room:join", roomId, (res) => {
+        if (res?.error) {
+          console.error("[socket][apartment] room:join error", {
+            roomId,
+            socketId: sock.id,
+            error: res.error,
+          });
+          return;
+        }
+        console.log("[socket][apartment] room:join ack", {
+          roomId,
+          socketId: sock.id,
+          positionEntries: Object.keys(res?.positions || {}).length,
+        });
+      });
+    };
 
-      // Always track local user's zone regardless of whether it has a feature
-      if (localUserIsInZone) { localZoneRef.current = data.zone; setLocalZone(data.zone); }
+    sock.on("connect", joinRoomForRealtime);
+    sock.on("disconnect", (reason) => {
+      console.warn("[socket][apartment] disconnected", {
+        socketId: sock.id,
+        reason,
+      });
+    });
 
-      // Track when BOTH users are in the same zone
-      if (data.active && localUserIsInZone) {
-        activeZoneRef.current = data.zone;
-      } else if (!data.active && activeZoneRef.current === data.zone) {
-        activeZoneRef.current = null;
-      }
+    if (sock.connected) {
+      joinRoomForRealtime();
+    }
 
+    sock.on("zone:state", (data) => {
       const feature = AUTO_ZONE_FEATURES[data.zone];
       if (!feature) return; // no feature mapped for this zone — nothing to open/close
 
@@ -234,6 +257,19 @@ export default function Apartment() {
       setAiOpen(false);
       setStudyTool((current) => (current === "ai" ? null : current));
     });
+    sock.on("focus:open", () => {
+      setActiveFeature((current) => {
+        if (current?.feature === "study") return current;
+        return {
+          id: "study",
+          feature: "study",
+          name: "Study",
+          source: "socket",
+          zone: "office",
+        };
+      });
+      setStudyTool("focus");
+    });
     sock.on("pdf-uploaded", (payload) => {
       const normalizedPayloadRoomId = String(payload?.roomId ?? "").trim();
       const normalizedLocalRoomId = String(room.id ?? "").trim();
@@ -265,6 +301,24 @@ export default function Apartment() {
       setStudyTool("pdf");
     });
 
+    sock.on("focus:start", () => {
+      setActiveFeature((current) => {
+        if (current?.feature === "study") return current;
+        return {
+          id: "study",
+          feature: "study",
+          name: "Study",
+          source: "socket",
+          zone: "office",
+        };
+      });
+      setStudyTool("focus");
+    });
+
+    sock.on("focus:cancel", () => {
+      setStudyTool((current) => (current === "focus" ? null : current));
+    });
+
     sock.on("chat:message", (msg) => {
       // Don't show notification for own messages
       if (msg.userId === user?.id) return;
@@ -290,11 +344,16 @@ export default function Apartment() {
 
     return () => {
       sock.emit("room:leave");
+      sock.off("connect", joinRoomForRealtime);
+      sock.off("disconnect");
       sock.off("music:open");
       sock.off("whiteboard:open");
       sock.off("whiteboard:close");
       sock.off("ai:open");
       sock.off("ai:close");
+      sock.off("focus:open");
+      sock.off("focus:start");
+      sock.off("focus:cancel");
       sock.off("pdf-uploaded");
       sock.off("chat:message");
       sock.off("zone:state");
@@ -947,7 +1006,10 @@ export default function Apartment() {
                 </p>
                 <div style={{ display: "grid", gap: 10 }}>
                   <button
-                    onClick={() => setStudyTool("focus")}
+                    onClick={() => {
+                      setStudyTool("focus");
+                      socket?.emit("focus:open");
+                    }}
                     style={{
                       borderRadius: 10,
                       border: "1px solid rgba(20,184,166,0.45)",

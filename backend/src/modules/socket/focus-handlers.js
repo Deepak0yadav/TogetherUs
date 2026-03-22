@@ -4,6 +4,11 @@ import { query } from '../../db/client.js';
 const timers = new Map();
 
 export function registerFocusHandlers(io, socket) {
+  socket.on('focus:open', () => {
+    if (!socket.roomId) return;
+    io.to(socket.roomId).emit('focus:open');
+  });
+
   socket.on('focus:start', async ({ duration }) => {
     if (!socket.roomId) return;
     const roomId = socket.roomId;

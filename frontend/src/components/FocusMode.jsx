@@ -1,6 +1,8 @@
 import { useEffect, useState, useRef } from 'react';
 
 const DEFAULT_DURATION = 25 * 60;
+const TIMER_MUSIC_SRC = '/audio/together-us-music.mp3';
+const TIMES_UP_SOUND_SRC = '/audio/together-us-times-up-sound.mp3';
 const PRESETS = [
   { label: '15 min', value: 15 * 60 },
   { label: '25 min', value: 25 * 60 },
@@ -64,7 +66,142 @@ export default function FocusMode({ socket, roomId, onClose }) {
   const [started, setStarted] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [selectedDuration, setSelectedDuration] = useState(DEFAULT_DURATION);
+  const [customMinutes, setCustomMinutes] = useState('25');
+  const [soundReady, setSoundReady] = useState(false);
+  const [soundBlockedHint, setSoundBlockedHint] = useState(false);
+  const [musicEnabled, setMusicEnabled] = useState(true);
+  const [musicAvailable, setMusicAvailable] = useState(true);
+  const [timesUpSoundAvailable, setTimesUpSoundAvailable] = useState(true);
   const completedTimer = useRef(null);
+  const audioCtxRef = useRef(null);
+  const musicAudioRef = useRef(null);
+  const timesUpAudioRef = useRef(null);
+
+  async function ensureAudioReady() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return false;
+
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new Ctx();
+    }
+
+    if (audioCtxRef.current.state === 'suspended') {
+      try {
+        await audioCtxRef.current.resume();
+      } catch {
+        setSoundReady(false);
+        return false;
+      }
+    }
+
+    const ready = audioCtxRef.current.state === 'running';
+    setSoundReady(ready);
+    if (ready) setSoundBlockedHint(false);
+    return ready;
+  }
+
+  function ensureTimesUpAudio() {
+    if (timesUpAudioRef.current) return timesUpAudioRef.current;
+    const audio = new Audio(TIMES_UP_SOUND_SRC);
+    audio.preload = 'auto';
+    audio.addEventListener('canplaythrough', () => setTimesUpSoundAvailable(true));
+    audio.addEventListener('error', () => setTimesUpSoundAvailable(false));
+    timesUpAudioRef.current = audio;
+    return audio;
+  }
+
+  function stopTimesUpSound(reset = false) {
+    const audio = timesUpAudioRef.current;
+    if (!audio) return;
+    audio.pause();
+    if (reset) audio.currentTime = 0;
+  }
+
+  async function playCompletionRingtone() {
+    const ready = await ensureAudioReady();
+    if (!ready) {
+      setSoundBlockedHint(true);
+      return;
+    }
+
+    const audio = ensureTimesUpAudio();
+    try {
+      stopTimesUpSound(true);
+      await audio.play();
+      setTimesUpSoundAvailable(true);
+      setSoundBlockedHint(false);
+    } catch {
+      setSoundBlockedHint(true);
+    }
+  }
+
+  function ensureMusicAudio() {
+    if (musicAudioRef.current) return musicAudioRef.current;
+    const audio = new Audio(TIMER_MUSIC_SRC);
+    audio.loop = true;
+    audio.volume = 0.25;
+    audio.preload = 'auto';
+    audio.addEventListener('canplaythrough', () => setMusicAvailable(true));
+    audio.addEventListener('error', () => setMusicAvailable(false));
+    musicAudioRef.current = audio;
+    return audio;
+  }
+
+  async function startBackgroundMusic() {
+    if (!musicEnabled) return;
+    const ready = await ensureAudioReady();
+    if (!ready) {
+      setSoundBlockedHint(true);
+      return;
+    }
+
+    const audio = ensureMusicAudio();
+    try {
+      audio.currentTime = audio.currentTime || 0;
+      await audio.play();
+      setMusicAvailable(true);
+    } catch {
+      setSoundBlockedHint(true);
+    }
+  }
+
+  function stopBackgroundMusic(reset = false) {
+    const audio = musicAudioRef.current;
+    if (!audio) return;
+    audio.pause();
+    if (reset) audio.currentTime = 0;
+  }
+
+  useEffect(() => {
+    const unlock = () => { ensureAudioReady(); };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    window.addEventListener('touchstart', unlock);
+
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('touchstart', unlock);
+      stopBackgroundMusic(true);
+      musicAudioRef.current = null;
+      if (timesUpAudioRef.current) {
+        stopTimesUpSound(true);
+        timesUpAudioRef.current = null;
+      }
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (started && running && musicEnabled) {
+      startBackgroundMusic();
+      return;
+    }
+    stopBackgroundMusic(false);
+  }, [started, running, musicEnabled]);
 
   useEffect(() => {
     if (!socket) return;
@@ -86,10 +223,22 @@ export default function FocusMode({ socket, roomId, onClose }) {
     const onTick = ({ remaining: r }) => setRemaining(r);
     const onPause = ({ remaining: r }) => { setRemaining(r); setRunning(false); };
     const onResume = ({ remaining: r }) => { setRemaining(r); setRunning(true); };
-    const onCancel = () => { setRunning(false); setStarted(false); setRemaining(selectedDuration); setTotal(selectedDuration); };
+    const onCancel = () => {
+      setRunning(false);
+      setStarted(false);
+      setRemaining(selectedDuration);
+      setTotal(selectedDuration);
+      stopBackgroundMusic(true);
+      stopTimesUpSound(true);
+    };
     const onComplete = () => {
       setRunning(false); setStarted(false); setRemaining(0); setCompleted(true);
-      completedTimer.current = setTimeout(() => setCompleted(false), 5000);
+      stopBackgroundMusic(true);
+      playCompletionRingtone();
+      completedTimer.current = setTimeout(() => {
+        stopTimesUpSound(true);
+        setCompleted(false);
+      }, 5000);
     };
 
     socket.on('focus:start', onStart);
@@ -116,6 +265,17 @@ export default function FocusMode({ socket, roomId, onClose }) {
   function handleResume() { socket?.emit('focus:resume'); }
   function handleCancel() { socket?.emit('focus:cancel'); }
 
+  function applyCustomDuration() {
+    const parsed = Number(customMinutes);
+    if (!Number.isFinite(parsed)) return;
+    const minutes = Math.min(Math.max(Math.floor(parsed), 1), 120);
+    const seconds = minutes * 60;
+    setCustomMinutes(String(minutes));
+    setSelectedDuration(seconds);
+    setRemaining(seconds);
+    setTotal(seconds);
+  }
+
   const btnBase = {
     border: 'none', borderRadius: 10, padding: '10px 24px', fontWeight: 600,
     cursor: 'pointer', fontSize: 14, transition: 'all 0.2s',
@@ -134,6 +294,89 @@ export default function FocusMode({ socket, roomId, onClose }) {
           }}>✕</button>
         </div>
 
+        {!soundReady && (
+          <div style={{ marginBottom: 12 }}>
+            <button
+              onClick={() => ensureAudioReady()}
+              style={{
+                ...btnBase,
+                padding: '8px 12px',
+                fontSize: 12,
+                background: 'rgba(56,189,248,0.16)',
+                color: '#67e8f9',
+                border: '1px solid rgba(56,189,248,0.4)',
+              }}
+            >
+              Enable Timer Sound
+            </button>
+          </div>
+        )}
+
+        {soundBlockedHint && (
+          <div style={{
+            marginBottom: 12,
+            borderRadius: 8,
+            padding: '8px 10px',
+            fontSize: 12,
+            color: '#fbbf24',
+            border: '1px solid rgba(245,158,11,0.35)',
+            background: 'rgba(245,158,11,0.1)',
+          }}>
+            Sound was blocked by browser. Click Enable Timer Sound once.
+          </div>
+        )}
+
+        <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'center' }}>
+          <button
+            onClick={() => {
+              setMusicEnabled((prev) => {
+                const next = !prev;
+                if (!next) stopBackgroundMusic(false);
+                if (next && started && running) startBackgroundMusic();
+                return next;
+              });
+            }}
+            style={{
+              ...btnBase,
+              padding: '8px 12px',
+              fontSize: 12,
+              background: musicEnabled ? 'rgba(20,184,166,0.18)' : 'rgba(255,255,255,0.08)',
+              color: musicEnabled ? '#5eead4' : '#9ca3af',
+              border: `1px solid ${musicEnabled ? 'rgba(20,184,166,0.35)' : 'rgba(255,255,255,0.2)'}`,
+            }}
+          >
+            {musicEnabled ? 'Timer Music: On' : 'Timer Music: Off'}
+          </button>
+        </div>
+
+        {!musicAvailable && (
+          <div style={{
+            marginBottom: 12,
+            borderRadius: 8,
+            padding: '8px 10px',
+            fontSize: 12,
+            color: '#fca5a5',
+            border: '1px solid rgba(239,68,68,0.35)',
+            background: 'rgba(239,68,68,0.1)',
+          }}>
+            Music file not found. Add your file at: {TIMER_MUSIC_SRC}
+          </div>
+        )}
+
+        {!timesUpSoundAvailable && (
+          <div style={{
+            marginBottom: 12,
+            borderRadius: 8,
+            padding: '8px 10px',
+            fontSize: 12,
+            color: '#fca5a5',
+            border: '1px solid rgba(239,68,68,0.35)',
+            background: 'rgba(239,68,68,0.1)',
+          }}>
+            Timer end sound file not found. Add your file at: {TIMES_UP_SOUND_SRC}
+          </div>
+        )}
+
         {completed && (
           <div style={{
             background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.4)',
@@ -147,21 +390,63 @@ export default function FocusMode({ socket, roomId, onClose }) {
         <TimerRing remaining={started ? remaining : selectedDuration} total={started ? total : selectedDuration} />
 
         {!started && !completed && (
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 20 }}>
-            {PRESETS.map((p) => (
+          <div style={{ marginBottom: 20 }}>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 10 }}>
+              {PRESETS.map((p) => (
+                <button
+                  key={p.value}
+                  onClick={() => {
+                    setCustomMinutes(String(Math.round(p.value / 60)));
+                    setSelectedDuration(p.value);
+                    setRemaining(p.value);
+                    setTotal(p.value);
+                  }}
+                  style={{
+                    ...btnBase,
+                    padding: '6px 14px',
+                    fontSize: 12,
+                    background: selectedDuration === p.value ? 'rgba(20,184,166,0.25)' : 'rgba(255,255,255,0.06)',
+                    color: selectedDuration === p.value ? '#14b8a6' : '#9ca3af',
+                    border: `1px solid ${selectedDuration === p.value ? 'rgba(20,184,166,0.4)' : 'rgba(255,255,255,0.1)'}`,
+                  }}
+                >{p.label}</button>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center' }}>
+              <input
+                type="number"
+                min={1}
+                max={120}
+                value={customMinutes}
+                onChange={(e) => setCustomMinutes(e.target.value)}
+                onBlur={applyCustomDuration}
+                style={{
+                  width: 96,
+                  borderRadius: 8,
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  background: 'rgba(255,255,255,0.06)',
+                  color: '#e8e8f0',
+                  padding: '8px 10px',
+                  fontSize: 13,
+                  outline: 'none',
+                }}
+              />
+              <span style={{ color: '#9ca3af', fontSize: 12 }}>minutes</span>
               <button
-                key={p.value}
-                onClick={() => { setSelectedDuration(p.value); setRemaining(p.value); setTotal(p.value); }}
+                onClick={applyCustomDuration}
                 style={{
                   ...btnBase,
-                  padding: '6px 14px',
+                  padding: '8px 12px',
                   fontSize: 12,
-                  background: selectedDuration === p.value ? 'rgba(20,184,166,0.25)' : 'rgba(255,255,255,0.06)',
-                  color: selectedDuration === p.value ? '#14b8a6' : '#9ca3af',
-                  border: `1px solid ${selectedDuration === p.value ? 'rgba(20,184,166,0.4)' : 'rgba(255,255,255,0.1)'}`,
+                  background: 'rgba(20,184,166,0.18)',
+                  color: '#5eead4',
+                  border: '1px solid rgba(20,184,166,0.35)',
                 }}
-              >{p.label}</button>
-            ))}
+              >
+                Set Custom
+              </button>
+            </div>
           </div>
         )}
 

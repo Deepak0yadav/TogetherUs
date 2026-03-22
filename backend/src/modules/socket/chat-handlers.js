@@ -70,13 +70,28 @@ function normalizeMedia(media) {
 }
 
 export function registerChatHandlers(io, socket) {
-  socket.on('chat:message', (payload = {}) => {
-    if (!socket.roomId) return;
+  socket.on('chat:message', (payload = {}, cb) => {
+    if (!socket.roomId) {
+      console.warn('[chat] message dropped: user not in room', {
+        socketId: socket.id,
+        userId: socket.user?.id,
+      });
+      cb?.({ ok: false, error: 'Not in room' });
+      return;
+    }
 
     const text = normalizeText(payload.text);
     const attachment = normalizeAttachment(payload.attachment);
     const media = normalizeMedia(payload.media);
-    if (!text && !attachment && !media) return;
+    if (!text && !attachment && !media) {
+      console.warn('[chat] message dropped: empty payload', {
+        socketId: socket.id,
+        userId: socket.user?.id,
+        roomId: socket.roomId,
+      });
+      cb?.({ ok: false, error: 'Message is empty or invalid' });
+      return;
+    }
 
     const msg = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -104,6 +119,7 @@ export function registerChatHandlers(io, socket) {
     });
 
     io.to(socket.roomId).emit('chat:message', msg);
+    cb?.({ ok: true, id: msg.id });
   });
 
   socket.on('chat:history', (_, cb) => {
