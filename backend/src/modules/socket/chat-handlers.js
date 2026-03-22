@@ -266,9 +266,22 @@ async function loadRecentChatHistory(roomId, limit = 50) {
 
 export function registerChatHandlers(io, socket) {
   socket.on('chat:e2ee:key', async ({ publicKey } = {}) => {
-    if (!socket.roomId || !socket.user?.id) return;
+    console.log('[chat/e2ee] key received', {
+      socketId: socket.id,
+      roomId: socket.roomId ?? '(none)',
+      userId: socket.user?.id ?? '(none)',
+      hasPublicKey: Boolean(publicKey),
+      keyLen: typeof publicKey === 'string' ? publicKey.length : 0,
+    });
+    if (!socket.roomId || !socket.user?.id) {
+      console.warn('[chat/e2ee] key rejected: no roomId or userId', { roomId: socket.roomId, userId: socket.user?.id });
+      return;
+    }
     const normalized = typeof publicKey === 'string' ? publicKey.trim() : '';
-    if (!normalized || normalized.length > 4096) return;
+    if (!normalized || normalized.length > 4096) {
+      console.warn('[chat/e2ee] key rejected: invalid or too long', { len: normalized?.length });
+      return;
+    }
 
     const userId = String(socket.user.id);
     const key = chatE2EEKeysKey(socket.roomId);
@@ -276,10 +289,13 @@ export function registerChatHandlers(io, socket) {
     if (redis) {
       try {
         await redis.hset(key, userId, normalized);
-        await redis.expire(key, 86400); // 24h TTL
+        await redis.expire(key, 86400);
+        console.log('[chat/e2ee] key stored in Redis', { roomId: socket.roomId, userId });
       } catch (e) {
-        console.warn('[chat] redis e2ee key store failed, using memory:', e?.message);
+        console.warn('[chat/e2ee] Redis store failed, using memory', e?.message);
       }
+    } else {
+      console.warn('[chat/e2ee] Redis unavailable, using memory only');
     }
     if (!roomE2EEPublicKeys.has(socket.roomId)) {
       roomE2EEPublicKeys.set(socket.roomId, new Map());
@@ -291,33 +307,50 @@ export function registerChatHandlers(io, socket) {
       userId,
       publicKey: normalized,
     });
+    console.log('[chat/e2ee] key broadcast to room', { roomId: socket.roomId, userId });
   });
 
   socket.on('chat:e2ee:keys', async (_, cb) => {
+    console.log('[chat/e2ee] keys request', {
+      socketId: socket.id,
+      roomId: socket.roomId ?? '(none)',
+      userId: socket.user?.id ?? '(none)',
+      hasCb: typeof cb === 'function',
+    });
     if (typeof cb !== 'function') return;
     if (!socket.roomId || !socket.user?.id) {
+      console.warn('[chat/e2ee] keys rejected: no roomId or userId');
       cb({ keys: [] });
       return;
     }
 
     const currentUserId = String(socket.user.id);
     const keys = [];
+    let source = 'none';
 
     const redis = getRedisSafe();
     if (redis) {
       try {
         const key = chatE2EEKeysKey(socket.roomId);
         const raw = await redis.hgetall(key);
-        if (raw && typeof raw === 'object') {
-          for (const [userId, publicKey] of Object.entries(raw)) {
-            if (userId && publicKey && userId !== currentUserId) {
-              keys.push({ userId, publicKey });
-            }
+        let entries = [];
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+          entries = Object.entries(raw);
+        } else if (Array.isArray(raw) && raw.length >= 2) {
+          for (let i = 0; i < raw.length - 1; i += 2) entries.push([raw[i], raw[i + 1]]);
+        }
+        console.log('[chat/e2ee] Redis hgetall', { roomId: socket.roomId, rawType: typeof raw, isArray: Array.isArray(raw), entriesCount: entries.length, userIds: entries.map(([u]) => u) });
+        for (const [userId, publicKey] of entries) {
+          if (userId && publicKey && userId !== currentUserId) {
+            keys.push({ userId, publicKey });
           }
         }
+        if (keys.length > 0) source = 'redis';
       } catch (e) {
-        console.warn('[chat] redis e2ee keys fetch failed, trying memory:', e?.message);
+        console.warn('[chat/e2ee] Redis keys fetch failed', e?.message);
       }
+    } else {
+      console.warn('[chat/e2ee] Redis unavailable for keys fetch');
     }
     if (keys.length === 0) {
       const roomKeys = roomE2EEPublicKeys.get(socket.roomId);
@@ -325,8 +358,11 @@ export function registerChatHandlers(io, socket) {
         for (const [userId, publicKey] of roomKeys.entries()) {
           if (userId !== currentUserId) keys.push({ userId, publicKey });
         }
+        if (keys.length > 0) source = 'memory';
       }
+      console.log('[chat/e2ee] memory fallback', { roomKeysSize: roomKeys?.size ?? 0, keysFromMemory: keys.length });
     }
+    console.log('[chat/e2ee] keys response', { roomId: socket.roomId, currentUserId, count: keys.length, source, peerIds: keys.map((k) => k.userId) });
     cb({ keys });
   });
 
