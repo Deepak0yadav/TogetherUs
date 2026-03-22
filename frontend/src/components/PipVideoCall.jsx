@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-
-const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
+import useWebRTC, { PIP_EVENTS } from '../hooks/useWebRTC';
 
 // Top: 56px = below the HUD top bar (48px) + 8px gap
 const TOP = 56;
@@ -70,216 +69,43 @@ export default function PipVideoCall({
   partnerName = 'Partner',
   mediaPlaying = false,
 }) {
-  const localVideoRef  = useRef(null);
-  const remoteVideoRef = useRef(null);
-  const pcRef          = useRef(null);
-  const streamRef      = useRef(null);
-  const remoteStreamRef = useRef(null);
-  const pendingOfferRef = useRef(null);
-  const makingOfferRef = useRef(false);
-
-  const [connected,  setConnected]  = useState(false);
-  const [micOn,      setMicOn]      = useState(true);
-  const [camOn,      setCamOn]      = useState(true);
-  const [minimized,  setMinimized]  = useState(false);
-  const [remoteMicOn, setRemoteMicOn] = useState(true);
-  const [remoteCamOn, setRemoteCamOn] = useState(true);
-
-  const [posLeft, onDragLeft] = useDraggable(false);
-  const [posRight, onDragRight] = useDraggable(true);
-  const mediaPlayingRef = useRef(mediaPlaying);
-  mediaPlayingRef.current = mediaPlaying;
-
-  const attachRemoteStream = useCallback((stream) => {
-    const videoEl = remoteVideoRef.current;
-    if (!videoEl || !stream) return;
-
-    videoEl.srcObject = stream;
-    videoEl.volume = mediaPlayingRef.current ? 0.35 : 1;
-
-    const tryPlay = () => {
-      videoEl.play?.().catch(() => {
-      });
-    };
-
-    videoEl.onloadedmetadata = tryPlay;
-    videoEl.oncanplay = tryPlay;
-    requestAnimationFrame(tryPlay);
-
-    stream.getTracks().forEach((track) => {
-      track.onunmute = tryPlay;
-    });
-  }, []);
-
-  // Re-attach streams on every render (handles video element remounts)
-  useEffect(() => {
-    if (localVideoRef.current && streamRef.current)
-      localVideoRef.current.srcObject = streamRef.current;
-    if (remoteVideoRef.current && remoteStreamRef.current)
-      attachRemoteStream(remoteStreamRef.current);
+  const {
+    localVideoRef,
+    remoteVideoRef,
+    streamRef,
+    connected,
+    micOn,
+    camOn,
+    remoteMicOn,
+    remoteCamOn,
+    toggleMic,
+    toggleCam,
+    hangup,
+  } = useWebRTC({
+    socket,
+    events: PIP_EVENTS,
   });
 
-  const cleanup = useCallback(() => {
-    pcRef.current?.close();
-    pcRef.current = null;
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    setConnected(false);
-  }, []);
+  const [minimized, setMinimized] = useState(false);
+  const [posLeft, onDragLeft] = useDraggable(false);
+  const [posRight, onDragRight] = useDraggable(true);
 
-  useEffect(() => {
-    if (!socket) return;
-    let mounted = true;
-
-    const acceptOffer = async (offer) => {
-      const pc = pcRef.current;
-      if (!pc) {
-        pendingOfferRef.current = offer;
-        return;
-      }
-
-      const offerCollision = makingOfferRef.current || pc.signalingState !== 'stable';
-      if (offerCollision) {
-        try {
-          await pc.setLocalDescription({ type: 'rollback' });
-        } catch (_rollbackError) {
-          return;
-        }
-      }
-
-      await pc.setRemoteDescription(new RTCSessionDescription(offer));
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      socket.emit('pip:answer', { answer: pc.localDescription });
-    };
-
-    async function initCall() {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        if (!mounted) { stream.getTracks().forEach((t) => t.stop()); return; }
-        streamRef.current = stream;
-        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-
-        const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-        pcRef.current = pc;
-        stream.getTracks().forEach((t) => pc.addTrack(t, stream));
-
-        pc.onicecandidate = (e) => {
-          if (e.candidate) socket.emit('pip:ice', { candidate: e.candidate });
-        };
-        pc.ontrack = (e) => {
-          if (e.streams[0]) {
-            remoteStreamRef.current = e.streams[0];
-            attachRemoteStream(e.streams[0]);
-            setConnected(true);
-          }
-        };
-        pc.onconnectionstatechange = () => {
-          if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')
-            setConnected(false);
-        };
-
-        if (pendingOfferRef.current) {
-          const queuedOffer = pendingOfferRef.current;
-          pendingOfferRef.current = null;
-          await acceptOffer(queuedOffer);
-          return;
-        }
-
-        makingOfferRef.current = true;
-        try {
-          // keep a small delay to reduce simultaneous offers under normal startup
-          await new Promise((r) => setTimeout(r, 250));
-          if (!mounted || !pcRef.current) return;
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          socket.emit('pip:offer', { offer: pc.localDescription });
-        } finally {
-          makingOfferRef.current = false;
-        }
-      } catch (e) {
-        console.error('[PipVideoCall] initCall', e);
-      }
-    }
-
-    const onOffer = async ({ offer }) => {
-      try {
-        await acceptOffer(offer);
-      } catch (e) { console.error('[PipVideoCall] answer', e); }
-    };
-    const onAnswer = async ({ answer }) => {
-      try {
-        if (pcRef.current && pcRef.current.signalingState === 'have-local-offer') {
-          await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer));
-        }
-      } catch (e) { console.error('[PipVideoCall] setRemote', e); }
-    };
-    const onIce = async ({ candidate }) => {
-      try {
-        if (pcRef.current && candidate)
-          await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
-      } catch (e) { console.error('[PipVideoCall] ice', e); }
-    };
-    const onHangup = () => { setConnected(false); setRemoteMicOn(true); setRemoteCamOn(true); };
-    const onRemoteMediaState = ({ micOn: rMic, camOn: rCam }) => {
-      if (typeof rMic === 'boolean') setRemoteMicOn(rMic);
-      if (typeof rCam === 'boolean') setRemoteCamOn(rCam);
-    };
-
-    socket.on('pip:offer',  onOffer);
-    socket.on('pip:answer', onAnswer);
-    socket.on('pip:ice',    onIce);
-    socket.on('pip:hangup', onHangup);
-    socket.on('pip:media-state', onRemoteMediaState);
-    initCall();
-
-    return () => {
-      mounted = false;
-      pendingOfferRef.current = null;
-      makingOfferRef.current = false;
-      socket.off('pip:offer',  onOffer);
-      socket.off('pip:answer', onAnswer);
-      socket.off('pip:ice',    onIce);
-      socket.off('pip:hangup', onHangup);
-      socket.off('pip:media-state', onRemoteMediaState);
-      socket.emit('pip:hangup');
-      cleanup();
-    };
-  }, [socket, cleanup, attachRemoteStream]);
-
-  // When media (video/music/game) is playing: mute mic to avoid sending media audio to partner,
-  // and lower remote volume so media audio is clear while partner remains audible
+  // Auto-mute mic when media (movie/music/game) is playing
   const effectiveMicOn = mediaPlaying ? false : micOn;
   useEffect(() => {
     const t = streamRef.current?.getAudioTracks()[0];
     if (t) t.enabled = effectiveMicOn;
-  }, [effectiveMicOn]);
+  }, [effectiveMicOn, streamRef]);
 
+  // Lower remote volume while media is playing
   useEffect(() => {
     const el = remoteVideoRef.current;
     if (el) el.volume = mediaPlaying ? 0.35 : 1;
-  }, [mediaPlaying]);
+  });
 
   function handleClose() {
-    socket?.emit('pip:hangup');
-    cleanup();
+    hangup();
     onClose?.();
-  }
-  function toggleMic() {
-    const t = streamRef.current?.getAudioTracks()[0];
-    if (t) {
-      t.enabled = !t.enabled;
-      setMicOn(t.enabled);
-      socket?.emit('pip:media-state', { micOn: t.enabled, camOn });
-    }
-  }
-  function toggleCam() {
-    const t = streamRef.current?.getVideoTracks()[0];
-    if (t) {
-      t.enabled = !t.enabled;
-      setCamOn(t.enabled);
-      socket?.emit('pip:media-state', { micOn, camOn: t.enabled });
-    }
   }
 
   /* ── Minimized: two tiny pills at top corners ── */
