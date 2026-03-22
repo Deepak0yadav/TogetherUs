@@ -1064,43 +1064,13 @@ export default function Apartment() {
         onCopyInvite={copyInvite}
         onChangeSpace={handleSwitchSpaceFromHUD}
         micOn={micOn}
-        camOn={camOn}
         onToggleMic={toggleMic}
-        onToggleCam={toggleCam}
-        chatOpen={chatOpen}
-        onToggleChat={() => setChatOpen((v) => !v)}
-        onToggleEmoji={() => setEmojiOpen((v) => !v)}
-        onToggleScreenShare={() => setScreenShareOpen((v) => !v)}
-        whiteboardOpen={whiteboardOpen}
-        onToggleWhiteboard={() => {
-          const next = !whiteboardOpen;
-          setWhiteboardOpen(next);
-          if (next) socket?.emit("feature:open", { feature: "whiteboard" });
-          else socket?.emit("feature:close", { scope: "hud" });
-        }}
-        aiOpen={aiOpen}
-        onToggleAi={() => {
-          const next = !aiOpen;
-          setAiOpen(next);
-          if (next) socket?.emit("feature:open", { feature: "ai" });
-          else socket?.emit("feature:close", { scope: "hud" });
-        }}
-        musicOpen={musicOpen}
-        onToggleMusic={() => {
-          const next = !musicOpen;
-          setMusicOpen(next);
-          if (next) {
-            socket?.emit("music:open");
-            socket?.emit("feature:open", { feature: "music" });
-          } else {
-            socket?.emit("feature:close", { scope: "hud" });
-          }
-        }}
         onOpenSettings={() => setSettingsOpen(true)}
-        unreadCount={unreadCount}
         pipOpen={pipOpen}
         onTogglePip={() => setPipOpen((o) => !o)}
-        featureActive={!!(activeFeature || isArcadeOpen)}
+        chatOpen={chatOpen}
+        onToggleChat={() => setChatOpen((v) => !v)}
+        unreadCount={unreadCount}
       />
 
       {/* Copy feedback toast */}
@@ -1176,7 +1146,10 @@ export default function Apartment() {
             <div
               style={{
                 position: "fixed",
-                inset: 0,
+                top: 48,
+                left: 0,
+                right: 0,
+                bottom: 0,
                 zIndex: 510,
                 display: "flex",
                 alignItems: "center",
@@ -1195,15 +1168,33 @@ export default function Apartment() {
                   padding: 24,
                   boxShadow: "0 12px 60px rgba(0,0,0,0.7)",
                 }}>
-                <h3
-                  style={{
-                    color: "#e8e8f0",
-                    margin: 0,
-                    marginBottom: 8,
-                    fontSize: 20,
-                  }}>
-                  Study Room
-                </h3>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <h3
+                    style={{
+                      color: "#e8e8f0",
+                      margin: 0,
+                      fontSize: 20,
+                    }}>
+                    Study Room
+                  </h3>
+                  <button
+                    onClick={closeStudyRoom}
+                    style={{
+                      background: "rgba(255,255,255,0.06)",
+                      border: "1px solid rgba(255,255,255,0.1)",
+                      color: "#9ca3af",
+                      cursor: "pointer",
+                      fontSize: 16,
+                      width: 30,
+                      height: 30,
+                      borderRadius: 8,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}>
+                    ✕
+                  </button>
+                </div>
                 <p
                   style={{
                     color: "#9ca3af",

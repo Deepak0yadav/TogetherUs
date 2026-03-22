@@ -4,7 +4,10 @@ import "@excalidraw/excalidraw/index.css";
 
 const panelStyle = {
   position: "fixed",
-  inset: 0,
+  top: 48,
+  left: 0,
+  right: 0,
+  bottom: 0,
   zIndex: 520,
   display: "flex",
   alignItems: "center",

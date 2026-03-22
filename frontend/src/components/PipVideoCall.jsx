@@ -82,6 +82,8 @@ export default function PipVideoCall({
   const [micOn,      setMicOn]      = useState(true);
   const [camOn,      setCamOn]      = useState(true);
   const [minimized,  setMinimized]  = useState(false);
+  const [remoteMicOn, setRemoteMicOn] = useState(true);
+  const [remoteCamOn, setRemoteCamOn] = useState(true);
 
   const [posLeft, onDragLeft] = useDraggable(false);
   const [posRight, onDragRight] = useDraggable(true);
@@ -218,12 +220,17 @@ export default function PipVideoCall({
           await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
       } catch (e) { console.error('[PipVideoCall] ice', e); }
     };
-    const onHangup = () => setConnected(false);
+    const onHangup = () => { setConnected(false); setRemoteMicOn(true); setRemoteCamOn(true); };
+    const onRemoteMediaState = ({ micOn: rMic, camOn: rCam }) => {
+      if (typeof rMic === 'boolean') setRemoteMicOn(rMic);
+      if (typeof rCam === 'boolean') setRemoteCamOn(rCam);
+    };
 
     socket.on('pip:offer',  onOffer);
     socket.on('pip:answer', onAnswer);
     socket.on('pip:ice',    onIce);
     socket.on('pip:hangup', onHangup);
+    socket.on('pip:media-state', onRemoteMediaState);
     initCall();
 
     return () => {
@@ -234,6 +241,7 @@ export default function PipVideoCall({
       socket.off('pip:answer', onAnswer);
       socket.off('pip:ice',    onIce);
       socket.off('pip:hangup', onHangup);
+      socket.off('pip:media-state', onRemoteMediaState);
       socket.emit('pip:hangup');
       cleanup();
     };
@@ -259,11 +267,19 @@ export default function PipVideoCall({
   }
   function toggleMic() {
     const t = streamRef.current?.getAudioTracks()[0];
-    if (t) { t.enabled = !t.enabled; setMicOn(t.enabled); }
+    if (t) {
+      t.enabled = !t.enabled;
+      setMicOn(t.enabled);
+      socket?.emit('pip:media-state', { micOn: t.enabled, camOn });
+    }
   }
   function toggleCam() {
     const t = streamRef.current?.getVideoTracks()[0];
-    if (t) { t.enabled = !t.enabled; setCamOn(t.enabled); }
+    if (t) {
+      t.enabled = !t.enabled;
+      setCamOn(t.enabled);
+      socket?.emit('pip:media-state', { micOn, camOn: t.enabled });
+    }
   }
 
   /* ── Minimized: two tiny pills at top corners ── */
@@ -425,6 +441,31 @@ export default function PipVideoCall({
               <span style={{ fontSize: 22 }}>🌸</span>
               <span style={{ color: '#6b7280', fontSize: 11 }}>Waiting...</span>
             </div>
+          )}
+          {/* Partner cam off placeholder */}
+          {connected && !remoteCamOn && (
+            <div style={{
+              position: 'absolute', inset: 0, background: '#0a0a18',
+              display: 'flex', flexDirection: 'column', alignItems: 'center',
+              justifyContent: 'center', gap: 4,
+            }}>
+              <div style={{
+                width: 36, height: 36, borderRadius: '50%',
+                background: 'linear-gradient(135deg, #7c3aed, #14b8a6)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 16, fontWeight: 700, color: '#fff',
+              }}>{partnerName[0]?.toUpperCase()}</div>
+              <span style={{ color: '#6b7280', fontSize: 10 }}>Camera off</span>
+            </div>
+          )}
+          {/* Partner mic off indicator */}
+          {connected && !remoteMicOn && (
+            <div style={{
+              position: 'absolute', top: 6, left: 8,
+              background: 'rgba(239,68,68,0.85)', color: '#fff',
+              fontSize: 9, fontWeight: 600, padding: '2px 6px', borderRadius: 6,
+              display: 'flex', alignItems: 'center', gap: 3,
+            }}>🔇 Muted</div>
           )}
           {/* Status dot */}
           <div style={{

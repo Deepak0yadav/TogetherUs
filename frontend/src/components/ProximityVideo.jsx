@@ -38,6 +38,8 @@ export default function ProximityVideo({
   const camOnRef = useRef(camOn);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState(null);
+  const [remoteMicOn, setRemoteMicOn] = useState(true);
+  const [remoteCamOn, setRemoteCamOn] = useState(true);
 
   function logAudioState(tag) {
     const stream = streamRef.current;
@@ -83,6 +85,7 @@ export default function ProximityVideo({
     });
 
     onMicStateChange?.(nextEnabled);
+    socket?.emit('media:state', { micOn: nextEnabled, camOn: camOnRef.current });
     logAudioState(`mic state applied (${nextEnabled ? 'on' : 'off'})`);
   }
 
@@ -416,7 +419,13 @@ export default function ProximityVideo({
 
     const onHangup = () => {
       logProximity('socket on hangup');
+      setRemoteMicOn(true);
+      setRemoteCamOn(true);
       cleanup();
+    };
+    const onRemoteMediaState = ({ micOn: rMic, camOn: rCam }) => {
+      if (typeof rMic === 'boolean') setRemoteMicOn(rMic);
+      if (typeof rCam === 'boolean') setRemoteCamOn(rCam);
     };
 
     const onSocketConnect = () => {
@@ -431,6 +440,7 @@ export default function ProximityVideo({
     socket.on('webrtc:answer', onAnswer);
     socket.on('webrtc:ice-candidate', onIce);
     socket.on('webrtc:hangup', onHangup);
+    socket.on('media:state', onRemoteMediaState);
     socket.on('connect', onSocketConnect);
     socket.on('disconnect', onSocketDisconnect);
 
@@ -443,6 +453,7 @@ export default function ProximityVideo({
       socket.off('webrtc:answer', onAnswer);
       socket.off('webrtc:ice-candidate', onIce);
       socket.off('webrtc:hangup', onHangup);
+      socket.off('media:state', onRemoteMediaState);
       socket.off('connect', onSocketConnect);
       socket.off('disconnect', onSocketDisconnect);
       socket.emit('webrtc:hangup');
@@ -463,8 +474,9 @@ export default function ProximityVideo({
     if (videoTrack) {
       videoTrack.enabled = Boolean(camOn);
       onCamStateChange?.(videoTrack.enabled);
+      socket?.emit('media:state', { micOn: micOnRef.current, camOn: Boolean(camOn) });
     }
-  }, [camOn, onCamStateChange]);
+  }, [camOn, onCamStateChange, socket]);
 
   useEffect(() => {
     let cancelled = false;
@@ -569,7 +581,33 @@ export default function ProximityVideo({
         </div>
       )}
 
-      <video ref={remoteVideoRef} autoPlay playsInline style={{ ...videoStyle, height: 170 }} />
+      <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden' }}>
+        <video ref={remoteVideoRef} autoPlay playsInline style={{ ...videoStyle, height: 170 }} />
+        {/* Partner cam off */}
+        {connected && !remoteCamOn && (
+          <div style={{
+            position: 'absolute', inset: 0, background: '#0a0a18',
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            justifyContent: 'center', gap: 4,
+          }}>
+            <div style={{
+              width: 36, height: 36, borderRadius: '50%',
+              background: 'linear-gradient(135deg, #7c3aed, #14b8a6)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 16, fontWeight: 700, color: '#fff',
+            }}>P</div>
+            <span style={{ color: '#6b7280', fontSize: 10 }}>Camera off</span>
+          </div>
+        )}
+        {/* Partner mic off */}
+        {connected && !remoteMicOn && (
+          <div style={{
+            position: 'absolute', top: 6, left: 8,
+            background: 'rgba(239,68,68,0.85)', color: '#fff',
+            fontSize: 9, fontWeight: 600, padding: '2px 6px', borderRadius: 6,
+          }}>🔇 Muted</div>
+        )}
+      </div>
       <video ref={localVideoRef} autoPlay playsInline muted style={{ ...videoStyle, height: 90, opacity: 0.85 }} />
 
       <div style={{ display: 'flex', gap: 6, justifyContent: 'center', marginTop: 4 }}>
