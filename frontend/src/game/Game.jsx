@@ -4,13 +4,23 @@ import RoomScene from "./scenes/RoomScene";
 import { useAuthStore } from "../store/authStore";
 
 const GAME_W = 1216; // 38 tiles × 32px
-const GAME_H = 768; // 24 tiles × 32px
+const GAME_H = 768;  // 24 tiles × 32px
 const config = {
-  type: Phaser.AUTO,
+  // Use Canvas renderer — avoids WebGL sub-pixel UV precision issues that
+  // cause 1px black seams between tiles when FIT scaling is non-integer.
+  type: Phaser.CANVAS,
   parent: "phaser-container",
   pixelArt: true,
   roundPixels: true,
   backgroundColor: "#1a1d28",
+  render: {
+    antialias: false,
+    antialiasGL: false,
+    roundPixels: true,
+    pixelArt: true,
+    // Nearest-neighbour canvas scaling — no blending across tile edges
+    imageSmoothingEnabled: false,
+  },
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,

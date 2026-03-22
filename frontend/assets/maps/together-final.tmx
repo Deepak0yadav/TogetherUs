@@ -17,7 +17,6 @@
  <tileset firstgid="18429" source="StudyLamp.tsx"/>
  <tileset firstgid="18430" source="StudyTable1.tsx"/>
  <tileset firstgid="18436" source="Notice Board.tsx"/>
- <tileset firstgid="18438" source="Study Clock.tsx"/>
  <tileset firstgid="18438" source="StudyTable2.tsx"/>
  <tileset firstgid="18444" source="Book Shelf.tsx"/>
  <tileset firstgid="18445" source="Study Chair.tsx"/>
