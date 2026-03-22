@@ -37,6 +37,8 @@ export default function GardenVideoCall({
   const [fullscreen,  setFullscreen]  = useState(false); // partner video fullscreen
   const [pipPos,      setPipPos]      = useState(0);     // index into PIP_POSITIONS
   const [controlsVis, setControlsVis] = useState(true);  // auto-hide controls in fullscreen
+  const [remoteMicOn, setRemoteMicOn] = useState(true);
+  const [remoteCamOn, setRemoteCamOn] = useState(true);
   const hideTimer = useRef(null);
 
   const attachRemoteStream = useCallback((stream) => {
@@ -253,7 +255,13 @@ export default function GardenVideoCall({
     };
     const onHangup = () => {
       logGarden('hangup received');
+      setRemoteMicOn(true);
+      setRemoteCamOn(true);
       cleanup();
+    };
+    const onRemoteMediaState = ({ micOn: rMic, camOn: rCam }) => {
+      if (typeof rMic === 'boolean') setRemoteMicOn(rMic);
+      if (typeof rCam === 'boolean') setRemoteCamOn(rCam);
     };
 
     const onSocketConnect = () => logGarden('socket connected event');
@@ -263,6 +271,7 @@ export default function GardenVideoCall({
     socket.on('webrtc:answer',        onAnswer);
     socket.on('webrtc:ice-candidate', onIce);
     socket.on('webrtc:hangup',        onHangup);
+    socket.on('media:state',          onRemoteMediaState);
     socket.on('connect', onSocketConnect);
     socket.on('disconnect', onSocketDisconnect);
     initCall();
@@ -276,6 +285,7 @@ export default function GardenVideoCall({
       socket.off('webrtc:answer',        onAnswer);
       socket.off('webrtc:ice-candidate', onIce);
       socket.off('webrtc:hangup',        onHangup);
+      socket.off('media:state',          onRemoteMediaState);
       socket.off('connect', onSocketConnect);
       socket.off('disconnect', onSocketDisconnect);
       socket.emit('webrtc:hangup');
@@ -308,6 +318,7 @@ export default function GardenVideoCall({
       });
       setMicOn(nextEnabled);
       onMicStateChange?.(nextEnabled);
+      socket?.emit('media:state', { micOn: nextEnabled, camOn });
     }
   }
   function toggleCam() {
@@ -316,6 +327,7 @@ export default function GardenVideoCall({
       t.enabled = !t.enabled;
       setCamOn(t.enabled);
       onCamStateChange?.(t.enabled);
+      socket?.emit('media:state', { micOn, camOn: t.enabled });
     }
   }
   function cyclePipPos() {
@@ -343,6 +355,29 @@ export default function GardenVideoCall({
             <span style={{ fontSize: 48 }}>🌸</span>
             <span style={{ color: '#9ca3af', fontSize: 16, marginTop: 8 }}>Waiting for {partnerName}…</span>
           </div>
+        )}
+
+        {/* Partner cam off overlay */}
+        {connected && !remoteCamOn && (
+          <div style={fs.waitOverlay}>
+            <div style={{
+              width: 72, height: 72, borderRadius: '50%',
+              background: 'linear-gradient(135deg, #7c3aed, #14b8a6)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 28, fontWeight: 700, color: '#fff',
+            }}>{partnerName[0]?.toUpperCase()}</div>
+            <span style={{ color: '#9ca3af', fontSize: 14, marginTop: 8 }}>Camera off</span>
+          </div>
+        )}
+
+        {/* Partner mic off indicator */}
+        {connected && !remoteMicOn && (
+          <div style={{
+            position: 'absolute', top: 20, left: 20, zIndex: 710,
+            background: 'rgba(239,68,68,0.85)', color: '#fff',
+            fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 8,
+            display: 'flex', alignItems: 'center', gap: 4,
+          }}>🔇 Muted</div>
         )}
 
         {/* Partner name tag */}
@@ -414,6 +449,27 @@ export default function GardenVideoCall({
               <span style={s.waitingText}>Waiting for {partnerName}…</span>
             </div>
           )}
+          {/* Partner cam off placeholder */}
+          {connected && !remoteCamOn && (
+            <div style={s.placeholder}>
+              <div style={{
+                width: 48, height: 48, borderRadius: '50%',
+                background: 'linear-gradient(135deg, #7c3aed, #14b8a6)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 20, fontWeight: 700, color: '#fff',
+              }}>{partnerName[0]?.toUpperCase()}</div>
+              <span style={s.waitingText}>Camera off</span>
+            </div>
+          )}
+          {/* Partner mic off indicator */}
+          {connected && !remoteMicOn && (
+            <div style={{
+              position: 'absolute', top: 8, left: 10,
+              background: 'rgba(239,68,68,0.85)', color: '#fff',
+              fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 6,
+              display: 'flex', alignItems: 'center', gap: 3, zIndex: 2,
+            }}>🔇 Muted</div>
+          )}
           <div style={s.nameTag}>{partnerName}</div>
 
           {/* Fullscreen expand button */}
@@ -479,7 +535,7 @@ function CtrlBtn({ children, onClick, active = true, red = false }) {
 /* ══ Normal-mode styles ══ */
 const s = {
   overlay: {
-    position: 'fixed', inset: 0, zIndex: 600,
+    position: 'fixed', top: 48, left: 0, right: 0, bottom: 0, zIndex: 600,
     background: 'rgba(5,15,10,0.92)',
     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
     gap: 20, backdropFilter: 'blur(6px)',

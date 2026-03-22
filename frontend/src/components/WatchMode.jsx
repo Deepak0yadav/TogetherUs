@@ -38,7 +38,18 @@ function fmtSec(s) {
 // ─── YouTubeWatchPlayer ────────────────────────────────────────────────────
 const PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const SUPPRESS_MS = 400;
-const QUALITY_PRESETS = ['hd720', 'hd1080', 'highres', 'large', 'medium', 'small'];
+// YouTube quality levels: label → API value, ordered lowest to highest
+const QUALITY_OPTIONS = [
+  { value: 'auto',    label: 'Auto' },
+  { value: 'tiny',    label: '144p' },
+  { value: 'small',   label: '240p' },
+  { value: 'medium',  label: '360p' },
+  { value: 'large',   label: '480p' },
+  { value: 'hd720',   label: '720p' },
+  { value: 'hd1080',  label: '1080p' },
+  { value: 'hd1440',  label: '1440p' },
+  { value: 'highres', label: '4K' },
+];
 
 const TOLERANCE_SEC = 2.5;
 const HEARTBEAT_INTERVAL_MS = 4000;
@@ -61,6 +72,8 @@ function YouTubeWatchPlayer({ socket }) {
   const [hasVideo, setHasVideo] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [currentQuality, setCurrentQuality] = useState('auto');
+  const [availableQualities, setAvailableQualities] = useState([]);
   const [disconnectNotice, setDisconnectNotice] = useState(null);
   const [showQualityMenu, setShowQualityMenu] = useState(false);
 
@@ -341,21 +354,33 @@ function YouTubeWatchPlayer({ socket }) {
 
   function handleQualityChange(quality) {
     setShowQualityMenu(false);
-    const el = playerContainerRef.current;
-    if (!el || !ytRef.current) return;
+    if (!ytRef.current) return;
+    setCurrentQuality(quality);
     try {
-      ytRef.current.setPlaybackQuality?.(quality);
+      if (quality === 'auto') {
+        ytRef.current.setPlaybackQuality?.('default');
+      } else {
+        ytRef.current.setPlaybackQuality?.(quality);
+      }
     } catch (_) {}
-    const [w, h] = quality === 'hd1080' || quality === 'highres' ? [1920, 1080] : quality === 'hd720' ? [1280, 720] : [854, 480];
-    const prevMinW = el.style.minWidth;
-    const prevMinH = el.style.minHeight;
-    el.style.minWidth = `${w}px`;
-    el.style.minHeight = `${h}px`;
-    setTimeout(() => {
-      el.style.minWidth = prevMinW;
-      el.style.minHeight = prevMinH;
-    }, 500);
   }
+
+  // Poll current quality + available levels from YouTube player
+  useEffect(() => {
+    if (!hasVideo) return;
+    const id = setInterval(() => {
+      if (!ytRef.current?.getPlaybackQuality) return;
+      try {
+        const q = ytRef.current.getPlaybackQuality();
+        if (q && currentQuality === 'auto') {
+          // don't override user's explicit choice, just track for display
+        }
+        const avail = ytRef.current.getAvailableQualityLevels?.() || [];
+        if (avail.length > 0) setAvailableQualities(avail);
+      } catch (_) {}
+    }, 2000);
+    return () => clearInterval(id);
+  }, [hasVideo, currentQuality]);
 
   function handleSpeedChange(rate) {
     setShowSpeedMenu(false);
@@ -532,16 +557,19 @@ function YouTubeWatchPlayer({ socket }) {
             <button
               onClick={(e) => { e.stopPropagation(); if (hasVideo) setShowQualityMenu((v) => !v); }}
               disabled={!hasVideo}
-              title="Video quality (may trigger adaptive bitrate)"
+              title="Video quality"
               style={{
                 background: hasVideo ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.04)',
                 border: '1px solid rgba(255,255,255,0.15)', borderRadius: 10,
                 minWidth: 44, height: 44, padding: '0 12px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                cursor: hasVideo ? 'pointer' : 'not-allowed', fontSize: 12, fontWeight: 600, color: hasVideo ? '#e8e8f0' : '#6b7280',
-                transition: 'all 0.15s',
+                gap: 4, cursor: hasVideo ? 'pointer' : 'not-allowed', fontSize: 12, fontWeight: 600,
+                color: hasVideo ? '#e8e8f0' : '#6b7280', transition: 'all 0.15s',
               }}
             >
-              ⚙
+              <span style={{ fontSize: 14 }}>⚙</span>
+              <span style={{ fontSize: 10, color: '#a78bfa' }}>
+                {currentQuality === 'auto' ? 'Auto' : QUALITY_OPTIONS.find((q) => q.value === currentQuality)?.label || currentQuality}
+              </span>
             </button>
             {showQualityMenu && hasVideo && (
               <>
@@ -550,20 +578,36 @@ function YouTubeWatchPlayer({ socket }) {
                   position: 'absolute', right: 0, bottom: '100%', marginBottom: 6, zIndex: 2,
                   background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10,
                   padding: 6, boxShadow: '0 8px 24px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', gap: 2,
+                  minWidth: 140,
                 }}>
-                  {QUALITY_PRESETS.map((q) => (
-                    <button
-                      key={q}
-                      onClick={() => handleQualityChange(q)}
-                      style={{
-                        background: 'transparent', border: 'none', borderRadius: 6, padding: '8px 14px',
-                        cursor: 'pointer', fontSize: 13, color: '#e8e8f0', textAlign: 'left',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {q.replace('hd', 'HD ').replace('highres', '4K')}
-                    </button>
-                  ))}
+                  <div style={{ padding: '4px 14px 6px', color: '#6b7280', fontSize: 10, fontWeight: 600, letterSpacing: 1, textTransform: 'uppercase' }}>
+                    Quality
+                  </div>
+                  {QUALITY_OPTIONS
+                    .filter((q) => q.value === 'auto' || availableQualities.length === 0 || availableQualities.includes(q.value))
+                    .map((q) => {
+                      const isActive = currentQuality === q.value;
+                      return (
+                        <button
+                          key={q.value}
+                          onClick={() => handleQualityChange(q.value)}
+                          style={{
+                            background: isActive ? 'rgba(124,58,237,0.25)' : 'transparent',
+                            border: isActive ? '1px solid rgba(124,58,237,0.4)' : '1px solid transparent',
+                            borderRadius: 6, padding: '8px 14px',
+                            cursor: 'pointer', fontSize: 13, color: isActive ? '#a78bfa' : '#e8e8f0',
+                            textAlign: 'left', whiteSpace: 'nowrap', fontWeight: isActive ? 600 : 400,
+                            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                          }}
+                        >
+                          <span>{q.label}</span>
+                          {isActive && <span style={{ fontSize: 10, color: '#a78bfa' }}>●</span>}
+                        </button>
+                      );
+                    })}
+                  <div style={{ padding: '6px 14px 4px', color: '#4b5563', fontSize: 10, lineHeight: 1.3 }}>
+                    Lower quality = less buffering on slow networks
+                  </div>
                 </div>
               </>
             )}
@@ -754,7 +798,10 @@ const ICE_SERVERS = [
 
 const overlayStyle = {
   position: 'fixed',
-  inset: 0,
+  top: 48,
+  left: 0,
+  right: 0,
+  bottom: 0,
   zIndex: 600,
   display: 'flex',
   alignItems: 'center',
@@ -772,8 +819,8 @@ const panelStyle = {
   padding: 0,
   width: '100%',
   maxWidth: 1100,
-  height: 'calc(100vh - 24px)',
-  maxHeight: 'calc(100vh - 24px)',
+  height: 'calc(100vh - 48px - 24px)',
+  maxHeight: 'calc(100vh - 48px - 24px)',
   overflow: 'hidden',
   boxShadow: '0 24px 80px rgba(0,0,0,0.9), 0 0 0 1px rgba(124,58,237,0.2)',
   display: 'flex',
@@ -859,7 +906,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
   const [seekSeconds, setSeekSeconds] = useState('');
   const [lastActionLabel, setLastActionLabel] = useState(null);
   const [statusMessage, setStatusMessage] = useState('Join the room and open Netflix in a separate window to start watching together.');
-  const [watchSource, setWatchSource] = useState('netflix');
+  const [watchSource, setWatchSource] = useState('youtube');
   const [netflixOpened, setNetflixOpened] = useState(false);
 
   useEffect(() => {
@@ -1449,12 +1496,13 @@ export default function WatchMode({ socket, roomId, onClose }) {
           {/* ── Source tabs ──────────────────────────────────────── */}
           <div style={{ display: 'flex', gap: 0, marginTop: 16 }}>
             {[
-              { key: 'netflix', label: 'Netflix', icon: '🎬', color: '#e50914' },
+              { key: 'netflix', label: 'Netflix', icon: '🎬', color: '#e50914', comingSoon: true },
               { key: 'youtube', label: 'YouTube', icon: '▶', color: '#ff0000' },
-            ].map(({ key, label, icon, color }) => (
+            ].map(({ key, label, icon, color, comingSoon }) => (
               <button
                 key={key}
                 onClick={() => {
+                  if (comingSoon) return;
                   setWatchSource(key);
                   socket?.emit('watch:tab-change', { tab: key });
                 }}
@@ -1462,13 +1510,21 @@ export default function WatchMode({ socket, roomId, onClose }) {
                 background: 'none',
                 border: 'none',
                 borderBottom: watchSource === key ? `2px solid ${color}` : '2px solid transparent',
-                color: watchSource === key ? '#fff' : '#6b7280',
+                color: comingSoon ? '#4b5563' : watchSource === key ? '#fff' : '#6b7280',
                 padding: '10px 20px',
                 fontSize: 13, fontWeight: watchSource === key ? 700 : 500,
-                cursor: 'pointer', transition: 'all 0.15s',
+                cursor: comingSoon ? 'default' : 'pointer', transition: 'all 0.15s',
                 display: 'flex', alignItems: 'center', gap: 6,
+                opacity: comingSoon ? 0.6 : 1,
               }}>
                 <span style={{ fontSize: 13 }}>{icon}</span> {label}
+                {comingSoon && (
+                  <span style={{
+                    fontSize: 9, fontWeight: 600, color: '#f59e0b',
+                    background: 'rgba(245,158,11,0.15)', border: '1px solid rgba(245,158,11,0.3)',
+                    borderRadius: 6, padding: '1px 6px', marginLeft: 2,
+                  }}>Soon</span>
+                )}
               </button>
             ))}
           </div>
@@ -1478,6 +1534,34 @@ export default function WatchMode({ socket, roomId, onClose }) {
         <div style={{ padding: '20px 24px 24px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
 
         {watchSource === 'netflix' && <>
+        <div style={{
+          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+          padding: '60px 20px', textAlign: 'center', flex: 1,
+        }}>
+          <div style={{
+            width: 80, height: 80, borderRadius: 20,
+            background: 'linear-gradient(135deg, #e50914, #b00710)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: 36, marginBottom: 20,
+            boxShadow: '0 8px 32px rgba(229,9,20,0.35)',
+          }}>🎬</div>
+          <h3 style={{ color: '#e8e8f0', fontSize: 22, fontWeight: 700, margin: '0 0 8px' }}>Netflix — Coming Soon</h3>
+          <p style={{ color: '#6b7280', fontSize: 14, lineHeight: 1.6, maxWidth: 360, margin: '0 0 20px' }}>
+            Screen share–based Netflix watch parties are under development.
+            Stay tuned for seamless co-watching with your partner.
+          </p>
+          <div style={{
+            background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.25)',
+            borderRadius: 10, padding: '10px 20px', color: '#f59e0b',
+            fontSize: 13, fontWeight: 500,
+          }}>
+            Use the <strong>YouTube</strong> tab to watch videos together right now
+          </div>
+        </div>
+        </>}
+
+        {/* Netflix original code — disabled for now */}
+        {false && <>
         {joinError && (
           <div style={{
             background: 'rgba(239,68,68,0.12)',

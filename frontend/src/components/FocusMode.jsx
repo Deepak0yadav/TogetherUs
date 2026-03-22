@@ -11,7 +11,7 @@ const PRESETS = [
 ];
 
 const overlayStyle = {
-  position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+  position: 'fixed', top: 48, left: 0, right: 0, bottom: 0,
   zIndex: 500, display: 'flex', alignItems: 'center', justifyContent: 'center',
   background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)',
 };

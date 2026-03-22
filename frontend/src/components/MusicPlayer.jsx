@@ -213,7 +213,7 @@ export default function MusicPlayer({ socket, onClose }) {
   return (
     <div
       style={{
-        position: 'fixed', inset: 0, zIndex: 500,
+        position: 'fixed', top: 48, left: 0, right: 0, bottom: 0, zIndex: 500,
         background: 'rgba(0,0,0,0.88)', backdropFilter: 'blur(10px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}

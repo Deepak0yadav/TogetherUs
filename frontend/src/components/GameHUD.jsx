@@ -1,11 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuthStore } from "../store/authStore";
 import {
   Mic,
   MicOff,
-  MessageSquare,
-  MonitorUp,
-  PenSquare,
   Maximize,
   Minimize,
   Settings,
@@ -13,6 +10,8 @@ import {
   Copy,
   ArrowRightLeft,
   Video,
+  MessageSquare,
+  GripHorizontal,
 } from "lucide-react";
 
 function HudButton({ icon, label, active, danger, onClick, id, badge }) {
@@ -52,35 +51,89 @@ function HudButton({ icon, label, active, danger, onClick, id, badge }) {
   );
 }
 
+function useDraggableBar() {
+  const [pos, setPos] = useState({ bottom: 20, left: null, right: null });
+  const [dragging, setDragging] = useState(false);
+  const startRef = useRef({ x: 0, y: 0, elX: 0, elY: 0 });
+  const barRef = useRef(null);
+
+  const onGripDown = useCallback((e) => {
+    e.preventDefault();
+    const clientX = e.clientX ?? e.touches?.[0]?.clientX ?? 0;
+    const clientY = e.clientY ?? e.touches?.[0]?.clientY ?? 0;
+    const bar = barRef.current;
+    if (!bar) return;
+    const rect = bar.getBoundingClientRect();
+    startRef.current = {
+      x: clientX,
+      y: clientY,
+      elX: rect.left,
+      elY: rect.top,
+    };
+    setDragging(true);
+  }, []);
+
+  useEffect(() => {
+    if (!dragging) return;
+    const getCoords = (e) => ({
+      x: e.clientX ?? e.touches?.[0]?.clientX ?? 0,
+      y: e.clientY ?? e.touches?.[0]?.clientY ?? 0,
+    });
+    const onMove = (e) => {
+      const { x, y } = getCoords(e);
+      const dx = x - startRef.current.x;
+      const dy = y - startRef.current.y;
+      const newLeft = Math.max(0, startRef.current.elX + dx);
+      const newTop = Math.max(48, startRef.current.elY + dy);
+      const maxLeft = window.innerWidth - (barRef.current?.offsetWidth || 200);
+      const maxTop = window.innerHeight - (barRef.current?.offsetHeight || 50);
+      setPos({
+        left: Math.min(newLeft, maxLeft),
+        top: Math.min(newTop, maxTop),
+        bottom: null,
+        right: null,
+      });
+    };
+    const onUp = () => setDragging(false);
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+    document.addEventListener("touchmove", onMove, { passive: false });
+    document.addEventListener("touchend", onUp);
+    return () => {
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      document.removeEventListener("touchmove", onMove);
+      document.removeEventListener("touchend", onUp);
+    };
+  }, [dragging]);
+
+  // Build the position style — centered at bottom by default, free-placed after drag
+  const posStyle = pos.left != null
+    ? { left: pos.left, top: pos.top }
+    : { bottom: pos.bottom, left: "50%", transform: "translateX(-50%)" };
+
+  return { barRef, posStyle, onGripDown, dragging };
+}
+
 export default function GameHUD({
   spaceCode,
   roomName,
   onCopyInvite,
   onChangeSpace,
   micOn,
-  camOn,
   onToggleMic,
-  onToggleCam,
-  chatOpen,
-  onToggleChat,
-  unreadCount = 0,
-  onToggleEmoji,
-  onToggleScreenShare,
-  whiteboardOpen,
-  onToggleWhiteboard,
-  aiOpen,
-  onToggleAi,
-  musicOpen,
-  onToggleMusic,
   onOpenSettings,
   pipOpen,
   onTogglePip,
-  featureActive,
+  chatOpen,
+  onToggleChat,
+  unreadCount = 0,
 }) {
   const user = useAuthStore((s) => s.user);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState("");
+  const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
 
   function toggleFullscreen() {
     if (!document.fullscreenElement) {
@@ -120,10 +173,12 @@ export default function GameHUD({
           alignItems: "center",
           justifyContent: "space-between",
           padding: "0 20px",
-          zIndex: 540,
+          zIndex: 1001,
           pointerEvents: "auto",
         }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+
+        {/* Left: room name */}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 120 }}>
           <span
             style={{
               width: 8,
@@ -141,6 +196,7 @@ export default function GameHUD({
           </span>
         </div>
 
+        {/* Center: space code controls */}
         {spaceCode && (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ color: "#6b7280", fontSize: 11, fontWeight: 500 }}>
@@ -213,6 +269,91 @@ export default function GameHUD({
           </div>
         )}
 
+        {/* Right: Settings + Profile */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 120, justifyContent: "flex-end" }}>
+          <button
+            onClick={onOpenSettings}
+            title="Settings"
+            style={{
+              background: "rgba(255,255,255,0.08)",
+              border: "1px solid rgba(255,255,255,0.12)",
+              borderRadius: 8,
+              color: "#c4c4d4",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 32,
+              height: 32,
+              cursor: "pointer",
+              transition: "background 0.2s",
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.background = "rgba(124,58,237,0.3)"}
+            onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.08)"}>
+            <Settings size={15} />
+          </button>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              background: "rgba(124,58,237,0.18)",
+              border: "1px solid rgba(124,58,237,0.35)",
+              borderRadius: 10,
+              padding: "4px 12px 4px 6px",
+              cursor: "default",
+            }}>
+            <div
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: "50%",
+                background: "linear-gradient(135deg, #7c3aed, #14b8a6)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 13,
+                fontWeight: 700,
+                color: "#fff",
+                flexShrink: 0,
+              }}>
+              {displayName[0]?.toUpperCase()}
+            </div>
+            <span
+              style={{
+                color: "#e8e8f0",
+                fontSize: 12,
+                fontWeight: 500,
+                maxWidth: 90,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}>
+              {displayName}
+            </span>
+          </div>
+
+          <button
+            onClick={() => useAuthStore.getState().logout()}
+            title="Leave & logout"
+            style={{
+              background: "rgba(239,68,68,0.12)",
+              border: "1px solid rgba(239,68,68,0.25)",
+              borderRadius: 8,
+              color: "#f87171",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 32,
+              height: 32,
+              cursor: "pointer",
+              transition: "background 0.2s",
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.background = "rgba(239,68,68,0.3)"}
+            onMouseLeave={(e) => e.currentTarget.style.background = "rgba(239,68,68,0.12)"}>
+            <LogOut size={15} />
+          </button>
+        </div>
       </div>
 
       {/* ── Switch Space Modal ───────────────────────────────── */}
@@ -221,7 +362,7 @@ export default function GameHUD({
           style={{
             position: "fixed",
             inset: 0,
-            zIndex: 550,
+            zIndex: 1050,
             background: "rgba(0,0,0,0.6)",
             backdropFilter: "blur(4px)",
             display: "flex",
@@ -314,211 +455,85 @@ export default function GameHUD({
         </div>
       )}
 
-      {/* ── Bottom HUD toolbar — full when idle, compact when in overlay ── */}
-      {!featureActive && (
+      {/* ── Bottom HUD — draggable: Mic · Video · Chat · Fullscreen ── */}
+      <div
+        ref={barRef}
+        style={{
+          position: "fixed",
+          ...posStyle,
+          zIndex: 1001,
+          pointerEvents: "auto",
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          background: "rgba(10, 10, 22, 0.88)",
+          backdropFilter: "blur(20px)",
+          WebkitBackdropFilter: "blur(20px)",
+          border: "1px solid rgba(255,255,255,0.1)",
+          borderRadius: 16,
+          padding: "10px 10px 10px 6px",
+          boxShadow: "0 8px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(124,58,237,0.15)",
+          userSelect: "none",
+        }}>
+
+        {/* Drag grip */}
         <div
+          onMouseDown={onGripDown}
+          onTouchStart={onGripDown}
+          title="Drag to move"
           style={{
-            position: "fixed",
-            bottom: 20,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 540,
-            pointerEvents: "auto",
             display: "flex",
             alignItems: "center",
-            gap: 6,
-            background: "rgba(10, 10, 22, 0.88)",
-            backdropFilter: "blur(20px)",
-            WebkitBackdropFilter: "blur(20px)",
-            border: "1px solid rgba(255,255,255,0.1)",
-            borderRadius: 18,
-            padding: "10px 16px",
-            boxShadow:
-              "0 8px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(124,58,237,0.15)",
+            justifyContent: "center",
+            width: 24,
+            height: 36,
+            cursor: dragging ? "grabbing" : "grab",
+            color: "rgba(255,255,255,0.25)",
+            flexShrink: 0,
+            borderRight: "1px solid rgba(255,255,255,0.08)",
+            marginRight: 2,
           }}>
-          <HudButton
-            id="hud-mic"
-            icon={micOn ? <Mic size={20} /> : <MicOff size={20} />}
-            label={micOn ? "Mute mic" : "Unmute mic"}
-            active={micOn}
-            danger={!micOn}
-            onClick={onToggleMic}
-          />
-          <HudButton
-            id="hud-video"
-            icon={<Video size={20} />}
-            label={pipOpen ? "Stop video call" : "Start video call"}
-            active={pipOpen}
-            onClick={onTogglePip}
-          />
-
-          <div
-            style={{
-              width: 1,
-              height: 32,
-              background: "rgba(255,255,255,0.1)",
-              margin: "0 4px",
-            }}
-          />
-
-          <HudButton
-            id="hud-chat"
-            icon={<MessageSquare size={20} />}
-            label="Chat"
-            active={chatOpen}
-            onClick={onToggleChat}
-            badge={unreadCount}
-          />
-          <HudButton
-            id="hud-share"
-            icon={<MonitorUp size={20} />}
-            label="Share screen"
-            onClick={onToggleScreenShare}
-          />
-          <HudButton
-            id="hud-whiteboard"
-            icon={<PenSquare size={20} />}
-            label="Whiteboard"
-            active={whiteboardOpen}
-            onClick={onToggleWhiteboard}
-          />
-
-          <div
-            style={{
-              width: 1,
-              height: 32,
-              background: "rgba(255,255,255,0.1)",
-              margin: "0 4px",
-            }}
-          />
-
-          <HudButton
-            id="hud-fullscreen"
-            icon={
-              isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />
-            }
-            label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-            onClick={toggleFullscreen}
-          />
-          <HudButton
-            id="hud-settings"
-            icon={<Settings size={20} />}
-            label="Settings"
-            onClick={onOpenSettings}
-          />
-
-          <div
-            style={{
-              width: 1,
-              height: 32,
-              background: "rgba(255,255,255,0.1)",
-              margin: "0 4px",
-            }}
-          />
-
-          {/* User badge */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              background: "rgba(124,58,237,0.2)",
-              border: "1px solid rgba(124,58,237,0.4)",
-              borderRadius: 12,
-              padding: "6px 14px",
-              cursor: "default",
-            }}>
-            <div
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: "50%",
-                background: "linear-gradient(135deg, #7c3aed, #14b8a6)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: 13,
-                fontWeight: 700,
-                color: "#fff",
-                flexShrink: 0,
-              }}>
-              {displayName[0]?.toUpperCase()}
-            </div>
-            <span
-              style={{
-                color: "#e8e8f0",
-                fontSize: 13,
-                fontWeight: 500,
-                maxWidth: 90,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}>
-              {displayName}
-            </span>
-            <button
-              onClick={() => useAuthStore.getState().logout()}
-              title="Leave & logout"
-              style={{
-                background: "transparent",
-                border: "none",
-                color: "#6b7280",
-                display: "flex",
-                alignItems: "center",
-                cursor: "pointer",
-                fontSize: 14,
-                padding: 0,
-                lineHeight: 1,
-              }}>
-              <LogOut size={16} />
-            </button>
-          </div>
+          <GripHorizontal size={16} />
         </div>
-      )}
 
-      {/* ── Compact video/audio/chat bar when in movie, study, music, or game ── */}
-      {featureActive && (
+        <HudButton
+          id="hud-mic"
+          icon={micOn ? <Mic size={20} /> : <MicOff size={20} />}
+          label={micOn ? "Mute mic" : "Unmute mic"}
+          active={micOn}
+          danger={!micOn}
+          onClick={onToggleMic}
+        />
+        <HudButton
+          id="hud-video"
+          icon={<Video size={20} />}
+          label={pipOpen ? "Stop video call" : "Start video call"}
+          active={pipOpen}
+          onClick={onTogglePip}
+        />
+        <HudButton
+          id="hud-chat"
+          icon={<MessageSquare size={20} />}
+          label="Chat"
+          active={chatOpen}
+          onClick={onToggleChat}
+          badge={unreadCount}
+        />
         <div
           style={{
-            position: "fixed",
-            bottom: 20,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 540,
-            pointerEvents: "auto",
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            background: "rgba(10, 10, 22, 0.88)",
-            backdropFilter: "blur(20px)",
-            WebkitBackdropFilter: "blur(20px)",
-            border: "1px solid rgba(255,255,255,0.1)",
-            borderRadius: 14,
-            padding: "8px 14px",
-            boxShadow: "0 8px 32px rgba(0,0,0,0.5), 0 0 0 1px rgba(124,58,237,0.15)",
-          }}>
-          <HudButton
-            icon={micOn ? <Mic size={18} /> : <MicOff size={18} />}
-            label={micOn ? "Mute mic" : "Unmute mic"}
-            active={micOn}
-            danger={!micOn}
-            onClick={onToggleMic}
-          />
-          <HudButton
-            icon={<Video size={18} />}
-            label={pipOpen ? "Stop video call" : "Start video call"}
-            active={pipOpen}
-            onClick={onTogglePip}
-          />
-          <HudButton
-            icon={<MessageSquare size={18} />}
-            label="Chat"
-            active={chatOpen}
-            onClick={onToggleChat}
-            badge={unreadCount}
-          />
-        </div>
-      )}
+            width: 1,
+            height: 32,
+            background: "rgba(255,255,255,0.1)",
+            margin: "0 2px",
+          }}
+        />
+        <HudButton
+          id="hud-fullscreen"
+          icon={isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
+          label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          onClick={toggleFullscreen}
+        />
+      </div>
     </>
   );
 }

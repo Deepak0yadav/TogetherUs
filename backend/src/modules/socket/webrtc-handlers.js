@@ -88,6 +88,23 @@ export function registerWebRTCHandlers(io, socket) {
     socket.to(socket.roomId).emit('webrtc:hangup', { from: socket.user.id });
   });
 
+  // ── Media state broadcast (mic/cam toggle → partner UI update) ──
+  socket.on('media:state', (data) => {
+    if (!socket.roomId) return;
+    socket.to(socket.roomId).emit('media:state', {
+      ...data,
+      from: socket.user?.id || socket.id,
+    });
+  });
+
+  socket.on('pip:media-state', (data) => {
+    if (!socket.roomId) return;
+    socket.to(socket.roomId).emit('pip:media-state', {
+      ...data,
+      from: socket.user?.id || socket.id,
+    });
+  });
+
   // ── PiP video call handlers (separate namespace from garden call) ──
   socket.on('pip:offer', ({ offer }) => {
     if (!socket.roomId) return;
