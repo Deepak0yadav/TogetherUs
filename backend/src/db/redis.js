@@ -19,5 +19,6 @@ export async function initRedis() {
 export const roomPositionsKey = (roomId) => `room:${roomId}:positions`;
 export const activeZoneKey = (roomId) => `room:${roomId}:active_zone`;
 export const watchStateKey = (roomId) => `room:${roomId}:watch`;
+export const watchTabKey = (roomId) => `room:${roomId}:watch-tab`;
 export const focusStateKey = (roomId) => `room:${roomId}:focus`;
 export const musicStateKey = (roomId) => `room:${roomId}:music`;

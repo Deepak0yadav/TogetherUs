@@ -5,7 +5,71 @@ const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
 // Top: 56px = below the HUD top bar (48px) + 8px gap
 const TOP = 56;
 
-export default function PipVideoCall({ socket, onClose, myName = 'You', partnerName = 'Partner' }) {
+function useDraggable(isRight) {
+  const initial = isRight ? { right: 16, top: TOP } : { left: 16, top: TOP };
+  const [pos, setPos] = useState(initial);
+  const [dragging, setDragging] = useState(false);
+  const startRef = useRef({ x: 0, y: 0, ...initial });
+
+  const onPointerDown = useCallback((e) => {
+    e.preventDefault();
+    const clientX = e.clientX ?? e.touches?.[0]?.clientX ?? 0;
+    const clientY = e.clientY ?? e.touches?.[0]?.clientY ?? 0;
+    startRef.current = {
+      x: clientX,
+      y: clientY,
+      left: pos.left,
+      right: pos.right,
+      top: pos.top,
+    };
+    setDragging(true);
+  }, [pos.left, pos.right, pos.top]);
+
+  useEffect(() => {
+    if (!dragging) return;
+    const getCoords = (e) => ({
+      x: e.clientX ?? e.touches?.[0]?.clientX ?? 0,
+      y: e.clientY ?? e.touches?.[0]?.clientY ?? 0,
+    });
+    const onMove = (e) => {
+      const { x, y } = getCoords(e);
+      const dx = x - startRef.current.x;
+      const dy = y - startRef.current.y;
+      if (isRight) {
+        setPos({
+          right: Math.max(0, (startRef.current.right ?? 16) - dx),
+          top: Math.max(TOP, (startRef.current.top ?? TOP) + dy),
+        });
+      } else {
+        setPos({
+          left: Math.max(0, (startRef.current.left ?? 16) + dx),
+          top: Math.max(TOP, (startRef.current.top ?? TOP) + dy),
+        });
+      }
+    };
+    const onUp = () => setDragging(false);
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onUp);
+    return () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', onUp);
+    };
+  }, [dragging, isRight]);
+
+  return [pos, onPointerDown];
+}
+
+export default function PipVideoCall({
+  socket,
+  onClose,
+  myName = 'You',
+  partnerName = 'Partner',
+  mediaPlaying = false,
+}) {
   const localVideoRef  = useRef(null);
   const remoteVideoRef = useRef(null);
   const pcRef          = useRef(null);
@@ -19,11 +83,17 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
   const [camOn,      setCamOn]      = useState(true);
   const [minimized,  setMinimized]  = useState(false);
 
+  const [posLeft, onDragLeft] = useDraggable(false);
+  const [posRight, onDragRight] = useDraggable(true);
+  const mediaPlayingRef = useRef(mediaPlaying);
+  mediaPlayingRef.current = mediaPlaying;
+
   const attachRemoteStream = useCallback((stream) => {
     const videoEl = remoteVideoRef.current;
     if (!videoEl || !stream) return;
 
     videoEl.srcObject = stream;
+    videoEl.volume = mediaPlayingRef.current ? 0.35 : 1;
 
     const tryPlay = () => {
       videoEl.play?.().catch(() => {
@@ -169,6 +239,19 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
     };
   }, [socket, cleanup, attachRemoteStream]);
 
+  // When media (video/music/game) is playing: mute mic to avoid sending media audio to partner,
+  // and lower remote volume so media audio is clear while partner remains audible
+  const effectiveMicOn = mediaPlaying ? false : micOn;
+  useEffect(() => {
+    const t = streamRef.current?.getAudioTracks()[0];
+    if (t) t.enabled = effectiveMicOn;
+  }, [effectiveMicOn]);
+
+  useEffect(() => {
+    const el = remoteVideoRef.current;
+    if (el) el.volume = mediaPlaying ? 0.35 : 1;
+  }, [mediaPlaying]);
+
   function handleClose() {
     socket?.emit('pip:hangup');
     cleanup();
@@ -192,7 +275,7 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
           onClick={() => setMinimized(false)}
           title="Expand video"
           style={{
-            position: 'fixed', top: TOP, left: 16, zIndex: 570,
+            position: 'fixed', top: TOP, left: 16, zIndex: 620,
             display: 'flex', alignItems: 'center', gap: 6,
             background: 'rgba(10,10,22,0.92)',
             border: '1px solid rgba(74,222,128,0.4)',
@@ -210,7 +293,7 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
           onClick={() => setMinimized(false)}
           title="Expand video"
           style={{
-            position: 'fixed', top: TOP, right: 16, zIndex: 570,
+            position: 'fixed', top: TOP, right: 16, zIndex: 620,
             display: 'flex', alignItems: 'center', gap: 6,
             background: 'rgba(10,10,22,0.92)',
             border: `1px solid ${connected ? 'rgba(139,92,246,0.5)' : 'rgba(251,191,36,0.4)'}`,
@@ -235,17 +318,38 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
   const BOX_H = Math.round(BOX_W * 9 / 16); // 123px
 
   const boxBase = {
-    position: 'fixed', top: TOP, zIndex: 570, width: BOX_W,
+    position: 'fixed', top: TOP, zIndex: 620, width: BOX_W,
     borderRadius: 14, overflow: 'hidden',
     backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
     boxShadow: '0 8px 32px rgba(0,0,0,0.7)',
     background: '#0a0a18',
   };
 
+  const dragHandleStyle = {
+    height: 20,
+    background: 'rgba(0,0,0,0.3)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: 'grab',
+    borderBottom: '1px solid rgba(255,255,255,0.06)',
+    flexShrink: 0,
+  };
+
   return (
     <>
-      {/* ── LEFT BOX — You ──────────────────────────────── */}
-      <div style={{ ...boxBase, left: 16, border: '1.5px solid rgba(74,222,128,0.45)' }}>
+      {/* ── LEFT BOX — You (draggable) ───────────────────── */}
+      <div
+        style={{
+          ...boxBase,
+          left: posLeft.left,
+          top: posLeft.top,
+          border: '1.5px solid rgba(74,222,128,0.45)',
+        }}
+      >
+        <div style={{ ...dragHandleStyle, userSelect: 'none' }} onMouseDown={onDragLeft} onTouchStart={onDragLeft} title="Drag to move">
+          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>⋮⋮</span>
+        </div>
         {/* Video */}
         <div style={{ position: 'relative', width: BOX_W, height: BOX_H }}>
           <video
@@ -261,12 +365,28 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
           )}
           {/* Name tag */}
           <div style={styles.nameTag}>{myName} <span style={{ opacity: 0.6, fontSize: 9 }}>(you)</span></div>
+          {mediaPlaying && (
+            <div style={{
+              position: 'absolute', top: 6, left: 8,
+              background: 'rgba(245,158,11,0.9)', color: '#1a1a2e',
+              fontSize: 9, fontWeight: 600, padding: '2px 6px', borderRadius: 6,
+            }}>
+              Mic off — media playing
+            </div>
+          )}
         </div>
 
         {/* Controls row */}
         <div style={styles.controls}>
-          <button onClick={toggleMic} title={micOn ? 'Mute' : 'Unmute'} style={styles.ctrlBtn(micOn)}>
-            {micOn ? '🎤' : '🔇'}
+          <button
+            onClick={mediaPlaying ? undefined : toggleMic}
+            title={mediaPlaying ? 'Mic muted while media is playing' : (micOn ? 'Mute' : 'Unmute')}
+            style={{
+              ...styles.ctrlBtn(effectiveMicOn),
+              ...(mediaPlaying ? { opacity: 0.6, cursor: 'not-allowed' } : {}),
+            }}
+          >
+            {effectiveMicOn ? '🎤' : '🔇'}
           </button>
           <button onClick={toggleCam} title={camOn ? 'Cam off' : 'Cam on'} style={styles.ctrlBtn(camOn)}>
             {camOn ? '📷' : '🚫'}
@@ -277,11 +397,17 @@ export default function PipVideoCall({ socket, onClose, myName = 'You', partnerN
         </div>
       </div>
 
-      {/* ── RIGHT BOX — Partner ─────────────────────────── */}
+      {/* ── RIGHT BOX — Partner (draggable) ─────────────── */}
       <div style={{
-        ...boxBase, right: 16,
+        ...boxBase,
+        right: posRight.right,
+        top: posRight.top,
+        left: 'auto',
         border: `1.5px solid ${connected ? 'rgba(139,92,246,0.5)' : 'rgba(251,191,36,0.35)'}`,
       }}>
+        <div style={{ ...dragHandleStyle, userSelect: 'none' }} onMouseDown={onDragRight} onTouchStart={onDragRight} title="Drag to move">
+          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>⋮⋮</span>
+        </div>
         {/* Video */}
         <div style={{ position: 'relative', width: BOX_W, height: BOX_H }}>
           <video
