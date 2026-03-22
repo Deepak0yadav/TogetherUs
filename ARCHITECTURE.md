@@ -14,7 +14,7 @@
 │  │ Auth/Pages  │  │ Apartment    │  │ Phaser Game (RoomScene)          │  │
 │  │ Login, Reg, │  │ room + socket│  │ • Floor, walls, furniture        │  │
 │  │ Home        │  │ GameHUD      │  │ • Player avatar, movement       │  │
-│  └──────┬──────┘  │ zone overlays│  │ • Interaction (sit, sleep, door)│  │
+│  └──────┬──────┘  │ zone overlays│  │ • Interaction (sit, door)       │  │
 │         │         └──────┬───────┘  │ • Zone detection → socket       │  │
 │         │                │          └──────────────┬──────────────────┘  │
 │         │                │                         │                      │
@@ -105,20 +105,20 @@
 - **Init**: Receives `sceneData` (layout, socket, myUserId, character, etc.).
 - **Create**: Builds blocked map (furniture + walls from `RoomCollisionManager` + `WALL_SEGMENTS`); draws background, floor from `FLOOR_MAP`/`COLORS`, furniture from `FURNITURE` (rugs then objects), walls (door state from `RoomCollisionManager`); spawns player with `findSpawnTile()`; creates `InteractionManager`, `MovementController`; keyboard key X for interact.
 - **Update**: Player tile `(gx, gy)`; **zone detection** — `getZoneAt(gx, gy)` from `ROOM_CONFIG.zones` (rectangles); if zone changed, `socket.emit('zone:leave')` then `socket.emit('zone:enter', { zone })`; then interaction manager update; movement controller update; `setPlayerDepth(myAvatar)` (depth = y).
-- **Interaction**: `InteractionManager.update(gx, gy)` — if in zone of object (door, chair, bed), show hint; on X: doors toggle collision and redraw walls; sit/sleep: state machine + tween to snap position; when sitting/sleeping, show “Press X to stand up”, on X call `enterIdle()`.
+- **Interaction**: `InteractionManager.update(gx, gy)` — if in zone of object (door, chair), show hint; on X: doors toggle collision and redraw walls; sit: state machine + tween to snap position; when sitting, show “Press X to stand up”, on X call `enterIdle()`.
 - **Walls/doors**: `rebuildWallCollision()` updates blocked map and redraws wall graphics when door state changes.
 
 ### 4.3 Game Modules (Frontend)
 
 - **`config.js`**: `TILE_SIZE`, `MAP_WIDTH`, `MAP_HEIGHT`; `FLOOR_MAP` (2D tile types); `FURNITURE` (type, x, y, w, h); `PASSABLE_FURNITURE`; `COLORS`; `ROOM_CONFIG.zones` (id, x, y, width, height, label, color).
 - **`RoomCollisionManager`**: `WALL_SEGMENTS` (vertical/horizontal with optional door ranges); `doorStates` Map; `isDoorOpen`, `toggleDoor`; `buildWallSets`, `getWallBlockedTiles`, `getAllWallTileCoords`.
-- **`ObjectRegistry`** (from config + walls): List of objects with `id`, `interactionType` (sit, sleep, door), `interactionZone` (Set of "gx,gy"), `snapPosition`, `doorData` for doors, `doorTiles` for “don’t close if player on door”.
-- **`PlayerStateMachine`**: States: idle, walking, sitting, sleeping, interacting, locked; `canWalk()` true only for idle/walking; `enterIdle`, `enterSitting`, `enterSleeping`, etc.
-- **`InteractionManager`**: Uses ObjectRegistry; `getObjectAt(gx, gy)`; shows floating hint; on X: doors → toggle + rebuild; sit/sleep → state + position; when interacting, “Press X to stand up” and on X → `enterIdle()`.
+- **`ObjectRegistry`** (from config + walls): List of objects with `id`, `interactionType` (sit, door), `interactionZone` (Set of "gx,gy"), `snapPosition`, `doorData` for doors, `doorTiles` for “don’t close if player on door”.
+- **`PlayerStateMachine`**: States: idle, walking, sitting, interacting, locked; `canWalk()` true only for idle/walking; `enterIdle`, `enterSitting`, etc.
+- **`InteractionManager`**: Uses ObjectRegistry; `getObjectAt(gx, gy)`; shows floating hint; on X: doors → toggle + rebuild; sit → state + position; when interacting, “Press X to stand up” and on X → `enterIdle()`.
 - **`MovementController`**: Cursor keys; velocity-based; diagonal normalized (no speed boost); `canWalk()` from state machine; `canMoveTo(gx, gy)` from scene (blocked map + bounds); clamp to map; `onDirectionChange(direction, isWalking)` for avatar sprite.
 - **`DepthManager`**: `setPlayerDepth(player)` (depth = player.y); helpers for object/container depth by y; `FOREGROUND_LAYER_DEPTH` for layers above player.
 - **`Door.js`**: Door class (id, seg, axis, roomCollisionManager, onColliderChange); `isOpen`, `interactionZone`, `doorTiles`, `canClose(gx, gy)`, `open()`, `close()`, `toggle(gx, gy)`; `buildDoors()` factory.
-- **`characters.js`**: Pixel-art character drawing (male/female, directions, sit, sleeping); `drawPixelCharacter(scene, x, y, palette, direction, gender, walkFrame, emote)`; exports `AVATAR_WIDTH`, `AVATAR_PIXEL_SIZE`.
+- **`characters.js`**: Pixel-art character drawing (male/female, directions, sit); `drawPixelCharacter(scene, x, y, palette, direction, gender, walkFrame, emote)`; exports `AVATAR_WIDTH`, `AVATAR_PIXEL_SIZE`.
 
 ---
 

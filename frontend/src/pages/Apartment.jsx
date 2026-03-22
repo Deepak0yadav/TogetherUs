@@ -286,36 +286,6 @@ export default function Apartment() {
       ) {
         clearDismissedZoneFeatureInSocketEffect();
       }
-      const feature = AUTO_ZONE_FEATURES[data.zone];
-      const localUserIsInZone = localZoneFromMembers === data.zone;
-      if (!feature) return; // no feature mapped for this zone — nothing to open/close
-
-      if (data.active) {
-        if (dismissedZoneFeatureRef.current === data.zone) return;
-        if (localUserIsInZone) {
-          setActiveFeature((current) => {
-            if (
-              current?.feature === feature.feature &&
-              current?.source === "zone"
-            ) {
-              return current;
-            }
-            return feature;
-          });
-        }
-        return;
-      }
-      // Partner left zone — close the feature if it was zone-triggered
-      if (dismissedZoneFeatureRef.current === data.zone) {
-        clearDismissedZoneFeatureInSocketEffect(data.zone);
-      }
-      if (!localUserIsInZone) return;
-      setActiveFeature((current) => {
-        if (current?.source !== "zone" || current?.zone !== data.zone) {
-          return current;
-        }
-        return null;
-      });
     });
     sock.on("zone:left", (data) => {
       if (!user?.id) return;
@@ -323,19 +293,7 @@ export default function Apartment() {
         localZoneRef.current = null;
         clearDismissedZoneFeatureInSocketEffect();
         setLocalZone(null);
-        setActiveFeature((current) => {
-          if (current?.source !== "zone") return current;
-          return null;
-        });
-        return;
       }
-
-      // Partner left the room zone, so zone-coupled overlays should close.
-      setActiveFeature((current) => {
-        if (!current) return current;
-        if (current?.source === "zone" || current?.backendZone) return null;
-        return current;
-      });
     });
 
     sock.on("feature:open", (payload = {}) => {
@@ -775,11 +733,11 @@ export default function Apartment() {
       const data = await getMyCouple();
       setCouple(data.couple);
       setRoom(data.room);
-      if (data.couple?.invite_code) {
-        setSpaceCode(data.couple.invite_code);
-      }
+      setSpaceCode(data.couple?.invite_code || "");
     } catch {
       setCouple(null);
+      setRoom(null);
+      setSpaceCode("");
     } finally {
       setLoading(false);
     }
@@ -830,6 +788,7 @@ export default function Apartment() {
   }
 
   function copyInvite() {
+    if (!spaceCode) return;
     navigator.clipboard.writeText(spaceCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);

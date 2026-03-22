@@ -1,6 +1,6 @@
 /**
- * PlayerStateMachine — Gather-style: idle, walking, interacting, sitting, sleeping, locked.
- * Movement disabled when interacting; only IDLE and WALKING allow walking.
+ * PlayerStateMachine - Gather-style: idle, walking, interacting, sitting, locked.
+ * Movement is disabled when interacting; only IDLE and WALKING allow movement.
  */
 
 const STATE = {
@@ -8,7 +8,6 @@ const STATE = {
   WALKING: 'walking',
   INTERACTING: 'interacting',
   SITTING: 'sitting',
-  SLEEPING: 'sleeping',
   LOCKED: 'locked',
 };
 
@@ -31,7 +30,7 @@ export class PlayerStateMachine {
   }
 
   isInteracting() {
-    return this._state === STATE.SITTING || this._state === STATE.SLEEPING || this._state === STATE.INTERACTING || this._state === STATE.LOCKED;
+    return this._state === STATE.SITTING || this._state === STATE.INTERACTING || this._state === STATE.LOCKED;
   }
 
   canWalk() {
@@ -49,11 +48,6 @@ export class PlayerStateMachine {
 
   enterSitting(objectId) {
     this._state = STATE.SITTING;
-    this._interactObjectId = objectId || null;
-  }
-
-  enterSleeping(objectId) {
-    this._state = STATE.SLEEPING;
     this._interactObjectId = objectId || null;
   }
 

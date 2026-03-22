@@ -103,6 +103,19 @@ export default function Game({
             }
           };
 
+          const buildJoinPayload = () => {
+            const freshPosition = getFreshLocalPosition();
+            return {
+              roomId,
+              initialPresence: {
+                x: freshPosition?.x,
+                y: freshPosition?.y,
+                direction: freshPosition?.direction || "down",
+                gender: character?.gender || "male",
+              },
+            };
+          };
+
           const applyLocalPositionToScene = (scene) => {
             if (!scene?.myAvatar) return false;
             const localPos = getFreshLocalPosition();
@@ -181,12 +194,16 @@ export default function Game({
           }
           let fallbackId;
           const joinRoom = () => {
+            const joinPayload = buildJoinPayload();
             console.log("[Game] room:join emit", {
               roomId,
               socketId: socket?.id,
               connected: socket?.connected,
+              hasInitialPresence:
+                typeof joinPayload.initialPresence?.x === "number" &&
+                typeof joinPayload.initialPresence?.y === "number",
             });
-            socket.emit("room:join", roomId, onJoin);
+            socket.emit("room:join", joinPayload, onJoin);
           };
           const onJoin = (res) => {
             if (fallbackId) clearTimeout(fallbackId);
