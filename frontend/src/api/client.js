@@ -125,3 +125,24 @@ export async function searchGiphyMedia({ q, type = 'gif', limit = 30, offset = 0
   });
   return api.get(`/chat/giphy/search?${query.toString()}`);
 }
+
+export async function uploadChatMedia(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const token = getStoredAuthToken();
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const endpoint = `${BASE}/chat/upload-media`;
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: formData,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) useAuthStore.getState().logout();
+  if (!res.ok) throw new Error(data.error || res.statusText || 'Chat upload failed');
+  return data;
+}

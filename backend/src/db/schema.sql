@@ -76,11 +76,47 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Room chat messages (persistent)
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id TEXT PRIMARY KEY,
+  room_id UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  user_name TEXT NOT NULL,
+  text TEXT,
+  media_kind TEXT,
+  media_url TEXT,
+  attachment_kind TEXT,
+  attachment_name TEXT,
+  attachment_mime_type TEXT,
+  attachment_size INTEGER,
+  attachment_url TEXT,
+  attachment_data_url TEXT,
+  attachment_storage TEXT,
+  is_encrypted BOOLEAN NOT NULL DEFAULT FALSE,
+  encrypted_payload JSONB,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS media_kind TEXT;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS media_url TEXT;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_kind TEXT;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_name TEXT;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_mime_type TEXT;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_size INTEGER;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_url TEXT;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_data_url TEXT;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_storage TEXT;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_encrypted BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS encrypted_payload JSONB;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_couples_invite_code ON couples(invite_code);
 CREATE INDEX IF NOT EXISTS idx_rooms_couple_id ON rooms(couple_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_room_id ON sessions(room_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON sessions(created_at);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_room_id ON chat_messages(room_id);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_created_at ON chat_messages(created_at);
 
 -- Constraint: max 2 members per couple
 CREATE OR REPLACE FUNCTION check_couple_size()

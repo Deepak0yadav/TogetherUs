@@ -538,6 +538,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
   const [lastActionLabel, setLastActionLabel] = useState(null);
   const [statusMessage, setStatusMessage] = useState('Join the room and open Netflix in a separate window to start watching together.');
   const [watchSource, setWatchSource] = useState('netflix');
+  const [netflixOpened, setNetflixOpened] = useState(false);
 
   useEffect(() => {
     hasJoinedRef.current = hasJoined;
@@ -920,7 +921,21 @@ export default function WatchMode({ socket, roomId, onClose }) {
     try {
       let stream;
       try {
-        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: {
+            displaySurface: 'browser',
+            frameRate: { ideal: 30, max: 60 },
+          },
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          },
+          preferCurrentTab: false,
+          selfBrowserSurface: 'exclude',
+          surfaceSwitching: 'include',
+          monitorTypeSurfaces: 'exclude',
+        });
       } catch {
         stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
       }
@@ -954,49 +969,26 @@ export default function WatchMode({ socket, roomId, onClose }) {
   }, [destroyPeerConnection]);
 
   const handleOpenNetflixAndShare = useCallback(async () => {
-    const netflixWindow = window.open('', 'together-netflix-watch', getNetflixWindowFeatures());
-    if (!netflixWindow) {
-      setJoinError('Netflix window could not be opened automatically. Allow pop-ups and try again.');
+    const netflixTab = window.open('https://www.netflix.com/browse', '_blank', 'noopener,noreferrer');
+    if (!netflixTab) {
+      setJoinError('Netflix tab could not be opened automatically. Allow pop-ups and try again.');
       return;
     }
 
-    try {
-      netflixWindow.document.title = 'Opening Netflix...';
-      netflixWindow.document.body.style.margin = '0';
-      netflixWindow.document.body.style.background = '#141414';
-      netflixWindow.document.body.style.color = '#ffffff';
-      netflixWindow.document.body.style.fontFamily = 'Arial, sans-serif';
-      netflixWindow.document.body.style.display = 'grid';
-      netflixWindow.document.body.style.placeItems = 'center';
-      netflixWindow.document.body.innerHTML = '<div style="text-align:center;font-size:28px;font-weight:700;line-height:1.5;padding:24px">Go back and share this Netflix tab</div>';
-    } catch {
-      // Ignore cross-window DOM setup failures and continue with the share flow.
-    }
+    setNetflixOpened(true);
+    setStatusMessage('Netflix opened in a normal tab. Sign in there, then come back and click Start Sharing Netflix Tab.');
+  }, []);
 
-    try {
-      netflixWindow.focus();
-    } catch {
-      // Ignore focus failures.
-    }
-
-    setStatusMessage('Choose the separate Netflix window in the share picker. Netflix will load there right after sharing starts.');
+  const handleStartNetflixTabShare = useCallback(async () => {
+    setJoinError(null);
+    setStatusMessage('In the picker, choose the Netflix browser tab and enable tab audio before sharing.');
 
     const stream = await startShareFromPicker();
     if (!stream) {
-      try {
-        netflixWindow.close();
-      } catch {
-        // Ignore close failures.
-      }
       return;
     }
 
-    try {
-      netflixWindow.location.replace('https://www.netflix.com/browse');
-      netflixWindow.focus();
-    } catch {
-      setStatusMessage('Share started. If Netflix did not load automatically, open netflix.com in the shared window.');
-    }
+    setStatusMessage('Sharing started. Keep Netflix in the shared tab and log in/play from that tab.');
   }, [startShareFromPicker]);
 
   const handleRequestControl = useCallback(async () => {
@@ -1195,7 +1187,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
                     <div style={{ color: '#e8e8f0', fontSize: 16, fontWeight: 600 }}>Netflix room is ready</div>
                     <div style={{ color: '#6b7280', fontSize: 13, marginTop: 8, lineHeight: 1.6 }}>
                       {isHost
-                      ? 'Use "Open Netflix And Share" to launch Netflix in a separate window and immediately choose that window in the share picker.'
+                      ? 'Open Netflix in a normal tab, sign in there, then share that Netflix tab with tab audio.'
                       : 'Waiting for the host to share the Netflix window.'}
                     </div>
                   </div>
@@ -1207,6 +1199,22 @@ export default function WatchMode({ socket, roomId, onClose }) {
                 <button
                   onClick={handleOpenNetflixAndShare}
                   style={{
+                    background: 'rgba(124,58,237,0.22)',
+                    color: '#fff',
+                    border: '1px solid rgba(124,58,237,0.45)',
+                    borderRadius: 10,
+                    padding: '10px 16px',
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                  }}
+                >
+                  Open Netflix Tab
+                </button>
+              )}
+              {isHost && !sharing && (
+                <button
+                  onClick={handleStartNetflixTabShare}
+                  style={{
                     background: '#7c3aed',
                     color: '#fff',
                     border: 'none',
@@ -1214,9 +1222,10 @@ export default function WatchMode({ socket, roomId, onClose }) {
                     padding: '10px 16px',
                     cursor: 'pointer',
                     fontWeight: 600,
+                    opacity: netflixOpened ? 1 : 0.92,
                   }}
                 >
-                  Open Netflix And Share
+                  Start Sharing Netflix Tab
                 </button>
               )}
               {isHost && sharing && (

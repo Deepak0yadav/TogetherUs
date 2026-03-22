@@ -1,7 +1,12 @@
-const chatHistory = new Map();
-const MAX_HISTORY = 100;
+import { v2 as cloudinary } from 'cloudinary';
+import { query } from '../../db/client.js';
+import { createHash } from 'crypto';
+
+const fallbackChatHistory = new Map();
+const roomE2EEPublicKeys = new Map();
+const MAX_FALLBACK_HISTORY = 100;
 const MAX_TEXT_LENGTH = 500;
-const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_ATTACHMENT_NAME_LENGTH = 120;
 const MAX_MEDIA_URL_LENGTH = 2048;
 const ALLOWED_MIME_PREFIXES = ['image/', 'video/', 'audio/'];
@@ -14,6 +19,12 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]);
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
 
 function normalizeText(value) {
   return typeof value === 'string' ? value.trim().slice(0, MAX_TEXT_LENGTH) : '';
@@ -69,63 +80,305 @@ function normalizeMedia(media) {
   return { kind, url };
 }
 
+function normalizeEncryptedPayload(encrypted) {
+  if (!encrypted || typeof encrypted !== 'object') return null;
+  const version = Number.isFinite(encrypted.version) ? encrypted.version : 1;
+  const algorithm = typeof encrypted.algorithm === 'string' ? encrypted.algorithm.trim() : 'AES-GCM';
+  const iv = typeof encrypted.iv === 'string' ? encrypted.iv.trim() : '';
+  const data = typeof encrypted.data === 'string' ? encrypted.data.trim() : '';
+  const peerUserId = typeof encrypted.peerUserId === 'string' ? encrypted.peerUserId.trim() : '';
+  const senderPublicKey = typeof encrypted.senderPublicKey === 'string'
+    ? encrypted.senderPublicKey.trim()
+    : '';
+
+  if (!iv || !data || !peerUserId) return null;
+
+  return {
+    version,
+    algorithm,
+    iv,
+    data,
+    peerUserId,
+    senderPublicKey: senderPublicKey || null,
+  };
+}
+
+function toSocketMessage(row) {
+  const attachment = row.attachment_kind
+    ? {
+      kind: row.attachment_kind,
+      name: row.attachment_name,
+      mimeType: row.attachment_mime_type,
+      size: row.attachment_size,
+      dataUrl: row.attachment_url || row.attachment_data_url,
+      storage: row.attachment_storage || 'inline',
+    }
+    : null;
+
+  const media = row.media_kind && row.media_url
+    ? { kind: row.media_kind, url: row.media_url }
+    : null;
+
+  let encrypted = null;
+  if (row.is_encrypted && row.encrypted_payload) {
+    encrypted = row.encrypted_payload;
+  }
+
+  return {
+    id: row.id,
+    userId: row.user_id,
+    userName: row.user_name,
+    text: row.is_encrypted ? '' : (row.text || ''),
+    attachment,
+    media,
+    encrypted,
+    messageHash: row.is_encrypted ? (row.text || null) : null,
+    isEncrypted: Boolean(row.is_encrypted),
+    ts: new Date(row.created_at).getTime(),
+  };
+}
+
+async function uploadImageAttachmentToCloudinary(attachment, roomId, userId) {
+  if (!attachment) return attachment;
+  if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+    console.warn('[chat] cloudinary env missing, storing inline attachment dataUrl');
+    return { ...attachment, storage: 'inline' };
+  }
+
+  try {
+    const resourceType = attachment.kind === 'image'
+      ? 'image'
+      : attachment.kind === 'video' || attachment.kind === 'audio'
+        ? 'video'
+        : 'raw';
+
+    const uploadResult = await cloudinary.uploader.upload(attachment.dataUrl, {
+      folder: `togetherus/chat/${roomId}`,
+      resource_type: resourceType,
+      public_id: `msg-${Date.now()}-${String(userId || 'anon')}`,
+      overwrite: true,
+    });
+
+    return {
+      ...attachment,
+      dataUrl: uploadResult.secure_url,
+      storage: 'cloudinary',
+      cloudinaryPublicId: uploadResult.public_id,
+    };
+  } catch (error) {
+    console.error('[chat] cloudinary upload failed, falling back to inline attachment', {
+      roomId,
+      userId,
+      kind: attachment.kind,
+      message: error.message,
+    });
+    return { ...attachment, storage: 'inline' };
+  }
+}
+
+async function persistChatMessage(roomId, msg) {
+  await query(
+    `
+      INSERT INTO chat_messages (
+        id,
+        room_id,
+        user_id,
+        user_name,
+        text,
+        media_kind,
+        media_url,
+        attachment_kind,
+        attachment_name,
+        attachment_mime_type,
+        attachment_size,
+        attachment_url,
+        attachment_data_url,
+        attachment_storage,
+        is_encrypted,
+        encrypted_payload
+      )
+      VALUES (
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16
+      )
+    `,
+    [
+      msg.id,
+      roomId,
+      msg.userId,
+      msg.userName,
+      msg.encrypted ? (msg.messageHash || null) : (msg.text || null),
+      msg.media?.kind || null,
+      msg.media?.url || null,
+      msg.attachment?.kind || null,
+      msg.attachment?.name || null,
+      msg.attachment?.mimeType || null,
+      msg.attachment?.size || null,
+      msg.attachment?.storage === 'cloudinary' ? msg.attachment?.dataUrl || null : null,
+      null,
+      msg.attachment?.storage || null,
+      Boolean(msg.encrypted),
+      msg.encrypted ? JSON.stringify(msg.encrypted) : null,
+    ]
+  );
+}
+
+async function loadRecentChatHistory(roomId, limit = 50) {
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+  const { rows } = await query(
+    `
+      SELECT
+        id,
+        room_id,
+        user_id,
+        user_name,
+        text,
+        media_kind,
+        media_url,
+        attachment_kind,
+        attachment_name,
+        attachment_mime_type,
+        attachment_size,
+        attachment_url,
+        attachment_data_url,
+        attachment_storage,
+        is_encrypted,
+        encrypted_payload,
+        created_at
+      FROM chat_messages
+      WHERE room_id = $1
+      ORDER BY created_at DESC
+      LIMIT $2
+    `,
+    [roomId, safeLimit]
+  );
+
+  return rows.reverse().map(toSocketMessage);
+}
+
 export function registerChatHandlers(io, socket) {
-  socket.on('chat:message', (payload = {}, cb) => {
-    if (!socket.roomId) {
-      console.warn('[chat] message dropped: user not in room', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-      });
-      cb?.({ ok: false, error: 'Not in room' });
+  socket.on('chat:e2ee:key', ({ publicKey } = {}) => {
+    if (!socket.roomId || !socket.user?.id) return;
+    const normalized = typeof publicKey === 'string' ? publicKey.trim() : '';
+    if (!normalized || normalized.length > 4096) return;
+
+    if (!roomE2EEPublicKeys.has(socket.roomId)) {
+      roomE2EEPublicKeys.set(socket.roomId, new Map());
+    }
+    const roomKeys = roomE2EEPublicKeys.get(socket.roomId);
+    roomKeys.set(String(socket.user.id), normalized);
+
+    socket.to(socket.roomId).emit('chat:e2ee:key', {
+      roomId: socket.roomId,
+      userId: String(socket.user.id),
+      publicKey: normalized,
+    });
+  });
+
+  socket.on('chat:e2ee:keys', (_, cb) => {
+    if (typeof cb !== 'function') return;
+    if (!socket.roomId || !socket.user?.id) {
+      cb({ keys: [] });
       return;
     }
+
+    const roomKeys = roomE2EEPublicKeys.get(socket.roomId);
+    if (!roomKeys) {
+      cb({ keys: [] });
+      return;
+    }
+
+    const currentUserId = String(socket.user.id);
+    const keys = Array.from(roomKeys.entries())
+      .filter(([userId]) => userId !== currentUserId)
+      .map(([userId, publicKey]) => ({ userId, publicKey }));
+    cb({ keys });
+  });
+
+  socket.on('chat:message', async (payload = {}) => {
+    if (!socket.roomId) return;
 
     const text = normalizeText(payload.text);
     const attachment = normalizeAttachment(payload.attachment);
     const media = normalizeMedia(payload.media);
-    if (!text && !attachment && !media) {
-      console.warn('[chat] message dropped: empty payload', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-        roomId: socket.roomId,
-      });
-      cb?.({ ok: false, error: 'Message is empty or invalid' });
-      return;
-    }
+    const encrypted = normalizeEncryptedPayload(payload.encrypted);
+    if (!text && !attachment && !media && !encrypted) return;
+
+    const encryptedHash = encrypted
+      ? `sha256:${createHash('sha256').update(`${encrypted.iv}:${encrypted.data}`).digest('hex')}`
+      : null;
+
+    const finalAttachment = await uploadImageAttachmentToCloudinary(attachment, socket.roomId, socket.user.id);
 
     const msg = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       userId: socket.user.id,
       userName: socket.user.name || socket.user.email?.split('@')[0] || 'Anon',
-      text,
-      attachment,
-      media,
+      text: encrypted ? '' : text,
+      attachment: encrypted ? null : finalAttachment,
+      media: encrypted ? null : media,
+      messageHash: encrypted ? encryptedHash : null,
+      encrypted,
       ts: Date.now(),
     };
 
-    if (!chatHistory.has(socket.roomId)) chatHistory.set(socket.roomId, []);
-    const history = chatHistory.get(socket.roomId);
-    history.push(msg);
-    if (history.length > MAX_HISTORY) history.shift();
+    if (!fallbackChatHistory.has(socket.roomId)) {
+      fallbackChatHistory.set(socket.roomId, []);
+    }
+    const roomFallback = fallbackChatHistory.get(socket.roomId);
+    roomFallback.push(msg);
+    if (roomFallback.length > MAX_FALLBACK_HISTORY) roomFallback.shift();
+
+    try {
+      await persistChatMessage(socket.roomId, msg);
+    } catch (error) {
+      console.error('[chat] failed to persist message', {
+        roomId: socket.roomId,
+        userId: socket.user.id,
+        messageId: msg.id,
+        error: error.message,
+      });
+      socket.emit('chat:error', { message: 'Failed to save message.' });
+    }
 
     console.log('[chat] message sent', {
       socketId: socket.id,
       roomId: socket.roomId,
       userId: socket.user.id,
       messageId: msg.id,
-      hasText: Boolean(text),
-      hasAttachment: Boolean(attachment),
-      hasMedia: Boolean(media),
+      hasText: Boolean(msg.text),
+      hasAttachment: Boolean(msg.attachment),
+      hasMedia: Boolean(msg.media),
+      isEncrypted: Boolean(encrypted),
     });
 
     io.to(socket.roomId).emit('chat:message', msg);
     cb?.({ ok: true, id: msg.id });
   });
 
-  socket.on('chat:history', (_, cb) => {
+  socket.on('chat:history', async (_, cb) => {
     if (typeof cb !== 'function') return;
-    const history = chatHistory.get(socket.roomId) || [];
-    cb(history.slice(-50));
+    if (!socket.roomId) {
+      cb([]);
+      return;
+    }
+
+    try {
+      const history = await loadRecentChatHistory(socket.roomId, 50);
+      if (history.length === 0) {
+        const fallback = fallbackChatHistory.get(socket.roomId) || [];
+        cb(fallback.slice(-50));
+        return;
+      }
+      cb(history);
+    } catch (error) {
+      console.error('[chat] failed to load history', {
+        roomId: socket.roomId,
+        userId: socket.user?.id,
+        error: error.message,
+      });
+      const fallback = fallbackChatHistory.get(socket.roomId) || [];
+      cb(fallback.slice(-50));
+    }
   });
 
   socket.on('chat:reaction', ({ emoji }) => {
@@ -152,5 +405,17 @@ export function registerChatHandlers(io, socket) {
   socket.on('screen:stop', () => {
     if (!socket.roomId) return;
     socket.to(socket.roomId).emit('screen:stop', { from: socket.user.id });
+  });
+
+  socket.on('disconnect', () => {
+    const roomId = socket.roomId;
+    const userId = socket.user?.id != null ? String(socket.user.id) : null;
+    if (!roomId || !userId) return;
+    const roomKeys = roomE2EEPublicKeys.get(roomId);
+    if (!roomKeys) return;
+    roomKeys.delete(userId);
+    if (roomKeys.size === 0) {
+      roomE2EEPublicKeys.delete(roomId);
+    }
   });
 }

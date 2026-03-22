@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import pkg from 'jsonwebtoken';
+import multer from 'multer';
+import { v2 as cloudinary } from 'cloudinary';
 
 const { verify } = pkg;
 
@@ -7,6 +9,18 @@ const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'togetheros-secret';
 const GIPHY_GIF_SEARCH_URL = 'https://api.giphy.com/v1/gifs/search';
 const GIPHY_STICKER_SEARCH_URL = 'https://api.giphy.com/v1/stickers/search';
+const MAX_CHAT_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_CHAT_UPLOAD_BYTES },
+});
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
 
 function requireAuth(req, res, next) {
   if (req.user) return next();
@@ -84,6 +98,56 @@ router.get('/giphy/search', requireAuth, async (req, res) => {
     return res.json({ items, nextOffset, type, q });
   } catch (error) {
     return res.status(500).json({ error: error.message || 'Failed to fetch Giphy results' });
+  }
+});
+
+router.post('/upload-media', requireAuth, upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+      return res.status(500).json({ error: 'Cloudinary is not configured' });
+    }
+
+    const mimeType = String(req.file.mimetype || '').toLowerCase();
+    const kind = mimeType.startsWith('image/')
+      ? 'image'
+      : mimeType.startsWith('video/')
+        ? 'video'
+        : mimeType.startsWith('audio/')
+          ? 'audio'
+          : 'file';
+
+    const resourceType = kind === 'image'
+      ? 'image'
+      : kind === 'video' || kind === 'audio'
+        ? 'video'
+        : 'raw';
+
+    const dataUrl = `data:${mimeType || 'application/octet-stream'};base64,${req.file.buffer.toString('base64')}`;
+
+    const uploadResult = await cloudinary.uploader.upload(dataUrl, {
+      folder: `togetherus/chat/uploads`,
+      resource_type: resourceType,
+      public_id: `chat-${Date.now()}-${String(req.user?.id || 'anon')}`,
+      overwrite: true,
+    });
+
+    return res.json({
+      ok: true,
+      kind,
+      mimeType: mimeType || 'application/octet-stream',
+      name: req.file.originalname,
+      size: req.file.size,
+      storage: 'cloudinary',
+      url: uploadResult.secure_url,
+      publicId: uploadResult.public_id,
+      resourceType,
+    });
+  } catch (error) {
+    return res.status(500).json({ error: error.message || 'Failed to upload media' });
   }
 });
 
