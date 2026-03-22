@@ -345,8 +345,13 @@ class RoomScene extends Phaser.Scene {
       })
       .filter(Boolean);
 
+    // Build valid index ranges from registered tilesets to skip unregistered ones safely
+    const validRanges = this.mapData.tilesets
+      .filter((ts) => ts.imageUrl)
+      .map((ts) => ({ first: ts.firstgid, last: ts.lastgid }));
+
     this.layers = {};
-    const layerOrder = ['ground', 'floor', 'walls', 'objects', 'above_ground'];
+    const layerOrder = ['ground', 'floor', 'walls', 'objects', 'above_ground', 'LABEL'];
     layerOrder.forEach((layerName, index) => {
       const layerData = this.layerData.get(layerName);
       if (!layerData) return;
@@ -355,6 +360,7 @@ class RoomScene extends Phaser.Scene {
         for (let x = 0; x < layerData.width; x++) {
           const tileIndex = layerData.rows[y]?.[x] ?? 0;
           if (!tileIndex) continue;
+          if (!validRanges.some((r) => tileIndex >= r.first && tileIndex <= r.last)) continue;
           layer.putTileAt(tileIndex, x, y);
         }
       }
@@ -705,23 +711,30 @@ class RoomScene extends Phaser.Scene {
 
     const direction = payload.direction || 'down';
     const emote = payload.emote || null;
-    const g = avatar.characterGraphic;
-    if (g) {
-      g.destroy();
+    const needsRedraw =
+      !avatar.characterGraphic ||
+      avatar._lastDirection !== direction ||
+      avatar._lastEmote !== emote;
+
+    if (needsRedraw) {
+      const g = avatar.characterGraphic;
+      if (g) g.destroy();
+      const newG = drawPixelCharacter(
+        this,
+        0,
+        0,
+        avatar.palette || 'default',
+        direction,
+        avatar.gender || 'male',
+        0,
+        emote,
+        false
+      );
+      avatar.add(newG);
+      avatar.characterGraphic = newG;
+      avatar._lastDirection = direction;
+      avatar._lastEmote = emote;
     }
-    const newG = drawPixelCharacter(
-      this,
-      0,
-      0,
-      avatar.palette || 'default',
-      direction,
-      avatar.gender || 'male',
-      0,
-      emote,
-      false
-    );
-    avatar.add(newG);
-    avatar.characterGraphic = newG;
   }
 
   removeRemoteAvatar(avatarId) {

@@ -434,22 +434,6 @@ export default function Apartment() {
       return;
     }
 
-    if (nextEnabled && !mediaStreamRef.current) {
-      setActiveFeature((current) => {
-        if (current?.feature === "video" || current?.feature === "garden-call") {
-          return current;
-        }
-        console.log("[mic-debug][hud] no active call stream, opening proximity voice channel");
-        return {
-          id: "sitting-area",
-          feature: "video",
-          name: "Voice Chat",
-          source: "hud",
-          zone: "garden",
-        };
-      });
-    }
-
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
