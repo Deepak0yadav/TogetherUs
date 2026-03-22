@@ -45,6 +45,20 @@ const mockGames = [
     type: "Multiplayer",
     image: "https://images.crazygames.com/games/racing-limits/cover-1694762634648.png?auto=format,compress&q=75&cs=strip",
   },
+  {
+    id: 8,
+    title: "GoKarts.io",
+    slug: "gokarts-io",
+    type: "Multiplayer",
+    image: "https://images.crazygames.com/gokarts-io/cover-1681987546747.png?auto=format,compress&q=75&cs=strip",
+  },
+  {
+    id: 9,
+    title: "BuildNow GG",
+    slug: "buildnow-gg",
+    type: "Multiplayer",
+    image: "https://images.crazygames.com/games/buildnow-gg/cover-1630043815049.png?auto=format,compress&q=75&cs=strip",
+  },
 ];
 
 interface Game {
