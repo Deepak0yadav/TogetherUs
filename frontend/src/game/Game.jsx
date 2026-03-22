@@ -17,7 +17,7 @@ const config = {
     width: GAME_W,
     height: GAME_H,
   },
-  scene: [RoomScene],
+  scene: [],
   physics: { default: "arcade" },
 };
 
@@ -60,12 +60,58 @@ export default function Game({
           };
           // Store character in registry so the scene can always read it, even if init(data) fires before postBoot
           gameInstance.registry.set("character", sceneData.character);
+          gameInstance.scene.add("RoomScene", RoomScene, false);
           let started = false;
           const startScene = (positions = {}) => {
             if (started) return;
             started = true;
-            gameInstance.scene.start("RoomScene", { ...sceneData, positions });
+            gameInstance.scene.start("RoomScene", {
+              ...sceneData,
+              positions,
+              initialLocalPosition: getFreshLocalPosition(),
+            });
           };
+          const getFreshLocalPosition = () => {
+            try {
+              const storedKey = `togetheros-player-position-${roomId}`;
+              const stored = localStorage.getItem(storedKey);
+              if (!stored) return null;
+              const parsed = JSON.parse(stored);
+              if (
+                !parsed ||
+                typeof parsed.x !== "number" ||
+                typeof parsed.y !== "number"
+              ) {
+                return null;
+              }
+              const age = Date.now() - (parsed.updatedAt || 0);
+              const MAX_AGE_MS = 30 * 60 * 1000;
+              if (age > MAX_AGE_MS) return null;
+              return parsed;
+            } catch {
+              return null;
+            }
+          };
+
+          const applyLocalPositionToScene = (scene) => {
+            if (!scene?.myAvatar) return false;
+            const localPos = getFreshLocalPosition();
+            if (!localPos) return false;
+            scene.myAvatar.x = localPos.x;
+            scene.myAvatar.y = localPos.y;
+            if (typeof localPos.direction === "string") {
+              scene.avatarDirection = localPos.direction;
+              scene.updatePlayerVisual?.(localPos.direction, false);
+            }
+            console.log("[Game] applied localStorage position to active scene", {
+              roomId,
+              x: localPos.x,
+              y: localPos.y,
+              updatedAt: localPos.updatedAt,
+            });
+            return true;
+          };
+
           const applyJoinStateToScene = (positions = {}) => {
             try {
               if (!gameInstance.scene) return;
@@ -90,9 +136,10 @@ export default function Game({
                     scene.sceneData.roomId = roomId;
                     scene.sceneData.myUserId = user.id;
                   }
+                  const appliedLocal = applyLocalPositionToScene(scene);
                   scene.bindSocketEvents?.();
                   scene.restorePositions?.(latestPositions, {
-                    applySelf: true,
+                    applySelf: !appliedLocal,
                     source: "join",
                   });
                   scene.emitMovementState?.(Date.now(), true);
@@ -106,14 +153,22 @@ export default function Game({
               scene.sceneData.roomId = roomId;
               scene.sceneData.myUserId = user.id;
             }
+            const appliedLocal = applyLocalPositionToScene(scene);
             scene.bindSocketEvents?.();
             scene.restorePositions?.(positions, {
-              applySelf: true,
+              applySelf: !appliedLocal,
               source: "join",
             });
             scene.emitMovementState?.(Date.now(), true);
           };
-          startScene({});
+          const hasInitialLocalPosition = Boolean(getFreshLocalPosition());
+          if (hasInitialLocalPosition) {
+            startScene({});
+          } else {
+            console.log("[Game] waiting for room:join before first scene start (no local cached position)", {
+              roomId,
+            });
+          }
           let fallbackId;
           const joinRoom = () => {
             console.log("[Game] room:join emit", {

@@ -26,6 +26,68 @@ class RoomScene extends Phaser.Scene {
     super({ key: 'RoomScene', active: false });
     this.remoteLerpTimeMs = 90;
     this.lastRemoteMoveAt = 0;
+    this.lastLocalStorageSaveAt = 0;
+  }
+
+  /**
+   * Save player position to localStorage so it persists across page refreshes
+   */
+  savePositionToLocalStorage() {
+    if (!this.myAvatar || !this.sceneData?.roomId) return;
+    const now = Date.now();
+    // Throttle saves to once every 500ms to avoid excessive localStorage writes
+    if (now - this.lastLocalStorageSaveAt < 500) return;
+    this.lastLocalStorageSaveAt = now;
+
+    const positionData = {
+      x: this.myAvatar.x,
+      y: this.myAvatar.y,
+      direction: this.avatarDirection || 'down',
+      updatedAt: now,
+      roomId: this.sceneData.roomId,
+    };
+
+    try {
+      localStorage.setItem(
+        `togetheros-player-position-${this.sceneData.roomId}`,
+        JSON.stringify(positionData)
+      );
+      console.log('[RoomScene] position saved to localStorage', { ...positionData, savedAt: new Date(now).toISOString() });
+    } catch (err) {
+      console.warn('[RoomScene] failed to save position to localStorage', err);
+    }
+  }
+
+  /**
+   * Load player position from localStorage if it exists and is recent
+   */
+  loadPositionFromLocalStorage() {
+    const roomId = this.sceneData?.roomId;
+    if (!roomId) {
+      console.log('[RoomScene] loadPositionFromLocalStorage - no roomId available yet');
+      return null;
+    }
+    const key = `togetheros-player-position-${roomId}`;
+    try {
+      const stored = localStorage.getItem(key);
+      if (!stored) {
+        console.log('[RoomScene] loadPositionFromLocalStorage - no stored position found', { key });
+        return null;
+      }
+      const data = JSON.parse(stored);
+      const age = Date.now() - (data.updatedAt || 0);
+      // Only use localStorage position if it's less than 30 minutes old
+      const MAX_AGE_MS = 30 * 60 * 1000;
+      if (age > MAX_AGE_MS) {
+        console.log('[RoomScene] localStorage position too old, discarding', { key, ageMs: age, maxAgeMs: MAX_AGE_MS });
+        return null;
+      }
+      console.log('[RoomScene] loaded position from localStorage', { key, ...data, ageMs: age });
+      return data;
+    } catch (err) {
+      console.warn('[RoomScene] failed to load position from localStorage', { key, err });
+      return null;
+    }
   }
 
   getRemoteOverlapOffset(avatarId) {
@@ -87,7 +149,23 @@ class RoomScene extends Phaser.Scene {
       this.blocked = this.buildBlockedMap();
 
       const spawn = this.findSpawnTile();
-      this.myAvatar = this.createPlayer(spawn.x, spawn.y, data.character);
+      const preloadedPosition =
+        data.initialLocalPosition &&
+        typeof data.initialLocalPosition.x === 'number' &&
+        typeof data.initialLocalPosition.y === 'number'
+          ? data.initialLocalPosition
+          : null;
+      const savedPosition = preloadedPosition || this.loadPositionFromLocalStorage();
+      this.didRestoreFromLocalStorage = !!savedPosition;
+      this.localRestoreUpdatedAt = savedPosition?.updatedAt || 0;
+      const initialPos = savedPosition || spawn;
+      this.myAvatar = this.createPlayer(initialPos.x, initialPos.y, data.character);
+      this.avatarDirection = savedPosition?.direction || 'down';
+      this.avatarWalkFrame = 0;
+      this.avatarEmote = null;
+      this.currentZone = null;
+      this._pendingZone = null;       // zone being "auditioned" before confirm
+      this._pendingZoneFrames = 0;    // how many consecutive frames in that zone
       this.bindSocketEvents();
       this.restorePositions(data.positions || {}, { applySelf: true, source: 'join' });
 
@@ -112,13 +190,10 @@ class RoomScene extends Phaser.Scene {
 
       this.lastMoveEmitAt = 0;
       this.lastMovePayload = null;
-      this.avatarDirection = 'down';
-      this.avatarWalkFrame = 0;
-      this.avatarEmote = null;
       this.currentZone = null;
       this._pendingZone = null;       // zone being "auditioned" before confirm
       this._pendingZoneFrames = 0;    // how many consecutive frames in that zone
-      this.updatePlayerVisual('down', false);
+      this.updatePlayerVisual(this.avatarDirection, false);
       this.emitMovementState(0, true);
 
       const worldWidth = this.mapWidth * this.tileSize;
@@ -584,6 +659,8 @@ class RoomScene extends Phaser.Scene {
     this.lastMoveEmitAt = now;
     this.lastMovePayload = payload;
     socket.emit('move', payload);
+    // Save position to localStorage whenever movement state changes
+    this.savePositionToLocalStorage();
   }
 
   createPlayer(worldX, worldY, character = {}) {
@@ -763,6 +840,8 @@ class RoomScene extends Phaser.Scene {
       myUserId,
       mySocketId,
       entries: entries.length,
+      source,
+      didRestoreFromLocalStorage: this.didRestoreFromLocalStorage,
     });
 
     entries.forEach(([positionKey, raw]) => {
@@ -782,10 +861,43 @@ class RoomScene extends Phaser.Scene {
       const isSelfWithoutSocket = !p.socketId && p.userId === myUserId;
 
       if (isSameSocket || isSelfWithoutSocket) {
+        // Log when we encounter self position
+        console.log('[RoomScene] restorePositions - self position found', {
+          isSameSocket,
+          isSelfWithoutSocket,
+          applySelf,
+          positionKey,
+          x: p.x,
+          y: p.y,
+          updatedAt: p.updatedAt,
+        });
+
         if (applySelf && this.myAvatar) {
+          // On initial join, always check localStorage first - it's more recent than server position
+          if (source === 'join') {
+            const freshStoredPos = this.loadPositionFromLocalStorage();
+            if (freshStoredPos) {
+              console.log('[RoomScene] skipping server position on initial join - using fresh localStorage position', {
+                serverPos: { x: p.x, y: p.y, updatedAt: p.updatedAt },
+                localPos: { x: freshStoredPos.x, y: freshStoredPos.y, updatedAt: freshStoredPos.updatedAt },
+              });
+              return;
+            }
+          }
+          
+          // On subsequent updates, prioritize localStorage if it's more recent
+          if (source !== 'join' && this.didRestoreFromLocalStorage && this.localRestoreUpdatedAt >= (p.updatedAt || 0)) {
+            console.log('[RoomScene] skipping server position, using localStorage position instead', {
+              source,
+              serverUpdatedAt: p.updatedAt,
+              localUpdatedAt: this.localRestoreUpdatedAt,
+            });
+            return;
+          }
           this.myAvatar.x = p.x;
           this.myAvatar.y = p.y;
           setPlayerDepth(this.myAvatar);
+          console.log('[RoomScene] applied server position', { source, x: p.x, y: p.y, updatedAt: p.updatedAt });
         }
       } else {
         if (snapshotOnlyMissing && this.remoteAvatars.has(avatarId)) {
