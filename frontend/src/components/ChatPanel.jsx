@@ -440,9 +440,10 @@ export default function ChatPanel({ socket, socketConnected = false, roomJoined 
       let ackReceived = false;
       const ackTimeout = setTimeout(() => {
         if (!ackReceived) {
-          console.warn("[chat/e2ee] chat:e2ee:keys no response after 5s (roomId may not be set on server yet)");
+          console.warn("[chat/e2ee] chat:e2ee:keys no response after 10s, retrying in 3s");
+          setTimeout(() => ensureE2EEKeys().catch(() => {}), 3000);
         }
-      }, 5000);
+      }, 10000);
       socket.emit("chat:e2ee:keys", null, async (res) => {
         ackReceived = true;
         clearTimeout(ackTimeout);
@@ -689,11 +690,14 @@ export default function ChatPanel({ socket, socketConnected = false, roomJoined 
   }, [open]);
 
   // Retry key exchange when socket connects and room is joined (roomJoined set in room:join callback)
+  // Small delay after roomJoined so server has socket.roomId ready before chat:e2ee:keys
   useEffect(() => {
-    if (socket && socketConnected && roomJoined && peerPublicKeysRef.current.size === 0) {
+    if (!socket || !socketConnected || !roomJoined || peerPublicKeysRef.current.size > 0) return;
+    const t = setTimeout(() => {
       console.log("[chat/e2ee] retry: socket connected and room joined");
       ensureE2EEKeys().catch(() => {});
-    }
+    }, 300);
+    return () => clearTimeout(t);
   }, [socket, socketConnected, roomJoined, open]);
 
   useEffect(() => {
