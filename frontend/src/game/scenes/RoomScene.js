@@ -711,23 +711,30 @@ class RoomScene extends Phaser.Scene {
 
     const direction = payload.direction || 'down';
     const emote = payload.emote || null;
-    const g = avatar.characterGraphic;
-    if (g) {
-      g.destroy();
+    const needsRedraw =
+      !avatar.characterGraphic ||
+      avatar._lastDirection !== direction ||
+      avatar._lastEmote !== emote;
+
+    if (needsRedraw) {
+      const g = avatar.characterGraphic;
+      if (g) g.destroy();
+      const newG = drawPixelCharacter(
+        this,
+        0,
+        0,
+        avatar.palette || 'default',
+        direction,
+        avatar.gender || 'male',
+        0,
+        emote,
+        false
+      );
+      avatar.add(newG);
+      avatar.characterGraphic = newG;
+      avatar._lastDirection = direction;
+      avatar._lastEmote = emote;
     }
-    const newG = drawPixelCharacter(
-      this,
-      0,
-      0,
-      avatar.palette || 'default',
-      direction,
-      avatar.gender || 'male',
-      0,
-      emote,
-      false
-    );
-    avatar.add(newG);
-    avatar.characterGraphic = newG;
   }
 
   removeRemoteAvatar(avatarId) {

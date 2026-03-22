@@ -213,31 +213,6 @@ export default function GameHUD({
           </div>
         )}
 
-        {/* Video call toggle — always accessible in top bar */}
-        {onTogglePip && (
-          <button
-            onClick={onTogglePip}
-            title={pipOpen ? "Stop video call" : "Start video call"}
-            style={{
-              marginLeft: spaceCode ? 12 : "auto",
-              background: pipOpen
-                ? "rgba(139,92,246,0.3)"
-                : "rgba(255,255,255,0.07)",
-              border: `1px solid ${pipOpen ? "rgba(139,92,246,0.6)" : "rgba(255,255,255,0.15)"}`,
-              borderRadius: 8,
-              color: pipOpen ? "#c4b5fd" : "#9ca3af",
-              padding: "5px 12px",
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              transition: "all 0.2s",
-            }}>
-            <Video size={14} /> {pipOpen ? "Video On" : "Video"}
-          </button>
-        )}
       </div>
 
       {/* ── Switch Space Modal ───────────────────────────────── */}
@@ -368,6 +343,13 @@ export default function GameHUD({
             active={micOn}
             danger={!micOn}
             onClick={onToggleMic}
+          />
+          <HudButton
+            id="hud-video"
+            icon={<Video size={20} />}
+            label={pipOpen ? "Stop video call" : "Start video call"}
+            active={pipOpen}
+            onClick={onTogglePip}
           />
 
           <div
