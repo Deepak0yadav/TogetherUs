@@ -675,8 +675,11 @@ export default function ChatPanel({ socket, socketConnected = false, roomJoined 
             if (exists) return prev.map((m) => (m.id === resolved.id ? resolved : m));
             const fromSelf = String(resolved.userId) === String(selfUserId);
             if (fromSelf) {
-              const withoutOptimistic = prev.filter((m) => !m._optimistic);
-              return [...withoutOptimistic.slice(-99), resolved];
+              const optimisticIdx = prev.findIndex((m) => m._optimistic);
+              if (optimisticIdx >= 0) {
+                return prev.map((m, i) => (i === optimisticIdx ? resolved : m));
+              }
+              return prev;
             }
             return [...prev.slice(-99), resolved];
           });
@@ -688,8 +691,11 @@ export default function ChatPanel({ socket, socketConnected = false, roomJoined 
             if (exists) return prev.map((m) => (m.id === msg.id ? msg : m));
             const fromSelf = String(msg.userId) === String(selfUserId);
             if (fromSelf) {
-              const withoutOptimistic = prev.filter((m) => !m._optimistic);
-              return [...withoutOptimistic.slice(-99), msg];
+              const optimisticIdx = prev.findIndex((m) => m._optimistic);
+              if (optimisticIdx >= 0) {
+                return prev.map((m, i) => (i === optimisticIdx ? msg : m));
+              }
+              return prev;
             }
             return [...prev.slice(-99), msg];
           });
