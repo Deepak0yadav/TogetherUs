@@ -27,6 +27,7 @@ import GameInvitePopup from "../components/GameInvitePopup";
 import PipVideoCall from "../components/PipVideoCall";
 import { useArcadeStore } from "../store/arcadeStore";
 import ChatNotification from "../components/ChatNotification";
+import { getTogetherMapData } from "../game/tiledMapData";
 
 const WatchMode = lazy(() => import("../components/WatchMode"));
 const FocusMode = lazy(() => import("../components/FocusMode"));
@@ -37,6 +38,27 @@ const PDFStudyPanel = lazy(() => import("../components/PDFStudyPanel"));
 const GardenVideoCall = lazy(() => import("../components/GardenVideoCall"));
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "http://localhost:4001";
+const MAP_ZONE_FEATURES = (getTogetherMapData().featureZones || [])
+  .filter(
+    (zone) =>
+      Boolean(zone.backendZone) &&
+      (zone.feature === "watch" ||
+        zone.feature === "study" ||
+        zone.feature === "garden-call")
+  )
+  .reduce((acc, zone) => {
+    acc[zone.backendZone] = {
+      id: zone.id,
+      feature: zone.feature,
+      name: zone.name || zone.id,
+      source: "zone",
+      zone: zone.backendZone,
+      backendZone: zone.backendZone,
+      objectId: zone.objectId,
+    };
+    return acc;
+  }, {});
+
 const AUTO_ZONE_FEATURES = {
   lounge: {
     id: "watch-movie",
@@ -44,6 +66,7 @@ const AUTO_ZONE_FEATURES = {
     name: "Watch Movie",
     source: "zone",
     zone: "lounge",
+    backendZone: "lounge",
   },
   office: {
     id: "study",
@@ -51,6 +74,7 @@ const AUTO_ZONE_FEATURES = {
     name: "Study",
     source: "zone",
     zone: "office",
+    backendZone: "office",
   },
   garden: {
     id: "sitting-area",
@@ -58,8 +82,42 @@ const AUTO_ZONE_FEATURES = {
     name: "Sitting Area",
     source: "zone",
     zone: "garden",
+    backendZone: "garden",
   },
+  ...MAP_ZONE_FEATURES,
 };
+
+function isSyncedZoneFeature(feature) {
+  return (
+    feature === "watch" || feature === "study" || feature === "garden-call"
+  );
+}
+
+function buildZoneFeatureFromPayload(payload = {}) {
+  const feature =
+    typeof payload.feature === "string" ? payload.feature.trim() : "";
+  if (!isSyncedZoneFeature(feature)) return null;
+
+  const explicitZone =
+    typeof payload.zone === "string" && payload.zone.trim()
+      ? payload.zone.trim()
+      : typeof payload.backendZone === "string" && payload.backendZone.trim()
+        ? payload.backendZone.trim()
+        : null;
+
+  const mapped = explicitZone ? AUTO_ZONE_FEATURES[explicitZone] : null;
+  const zone = explicitZone || mapped?.zone || mapped?.backendZone || null;
+
+  return {
+    id: payload.id || mapped?.id || `${feature}-${zone || "shared"}`,
+    feature,
+    name: payload.name || mapped?.name || feature,
+    source: "zone",
+    zone,
+    backendZone: zone,
+    objectId: payload.objectId ?? mapped?.objectId ?? null,
+  };
+}
 
 class OverlayErrorBoundary extends React.Component {
   state = { hasError: false };
@@ -127,8 +185,7 @@ export default function Apartment() {
   const [socket, setSocket] = useState(null);
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null); // zone the local user is confirmed inside
-  const localZoneRef = useRef(null);              // ref so callbacks always read current zone
-  const activeZoneRef = useRef(null);             // zone where BOTH users are present
+  const localZoneRef = useRef(null); // ref so callbacks always read current zone
   const mediaStreamRef = useRef(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
@@ -144,6 +201,8 @@ export default function Apartment() {
   const [incomingSharedPdf, setIncomingSharedPdf] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
+  const dismissedZoneFeatureRef = useRef(null);
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
@@ -194,11 +253,37 @@ export default function Apartment() {
       joinRoomForRealtime();
     }
 
+    const clearDismissedZoneFeatureInSocketEffect = (zone = null) => {
+      if (zone && dismissedZoneFeatureRef.current !== zone) return;
+      dismissedZoneFeatureRef.current = null;
+      setDismissedZoneFeature(null);
+    };
+
     sock.on("zone:state", (data) => {
+      const membersInZone =
+        data?.membersInZone && typeof data.membersInZone === "object"
+          ? data.membersInZone
+          : {};
+      const localUserId = String(user?.id ?? "");
+      const localZoneFromMembers = localUserId
+        ? membersInZone[localUserId] || null
+        : localZoneRef.current;
+      if (localZoneRef.current !== localZoneFromMembers) {
+        localZoneRef.current = localZoneFromMembers;
+        setLocalZone(localZoneFromMembers);
+      }
+      if (
+        dismissedZoneFeatureRef.current &&
+        localZoneFromMembers !== dismissedZoneFeatureRef.current
+      ) {
+        clearDismissedZoneFeatureInSocketEffect();
+      }
       const feature = AUTO_ZONE_FEATURES[data.zone];
+      const localUserIsInZone = localZoneFromMembers === data.zone;
       if (!feature) return; // no feature mapped for this zone — nothing to open/close
 
       if (data.active) {
+        if (dismissedZoneFeatureRef.current === data.zone) return;
         if (localUserIsInZone) {
           setActiveFeature((current) => {
             if (
@@ -213,6 +298,9 @@ export default function Apartment() {
         return;
       }
       // Partner left zone — close the feature if it was zone-triggered
+      if (dismissedZoneFeatureRef.current === data.zone) {
+        clearDismissedZoneFeatureInSocketEffect(data.zone);
+      }
       if (!localUserIsInZone) return;
       setActiveFeature((current) => {
         if (current?.source !== "zone" || current?.zone !== data.zone) {
@@ -222,25 +310,101 @@ export default function Apartment() {
       });
     });
     sock.on("zone:left", (data) => {
-      if (!user?.id || data?.userId !== user.id) return;
-      localZoneRef.current = null;
-      activeZoneRef.current = null;
-      setLocalZone(null);
+      if (!user?.id) return;
+      if (data?.userId === user.id) {
+        localZoneRef.current = null;
+        clearDismissedZoneFeatureInSocketEffect();
+        setLocalZone(null);
+        setActiveFeature((current) => {
+          if (current?.source !== "zone") return current;
+          return null;
+        });
+        return;
+      }
+
+      // Partner left the room zone, so zone-coupled overlays should close.
       setActiveFeature((current) => {
-        if (current?.source !== "zone") return current;
-        return null;
+        if (!current) return current;
+        if (current?.source === "zone" || current?.backendZone) return null;
+        return current;
       });
     });
+
+    sock.on("feature:open", (payload = {}) => {
+      const incomingFeature = buildZoneFeatureFromPayload(payload);
+      if (!incomingFeature) return;
+
+      const zone = incomingFeature.zone || incomingFeature.backendZone || null;
+      if (zone && dismissedZoneFeatureRef.current === zone) {
+        clearDismissedZoneFeatureInSocketEffect(zone);
+      }
+
+      setActiveFeature((current) => {
+        const currentZone = current?.zone || current?.backendZone || null;
+        if (
+          current?.feature === incomingFeature.feature &&
+          current?.source === "zone" &&
+          currentZone === zone
+        ) {
+          return current;
+        }
+        return incomingFeature;
+      });
+    });
+
+    sock.on("feature:close", (payload = {}) => {
+      const incomingFeature = buildZoneFeatureFromPayload(payload);
+      if (!incomingFeature) return;
+
+      const zone = incomingFeature.zone || incomingFeature.backendZone || null;
+      if (zone && dismissedZoneFeatureRef.current === zone) {
+        clearDismissedZoneFeatureInSocketEffect(zone);
+      }
+
+      setActiveFeature((current) => {
+        if (!current) return current;
+        if (current.feature !== incomingFeature.feature) return current;
+        const currentZone = current.zone || current.backendZone || null;
+        if (zone && currentZone && currentZone !== zone) return current;
+        return null;
+      });
+
+      if (incomingFeature.feature === "study") {
+        setAiOpen(false);
+        setStudyTool(null);
+      }
+    });
+
     sock._featureZoneCallback = (featureZone) => {
-      if (!featureZone) { setActiveFeature(null); return; }
-      // If the feature requires a specific backend zone, require:
-      // 1. Local user is in that zone (localZoneRef)
-      // 2. Both users are in that zone (activeZoneRef) — prevents X triggering
-      //    features when partner is not present in the same zone
-      const requiredZone = featureZone.backendZone || null;
-      if (requiredZone && localZoneRef.current !== requiredZone) return;
-      if (requiredZone && activeZoneRef.current !== requiredZone) return;
-      setActiveFeature(featureZone);
+      if (!featureZone) {
+        setActiveFeature(null);
+        return;
+      }
+      // Triggering from map object layer should always open this feature locally.
+      // A manual X press also clears any previous local dismissal for this zone.
+      const zone = featureZone.backendZone || featureZone.zone || null;
+      if (zone && dismissedZoneFeatureRef.current === zone) {
+        clearDismissedZoneFeatureInSocketEffect(zone);
+      }
+
+      const payload = {
+        ...featureZone,
+        source: "zone",
+        zone,
+        backendZone: zone,
+      };
+      setActiveFeature(payload);
+
+      if (isSyncedZoneFeature(payload.feature)) {
+        sock.emit("feature:open", {
+          id: payload.id,
+          feature: payload.feature,
+          name: payload.name,
+          zone,
+          backendZone: zone,
+          objectId: payload.objectId ?? null,
+        });
+      }
     };
 
     sock.on("music:open", () => setMusicOpen(true));
@@ -358,6 +522,8 @@ export default function Apartment() {
       sock.off("chat:message");
       sock.off("zone:state");
       sock.off("zone:left");
+      sock.off("feature:open");
+      sock.off("feature:close");
       sock.disconnect();
       setSocket(null);
       setActiveFeature(null);
@@ -397,6 +563,47 @@ export default function Apartment() {
     setScreenShareOpen(false);
     setAiOpen(false);
   }, []);
+
+  const dismissZoneFeature = useCallback((zone) => {
+    if (!zone) return;
+    dismissedZoneFeatureRef.current = zone;
+    setDismissedZoneFeature(zone);
+  }, []);
+
+  const closeWatchRoom = useCallback(() => {
+    const watchZone =
+      activeFeature?.zone || activeFeature?.backendZone || localZoneRef.current;
+    if (watchZone) {
+      dismissZoneFeature(watchZone);
+      socket?.emit("feature:close", {
+        feature: "watch",
+        zone: watchZone,
+        backendZone: watchZone,
+      });
+    }
+    closeOverlay();
+  }, [activeFeature, closeOverlay, dismissZoneFeature, socket]);
+
+  const closeStudyRoom = useCallback(() => {
+    const studyZone =
+      activeFeature?.zone || activeFeature?.backendZone || localZoneRef.current;
+    if (activeFeature?.feature === "study" && studyZone) {
+      dismissZoneFeature(studyZone);
+      socket?.emit("feature:close", {
+        feature: "study",
+        zone: studyZone,
+        backendZone: studyZone,
+      });
+    }
+    setAiOpen(false);
+    setStudyTool(null);
+    closeOverlay();
+  }, [activeFeature, closeOverlay, dismissZoneFeature, socket]);
+
+  const activeFeatureZone =
+    activeFeature?.zone || activeFeature?.backendZone || null;
+  const isDismissedActiveZone =
+    Boolean(activeFeatureZone) && dismissedZoneFeature === activeFeatureZone;
 
   useEffect(() => {
     if (activeFeature?.feature !== "study") {
@@ -940,11 +1147,11 @@ export default function Apartment() {
 
       <OverlayErrorBoundary onClose={closeOverlay}>
         <Suspense fallback={null}>
-          {activeFeature?.feature === "watch" && (
+          {activeFeature?.feature === "watch" && !isDismissedActiveZone && (
             <WatchMode
               socket={socket}
               roomId={room.id}
-              onClose={closeOverlay}
+              onClose={closeWatchRoom}
             />
           )}
           {(musicOpen || activeFeature?.feature === "music") && (
@@ -963,7 +1170,9 @@ export default function Apartment() {
               onClose={closeOverlay}
             />
           )}
-          {activeFeature?.feature === "study" && !studyTool && (
+          {activeFeature?.feature === "study" &&
+            !studyTool &&
+            !isDismissedActiveZone && (
             <div
               style={{
                 position: "fixed",
@@ -975,7 +1184,7 @@ export default function Apartment() {
                 background: "rgba(0,0,0,0.74)",
                 backdropFilter: "blur(6px)",
               }}
-              onClick={(e) => e.target === e.currentTarget && closeOverlay()}>
+              onClick={(e) => e.target === e.currentTarget && closeStudyRoom()}>
               <div
                 style={{
                   width: "90%",
@@ -986,15 +1195,39 @@ export default function Apartment() {
                   padding: 24,
                   boxShadow: "0 12px 60px rgba(0,0,0,0.7)",
                 }}>
-                <h3
+                <div
                   style={{
-                    color: "#e8e8f0",
-                    margin: 0,
+                    display: "flex",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    gap: 16,
                     marginBottom: 8,
-                    fontSize: 20,
                   }}>
-                  Study Room
-                </h3>
+                  <h3
+                    style={{
+                      color: "#e8e8f0",
+                      margin: 0,
+                      fontSize: 20,
+                    }}>
+                    Study Room
+                  </h3>
+                  <button
+                    onClick={closeStudyRoom}
+                    style={{
+                      background: "rgba(255,255,255,0.06)",
+                      border: "1px solid rgba(255,255,255,0.12)",
+                      color: "#cbd5e1",
+                      borderRadius: 8,
+                      width: 32,
+                      height: 32,
+                      cursor: "pointer",
+                      fontSize: 16,
+                      flexShrink: 0,
+                    }}
+                    aria-label="Close study room">
+                    ×
+                  </button>
+                </div>
                 <p
                   style={{
                     color: "#9ca3af",
@@ -1075,14 +1308,18 @@ export default function Apartment() {
               </div>
             </div>
           )}
-          {activeFeature?.feature === "study" && studyTool === "focus" && (
+          {activeFeature?.feature === "study" &&
+            studyTool === "focus" &&
+            !isDismissedActiveZone && (
             <FocusMode
               socket={socket}
               roomId={room.id}
-              onClose={closeOverlay}
+              onClose={closeStudyRoom}
             />
           )}
-          {activeFeature?.feature === "study" && studyTool === "whiteboard" && (
+          {activeFeature?.feature === "study" &&
+            studyTool === "whiteboard" &&
+            !isDismissedActiveZone && (
             <Whiteboard
               socket={socket}
               roomId={room.id}
@@ -1090,16 +1327,18 @@ export default function Apartment() {
               title="Shared Whiteboard"
               onClose={() => {
                 socket?.emit("whiteboard:close");
-                closeOverlay();
+                closeStudyRoom();
               }}
             />
           )}
-          {activeFeature?.feature === "study" && studyTool === "pdf" && (
+          {activeFeature?.feature === "study" &&
+            studyTool === "pdf" &&
+            !isDismissedActiveZone && (
             <PDFStudyPanel
               socket={socket}
               roomId={room.id}
               initialSharedPdf={incomingSharedPdf}
-              onClose={closeOverlay}
+              onClose={closeStudyRoom}
             />
           )}
           {activeFeature?.feature === "video" && (
@@ -1118,7 +1357,19 @@ export default function Apartment() {
           {activeFeature?.feature === "garden-call" && (
             <GardenVideoCall
               socket={socket}
-              onClose={closeOverlay}
+              onClose={() => {
+                const gardenZone =
+                  activeFeature?.zone ||
+                  activeFeature?.backendZone ||
+                  localZoneRef.current ||
+                  "garden";
+                socket?.emit("feature:close", {
+                  feature: "garden-call",
+                  zone: gardenZone,
+                  backendZone: gardenZone,
+                });
+                closeOverlay();
+              }}
               onStreamReady={setMediaStream}
               onMicStateChange={setMicOn}
               onCamStateChange={setCamOn}
@@ -1129,6 +1380,39 @@ export default function Apartment() {
           )}
         </Suspense>
       </OverlayErrorBoundary>
+
+      {((activeFeature?.feature === "watch" ||
+        activeFeature?.feature === "study") &&
+        !isDismissedActiveZone) && (
+        <button
+          onClick={
+            activeFeature?.feature === "watch" ? closeWatchRoom : closeStudyRoom
+          }
+          style={{
+            position: "fixed",
+            top: 68,
+            right: 28,
+            zIndex: 560,
+            width: 38,
+            height: 38,
+            borderRadius: 10,
+            border: "1px solid rgba(255,255,255,0.16)",
+            background: "rgba(10,10,20,0.72)",
+            color: "#f8fafc",
+            cursor: "pointer",
+            fontSize: 18,
+            backdropFilter: "blur(10px)",
+            WebkitBackdropFilter: "blur(10px)",
+            boxShadow: "0 10px 28px rgba(0,0,0,0.35)",
+          }}
+          aria-label={
+            activeFeature?.feature === "watch"
+              ? "Close movie room"
+              : "Close study room"
+          }>
+          ×
+        </button>
+      )}
 
       {/* Chat panel */}
       <Suspense fallback={null}>

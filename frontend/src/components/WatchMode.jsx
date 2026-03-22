@@ -1036,25 +1036,30 @@ export default function WatchMode({ socket, roomId, onClose }) {
   );
 
   const handleClose = useCallback(() => {
-    destroyPeerConnection(true);
-    if (socket && hasJoined) {
-      leaveWatchTogetherRoom(socket, watchRoomId).catch(() => {});
-      const cache = getWatchCache(socket);
-      delete cache[watchRoomId];
+    try {
+      destroyPeerConnection(true);
+      if (socket && hasJoined) {
+        leaveWatchTogetherRoom(socket, watchRoomId).catch(() => {});
+        const cache = getWatchCache(socket);
+        delete cache[watchRoomId];
+      }
+      if (roomId && hasJoined) {
+        const duration = Math.round((Date.now() - sessionStartedAt.current) / 1000);
+        createSession(roomId, {
+          type: 'watch_together',
+          duration,
+          metadata: {
+            provider: 'netflix',
+            room: watchRoomId,
+            participantCount: users.length,
+          },
+        }).catch(() => {});
+      }
+    } catch (error) {
+      console.error('[watch-together] close failed', error);
+    } finally {
+      onClose?.();
     }
-    if (roomId && hasJoined) {
-      const duration = Math.round((Date.now() - sessionStartedAt.current) / 1000);
-      createSession(roomId, {
-        type: 'watch_together',
-        duration,
-        metadata: {
-          provider: 'netflix',
-          room: watchRoomId,
-          participantCount: users.length,
-        },
-      }).catch(() => {});
-    }
-    onClose?.();
   }, [destroyPeerConnection, hasJoined, onClose, roomId, socket, users.length, watchRoomId]);
 
   return (
@@ -1078,6 +1083,25 @@ export default function WatchMode({ socket, roomId, onClose }) {
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 18, flexShrink: 0,
                 boxShadow: watchSource === 'netflix'
+                /*
+            <button
+              onClick={handleClose}
+              style={{
+                background: 'rgba(255,255,255,0.08)',
+                border: 'none',
+                color: '#9ca3af',
+                borderRadius: 8,
+                width: 32,
+                height: 32,
+                cursor: 'pointer',
+                fontSize: 16,
+                marginLeft: 8,
+              }}
+              aria-label="Close movie overlay"
+            >
+              ✕
+            </button>
+                */
                   ? '0 4px 16px rgba(229,9,20,0.4)'
                   : '0 4px 16px rgba(124,58,237,0.4)',
                 transition: 'all 0.3s',

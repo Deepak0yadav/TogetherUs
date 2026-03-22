@@ -491,6 +491,14 @@ class RoomScene extends Phaser.Scene {
   }
 
   getZoneAt(gx, gy) {
+    for (const featureZone of this.featureZones || []) {
+      if (!featureZone?.backendZone || !featureZone.tileBounds) continue;
+      const { x1, y1, x2, y2 } = featureZone.tileBounds;
+      if (gx >= x1 && gx <= x2 && gy >= y1 && gy <= y2) {
+        return featureZone.backendZone;
+      }
+    }
+
     for (const z of TOGETHER_LAYOUT.zones) {
       if (gx >= z.x && gx < z.x + z.width && gy >= z.y && gy < z.y + z.height) {
         return z.id;
