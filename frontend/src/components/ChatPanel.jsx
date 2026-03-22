@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { searchGiphyMedia } from "../api/client";
+import { searchGiphyMedia, uploadChatMedia } from "../api/client";
+import { useAuthStore } from "../store/authStore";
 
 const DRAWER_TOP = 48;
 const DRAWER_BOTTOM = 88;
-const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const ACCEPTED_FILE_TYPES = [
   "image/*",
   "video/*",
@@ -171,6 +172,95 @@ function readFileAsDataUrl(file) {
   });
 }
 
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function base64ToArrayBuffer(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function hasCryptoSupport() {
+  return Boolean(window?.crypto?.subtle);
+}
+
+function getKeypairStorageKey(userId) {
+  return `togetherus:e2ee:keypair:v1:${String(userId || "anon")}`;
+}
+
+function getPeerKeysStorageKey(userId) {
+  return `togetherus:e2ee:peers:v1:${String(userId || "anon")}`;
+}
+
+function loadStoredPeerKeys(userId) {
+  try {
+    const raw = localStorage.getItem(getPeerKeysStorageKey(userId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStoredPeerKey(userId, peerUserId, publicKey) {
+  if (!userId || !peerUserId || !publicKey) return;
+  const all = loadStoredPeerKeys(userId);
+  all[String(peerUserId)] = publicKey;
+  localStorage.setItem(getPeerKeysStorageKey(userId), JSON.stringify(all));
+}
+
+async function loadStoredKeypair(userId) {
+  if (!userId || !hasCryptoSupport()) return null;
+  try {
+    const raw = localStorage.getItem(getKeypairStorageKey(userId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.publicKey || !parsed?.privateKey) return null;
+
+    const privateKey = await window.crypto.subtle.importKey(
+      "pkcs8",
+      base64ToArrayBuffer(parsed.privateKey),
+      { name: "ECDH", namedCurve: "P-256" },
+      true,
+      ["deriveKey"]
+    );
+
+    return {
+      publicKey: parsed.publicKey,
+      privateKey,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function saveStoredKeypair(userId, privateKey, publicKey) {
+  if (!userId || !privateKey || !publicKey || !hasCryptoSupport()) return;
+  try {
+    const pkcs8 = await window.crypto.subtle.exportKey("pkcs8", privateKey);
+    localStorage.setItem(
+      getKeypairStorageKey(userId),
+      JSON.stringify({
+        publicKey,
+        privateKey: arrayBufferToBase64(pkcs8),
+      })
+    );
+  } catch {
+    // ignore storage/export failure
+  }
+}
+
 function renderAttachmentPreview(attachment) {
   if (!attachment) return null;
 
@@ -268,6 +358,7 @@ function renderMessageMedia(media) {
 }
 
 export default function ChatPanel({ socket, open, onClose }) {
+  const selfUserId = useAuthStore((s) => s.user?.id);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
   const [attachment, setAttachment] = useState(null);
@@ -283,29 +374,272 @@ export default function ChatPanel({ socket, open, onClose }) {
   const [mediaError, setMediaError] = useState("");
   const [mediaOffsetByTab, setMediaOffsetByTab] = useState({ love: 0, sticker: 0, gif: 0 });
   const [mediaHasMoreByTab, setMediaHasMoreByTab] = useState({ love: true, sticker: true, gif: true });
+  const [e2eeStatus, setE2eeStatus] = useState("initializing");
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
   const emojiPickerRef = useRef(null);
   const mediaPickerRef = useRef(null);
+  const e2eePrivateKeyRef = useRef(null);
+  const e2eePublicKeyRef = useRef(null);
+  const peerPublicKeysRef = useRef(new Map());
+  const sharedKeysRef = useRef(new Map());
+
+  async function ensureE2EEKeys() {
+    if (!hasCryptoSupport()) {
+      setE2eeStatus("unsupported");
+      return false;
+    }
+
+    if (!e2eePrivateKeyRef.current || !e2eePublicKeyRef.current) {
+      const restored = await loadStoredKeypair(selfUserId);
+      if (restored?.privateKey && restored?.publicKey) {
+        e2eePrivateKeyRef.current = restored.privateKey;
+        e2eePublicKeyRef.current = restored.publicKey;
+      } else {
+        const pair = await window.crypto.subtle.generateKey(
+          { name: "ECDH", namedCurve: "P-256" },
+          true,
+          ["deriveKey"]
+        );
+        const exported = await window.crypto.subtle.exportKey("raw", pair.publicKey);
+        e2eePrivateKeyRef.current = pair.privateKey;
+        e2eePublicKeyRef.current = arrayBufferToBase64(exported);
+        await saveStoredKeypair(selfUserId, pair.privateKey, e2eePublicKeyRef.current);
+      }
+    }
+
+    if (selfUserId && peerPublicKeysRef.current.size === 0) {
+      const storedPeers = loadStoredPeerKeys(selfUserId);
+      for (const [peerUserId, publicKey] of Object.entries(storedPeers)) {
+        if (!peerUserId || !publicKey || String(peerUserId) === String(selfUserId)) continue;
+        try {
+          const imported = await window.crypto.subtle.importKey(
+            "raw",
+            base64ToArrayBuffer(publicKey),
+            { name: "ECDH", namedCurve: "P-256" },
+            false,
+            []
+          );
+          peerPublicKeysRef.current.set(String(peerUserId), imported);
+        } catch {
+          // ignore invalid cached key
+        }
+      }
+    }
+
+    if (socket && socket.connected) {
+      socket.emit("chat:e2ee:key", { publicKey: e2eePublicKeyRef.current });
+      socket.emit("chat:e2ee:keys", null, async (res) => {
+        const keys = Array.isArray(res?.keys) ? res.keys : [];
+        for (const item of keys) {
+          if (!item?.userId || !item?.publicKey || String(item.userId) === String(selfUserId)) continue;
+          try {
+            const keyBuffer = base64ToArrayBuffer(item.publicKey);
+            const imported = await window.crypto.subtle.importKey(
+              "raw",
+              keyBuffer,
+              { name: "ECDH", namedCurve: "P-256" },
+              false,
+              []
+            );
+            peerPublicKeysRef.current.set(String(item.userId), imported);
+            saveStoredPeerKey(selfUserId, item.userId, item.publicKey);
+          } catch {
+            // ignore invalid peer keys
+          }
+        }
+        setE2eeStatus(peerPublicKeysRef.current.size > 0 ? "ready" : "waiting");
+      });
+    } else {
+      setE2eeStatus("waiting");
+    }
+
+    return true;
+  }
+
+  async function getSharedKeyWith(userId) {
+    const peerId = String(userId || "");
+    if (!peerId) return null;
+    if (sharedKeysRef.current.has(peerId)) {
+      return sharedKeysRef.current.get(peerId);
+    }
+
+    const privateKey = e2eePrivateKeyRef.current;
+    const peerPublicKey = peerPublicKeysRef.current.get(peerId);
+    if (!privateKey || !peerPublicKey) return null;
+
+    const sharedKey = await window.crypto.subtle.deriveKey(
+      { name: "ECDH", public: peerPublicKey },
+      privateKey,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    );
+    sharedKeysRef.current.set(peerId, sharedKey);
+    return sharedKey;
+  }
+
+  async function encryptChatPayload(payload, peerUserId) {
+    const sharedKey = await getSharedKeyWith(peerUserId);
+    if (!sharedKey) return null;
+
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const plaintext = new TextEncoder().encode(JSON.stringify(payload));
+    const encrypted = await window.crypto.subtle.encrypt(
+      { name: "AES-GCM", iv },
+      sharedKey,
+      plaintext
+    );
+
+    return {
+      version: 1,
+      algorithm: "AES-GCM",
+      iv: arrayBufferToBase64(iv.buffer),
+      data: arrayBufferToBase64(encrypted),
+      peerUserId: String(peerUserId),
+      senderPublicKey: e2eePublicKeyRef.current,
+    };
+  }
+
+  async function decryptChatPayload(message) {
+    const encrypted = message?.encrypted;
+    if (!encrypted?.iv || !encrypted?.data) return message;
+
+    const senderId = String(message.userId || "");
+    const peerId = senderId === String(selfUserId)
+      ? String(encrypted.peerUserId || "")
+      : senderId;
+
+    let sharedKey = await getSharedKeyWith(peerId);
+
+    if (!sharedKey && senderId && encrypted?.senderPublicKey && senderId !== String(selfUserId)) {
+      try {
+        const imported = await window.crypto.subtle.importKey(
+          "raw",
+          base64ToArrayBuffer(encrypted.senderPublicKey),
+          { name: "ECDH", namedCurve: "P-256" },
+          false,
+          []
+        );
+        peerPublicKeysRef.current.set(senderId, imported);
+        saveStoredPeerKey(selfUserId, senderId, encrypted.senderPublicKey);
+        sharedKeysRef.current.delete(senderId);
+        sharedKey = await getSharedKeyWith(senderId);
+        if (sharedKey) setE2eeStatus("ready");
+      } catch {
+        // ignore sender key import failure
+      }
+    }
+
+    if (!sharedKey) {
+      return {
+        ...message,
+        text: "[Encrypted message - waiting for secure key sync]",
+        attachment: null,
+        media: null,
+      };
+    }
+
+    const iv = new Uint8Array(base64ToArrayBuffer(encrypted.iv));
+    const encryptedData = base64ToArrayBuffer(encrypted.data);
+    const plainBuffer = await window.crypto.subtle.decrypt(
+      { name: "AES-GCM", iv },
+      sharedKey,
+      encryptedData
+    );
+    const decoded = JSON.parse(new TextDecoder().decode(plainBuffer));
+
+    return {
+      ...message,
+      text: typeof decoded?.text === "string" ? decoded.text : "",
+      attachment: decoded?.attachment || null,
+      media: decoded?.media || null,
+    };
+  }
 
   /* ── Socket listeners ──────────────────────────────────── */
   useEffect(() => {
-    if (!socket) return;
-    socket.emit("chat:history", null, (history) => {
-      if (Array.isArray(history)) setMessages(history);
-    });
-    const handler = (msg) => {
-      // Deduplicate: replace optimistic message if IDs match, otherwise append
-      setMessages((prev) => {
-        const exists = prev.some((m) => m.id === msg.id);
-        if (exists) return prev.map((m) => (m.id === msg.id ? msg : m));
-        return [...prev.slice(-99), msg];
+    if (!socket || !open) return;
+
+    let active = true;
+
+    const fetchHistory = () => {
+      socket.emit("chat:history", null, (history) => {
+        if (!Array.isArray(history) || !active) return;
+        Promise.all(history.map((item) => decryptChatPayload(item).catch(() => item)))
+          .then((resolved) => {
+            if (active) setMessages(resolved);
+          })
+          .catch(() => {
+            if (active) setMessages(history);
+          });
       });
     };
+
+    ensureE2EEKeys()
+      .then(() => {
+        if (active) fetchHistory();
+      })
+      .catch(() => setE2eeStatus("unsupported"));
+
+    const onConnect = () => {
+      ensureE2EEKeys().catch(() => setE2eeStatus("unsupported"));
+    };
+
+    const onE2EEKey = async ({ userId, publicKey } = {}) => {
+      if (!userId || !publicKey || String(userId) === String(selfUserId)) return;
+      try {
+        const imported = await window.crypto.subtle.importKey(
+          "raw",
+          base64ToArrayBuffer(publicKey),
+          { name: "ECDH", namedCurve: "P-256" },
+          false,
+          []
+        );
+        peerPublicKeysRef.current.set(String(userId), imported);
+        saveStoredPeerKey(selfUserId, userId, publicKey);
+        sharedKeysRef.current.delete(String(userId));
+        setE2eeStatus("ready");
+      } catch {
+        // ignore invalid key payload
+      }
+    };
+
+    fetchHistory();
+    const retryId = setTimeout(fetchHistory, 800);
+
+    const handler = (msg) => {
+      decryptChatPayload(msg)
+        .then((resolved) => {
+          if (!active) return;
+          setMessages((prev) => {
+            const exists = prev.some((m) => m.id === resolved.id);
+            if (exists) return prev.map((m) => (m.id === resolved.id ? resolved : m));
+            return [...prev.slice(-99), resolved];
+          });
+        })
+        .catch(() => {
+          if (!active) return;
+          setMessages((prev) => {
+            const exists = prev.some((m) => m.id === msg.id);
+            if (exists) return prev.map((m) => (m.id === msg.id ? msg : m));
+            return [...prev.slice(-99), msg];
+          });
+        });
+    };
+
+    socket.on("chat:e2ee:key", onE2EEKey);
+    socket.on("connect", onConnect);
     socket.on("chat:message", handler);
-    return () => socket.off("chat:message", handler);
-  }, [socket]);
+    return () => {
+      active = false;
+      clearTimeout(retryId);
+      socket.off("connect", onConnect);
+      socket.off("chat:e2ee:key", onE2EEKey);
+      socket.off("chat:message", handler);
+    };
+  }, [socket, open, selfUserId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -411,7 +745,7 @@ export default function ChatPanel({ socket, open, onClose }) {
     if (!file) return;
 
     if (file.size > MAX_ATTACHMENT_BYTES) {
-      setComposerError("File must be under 2 MB.");
+      setComposerError("File must be under 10 MB.");
       return;
     }
 
@@ -431,6 +765,7 @@ export default function ChatPanel({ socket, open, onClose }) {
         mimeType,
         size: file.size,
         dataUrl,
+        file,
         kind,
       });
       setComposerError("");
@@ -463,14 +798,57 @@ export default function ChatPanel({ socket, open, onClose }) {
     setComposerError("");
   }
 
-  function send() {
+  async function send() {
     const trimmedText = text.trim();
     if ((!trimmedText && !attachment && !selectedMedia) || !socket) return;
 
-    socket.emit("chat:message", {
-      text: text,
-      attachment,
+    const peerIds = Array.from(peerPublicKeysRef.current.keys()).filter(
+      (id) => String(id) !== String(selfUserId)
+    );
+
+    if (!hasCryptoSupport()) {
+      setComposerError("Secure chat is unavailable in this browser.");
+      return;
+    }
+    if (!peerIds.length) {
+      setComposerError("Waiting for partner secure connection...");
+      setE2eeStatus("waiting");
+      return;
+    }
+
+    let payloadAttachment = attachment;
+    if (attachment?.file) {
+      try {
+        const uploaded = await uploadChatMedia(attachment.file);
+        payloadAttachment = {
+          name: uploaded.name || attachment.name,
+          mimeType: uploaded.mimeType || attachment.mimeType,
+          size: uploaded.size || attachment.size,
+          kind: uploaded.kind || attachment.kind,
+          dataUrl: uploaded.url,
+          storage: uploaded.storage || 'cloudinary',
+          cloudinaryPublicId: uploaded.publicId || null,
+        };
+      } catch (error) {
+        setComposerError(error?.message || "Failed to upload attachment.");
+        return;
+      }
+    }
+
+    const plainPayload = {
+      text,
+      attachment: payloadAttachment,
       media: selectedMedia,
+    };
+
+    const encrypted = await encryptChatPayload(plainPayload, peerIds[0]);
+    if (!encrypted) {
+      setComposerError("Could not encrypt message. Try again.");
+      return;
+    }
+
+    socket.emit("chat:message", {
+      encrypted,
     });
 
     setText("");
@@ -528,6 +906,9 @@ export default function ChatPanel({ socket, open, onClose }) {
             letterSpacing: "0.01em",
           }}>
           Chat
+        </span>
+        <span style={{ color: e2eeStatus === "ready" ? "#4ade80" : "#fbbf24", fontSize: 11, marginLeft: 8 }}>
+          {e2eeStatus === "ready" ? "🔒 End-to-end encrypted" : e2eeStatus === "unsupported" ? "⚠️ Secure chat unavailable" : "🔐 Securing chat..."}
         </span>
         <button
           onClick={onClose}

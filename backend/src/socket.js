@@ -49,8 +49,7 @@ export function initSocket(server) {
       credentials: true,
     },
     path: '/socket.io',
-    maxHttpBufferSize: 5 * 1024 * 1024,
-    maxHttpBufferSize: 5 * 1024 * 1024,
+    maxHttpBufferSize: 16 * 1024 * 1024,
   });
 
   io.use(socketAuth);
