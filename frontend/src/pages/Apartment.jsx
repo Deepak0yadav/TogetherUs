@@ -45,7 +45,7 @@ const MAP_ZONE_FEATURES = (getTogetherMapData().featureZones || [])
       Boolean(zone.backendZone) &&
       (zone.feature === "watch" ||
         zone.feature === "study" ||
-        zone.feature === "garden-call")
+        zone.feature === "garden-call"),
   )
   .reduce((acc, zone) => {
     acc[zone.backendZone] = {
@@ -191,6 +191,7 @@ export default function Apartment() {
   const [roomJoined, setRoomJoined] = useState(false);
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null);
+  const socketRef = useRef(null);
   const localZoneRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
@@ -482,7 +483,8 @@ export default function Apartment() {
         normalizedLocalRoomId,
         hasUrl: Boolean(payload?.url),
       });
-      if (normalizedPayloadRoomId !== normalizedLocalRoomId || !payload?.url) return;
+      if (normalizedPayloadRoomId !== normalizedLocalRoomId || !payload?.url)
+        return;
       setIncomingSharedPdf({
         roomId: normalizedPayloadRoomId,
         url: payload.url,
@@ -523,7 +525,7 @@ export default function Apartment() {
     sock.on("chat:message", (msg) => {
       // Don't show notification for own messages
       if (msg.userId === user?.id) return;
-      
+
       const notifId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       setNotifications((prev) => [
         ...prev,
@@ -671,16 +673,18 @@ export default function Apartment() {
     mediaStreamRef.current = stream;
     console.log("[mic-debug][hud] media stream ref updated", {
       hasStream: Boolean(stream),
-      audioTracks: stream?.getAudioTracks?.().map((t) => ({
-        id: t.id,
-        enabled: t.enabled,
-        readyState: t.readyState,
-      })) || [],
-      videoTracks: stream?.getVideoTracks?.().map((t) => ({
-        id: t.id,
-        enabled: t.enabled,
-        readyState: t.readyState,
-      })) || [],
+      audioTracks:
+        stream?.getAudioTracks?.().map((t) => ({
+          id: t.id,
+          enabled: t.enabled,
+          readyState: t.readyState,
+        })) || [],
+      videoTracks:
+        stream?.getVideoTracks?.().map((t) => ({
+          id: t.id,
+          enabled: t.enabled,
+          readyState: t.readyState,
+        })) || [],
     });
   }, []);
 
@@ -718,7 +722,9 @@ export default function Apartment() {
       }
 
       try {
-        const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const audioOnly = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+        });
         const newAudioTrack = audioOnly.getAudioTracks()[0];
         if (newAudioTrack) {
           newAudioTrack.enabled = true;
@@ -731,7 +737,9 @@ export default function Apartment() {
           return;
         }
       } catch {
-        console.warn("[mic-debug][hud] failed to acquire audio track for existing stream");
+        console.warn(
+          "[mic-debug][hud] failed to acquire audio track for existing stream",
+        );
         setMicOn(false);
         return;
       }
@@ -746,7 +754,13 @@ export default function Apartment() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
       console.log("[mic-debug][hud] created new audio stream", {
-        audioTracks: stream.getAudioTracks().map((t) => ({ id: t.id, enabled: t.enabled, readyState: t.readyState })),
+        audioTracks: stream
+          .getAudioTracks()
+          .map((t) => ({
+            id: t.id,
+            enabled: t.enabled,
+            readyState: t.readyState,
+          })),
       });
       setMicOn(true);
     } catch {
@@ -1179,153 +1193,161 @@ export default function Apartment() {
           {activeFeature?.feature === "study" &&
             !studyTool &&
             !isDismissedActiveZone && (
-            <div
-              style={{
-                position: "fixed",
-                top: 48,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                zIndex: 510,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                background: "rgba(0,0,0,0.74)",
-                backdropFilter: "blur(6px)",
-              }}
-              onClick={(e) => e.target === e.currentTarget && closeStudyRoom()}>
               <div
                 style={{
-                  width: "90%",
-                  maxWidth: 440,
-                  background: "#16162a",
-                  border: "1px solid rgba(124,58,237,0.25)",
-                  borderRadius: 16,
-                  padding: 24,
-                  boxShadow: "0 12px 60px rgba(0,0,0,0.7)",
-                }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                  <h3
-                    style={{
-                      color: "#e8e8f0",
-                      margin: 0,
-                      fontSize: 20,
-                    }}>
-                    Study Room
-                  </h3>
-                  <button
-                    onClick={closeStudyRoom}
-                    style={{
-                      background: "rgba(255,255,255,0.06)",
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      color: "#9ca3af",
-                      cursor: "pointer",
-                      fontSize: 16,
-                      width: 30,
-                      height: 30,
-                      borderRadius: 8,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}>
-                    ✕
-                  </button>
-                </div>
-                <p
+                  position: "fixed",
+                  top: 48,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  zIndex: 510,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background: "rgba(0,0,0,0.74)",
+                  backdropFilter: "blur(6px)",
+                }}
+                onClick={(e) =>
+                  e.target === e.currentTarget && closeStudyRoom()
+                }>
+                <div
                   style={{
-                    color: "#9ca3af",
-                    margin: 0,
-                    marginBottom: 18,
-                    fontSize: 14,
+                    width: "90%",
+                    maxWidth: 440,
+                    background: "#16162a",
+                    border: "1px solid rgba(124,58,237,0.25)",
+                    borderRadius: 16,
+                    padding: 24,
+                    boxShadow: "0 12px 60px rgba(0,0,0,0.7)",
                   }}>
-                  Choose how you want to collaborate.
-                </p>
-                <div style={{ display: "grid", gap: 10 }}>
-                  <button
-                    onClick={() => {
-                      setStudyTool("focus");
-                      socket?.emit("focus:open");
-                    }}
+                  <div
                     style={{
-                      borderRadius: 10,
-                      border: "1px solid rgba(20,184,166,0.45)",
-                      background: "rgba(20,184,166,0.16)",
-                      color: "#5eead4",
-                      padding: "12px 14px",
-                      textAlign: "left",
-                      cursor: "pointer",
-                      fontWeight: 700,
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: 8,
                     }}>
-                    Pomodoro Timer
-                  </button>
-                  <button
-                    onClick={() => {
-                      setStudyTool("whiteboard");
-                      socket?.emit("whiteboard:open");
-                    }}
+                    <h3
+                      style={{
+                        color: "#e8e8f0",
+                        margin: 0,
+                        fontSize: 20,
+                      }}>
+                      Study Room
+                    </h3>
+                    <button
+                      onClick={closeStudyRoom}
+                      style={{
+                        background: "rgba(255,255,255,0.06)",
+                        border: "1px solid rgba(255,255,255,0.1)",
+                        color: "#9ca3af",
+                        cursor: "pointer",
+                        fontSize: 16,
+                        width: 30,
+                        height: 30,
+                        borderRadius: 8,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}>
+                      ✕
+                    </button>
+                  </div>
+                  <p
                     style={{
-                      borderRadius: 10,
-                      border: "1px solid rgba(124,58,237,0.45)",
-                      background: "rgba(124,58,237,0.16)",
-                      color: "#c4b5fd",
-                      padding: "12px 14px",
-                      textAlign: "left",
-                      cursor: "pointer",
-                      fontWeight: 700,
+                      color: "#9ca3af",
+                      margin: 0,
+                      marginBottom: 18,
+                      fontSize: 14,
                     }}>
-                    Whiteboard
-                  </button>
-                  <button
-                    onClick={() => setStudyTool("pdf")}
-                    style={{
-                      borderRadius: 10,
-                      border: "1px solid rgba(56,189,248,0.45)",
-                      background: "rgba(14,116,144,0.16)",
-                      color: "#67e8f9",
-                      padding: "12px 14px",
-                      textAlign: "left",
-                      cursor: "pointer",
-                      fontWeight: 700,
-                    }}>
-                    PDF Study Viewer
-                  </button>
+                    Choose how you want to collaborate.
+                  </p>
+                  <div style={{ display: "grid", gap: 10 }}>
+                    <button
+                      onClick={() => {
+                        setStudyTool("focus");
+                        socket?.emit("focus:open");
+                      }}
+                      style={{
+                        borderRadius: 10,
+                        border: "1px solid rgba(20,184,166,0.45)",
+                        background: "rgba(20,184,166,0.16)",
+                        color: "#5eead4",
+                        padding: "12px 14px",
+                        textAlign: "left",
+                        cursor: "pointer",
+                        fontWeight: 700,
+                      }}>
+                      Pomodoro Timer
+                    </button>
+                    <button
+                      onClick={() => {
+                        setStudyTool("whiteboard");
+                        socket?.emit("whiteboard:open");
+                      }}
+                      style={{
+                        borderRadius: 10,
+                        border: "1px solid rgba(124,58,237,0.45)",
+                        background: "rgba(124,58,237,0.16)",
+                        color: "#c4b5fd",
+                        padding: "12px 14px",
+                        textAlign: "left",
+                        cursor: "pointer",
+                        fontWeight: 700,
+                      }}>
+                      Whiteboard
+                    </button>
+                    <button
+                      onClick={() => setStudyTool("pdf")}
+                      style={{
+                        borderRadius: 10,
+                        border: "1px solid rgba(56,189,248,0.45)",
+                        background: "rgba(14,116,144,0.16)",
+                        color: "#67e8f9",
+                        padding: "12px 14px",
+                        textAlign: "left",
+                        cursor: "pointer",
+                        fontWeight: 700,
+                      }}>
+                      PDF Study Viewer
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
           {activeFeature?.feature === "study" &&
             studyTool === "focus" &&
             !isDismissedActiveZone && (
-            <FocusMode
-              socket={socket}
-              roomId={room.id}
-              onClose={closeStudyRoom}
-            />
-          )}
+              <FocusMode
+                socket={socket}
+                roomId={room.id}
+                onClose={closeStudyRoom}
+              />
+            )}
           {activeFeature?.feature === "study" &&
             studyTool === "whiteboard" &&
             !isDismissedActiveZone && (
-            <Whiteboard
-              socket={socket}
-              roomId={room.id}
-              boardKey="whiteboard"
-              title="Shared Whiteboard"
-              onClose={() => {
-                socket?.emit("whiteboard:close");
-                closeStudyRoom();
-              }}
-            />
-          )}
+              <Whiteboard
+                socket={socket}
+                roomId={room.id}
+                boardKey="whiteboard"
+                title="Shared Whiteboard"
+                onClose={() => {
+                  socket?.emit("whiteboard:close");
+                  closeStudyRoom();
+                }}
+              />
+            )}
           {activeFeature?.feature === "study" &&
             studyTool === "pdf" &&
             !isDismissedActiveZone && (
-            <PDFStudyPanel
-              socket={socket}
-              roomId={room.id}
-              initialSharedPdf={incomingSharedPdf}
-              onClose={closeStudyRoom}
-            />
-          )}
+              <PDFStudyPanel
+                socket={socket}
+                roomId={room.id}
+                initialSharedPdf={incomingSharedPdf}
+                onClose={closeStudyRoom}
+              />
+            )}
           {activeFeature?.feature === "video" && (
             <ProximityVideo
               socket={socket}
@@ -1374,8 +1396,7 @@ export default function Apartment() {
           socket={socket}
           roomId={room.id}
           open={
-            aiOpen ||
-            (activeFeature?.feature === "study" && studyTool === "ai")
+            aiOpen || (activeFeature?.feature === "study" && studyTool === "ai")
           }
           onClose={() => {
             socket?.emit("ai:close");
@@ -1420,18 +1441,20 @@ export default function Apartment() {
         }}
       />
 
-      {pipOpen && activeFeature?.feature !== 'garden-call' && (
+      {pipOpen && activeFeature?.feature !== "garden-call" && (
         <PipVideoCall
           socket={socket}
           onClose={() => setPipOpen(false)}
-          myName={user?.name || user?.email?.split('@')[0] || 'You'}
+          myName={user?.name || user?.email?.split("@")[0] || "You"}
           partnerName="Partner"
-          mediaPlaying={!!(
-            activeFeature?.feature === 'watch' ||
-            activeFeature?.feature === 'music' ||
-            isArcadeOpen ||
-            musicOpen
-          )}
+          mediaPlaying={
+            !!(
+              activeFeature?.feature === "watch" ||
+              activeFeature?.feature === "music" ||
+              isArcadeOpen ||
+              musicOpen
+            )
+          }
         />
       )}
 
