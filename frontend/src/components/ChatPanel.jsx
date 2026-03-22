@@ -610,6 +610,13 @@ export default function ChatPanel({ socket, open, onClose }) {
     const retryId = setTimeout(fetchHistory, 800);
     const retryKeysId = setTimeout(() => ensureE2EEKeys().catch(() => {}), 2000);
 
+    // Periodic retries for deployment: room:join can complete after E2EE init, and latency is higher
+    const intervalId = setInterval(() => {
+      if (!active || peerPublicKeysRef.current.size > 0) return;
+      ensureE2EEKeys().catch(() => {});
+    }, 3000);
+    const maxRetriesId = setTimeout(() => clearInterval(intervalId), 60000);
+
     const handler = (msg) => {
       decryptChatPayload(msg)
         .then((resolved) => {
@@ -637,6 +644,8 @@ export default function ChatPanel({ socket, open, onClose }) {
       active = false;
       clearTimeout(retryId);
       clearTimeout(retryKeysId);
+      clearInterval(intervalId);
+      clearTimeout(maxRetriesId);
       socket.off("connect", onConnect);
       socket.off("chat:e2ee:key", onE2EEKey);
       socket.off("chat:message", handler);
@@ -650,6 +659,13 @@ export default function ChatPanel({ socket, open, onClose }) {
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
+
+  // Retry key exchange when user opens chat (e.g. partner joined while chat was closed)
+  useEffect(() => {
+    if (open && socket?.connected && peerPublicKeysRef.current.size === 0) {
+      ensureE2EEKeys().catch(() => {});
+    }
+  }, [open, socket?.connected]);
 
   useEffect(() => {
     if (!mediaPickerOpen) return undefined;
