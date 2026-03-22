@@ -38,17 +38,18 @@ function getSittingFrame(direction = 'down') {
   return getStandingFrame(direction);
 }
 
-function buildSleepingFallback(scene, x, y) {
-  const g = scene.add.graphics();
-  g.x = x - 24;
-  g.y = y - 16;
-  g.fillStyle(0x1e3a5f, 1);
-  g.fillRoundedRect(10, 8, 40, 16, 6);
-  g.fillStyle(0xf5c5a3, 1);
-  g.fillCircle(10, 16, 7);
-  g.fillStyle(0x1c1917, 1);
-  g.fillRect(2, 12, 12, 4);
-  return g;
+export function getCharacterSheetKey(gender = 'male') {
+  return getSheetKey(gender);
+}
+
+export function getCharacterFrame(direction = 'down', emote = null, isWalking = false, walkFrame = 0) {
+  if (emote === 'sitting') {
+    return getSittingFrame(direction);
+  }
+  if (isWalking) {
+    return getWalkingFrame(direction, walkFrame);
+  }
+  return getStandingFrame(direction);
 }
 
 export function preloadCharacterSprites(scene) {
@@ -77,30 +78,16 @@ export function drawPixelCharacter(
   emote = null,
   isWalking = false
 ) {
-  if (emote === 'sleeping') {
-    return buildSleepingFallback(scene, x, y);
-  }
-
-  const sheetKey = getSheetKey(gender);
-  console.log('[characters] drawPixelCharacter', { gender, sheetKey, textureExists: scene.textures.exists(sheetKey) });
+  const sheetKey = getCharacterSheetKey(gender);
   const sprite = scene.add.sprite(x, y, sheetKey, getStandingFrame(direction));
   sprite.setOrigin(0.5, 1);
   sprite.setScale(SPRITE_SCALE);
-
-  if (emote === 'sitting') {
-    sprite.setFrame(getSittingFrame(direction));
-  } else if (isWalking) {
-    sprite.setFrame(getWalkingFrame(direction, walkFrame));
-  } else {
-    sprite.setFrame(getStandingFrame(direction));
-  }
+  sprite.setFrame(getCharacterFrame(direction, emote, isWalking, walkFrame));
 
   return sprite;
 }
 
 export const AVATAR_WIDTH = FRAME_SIZE * SPRITE_SCALE;
 export const AVATAR_PIXEL_SIZE = FRAME_SIZE * SPRITE_SCALE;
-export const AVATAR_SLEEP_WIDTH = 56;
-export const AVATAR_SLEEP_HEIGHT = 24;
 export const CHARACTER_PALETTES = ['default'];
 export const GENDERS = ['male', 'female'];

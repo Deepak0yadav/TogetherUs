@@ -107,24 +107,7 @@ export const TOGETHER_LAYOUT = {
     { id: 'lounge',  x: 13, y: 30, width: 19, height: 10, label: 'Movie Room',     color: 0xa855f7 },
     { id: 'office',  x: 32, y: 30, width: 12, height: 10, label: 'Study Room',     color: 0x14b8a6 },
   ],
-  // BOY BED tiles: x=14–16, y=9–11  →  stand at y=12 to interact, snap into bed at y=10
-  // GIRL BED tiles: x=29–31, y=9–11 →  stand at y=12 to interact, snap into bed at y=10
-  interactions: [
-    {
-      id: 'bed-left',
-      interactionType: 'sleep',
-      hintText: 'Press X to Sleep',
-      interactionZone: ['14,12', '15,12', '16,12'],
-      snapPosition: [15, 10],
-    },
-    {
-      id: 'bed-right',
-      interactionType: 'sleep',
-      hintText: 'Press X to Sleep',
-      interactionZone: ['29,12', '30,12', '31,12'],
-      snapPosition: [30, 10],
-    },
-  ],
+  interactions: [],
 };
 
 function getBasename(filePath) {

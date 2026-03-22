@@ -9,7 +9,12 @@ import { setPlayerDepth } from '../DepthManager.js';
 import { MovementController } from '../MovementController.js';
 import { PlayerStateMachine } from '../PlayerStateMachine.js';
 import { InteractionManager } from '../InteractionManager.js';
-import { drawPixelCharacter, preloadCharacterSprites } from '../characters.js';
+import {
+  drawPixelCharacter,
+  getCharacterFrame,
+  getCharacterSheetKey,
+  preloadCharacterSprites,
+} from '../characters.js';
 import { getTogetherMapData, TOGETHER_LAYOUT } from '../tiledMapData.js';
 
 const CAMERA_ZOOM_DEFAULT = 1.5;
@@ -17,7 +22,10 @@ const CAMERA_ZOOM_MIN = 0.8;
 const CAMERA_ZOOM_MAX = 2.5;
 const CAMERA_ZOOM_STEP = 0.12;
 const CAMERA_FOLLOW_LERP = 0.12;
+const PLAYER_MOVE_SPEED = 160;
+const REMOTE_WALK_FRAME_PERIOD_MS = 200;
 const MOVE_EMIT_INTERVAL_MS = 50;
+const PRESENCE_HEARTBEAT_MS = 5000;
 const SNAPSHOT_SYNC_INTERVAL_MS = 1000;
 const SNAPSHOT_SYNC_COOLDOWN_MS = 1200;
 
@@ -27,6 +35,7 @@ class RoomScene extends Phaser.Scene {
     this.remoteLerpTimeMs = 90;
     this.lastRemoteMoveAt = 0;
     this.lastLocalStorageSaveAt = 0;
+    this.lastPresenceEmitAt = 0;
   }
 
   /**
@@ -188,7 +197,7 @@ class RoomScene extends Phaser.Scene {
         player: this.myAvatar,
         canWalk: () => this.stateMachine.canWalk(),
         canMoveTo: (gx, gy) => this.canMoveTo(gx, gy),
-        speed: 140,
+        speed: PLAYER_MOVE_SPEED,
         onDirectionChange: (direction, isWalking) => this.updatePlayerVisual(direction, isWalking),
       });
       this.movementController.setup();
@@ -267,7 +276,15 @@ class RoomScene extends Phaser.Scene {
             error: res.error,
           });
           if (roomId) {
-            socket.emit('room:join', roomId, (joinRes) => {
+            socket.emit('room:join', {
+              roomId,
+              initialPresence: {
+                x: this.myAvatar?.x,
+                y: this.myAvatar?.y,
+                direction: this.avatarDirection || 'down',
+                gender: this.myAvatar?.gender || 'male',
+              },
+            }, (joinRes) => {
               if (joinRes?.ok && joinRes?.positions) {
                 console.log('[RoomScene] auto-rejoin success', {
                   roomId,
@@ -671,7 +688,7 @@ class RoomScene extends Phaser.Scene {
     // open_tileset_2x (2561-9400) — those are visual-only canopy/outdoor tiles.
     collectBlocked('tree', (id) => !(id >= 1 && id <= 2048) && !(id >= 2561 && id <= 9400));
 
-    // Unblock bed interaction zones so the player can stand there and interact.
+    // Unblock explicit interaction zones from the layout definition.
     TOGETHER_LAYOUT.interactions.forEach((item) => {
       item.interactionZone.forEach((zoneKey) => {
         const [gx, gy] = zoneKey.split(',').map(Number);
@@ -836,16 +853,20 @@ class RoomScene extends Phaser.Scene {
       emote: this.avatarEmote,
       gender: this.myAvatar.gender || 'male',
     };
-    if (!force &&
+    const samePayload =
+      !force &&
       this.lastMovePayload &&
       this.lastMovePayload.x === payload.x &&
       this.lastMovePayload.y === payload.y &&
       this.lastMovePayload.direction === payload.direction &&
-      this.lastMovePayload.emote === payload.emote
-    ) {
+      this.lastMovePayload.emote === payload.emote;
+
+    if (samePayload && now - this.lastPresenceEmitAt < PRESENCE_HEARTBEAT_MS) {
       return;
     }
+
     this.lastMoveEmitAt = now;
+    this.lastPresenceEmitAt = now;
     this.lastMovePayload = payload;
     socket.emit('move', payload);
     // Save position to localStorage whenever movement state changes
@@ -868,7 +889,7 @@ class RoomScene extends Phaser.Scene {
     this.avatarDirection = direction;
     const frame = this.movementController ? this.movementController.getWalkFrame() : 0;
     this.avatarWalkFrame = frame;
-    const emote = this.stateMachine.isInteracting() ? (this.stateMachine.state === 'sleeping' ? 'sleeping' : 'sitting') : null;
+    const emote = this.stateMachine.isInteracting() ? 'sitting' : null;
     this.avatarEmote = emote;
     if (!this.myAvatar?.characterGraphic) return;
     const g = this.myAvatar.characterGraphic;
@@ -909,15 +930,66 @@ class RoomScene extends Phaser.Scene {
     this.emitMovementState(time);
   }
 
+  updateRemoteAvatarVisual(avatar, direction, emote, isWalking) {
+    if (!avatar) return;
+
+    const walkFrame = isWalking
+      ? Math.floor((avatar._walkFrameCounter || 0) / REMOTE_WALK_FRAME_PERIOD_MS) % 2
+      : 0;
+    const expectedTexture = getCharacterSheetKey(avatar.gender || 'male');
+
+    if (!avatar.characterGraphic || avatar.characterGraphic.texture?.key !== expectedTexture) {
+      const oldGraphic = avatar.characterGraphic;
+      if (oldGraphic) oldGraphic.destroy();
+      const newGraphic = drawPixelCharacter(
+        this,
+        0,
+        0,
+        avatar.palette || 'default',
+        direction,
+        avatar.gender || 'male',
+        walkFrame,
+        emote,
+        isWalking
+      );
+      avatar.add(newGraphic);
+      avatar.characterGraphic = newGraphic;
+    } else {
+      avatar.characterGraphic.setFrame(getCharacterFrame(direction, emote, isWalking, walkFrame));
+    }
+
+    avatar._lastDirection = direction;
+    avatar._lastEmote = emote;
+    avatar._lastIsWalking = isWalking;
+    avatar._lastWalkFrame = walkFrame;
+  }
+
   updateRemoteAvatarSmoothing(delta) {
     if (!this.remoteAvatars || this.remoteAvatars.size === 0) return;
 
-    const alpha = 1 - Math.exp(-(delta || 16.67) / this.remoteLerpTimeMs);
+    const deltaMs = delta || 16.67;
+    const alpha = 1 - Math.exp(-deltaMs / this.remoteLerpTimeMs);
     this.remoteAvatars.forEach((avatar) => {
       if (typeof avatar.targetX !== 'number' || typeof avatar.targetY !== 'number') return;
 
+      const prevX = avatar.x;
+      const prevY = avatar.y;
       avatar.x += (avatar.targetX - avatar.x) * alpha;
       avatar.y += (avatar.targetY - avatar.y) * alpha;
+
+      const movedDistance = Phaser.Math.Distance.Between(prevX, prevY, avatar.x, avatar.y);
+      const remainingDistance = Phaser.Math.Distance.Between(avatar.x, avatar.y, avatar.targetX, avatar.targetY);
+      const direction = avatar._targetDirection || avatar._lastDirection || 'down';
+      const emote = avatar._targetEmote ?? avatar._lastEmote ?? null;
+      const isWalking = emote !== 'sitting' && (movedDistance > 0.02 || remainingDistance > 0.4);
+
+      if (isWalking) {
+        avatar._walkFrameCounter = (avatar._walkFrameCounter || 0) + deltaMs;
+      } else {
+        avatar._walkFrameCounter = 0;
+      }
+
+      this.updateRemoteAvatarVisual(avatar, direction, emote, isWalking);
       setPlayerDepth(avatar);
     });
   }
@@ -977,30 +1049,15 @@ class RoomScene extends Phaser.Scene {
 
     const direction = payload.direction || 'down';
     const emote = payload.emote || null;
-    const needsRedraw =
-      !avatar.characterGraphic ||
-      avatar._lastDirection !== direction ||
-      avatar._lastEmote !== emote;
+    avatar._targetDirection = direction;
+    avatar._targetEmote = emote;
 
-    if (needsRedraw) {
-      const g = avatar.characterGraphic;
-      if (g) g.destroy();
-      const newG = drawPixelCharacter(
-        this,
-        0,
-        0,
-        avatar.palette || 'default',
-        direction,
-        avatar.gender || 'male',
-        0,
-        emote,
-        false
-      );
-      avatar.add(newG);
-      avatar.characterGraphic = newG;
-      avatar._lastDirection = direction;
-      avatar._lastEmote = emote;
+    const remainingDistance = Phaser.Math.Distance.Between(avatar.x, avatar.y, avatar.targetX, avatar.targetY);
+    const isWalking = emote !== 'sitting' && remainingDistance > 0.4;
+    if (!isWalking) {
+      avatar._walkFrameCounter = 0;
     }
+    this.updateRemoteAvatarVisual(avatar, direction, emote, isWalking);
   }
 
   removeRemoteAvatar(avatarId) {

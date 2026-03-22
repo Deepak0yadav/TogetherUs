@@ -13,6 +13,14 @@ function normalizeBoard(board) {
   return value.slice(0, 24);
 }
 
+function normalizeJoinedRoomId(payload) {
+  if (typeof payload === 'string') return payload;
+  if (payload && typeof payload === 'object' && typeof payload.roomId === 'string') {
+    return payload.roomId;
+  }
+  return '';
+}
+
 function getBoardStoreKey(roomId, board) {
   return `${roomId}::${normalizeBoard(board)}`;
 }
@@ -132,7 +140,8 @@ export function registerWhiteboardHandlers(io, socket) {
     socket.to(socket.roomId).emit('whiteboard:close');
   });
 
-  socket.on('room:join', (roomId) => {
+  socket.on('room:join', (payload) => {
+    const roomId = normalizeJoinedRoomId(payload);
     emitBoardState(roomId);
   });
 

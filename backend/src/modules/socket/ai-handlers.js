@@ -31,7 +31,7 @@ function normalizePrompt(text) {
   return text.trim().slice(0, MAX_PROMPT_LENGTH);
 }
 
-function sleep(ms) {
+function waitFor(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
@@ -264,7 +264,7 @@ async function streamProviderChatWithRecovery({ provider, model, apiKey, message
         const canRetry = shouldRetry(error) && attempt < RETRY_ATTEMPTS;
         if (canRetry) {
           const waitMs = RETRY_BASE_DELAY_MS * Math.pow(2, attempt);
-          await sleep(waitMs);
+          await waitFor(waitMs);
           continue;
         }
 

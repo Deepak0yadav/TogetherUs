@@ -141,77 +141,78 @@ export default function GameHUD({
           </span>
         </div>
 
-        {spaceCode && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ color: "#6b7280", fontSize: 11, fontWeight: 500 }}>
-              Space Code:
-            </span>
-            <input
-              readOnly
-              value={spaceCode}
-              style={{
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.1)",
-                borderRadius: 8,
-                color: "#e8e8f0",
-                fontSize: 12,
-                fontWeight: 600,
-                padding: "5px 12px",
-                width: 140,
-                textAlign: "center",
-                outline: "none",
-                fontFamily: "Inter, monospace",
-                letterSpacing: "1px",
-              }}
-            />
-            <button
-              onClick={onCopyInvite}
-              id="copy-invite-btn"
-              style={{
-                background: "linear-gradient(135deg, #7c3aed, #6d28d9)",
-                color: "#fff",
-                border: "none",
-                borderRadius: 8,
-                padding: "5px 14px",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}>
-              <Copy size={14} /> Copy Code
-            </button>
-            <div
-              style={{
-                width: 1,
-                height: 20,
-                background: "rgba(255,255,255,0.1)",
-                margin: "0 4px",
-              }}
-            />
-            <button
-              onClick={() => setShowSwitchModal(true)}
-              style={{
-                background: "rgba(255,255,255,0.1)",
-                color: "#fff",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: 8,
-                padding: "5px 14px",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-                transition: "all 0.2s",
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}>
-              <ArrowRightLeft size={14} /> Switch Space
-            </button>
-          </div>
-        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ color: "#6b7280", fontSize: 11, fontWeight: 500 }}>
+            Space Code:
+          </span>
+          <input
+            readOnly
+            value={spaceCode || "Unavailable"}
+            style={{
+              background: "rgba(255,255,255,0.06)",
+              border: "1px solid rgba(255,255,255,0.1)",
+              borderRadius: 8,
+              color: "#e8e8f0",
+              fontSize: 12,
+              fontWeight: 600,
+              padding: "5px 12px",
+              width: 140,
+              textAlign: "center",
+              outline: "none",
+              fontFamily: "Inter, monospace",
+              letterSpacing: "1px",
+            }}
+          />
+          <button
+            onClick={onCopyInvite}
+            id="copy-invite-btn"
+            disabled={!spaceCode}
+            style={{
+              background: spaceCode
+                ? "linear-gradient(135deg, #7c3aed, #6d28d9)"
+                : "rgba(124,58,237,0.35)",
+              color: "#fff",
+              border: "none",
+              borderRadius: 8,
+              padding: "5px 14px",
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: spaceCode ? "pointer" : "not-allowed",
+              whiteSpace: "nowrap",
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+            }}>
+            <Copy size={14} /> Copy Code
+          </button>
+          <div
+            style={{
+              width: 1,
+              height: 20,
+              background: "rgba(255,255,255,0.1)",
+              margin: "0 4px",
+            }}
+          />
+          <button
+            onClick={() => setShowSwitchModal(true)}
+            style={{
+              background: "rgba(255,255,255,0.1)",
+              color: "#fff",
+              border: "1px solid rgba(255,255,255,0.15)",
+              borderRadius: 8,
+              padding: "5px 14px",
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+              transition: "all 0.2s",
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+            }}>
+            <ArrowRightLeft size={14} /> Switch Space
+          </button>
+        </div>
 
       </div>
 

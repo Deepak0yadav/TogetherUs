@@ -135,17 +135,15 @@ export const PASSABLE_FURNITURE = new Set([
   'monitor', 'speaker',
 ]);
 
-// Gather Town-style: furniture interaction types (sit/sleep when standing on tile)
+// Gather Town-style: furniture interaction types (sit when standing on tile)
 export const SIT_FURNITURE = new Set(['chair', 'chair_r', 'balcony_chair', 'office_chair', 'couch_l', 'couch_side']);
-export const SLEEP_FURNITURE = new Set(['bed_double']);
 
-/** Build map of (gx,gy) -> 'sitting' | 'sleeping' for interaction tiles */
+/** Build map of (gx,gy) -> 'sitting' for interaction tiles */
 export function buildTileEmoteMap() {
   const map = new Map();
   FURNITURE.forEach((f) => {
     let emote = null;
     if (SIT_FURNITURE.has(f.type)) emote = 'sitting';
-    else if (SLEEP_FURNITURE.has(f.type)) emote = 'sleeping';
     if (!emote) return;
     const w = f.w || 1, h = f.h || 1;
     for (let dy = 0; dy < h; dy++)

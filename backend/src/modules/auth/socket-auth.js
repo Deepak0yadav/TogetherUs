@@ -23,6 +23,8 @@ export async function socketAuth(socket, next) {
       return next(new Error('User not found'));
     }
     socket.user = user;
+    socket.data.userId = user.id;
+    socket.data.email = user.email;
     console.log('[socket-auth] authenticated', { socketId: socket.id, userId: user.id, email: user.email });
     next();
   } catch (error) {
