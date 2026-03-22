@@ -248,6 +248,19 @@ export default function Apartment() {
       setAiOpen(false);
       setStudyTool((current) => (current === "ai" ? null : current));
     });
+    sock.on("focus:open", () => {
+      setActiveFeature((current) => {
+        if (current?.feature === "study") return current;
+        return {
+          id: "study",
+          feature: "study",
+          name: "Study",
+          source: "socket",
+          zone: "office",
+        };
+      });
+      setStudyTool("focus");
+    });
     sock.on("pdf-uploaded", (payload) => {
       const normalizedPayloadRoomId = String(payload?.roomId ?? "").trim();
       const normalizedLocalRoomId = String(room.id ?? "").trim();
@@ -277,6 +290,24 @@ export default function Apartment() {
         };
       });
       setStudyTool("pdf");
+    });
+
+    sock.on("focus:start", () => {
+      setActiveFeature((current) => {
+        if (current?.feature === "study") return current;
+        return {
+          id: "study",
+          feature: "study",
+          name: "Study",
+          source: "socket",
+          zone: "office",
+        };
+      });
+      setStudyTool("focus");
+    });
+
+    sock.on("focus:cancel", () => {
+      setStudyTool((current) => (current === "focus" ? null : current));
     });
 
     sock.on("chat:message", (msg) => {
@@ -311,6 +342,9 @@ export default function Apartment() {
       sock.off("whiteboard:close");
       sock.off("ai:open");
       sock.off("ai:close");
+      sock.off("focus:open");
+      sock.off("focus:start");
+      sock.off("focus:cancel");
       sock.off("pdf-uploaded");
       sock.off("chat:message");
       sock.off("zone:state");
@@ -971,7 +1005,10 @@ export default function Apartment() {
                 </p>
                 <div style={{ display: "grid", gap: 10 }}>
                   <button
-                    onClick={() => setStudyTool("focus")}
+                    onClick={() => {
+                      setStudyTool("focus");
+                      socket?.emit("focus:open");
+                    }}
                     style={{
                       borderRadius: 10,
                       border: "1px solid rgba(20,184,166,0.45)",
