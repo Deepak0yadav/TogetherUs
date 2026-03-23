@@ -23,6 +23,7 @@ export function registerWebRTCHandlers(io, socket) {
     socket.to(socket.roomId).emit('webrtc:offer', {
       offer,
       from: socket.user.id,
+      fromSocketId: socket.id,
     });
   });
 
@@ -111,6 +112,7 @@ export function registerWebRTCHandlers(io, socket) {
     socket.to(socket.roomId).emit('pip:offer', {
       offer,
       from: socket.user.id,
+      fromSocketId: socket.id,
     });
   });
 

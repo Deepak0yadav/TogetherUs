@@ -47,14 +47,21 @@ function GardenVideoCall({
   const [controlsVis, setControlsVis] = useState(true);
   const hideTimer = useRef(null);
   const autoEnableCamRef = useRef(false);
+  const didMountRef = useRef(false);
 
+  // Skip on initial mount — initCall in useWebRTC handles the first setup.
+  // Only sync when the parent toggles mic/cam AFTER mount.
   useEffect(() => {
+    if (!didMountRef.current) return;
     setMicEnabled(globalMicOn);
   }, [globalMicOn, setMicEnabled]);
 
   useEffect(() => {
+    if (!didMountRef.current) return;
     setCamEnabled(globalCamOn);
   }, [globalCamOn, setCamEnabled]);
+
+  useEffect(() => { didMountRef.current = true; }, []);
 
   useEffect(() => {
     if (autoEnableCamRef.current || globalCamOn) return;

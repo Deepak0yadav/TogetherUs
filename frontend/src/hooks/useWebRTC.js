@@ -199,13 +199,17 @@ export default function useWebRTC({
     const initMic = initialMicRef.current;
     const initCam = initialCamRef.current;
 
-    const acceptOffer = async (offer) => {
+    const acceptOffer = async (offer, fromSocketId) => {
       const pc = pcRef.current;
-      if (!pc) { pendingOfferRef.current = offer; return; }
+      if (!pc) { pendingOfferRef.current = { offer, fromSocketId }; return; }
       if (pc.signalingState === 'closed') return;
 
       const collision = makingOfferRef.current || pc.signalingState !== 'stable';
       if (collision) {
+        // Perfect negotiation: peer with larger socket.id is "polite" (yields).
+        // The impolite peer keeps its own offer and ignores the incoming one.
+        const polite = !fromSocketId || socket.id > fromSocketId;
+        if (!polite) return;
         try { await pc.setLocalDescription({ type: 'rollback' }); }
         catch (_) { return; }
       }
@@ -282,11 +286,18 @@ export default function useWebRTC({
         };
 
         pc.ontrack = (e) => {
-          if (e.streams[0]) {
+          if (e.streams?.[0]) {
             remoteStreamRef.current = e.streams[0];
-            attachRemoteStream(e.streams[0]);
-            setConnected(true);
+          } else {
+            // When addTransceiver is used without stream association,
+            // e.streams can be empty — build remote stream manually.
+            if (!remoteStreamRef.current) {
+              remoteStreamRef.current = new MediaStream();
+            }
+            remoteStreamRef.current.addTrack(e.track);
           }
+          attachRemoteStream(remoteStreamRef.current);
+          setConnected(true);
         };
 
         pc.onconnectionstatechange = () => {
@@ -315,9 +326,9 @@ export default function useWebRTC({
 
         // If an offer arrived before PC was ready, answer it instead of creating ours
         if (pendingOfferRef.current) {
-          const queued = pendingOfferRef.current;
+          const { offer: queued, fromSocketId: queuedSocketId } = pendingOfferRef.current;
           pendingOfferRef.current = null;
-          await acceptOffer(queued);
+          await acceptOffer(queued, queuedSocketId);
           return;
         }
 
@@ -340,8 +351,8 @@ export default function useWebRTC({
     }
 
     /* ── Socket event handlers ── */
-    const onOffer = async ({ offer }) => {
-      try { await acceptOffer(offer); }
+    const onOffer = async ({ offer, fromSocketId }) => {
+      try { await acceptOffer(offer, fromSocketId); }
       catch (e) { console.error('[useWebRTC] offer handler error', e); }
     };
     const onAnswer = async ({ answer }) => {

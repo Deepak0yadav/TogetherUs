@@ -51,12 +51,16 @@ export default function Layout() {
             alignItems: "center",
             gap: 8,
           }}>
-          <span style={{ fontSize: 22 }}>💖</span>
+          <img
+            src="/logo.png"
+            alt="TogetherUs Logo"
+            style={{ fontSize: 28, width: 28, height: 28 }}
+          />
           <span
             style={{
               fontSize: 18,
               fontWeight: 700,
-              background: "linear-gradient(135deg, #FF4D6D, #FFC2D1)",
+              background: "pink",
               WebkitBackgroundClip: "text",
               WebkitTextFillColor: "transparent",
               letterSpacing: "0.5px",
