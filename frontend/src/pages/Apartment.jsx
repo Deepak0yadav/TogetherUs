@@ -1318,6 +1318,7 @@ export default function Apartment() {
           {activeFeature?.feature === "video" && (
             <ProximityVideo
               socket={socket}
+              roomId={String(room.id)}
               onClose={closeOverlay}
               onStreamReady={setMediaStream}
               onMicStateChange={setMicOn}
@@ -1331,6 +1332,7 @@ export default function Apartment() {
           {activeFeature?.feature === "garden-call" && (
             <GardenVideoCall
               socket={socket}
+              roomId={String(room.id)}
               onClose={() => {
                 const gardenZone =
                   activeFeature?.zone ||
@@ -1410,6 +1412,7 @@ export default function Apartment() {
       {pipOpen && activeFeature?.feature !== 'garden-call' && (
         <PipVideoCall
           socket={socket}
+          roomId={String(room.id)}
           onClose={() => setPipOpen(false)}
           myName={user?.name || user?.email?.split('@')[0] || 'You'}
           partnerName="Partner"

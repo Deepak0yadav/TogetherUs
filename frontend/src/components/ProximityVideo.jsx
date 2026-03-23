@@ -15,6 +15,7 @@ const videoStyle = {
 
 function ProximityVideo({
   socket,
+  roomId,
   onClose,
   onStreamReady,
   micOn,
@@ -36,6 +37,7 @@ function ProximityVideo({
     hangup,
   } = useWebRTC({
     socket,
+    roomId,
     events: WEBRTC_EVENTS,
     initialMicOn: micOn,
     initialCamOn: camOn,

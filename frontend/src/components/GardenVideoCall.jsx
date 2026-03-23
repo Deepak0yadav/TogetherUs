@@ -10,6 +10,7 @@ const PIP_POSITIONS = [
 
 function GardenVideoCall({
   socket,
+  roomId,
   onClose,
   onStreamReady,
   onMicStateChange,
@@ -34,6 +35,7 @@ function GardenVideoCall({
     hangup,
   } = useWebRTC({
     socket,
+    roomId,
     events: WEBRTC_EVENTS,
     initialMicOn: globalMicOn,
     initialCamOn: globalCamOn,
