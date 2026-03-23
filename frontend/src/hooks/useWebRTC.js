@@ -278,10 +278,22 @@ export default function useWebRTC({
 
         const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
         pcRef.current = pc;
-        senderRefs.current.audio = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
-        senderRefs.current.video = pc.addTransceiver('video', { direction: 'sendrecv' }).sender;
-        if (aTrack) await syncSenderTrack('audio', aTrack);
-        if (vTrack) await syncSenderTrack('video', vTrack);
+
+        // Use addTrack when the track exists — this writes the correct msid
+        // into the SDP so the remote ontrack event gets e.streams populated
+        // and media actually flows in both directions.
+        // Fall back to addTransceiver (no track) so the m= line is still
+        // present in the offer for future track additions.
+        if (aTrack) {
+          senderRefs.current.audio = pc.addTrack(aTrack, stream);
+        } else {
+          senderRefs.current.audio = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
+        }
+        if (vTrack) {
+          senderRefs.current.video = pc.addTrack(vTrack, stream);
+        } else {
+          senderRefs.current.video = pc.addTransceiver('video', { direction: 'sendrecv' }).sender;
+        }
         setError(acquireFailures[0] || null);
 
         pc.onicecandidate = (e) => {
@@ -307,6 +319,13 @@ export default function useWebRTC({
           if (pc.connectionState === 'connected') {
             negotiationDoneRef.current = true;
             setConnected(true); // Fallback in case ontrack didn't fire
+            // Broadcast our current mic/cam state so the remote peer shows
+            // the correct indicators immediately (not just after a toggle).
+            socket.emit(ev.mediaState, {
+              micOn: micOnRef.current,
+              camOn: camOnRef.current,
+              roomId: roomIdRef.current,
+            });
           }
           if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')
             setConnected(false);
