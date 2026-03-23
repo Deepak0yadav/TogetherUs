@@ -35,7 +35,7 @@ redisdata/
 
 # Cursor project metadata
 .cursor/
-
+SCREEN_SHARING_ENHANCEMENT.md
 WATCH_TOGETHER_IMPLEMENTATION_MANIFEST.md
 WATCH_TOGETHER_QUICKSTART.md
 togetherusfirebase.json
