@@ -256,32 +256,39 @@ async function loadRecentChatHistory(roomId, limit = 50) {
 }
 
 export function registerChatHandlers(io, socket) {
-  socket.on('chat:e2ee:key', ({ publicKey } = {}) => {
-    if (!socket.roomId || !socket.user?.id) return;
+  // Same resolveRoom pattern as webrtc-handlers — covers the race where
+  // chat events arrive before room:join sets socket.roomId on the backend.
+  const resolveRoom = (clientRoomId) =>
+    socket.roomId || (typeof clientRoomId === 'string' ? clientRoomId : null);
+
+  socket.on('chat:e2ee:key', ({ publicKey, roomId: clientRoomId } = {}) => {
+    const roomId = resolveRoom(clientRoomId);
+    if (!roomId || !socket.user?.id) return;
     const normalized = typeof publicKey === 'string' ? publicKey.trim() : '';
     if (!normalized || normalized.length > 4096) return;
 
-    if (!roomE2EEPublicKeys.has(socket.roomId)) {
-      roomE2EEPublicKeys.set(socket.roomId, new Map());
+    if (!roomE2EEPublicKeys.has(roomId)) {
+      roomE2EEPublicKeys.set(roomId, new Map());
     }
-    const roomKeys = roomE2EEPublicKeys.get(socket.roomId);
+    const roomKeys = roomE2EEPublicKeys.get(roomId);
     roomKeys.set(String(socket.user.id), normalized);
 
-    socket.to(socket.roomId).emit('chat:e2ee:key', {
-      roomId: socket.roomId,
+    socket.to(roomId).emit('chat:e2ee:key', {
+      roomId,
       userId: String(socket.user.id),
       publicKey: normalized,
     });
   });
 
-  socket.on('chat:e2ee:keys', (_, cb) => {
+  socket.on('chat:e2ee:keys', ({ roomId: clientRoomId } = {}, cb) => {
     if (typeof cb !== 'function') return;
-    if (!socket.roomId || !socket.user?.id) {
+    const roomId = resolveRoom(clientRoomId);
+    if (!roomId || !socket.user?.id) {
       cb({ keys: [] });
       return;
     }
 
-    const roomKeys = roomE2EEPublicKeys.get(socket.roomId);
+    const roomKeys = roomE2EEPublicKeys.get(roomId);
     if (!roomKeys) {
       cb({ keys: [] });
       return;
@@ -294,8 +301,9 @@ export function registerChatHandlers(io, socket) {
     cb({ keys });
   });
 
-  socket.on('chat:message', async (payload = {}) => {
-    if (!socket.roomId) return;
+  socket.on('chat:message', async (payload = {}, cb) => {
+    const roomId = resolveRoom(payload?.roomId);
+    if (!roomId) return;
 
     const text = normalizeText(payload.text);
     const attachment = normalizeAttachment(payload.attachment);
@@ -307,7 +315,7 @@ export function registerChatHandlers(io, socket) {
       ? `sha256:${createHash('sha256').update(`${encrypted.iv}:${encrypted.data}`).digest('hex')}`
       : null;
 
-    const finalAttachment = await uploadImageAttachmentToCloudinary(attachment, socket.roomId, socket.user.id);
+    const finalAttachment = await uploadImageAttachmentToCloudinary(attachment, roomId, socket.user.id);
 
     const msg = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -321,18 +329,18 @@ export function registerChatHandlers(io, socket) {
       ts: Date.now(),
     };
 
-    if (!fallbackChatHistory.has(socket.roomId)) {
-      fallbackChatHistory.set(socket.roomId, []);
+    if (!fallbackChatHistory.has(roomId)) {
+      fallbackChatHistory.set(roomId, []);
     }
-    const roomFallback = fallbackChatHistory.get(socket.roomId);
+    const roomFallback = fallbackChatHistory.get(roomId);
     roomFallback.push(msg);
     if (roomFallback.length > MAX_FALLBACK_HISTORY) roomFallback.shift();
 
     try {
-      await persistChatMessage(socket.roomId, msg);
+      await persistChatMessage(roomId, msg);
     } catch (error) {
       console.error('[chat] failed to persist message', {
-        roomId: socket.roomId,
+        roomId,
         userId: socket.user.id,
         messageId: msg.id,
         error: error.message,
@@ -342,7 +350,7 @@ export function registerChatHandlers(io, socket) {
 
     console.log('[chat] message sent', {
       socketId: socket.id,
-      roomId: socket.roomId,
+      roomId,
       userId: socket.user.id,
       messageId: msg.id,
       hasText: Boolean(msg.text),
@@ -351,39 +359,41 @@ export function registerChatHandlers(io, socket) {
       isEncrypted: Boolean(encrypted),
     });
 
-    io.to(socket.roomId).emit('chat:message', msg);
+    io.to(roomId).emit('chat:message', msg);
     cb?.({ ok: true, id: msg.id });
   });
 
-  socket.on('chat:history', async (_, cb) => {
+  socket.on('chat:history', async ({ roomId: clientRoomId } = {}, cb) => {
     if (typeof cb !== 'function') return;
-    if (!socket.roomId) {
+    const roomId = resolveRoom(clientRoomId);
+    if (!roomId) {
       cb([]);
       return;
     }
 
     try {
-      const history = await loadRecentChatHistory(socket.roomId, 50);
+      const history = await loadRecentChatHistory(roomId, 50);
       if (history.length === 0) {
-        const fallback = fallbackChatHistory.get(socket.roomId) || [];
+        const fallback = fallbackChatHistory.get(roomId) || [];
         cb(fallback.slice(-50));
         return;
       }
       cb(history);
     } catch (error) {
       console.error('[chat] failed to load history', {
-        roomId: socket.roomId,
+        roomId,
         userId: socket.user?.id,
         error: error.message,
       });
-      const fallback = fallbackChatHistory.get(socket.roomId) || [];
+      const fallback = fallbackChatHistory.get(roomId) || [];
       cb(fallback.slice(-50));
     }
   });
 
-  socket.on('chat:reaction', ({ emoji }) => {
-    if (!socket.roomId || !emoji) return;
-    io.to(socket.roomId).emit('chat:reaction', {
+  socket.on('chat:reaction', ({ emoji, roomId: clientRoomId } = {}) => {
+    const roomId = resolveRoom(clientRoomId);
+    if (!roomId || !emoji) return;
+    io.to(roomId).emit('chat:reaction', {
       userId: socket.user.id,
       emoji: emoji.slice(0, 4),
     });

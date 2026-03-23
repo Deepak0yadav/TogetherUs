@@ -123,26 +123,41 @@ export default function useWebRTC({
   const attachRemoteStream = useCallback((stream) => {
     const el = remoteVideoRef.current;
     if (!el || !stream) return;
-    el.srcObject = stream;
     const tryPlay = () => { el.play?.().catch(() => {}); };
+    // ✅ FIX #2: Set handlers BEFORE srcObject to catch metadata/canplay events
     el.onloadedmetadata = tryPlay;
     el.oncanplay = tryPlay;
+    // ✅ FIX #5: Only attach unmuteHandler if track not already handled
+    const attachedTracks = new Set();
+    stream.getTracks().forEach((t) => {
+      if (!attachedTracks.has(t.id)) {
+        t.onunmute = tryPlay;
+        attachedTracks.add(t.id);
+      }
+    });
+    // ✅ Set srcObject AFTER handlers are registered
+    el.srcObject = stream;
     requestAnimationFrame(tryPlay);
-    stream.getTracks().forEach((t) => { t.onunmute = tryPlay; });
   }, []);
 
   // Re-attach streams on every render (handles React video element remounts)
+  // ✅ FIX #1: Add proper dependency array to prevent unnecessary re-attachments
   useEffect(() => {
     if (localVideoRef.current && streamRef.current)
       localVideoRef.current.srcObject = streamRef.current;
     if (remoteVideoRef.current && remoteStreamRef.current)
       attachRemoteStream(remoteStreamRef.current);
-  });
+  }, [attachRemoteStream]);
 
   const syncSenderTrack = useCallback(async (kind, track) => {
     const sender = senderRefs.current[kind];
     if (!sender) return;
-    await sender.replaceTrack(track || null);
+    // ✅ Use replaceTrack to safely swap tracks on existing sender
+    try {
+      await sender.replaceTrack(track || null);
+    } catch (e) {
+      console.error('[useWebRTC] syncSenderTrack error', { kind, error: e.message });
+    }
   }, []);
 
   const attachLocalTrack = useCallback(async (kind, track) => {
@@ -218,9 +233,11 @@ export default function useWebRTC({
       }
 
       await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      // ✅ Flush ICE candidates BEFORE creating answer to ensure proper SDP state
       await flushPendingIceCandidates();
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
+      // ✅ Send answer after local description is set
       socket.emit(ev.answer, { answer: pc.localDescription, roomId: roomIdRef.current });
     };
 
@@ -297,6 +314,7 @@ export default function useWebRTC({
         setError(acquireFailures[0] || null);
 
         pc.onicecandidate = (e) => {
+          // ✅ FIX: Only emit if candidate is present (null means gathering complete)
           if (e.candidate) socket.emit(ev.ice, { candidate: e.candidate, roomId: roomIdRef.current });
         };
 
@@ -311,7 +329,12 @@ export default function useWebRTC({
             }
             remoteStreamRef.current.addTrack(e.track);
           }
-          attachRemoteStream(remoteStreamRef.current);
+          // ✅ FIX #3: Defer attachment to ensure browser processing is complete
+          requestAnimationFrame(() => {
+            if (remoteStreamRef.current) {
+              attachRemoteStream(remoteStreamRef.current);
+            }
+          });
           setConnected(true);
         };
 
@@ -340,8 +363,11 @@ export default function useWebRTC({
             makingOfferRef.current = true;
             const offer = await pc.createOffer();
             if (pc.signalingState === 'closed') return;
-            await pc.setLocalDescription(offer);
-            socket.emit(ev.offer, { offer: pc.localDescription, roomId: roomIdRef.current });
+            // ✅ Verify state before setting local description (handles race conditions)
+            if (pc.signalingState === 'stable') {
+              await pc.setLocalDescription(offer);
+              socket.emit(ev.offer, { offer: pc.localDescription, roomId: roomIdRef.current });
+            }
           } catch (e) {
             console.error('[useWebRTC] renegotiation error', e);
           } finally {
@@ -357,10 +383,33 @@ export default function useWebRTC({
           return;
         }
 
+        // ✅ FIX #4: Wait for both tracks to be ready before creating initial offer
+        // Ensure PC has both audio and video senders registered
+        const waitForTracksReady = () => {
+          return new Promise((resolve) => {
+            const checkReady = () => {
+              const senders = pc.getSenders();
+              const hasAudio = senders.some((s) => s.track?.kind === 'audio');
+              const hasVideo = senders.some((s) => s.track?.kind === 'video');
+              // All requested tracks must be present before proceeding
+              const audioReady = !initMic || hasAudio;
+              const videoReady = !initCam || hasVideo;
+              if (audioReady && videoReady) {
+                resolve();
+              } else {
+                requestAnimationFrame(checkReady);
+              }
+            };
+            requestAnimationFrame(checkReady);
+          });
+        };
+
         // Create initial offer
         makingOfferRef.current = true;
         try {
-          // Small delay to reduce simultaneous-offer races at room join
+          // ✅ Wait for both tracks to be properly added to peer connection
+          await waitForTracksReady();
+          // Small additional delay to reduce simultaneous-offer races
           await new Promise((r) => setTimeout(r, 150));
           if (!mounted || !pcRef.current) return;
           const offer = await pc.createOffer();

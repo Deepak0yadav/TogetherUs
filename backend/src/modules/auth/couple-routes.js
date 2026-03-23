@@ -106,26 +106,33 @@ router.post('/join', async (req, res) => {
     const { rows: members } = await query('SELECT user_id FROM couple_members WHERE couple_id = $1', [coupleId]);
     if (members.some((m) => m.user_id === userId)) return res.json({ message: 'Already in couple', couple_id: coupleId });
 
-    // Check if couple is full: only if both members are actually online/connected
+    // Check if couple is full: only if both members are actually present in the room
     if (members.length >= 2) {
       const io = getIO();
       const activeMembers = [];
       if (io) {
-        // Count how many member sockets are actively connected
-        const sockets = io.of('/').sockets;
-        for (const [socketId, socket] of sockets) {
-          if (members.some((m) => m.user_id === socket.user?.id)) {
-            activeMembers.push(socket.user.id);
+        // Look up the room tied to this couple
+        const { rows: roomRows } = await query('SELECT id FROM rooms WHERE couple_id = $1', [coupleId]);
+        const roomId = roomRows[0]?.id;
+        if (roomId) {
+          // Only count members whose socket has actually joined the room —
+          // not all connected sockets (a user with a tab open elsewhere
+          // should not block someone from joining).
+          const roomSockets = await io.in(String(roomId)).fetchSockets();
+          for (const s of roomSockets) {
+            if (members.some((m) => m.user_id === s.user?.id)) {
+              activeMembers.push(s.user.id);
+            }
           }
         }
       }
 
-      // If both members are connected, couple is truly full - reject
+      // If both members are present in the room, it's truly full — reject
       if (activeMembers.length >= 2) {
-        return res.status(400).json({ error: 'Couple is full' });
+        return res.status(400).json({ error: 'Room is full — both members are online' });
       }
 
-      // If one or both are offline, remove the offline member(s) first
+      // Remove members who are NOT present in the room to free a slot
       for (const member of members) {
         if (!activeMembers.includes(member.user_id)) {
           await query('DELETE FROM couple_members WHERE user_id = $1', [member.user_id]);
