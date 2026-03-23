@@ -317,7 +317,7 @@ async function persistChatMessage(roomId, msg) {
   );
 }
 
-async function loadRecentChatHistory(roomId, limit = 50) {
+export async function loadRecentChatHistory(roomId, limit = 50) {
   const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
   const { rows } = await query(
     `
@@ -373,7 +373,10 @@ export function registerChatHandlers(io, socket) {
       userId: String(socket.user.id),
       publicKey: normalized,
     });
-    console.log('[chat/e2ee] key broadcast to room', { roomId: socket.roomId, userId });
+    console.log('[chat/e2ee] key broadcast to room', {
+      roomId: socket.roomId,
+      userId: socket.user?.id,
+    });
   });
 
   socket.on('chat:e2ee:keys', ({ roomId: clientRoomId } = {}, cb) => {

@@ -187,6 +187,8 @@ export default function Apartment() {
     }
   });
   const [socket, setSocket] = useState(null);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [roomJoined, setRoomJoined] = useState(false);
   const [roomPresence, setRoomPresence] = useState([]);
   const socketRef = useRef(null);
   const [activeFeature, setActiveFeature] = useState(null);
@@ -1434,6 +1436,8 @@ export default function Apartment() {
       <ChatPanel
         socket={socket}
         roomId={String(room.id)}
+        socketConnected={socketConnected}
+        roomJoined={roomJoined}
         open={chatOpen}
         onClose={() => setChatOpen(false)}
       />

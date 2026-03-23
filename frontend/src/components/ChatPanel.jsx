@@ -600,7 +600,14 @@ function renderMessageMedia(media) {
   );
 }
 
-export default function ChatPanel({ socket, roomId, open, onClose }) {
+export default function ChatPanel({
+  socket,
+  roomId,
+  socketConnected = false,
+  roomJoined = false,
+  open,
+  onClose,
+}) {
   const selfUserId = useAuthStore((s) => s.user?.id);
   const selfUserName = useAuthStore(
     (s) => s.user?.name || s.user?.email?.split("@")[0] || "You",
@@ -652,6 +659,34 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     setMessages([]);
     setE2eeStatus("initializing");
   }, [roomId]);
+
+  async function processKeys(keys) {
+    const list = Array.isArray(keys) ? keys : [];
+    for (const item of list) {
+      if (
+        !item?.userId ||
+        !item?.publicKey ||
+        String(item.userId) === String(selfUserId)
+      ) {
+        continue;
+      }
+      try {
+        const keyBuffer = base64ToArrayBuffer(item.publicKey);
+        const imported = await window.crypto.subtle.importKey(
+          "raw",
+          keyBuffer,
+          { name: "ECDH", namedCurve: "P-256" },
+          false,
+          [],
+        );
+        peerPublicKeysRef.current.set(String(item.userId), imported);
+        saveStoredPeerKey(selfUserId, roomId, item.userId, item.publicKey);
+      } catch {
+        // Ignore invalid peer keys and continue processing others.
+      }
+    }
+    setE2eeStatus(peerPublicKeysRef.current.size > 0 ? "ready" : "waiting");
+  }
 
   async function ensureE2EEKeys() {
     if (!roomJoined) {
@@ -1098,9 +1133,6 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     return () => {
       active = false;
       clearTimeout(retryId);
-      clearTimeout(retryKeysId);
-      clearInterval(intervalId);
-      clearTimeout(maxRetriesId);
       socket.off("connect", onConnect);
       socket.off("chat:e2ee:key", onE2EEKey);
       socket.off("chat:message", handler);
@@ -1347,6 +1379,8 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     const trimmedText = text.trim();
     if ((!trimmedText && !attachment && !selectedMedia) || !socket) return;
 
+    const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
     const peerIds = Array.from(peerPublicKeysRef.current.keys()).filter(
       (id) => String(id) !== String(selfUserId),
     );
@@ -1384,7 +1418,7 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     }
 
     const plainPayload = {
-      text,
+      text: trimmedText,
       attachment: payloadAttachment,
       media: selectedMedia,
     };
@@ -1395,10 +1429,23 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
       return;
     }
 
-    socket.emit("chat:message", {
+    const payload = {
       encrypted,
       roomId,
-    });
+    };
+
+    const optimisticMsg = {
+      id: optimisticId,
+      userId: selfUserId,
+      userName: selfUserName,
+      text: trimmedText,
+      attachment: payloadAttachment,
+      media: selectedMedia,
+      ts: Date.now(),
+      _optimistic: true,
+    };
+
+    socket.emit("chat:message", payload);
 
     setMessages((prev) => [...prev.slice(-99), optimisticMsg]);
     setText("");
