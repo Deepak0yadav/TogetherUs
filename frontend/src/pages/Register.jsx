@@ -161,7 +161,7 @@ export default function Register() {
             padding: '8px 0'
           }}>
             <p style={{ fontFamily: '"Press Start 2P", monospace', color: '#FFC2D1', fontSize: 10, lineHeight: '1.4', opacity: 0.9, dropShadow: '2px 2px 0 #000' }}>
-              Build your virtual love world 💞
+              Build your virtual love world 
             </p>
           </div>
         </div>
@@ -175,7 +175,6 @@ export default function Register() {
           justifyContent: 'center',
         }}>
           <div style={{ textAlign: 'center', marginBottom: 20 }}>
-            <span style={{ fontSize: 24 }}>💕</span>
             <h2 style={{
               fontFamily: '"Press Start 2P", monospace',
               fontSize: 16, 
@@ -287,7 +286,7 @@ export default function Register() {
           <p style={{ fontFamily: '"VT323", monospace', textAlign: 'center', marginTop: 16, color: '#FFD1DC', fontSize: 16 }}>
             Already have an account?{' '}
             <Link to="/login" style={{ color: '#FF4D6D', textDecoration: 'none', fontWeight: 600 }}>
-              Log in 💖
+              Log in 
             </Link>
           </p>
         </div>

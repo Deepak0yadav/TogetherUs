@@ -19,7 +19,7 @@ import GameHUD from "../components/GameHUD";
 import CharacterSelect from "../components/CharacterSelect";
 import ChatPanel from "../components/ChatPanel";
 import EmojiReactions from "../components/EmojiReactions";
-import ScreenShare from "../components/ScreenShare";
+import ScreenShare from "../components/ScreenShareOptimized";
 import SettingsPanel from "../components/SettingsPanel";
 import MusicPlayer from "../components/MusicPlayer";
 import GamePortal from "../components/GamePortal";
