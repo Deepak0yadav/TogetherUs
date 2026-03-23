@@ -98,7 +98,27 @@ function getActiveUserIds(sockets = []) {
 }
 
 export function registerRoomHandlers(io, socket) {
-  socket.on('room:join', async (payload, cb) => {
+  // Build a list of { userId, name } for every socket currently in a room.
+  async function getRoomPresence(roomId) {
+    const roomSockets = await io.in(roomId).fetchSockets();
+    const seen = new Set();
+    const users = [];
+    for (const s of roomSockets) {
+      const uid = s.user?.id;
+      if (uid && !seen.has(uid)) {
+        seen.add(uid);
+        users.push({ userId: uid, name: s.user.name || s.user.email?.split('@')[0] || 'Anon' });
+      }
+    }
+    return users;
+  }
+
+  async function broadcastPresence(roomId) {
+    const users = await getRoomPresence(roomId);
+    io.to(roomId).emit('room:presence', { users });
+  }
+
+  socket.on('room:join', async (roomId, cb) => {
     try {
       const { roomId, initialPresence } = normalizeJoinPayload(payload);
       console.log('[room:join] attempt', { socketId: socket.id, userId: socket.user?.id, roomId });
@@ -229,6 +249,9 @@ export function registerRoomHandlers(io, socket) {
         socket.emit('focus:start', { remaining: focusState.remaining, total: focusState.total });
       }
 
+      // Broadcast who's online in this room to all members
+      await broadcastPresence(roomId);
+
       cb?.({ ok: true, positions });
     } catch (e) {
       console.error('[room:join] error', { socketId: socket.id, roomId, message: e.message });
@@ -254,6 +277,8 @@ export function registerRoomHandlers(io, socket) {
     const key = roomPositionsKey(socket.roomId);
     const positions = (await getRedis().hgetall(key)) || {};
     io.to(socket.roomId).emit('room:positions', positions);
+    // Broadcast updated online presence after disconnect
+    await broadcastPresence(socket.roomId);
   });
 
   socket.on('room:positions', async (_payload, cb) => {

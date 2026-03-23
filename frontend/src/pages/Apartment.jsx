@@ -187,11 +187,10 @@ export default function Apartment() {
     }
   });
   const [socket, setSocket] = useState(null);
-  const [socketConnected, setSocketConnected] = useState(false);
-  const [roomJoined, setRoomJoined] = useState(false);
+  const [roomPresence, setRoomPresence] = useState([]);
+  const socketRef = useRef(null);
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null);
-  const socketRef = useRef(null);
   const localZoneRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
@@ -236,6 +235,14 @@ export default function Apartment() {
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
+
+  // Helper: Check if a user is online in this room
+  const isUserOnline = useCallback(
+    (userId) => {
+      return roomPresence.some((user) => user.userId === userId);
+    },
+    [roomPresence],
+  );
 
   useEffect(() => {
     socketRef.current = socket;
@@ -601,6 +608,21 @@ export default function Apartment() {
     };
   }, [setIncomingGameSelect, socket, room?.id]);
 
+  // Listen for room presence updates (who's online in this room)
+  useEffect(() => {
+    if (!socket?.on || !room?.id) return;
+    const handleRoomPresence = (data) => {
+      if (data?.users) {
+        setRoomPresence(data.users);
+        console.log("[room:presence] updated", { users: data.users });
+      }
+    };
+    socket.on("room:presence", handleRoomPresence);
+    return () => {
+      socket?.off?.("room:presence", handleRoomPresence);
+    };
+  }, [socket, room?.id]);
+
   const closeOverlay = useCallback(() => {
     setActiveFeature(null);
     setStudyTool(null);
@@ -754,13 +776,11 @@ export default function Apartment() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
       console.log("[mic-debug][hud] created new audio stream", {
-        audioTracks: stream
-          .getAudioTracks()
-          .map((t) => ({
-            id: t.id,
-            enabled: t.enabled,
-            readyState: t.readyState,
-          })),
+        audioTracks: stream.getAudioTracks().map((t) => ({
+          id: t.id,
+          enabled: t.enabled,
+          readyState: t.readyState,
+        })),
       });
       setMicOn(true);
     } catch {
@@ -1413,8 +1433,7 @@ export default function Apartment() {
 
       <ChatPanel
         socket={socket}
-        socketConnected={socketConnected}
-        roomJoined={roomJoined}
+        roomId={String(room.id)}
         open={chatOpen}
         onClose={() => setChatOpen(false)}
       />
