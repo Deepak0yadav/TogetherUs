@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { searchGiphyMedia, uploadChatMedia, getChatE2EEKeys, sendChatMessage, getChatHistory } from "../api/client";
+import {
+  searchGiphyMedia,
+  uploadChatMedia,
+  getChatE2EEKeys,
+  sendChatMessage,
+  getChatHistory,
+} from "../api/client";
 import { useAuthStore } from "../store/authStore";
 
 const DRAWER_TOP = 48;
@@ -93,14 +99,102 @@ const EMOJI_OPTIONS = [
   "🚀",
 ];
 const STICKER_EMOJIS = [
-  "😀", "😃", "😄", "😁", "😆", "😂", "🤣", "🙂", "😊", "😍", "🥰", "😘",
-  "😎", "🤩", "🥳", "😇", "🤗", "🫶", "❤️", "💖", "💘", "💝", "💞", "💕",
-  "💓", "💗", "💙", "💚", "💛", "🧡", "💜", "🤍", "🖤", "💯", "✨", "🔥",
-  "🎉", "🎊", "🌟", "⭐", "🌈", "🍀", "☀️", "🌸", "🌹", "🦋", "🐻", "🐼",
-  "🐨", "🐶", "🐱", "🐰", "🦄", "🐣", "🎁", "🍫", "🍩", "🍕", "🍔", "🍟",
-  "☕", "🍿", "🎵", "🎶", "🎮", "🏆", "⚽", "🏀", "🚀", "✈️", "🌍", "📸",
-  "📚", "🧠", "💡", "💻", "⌛", "👍", "👏", "🙌", "🤝", "🫂", "😴", "😭",
-  "🤔", "😮", "😅", "🤯", "🙏", "💃", "🕺", "👑", "🎀", "💌", "🔔", "✅",
+  "😀",
+  "😃",
+  "😄",
+  "😁",
+  "😆",
+  "😂",
+  "🤣",
+  "🙂",
+  "😊",
+  "😍",
+  "🥰",
+  "😘",
+  "😎",
+  "🤩",
+  "🥳",
+  "😇",
+  "🤗",
+  "🫶",
+  "❤️",
+  "💖",
+  "💘",
+  "💝",
+  "💞",
+  "💕",
+  "💓",
+  "💗",
+  "💙",
+  "💚",
+  "💛",
+  "🧡",
+  "💜",
+  "🤍",
+  "🖤",
+  "💯",
+  "✨",
+  "🔥",
+  "🎉",
+  "🎊",
+  "🌟",
+  "⭐",
+  "🌈",
+  "🍀",
+  "☀️",
+  "🌸",
+  "🌹",
+  "🦋",
+  "🐻",
+  "🐼",
+  "🐨",
+  "🐶",
+  "🐱",
+  "🐰",
+  "🦄",
+  "🐣",
+  "🎁",
+  "🍫",
+  "🍩",
+  "🍕",
+  "🍔",
+  "🍟",
+  "☕",
+  "🍿",
+  "🎵",
+  "🎶",
+  "🎮",
+  "🏆",
+  "⚽",
+  "🏀",
+  "🚀",
+  "✈️",
+  "🌍",
+  "📸",
+  "📚",
+  "🧠",
+  "💡",
+  "💻",
+  "⌛",
+  "👍",
+  "👏",
+  "🙌",
+  "🤝",
+  "🫂",
+  "😴",
+  "😭",
+  "🤔",
+  "😮",
+  "😅",
+  "🤯",
+  "🙏",
+  "💃",
+  "🕺",
+  "👑",
+  "🎀",
+  "💌",
+  "🔔",
+  "✅",
 ];
 
 function emojiToTwemojiUrl(emoji) {
@@ -117,32 +211,128 @@ const STICKER_OPTIONS = STICKER_EMOJIS.map((emoji, index) => ({
 }));
 
 const GIF_OPTIONS = [
-  { id: "gif-1", label: "Happy Dance", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExdHgyZ2VvbnlyNXQ1cDc5MmszYXlnZzI2N3Q5bzQ5NjRhbDBjMmpuYiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3ohhwfAa9rbXaZe86c/giphy.gif" },
-  { id: "gif-2", label: "Yay", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYWh5bnNwN3AxeTR4NmJ6djQ3YmM3NW4zYjk2MWkyc2FzMzl4bHhlaiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l0MYt5jPR6QX5pnqM/giphy.gif" },
-  { id: "gif-3", label: "Thumbs Up", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN3V5b2Q2NDAyeXI2NDA2N3ZpbzhhMG8yaHJoejh4d2lxODQ2MzQzNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/xT9DPIlGnuHpr2yObu/giphy.gif" },
-  { id: "gif-4", label: "LOL", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYzlhN2NtbjMzdmh4Z2F5bHBxN2hzaGs2YjJidTE0N2N4eXJ4NzhhdyZlcD12MV9naWZzX3NlYXJjaCZjdD1n/fUYhyT9IjftxrxJXcE/giphy.gif" },
-  { id: "gif-5", label: "Wow", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZDNlY3Y4bzQ1aGF1bmN0NndhM2J2bDF2YjN0MzY5OGt6MTQwY2duYSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l3q2K5jinAlChoCLS/giphy.gif" },
-  { id: "gif-6", label: "Love", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYjJjN2U5N2V3aTJ0MDFhNjd0ZGhnZmRuYW5sdGw3a3F1NTQwdWQ4aCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/26FLdmIp6wJr91JAI/giphy.gif" },
-  { id: "gif-7", label: "Hug", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMmEydTR5b3V5MXAxYWo0ODNqN3Q1aGk2cW4yOW5sb2k5M3NnZ2UxNSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/od5H3PmEG5EVq/giphy.gif" },
-  { id: "gif-8", label: "Applause", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN2xteHh1MnBrd3V6N3h6eDVhYXowbTZhYWd6d3RjN2hsbm1ydnM4NyZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l3q2XhfQ8oCkm1Ts4/giphy.gif" },
-  { id: "gif-9", label: "Excited", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM2NnY3ludjg4ZGQ2emI5d2M3ZjFlN2ltb2gzaDR2aDF0M3FsM2cwMCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3oz8xAFtqoOUUrsh7W/giphy.gif" },
-  { id: "gif-10", label: "Thank You", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExajd1cTdqcWJ1cWFwbnlkOHV0M2h3bTV1YjN1OG4yc2h3bjN6N2R5aCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/26gsjCZpPolPr3sBy/giphy.gif" },
-  { id: "gif-11", label: "Celebration", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExbHJrYm5wa2Y2YWQ3dzQ5aXJqb2F0M3gwNjMzMXN4eDlmZGx6eW9jNSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/5GoVLqeAOo6PK/giphy.gif" },
-  { id: "gif-12", label: "Cute", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExejJ0Ym56aW9jN2l2b2x0a2wzaGF6OXV4djNud3Q0ZWhjZmt5MXN0aSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/ICOgUNjpvO0PC/giphy.gif" },
+  {
+    id: "gif-1",
+    label: "Happy Dance",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExdHgyZ2VvbnlyNXQ1cDc5MmszYXlnZzI2N3Q5bzQ5NjRhbDBjMmpuYiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3ohhwfAa9rbXaZe86c/giphy.gif",
+  },
+  {
+    id: "gif-2",
+    label: "Yay",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYWh5bnNwN3AxeTR4NmJ6djQ3YmM3NW4zYjk2MWkyc2FzMzl4bHhlaiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l0MYt5jPR6QX5pnqM/giphy.gif",
+  },
+  {
+    id: "gif-3",
+    label: "Thumbs Up",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN3V5b2Q2NDAyeXI2NDA2N3ZpbzhhMG8yaHJoejh4d2lxODQ2MzQzNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/xT9DPIlGnuHpr2yObu/giphy.gif",
+  },
+  {
+    id: "gif-4",
+    label: "LOL",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYzlhN2NtbjMzdmh4Z2F5bHBxN2hzaGs2YjJidTE0N2N4eXJ4NzhhdyZlcD12MV9naWZzX3NlYXJjaCZjdD1n/fUYhyT9IjftxrxJXcE/giphy.gif",
+  },
+  {
+    id: "gif-5",
+    label: "Wow",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZDNlY3Y4bzQ1aGF1bmN0NndhM2J2bDF2YjN0MzY5OGt6MTQwY2duYSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l3q2K5jinAlChoCLS/giphy.gif",
+  },
+  {
+    id: "gif-6",
+    label: "Love",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYjJjN2U5N2V3aTJ0MDFhNjd0ZGhnZmRuYW5sdGw3a3F1NTQwdWQ4aCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/26FLdmIp6wJr91JAI/giphy.gif",
+  },
+  {
+    id: "gif-7",
+    label: "Hug",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMmEydTR5b3V5MXAxYWo0ODNqN3Q1aGk2cW4yOW5sb2k5M3NnZ2UxNSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/od5H3PmEG5EVq/giphy.gif",
+  },
+  {
+    id: "gif-8",
+    label: "Applause",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN2xteHh1MnBrd3V6N3h6eDVhYXowbTZhYWd6d3RjN2hsbm1ydnM4NyZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l3q2XhfQ8oCkm1Ts4/giphy.gif",
+  },
+  {
+    id: "gif-9",
+    label: "Excited",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM2NnY3ludjg4ZGQ2emI5d2M3ZjFlN2ltb2gzaDR2aDF0M3FsM2cwMCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3oz8xAFtqoOUUrsh7W/giphy.gif",
+  },
+  {
+    id: "gif-10",
+    label: "Thank You",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExajd1cTdqcWJ1cWFwbnlkOHV0M2h3bTV1YjN1OG4yc2h3bjN6N2R5aCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/26gsjCZpPolPr3sBy/giphy.gif",
+  },
+  {
+    id: "gif-11",
+    label: "Celebration",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExbHJrYm5wa2Y2YWQ3dzQ5aXJqb2F0M3gwNjMzMXN4eDlmZGx6eW9jNSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/5GoVLqeAOo6PK/giphy.gif",
+  },
+  {
+    id: "gif-12",
+    label: "Cute",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExejJ0Ym56aW9jN2l2b2x0a2wzaGF6OXV4djNud3Q0ZWhjZmt5MXN0aSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/ICOgUNjpvO0PC/giphy.gif",
+  },
 ];
 const LOVE_GIF_OPTIONS = [
-  { id: "love-1", label: "Heart Eyes", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNnR2bnllOTI0N2R2a2MwcXQ4MHdrY2hoZXV6M3I4OHd3ZHQxMGxvNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/xTiTnMhJTwNHChdTZS/giphy.gif" },
-  { id: "love-2", label: "Sending Love", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3U2dHJicGN3MjVhNmd6aTE4bzFlM2h2eWM5amF6YnY3aGx6cHI4dCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3oriO6qJiXajN0TyDu/giphy.gif" },
-  { id: "love-3", label: "Love You", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExejdoNnpwbjV4c2NnNWJ3NnQ0NnVkdW8yNXB5Nzk4aWxscGQwejU0dCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/e5nATuISYAZ4Q/giphy.gif" },
-  { id: "love-4", label: "Kiss", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOXl4Y3RoOHY5bzI2MHE2bmM2M2VxYTdkZjVlcXJwM2tvMDRuNGw4NSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l0HlBO7eyXzSZkJri/giphy.gif" },
-  { id: "love-5", label: "Hearts", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMTN0NTE0N2JidWdyM2Q2YXJxZnY2cm84ZnMyZ2Q5N3dyN2x2Y3R5dCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l4KhQo2MESJkc6QbS/giphy.gif" },
-  { id: "love-6", label: "Blushing", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExdnh4Ym1nOHJjZzk2cDhlNmY1dWMxN3IxM2F4b3NzeW11ZzY3eGJ4YiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l0MYB8Ory7Hqefo9a/giphy.gif" },
-  { id: "love-7", label: "Together", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMzY5N3Q4d2V4dXRjZ3BnczN5ZGQ3N2N6cWg0MHZhcnM2cnZhNjNlaiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3orieKZ9ax8nsJnSs8/giphy.gif" },
-  { id: "love-8", label: "Cute Love", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExd3kzdmM4N2N2ZXdweDdxM2QyM29mZzdiZW50Nmpjb3Noa2s5OGM3NyZlcD12MV9naWZzX3NlYXJjaCZjdD1n/10UUe8ZsLnaqwo/giphy.gif" },
-  { id: "love-9", label: "Hugs", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMGNweGp0M2I4aDc3cWNkM2JvcWlwY2xvZXNzeTRpN2ttZ2Y4a2FvdiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/wnsgren9NtITS/giphy.gif" },
-  { id: "love-10", label: "Forever", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZG8ydDZiYzJ6YW9mN2M5N3R1Z2w3MnRtN3I3MWVxbDJoY2Y5M3VtMSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/26FL4IAAT5URD9IWY/giphy.gif" },
-  { id: "love-11", label: "Heart Rain", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMDRlN2M1cmEzeG80MXBjYzI2bWJhcmJpd3N2M2N4eDVpbmJ4MXo3aSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/WrbMkd0JovWrrgiBCS/giphy.gif" },
-  { id: "love-12", label: "So Much Love", url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN2R1YWdwM3VzaTFhM3dkMHQzNWhhNm1oM3F6a3A2N2ptdWY0dW80eiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3o6Zt481isNVuQI1l6/giphy.gif" },
+  {
+    id: "love-1",
+    label: "Heart Eyes",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNnR2bnllOTI0N2R2a2MwcXQ4MHdrY2hoZXV6M3I4OHd3ZHQxMGxvNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/xTiTnMhJTwNHChdTZS/giphy.gif",
+  },
+  {
+    id: "love-2",
+    label: "Sending Love",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3U2dHJicGN3MjVhNmd6aTE4bzFlM2h2eWM5amF6YnY3aGx6cHI4dCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3oriO6qJiXajN0TyDu/giphy.gif",
+  },
+  {
+    id: "love-3",
+    label: "Love You",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExejdoNnpwbjV4c2NnNWJ3NnQ0NnVkdW8yNXB5Nzk4aWxscGQwejU0dCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/e5nATuISYAZ4Q/giphy.gif",
+  },
+  {
+    id: "love-4",
+    label: "Kiss",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOXl4Y3RoOHY5bzI2MHE2bmM2M2VxYTdkZjVlcXJwM2tvMDRuNGw4NSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l0HlBO7eyXzSZkJri/giphy.gif",
+  },
+  {
+    id: "love-5",
+    label: "Hearts",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMTN0NTE0N2JidWdyM2Q2YXJxZnY2cm84ZnMyZ2Q5N3dyN2x2Y3R5dCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l4KhQo2MESJkc6QbS/giphy.gif",
+  },
+  {
+    id: "love-6",
+    label: "Blushing",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExdnh4Ym1nOHJjZzk2cDhlNmY1dWMxN3IxM2F4b3NzeW11ZzY3eGJ4YiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l0MYB8Ory7Hqefo9a/giphy.gif",
+  },
+  {
+    id: "love-7",
+    label: "Together",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMzY5N3Q4d2V4dXRjZ3BnczN5ZGQ3N2N6cWg0MHZhcnM2cnZhNjNlaiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3orieKZ9ax8nsJnSs8/giphy.gif",
+  },
+  {
+    id: "love-8",
+    label: "Cute Love",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExd3kzdmM4N2N2ZXdweDdxM2QyM29mZzdiZW50Nmpjb3Noa2s5OGM3NyZlcD12MV9naWZzX3NlYXJjaCZjdD1n/10UUe8ZsLnaqwo/giphy.gif",
+  },
+  {
+    id: "love-9",
+    label: "Hugs",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMGNweGp0M2I4aDc3cWNkM2JvcWlwY2xvZXNzeTRpN2ttZ2Y4a2FvdiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/wnsgren9NtITS/giphy.gif",
+  },
+  {
+    id: "love-10",
+    label: "Forever",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZG8ydDZiYzJ6YW9mN2M5N3R1Z2w3MnRtN3I3MWVxbDJoY2Y5M3VtMSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/26FL4IAAT5URD9IWY/giphy.gif",
+  },
+  {
+    id: "love-11",
+    label: "Heart Rain",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMDRlN2M1cmEzeG80MXBjYzI2bWJhcmJpd3N2M2N4eDVpbmJ4MXo3aSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/WrbMkd0JovWrrgiBCS/giphy.gif",
+  },
+  {
+    id: "love-12",
+    label: "So Much Love",
+    url: "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN2R1YWdwM3VzaTFhM3dkMHQzNWhhNm1oM3F6a3A2N2ptdWY0dW80eiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3o6Zt481isNVuQI1l6/giphy.gif",
+  },
 ];
 
 function getFallbackMediaByTab(tab) {
@@ -206,7 +396,7 @@ function loadStoredPeerKeys(userId, roomId) {
   try {
     // Check if localStorage is available
     if (!window.localStorage) {
-      console.warn('[chat] localStorage not available for peer key retrieval');
+      console.warn("[chat] localStorage not available for peer key retrieval");
       return {};
     }
     const raw = localStorage.getItem(getPeerKeysStorageKey(userId, roomId));
@@ -214,7 +404,7 @@ function loadStoredPeerKeys(userId, roomId) {
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch (err) {
-    console.warn('[chat] failed to load peer keys:', err.message);
+    console.warn("[chat] failed to load peer keys:", err.message);
     return {};
   }
 }
@@ -224,14 +414,17 @@ function saveStoredPeerKey(userId, roomId, peerUserId, publicKey) {
   try {
     // Check if localStorage is available before saving
     if (!window.localStorage) {
-      console.warn('[chat] localStorage not available for saving peer key');
+      console.warn("[chat] localStorage not available for saving peer key");
       return;
     }
     const all = loadStoredPeerKeys(userId, roomId);
     all[String(peerUserId)] = publicKey;
-    localStorage.setItem(getPeerKeysStorageKey(userId, roomId), JSON.stringify(all));
+    localStorage.setItem(
+      getPeerKeysStorageKey(userId, roomId),
+      JSON.stringify(all),
+    );
   } catch (err) {
-    console.warn('[chat] failed to save peer key:', err.message);
+    console.warn("[chat] failed to save peer key:", err.message);
   }
 }
 
@@ -240,7 +433,7 @@ async function loadStoredKeypair(userId) {
   try {
     // Check if localStorage is available
     if (!window.localStorage) {
-      console.warn('[chat] localStorage not available for keypair retrieval');
+      console.warn("[chat] localStorage not available for keypair retrieval");
       return null;
     }
     const raw = localStorage.getItem(getKeypairStorageKey(userId));
@@ -253,16 +446,18 @@ async function loadStoredKeypair(userId) {
       base64ToArrayBuffer(parsed.privateKey),
       { name: "ECDH", namedCurve: "P-256" },
       true,
-      ["deriveKey"]
+      ["deriveKey"],
     );
 
-    console.log('[chat] successfully loaded stored keypair for user', { userId: userId.slice(0, 8) });
+    console.log("[chat] successfully loaded stored keypair for user", {
+      userId: userId.slice(0, 8),
+    });
     return {
       publicKey: parsed.publicKey,
       privateKey,
     };
   } catch (err) {
-    console.error('[chat] failed to load stored keypair:', err.message);
+    console.error("[chat] failed to load stored keypair:", err.message);
     return null;
   }
 }
@@ -272,32 +467,39 @@ async function saveStoredKeypair(userId, privateKey, publicKey) {
   try {
     // Check if localStorage is available before saving
     if (!window.localStorage) {
-      console.warn('[chat] localStorage not available for keypair save - cannot persist keys');
+      console.warn(
+        "[chat] localStorage not available for keypair save - cannot persist keys",
+      );
       return false;
     }
-    
+
     // Test if localStorage write is actually possible (not Incognito/Safari Private)
     const testKey = `__e2ee_test_${Date.now()}__`;
     try {
-      localStorage.setItem(testKey, 'test');
+      localStorage.setItem(testKey, "test");
       localStorage.removeItem(testKey);
     } catch (e) {
-      console.warn('[chat] localStorage write failed - browser may be in Incognito/Private mode', e.message);
+      console.warn(
+        "[chat] localStorage write failed - browser may be in Incognito/Private mode",
+        e.message,
+      );
       return false;
     }
-    
+
     const pkcs8 = await window.crypto.subtle.exportKey("pkcs8", privateKey);
     localStorage.setItem(
       getKeypairStorageKey(userId),
       JSON.stringify({
         publicKey,
         privateKey: arrayBufferToBase64(pkcs8),
-      })
+      }),
     );
-    console.log('[chat] successfully saved keypair for user', { userId: userId.slice(0, 8) });
+    console.log("[chat] successfully saved keypair for user", {
+      userId: userId.slice(0, 8),
+    });
     return true;
   } catch (err) {
-    console.error('[chat] failed to save keypair:', err.message);
+    console.error("[chat] failed to save keypair:", err.message);
     return false;
   }
 }
@@ -400,7 +602,9 @@ function renderMessageMedia(media) {
 
 export default function ChatPanel({ socket, roomId, open, onClose }) {
   const selfUserId = useAuthStore((s) => s.user?.id);
-  const selfUserName = useAuthStore((s) => s.user?.name || s.user?.email?.split("@")[0] || "You");
+  const selfUserName = useAuthStore(
+    (s) => s.user?.name || s.user?.email?.split("@")[0] || "You",
+  );
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
   const [attachment, setAttachment] = useState(null);
@@ -410,12 +614,22 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
   const [mediaTab, setMediaTab] = useState("love");
   const [mediaSearch, setMediaSearch] = useState("");
-  const [mediaItems, setMediaItems] = useState(() => getFallbackMediaByTab("love"));
+  const [mediaItems, setMediaItems] = useState(() =>
+    getFallbackMediaByTab("love"),
+  );
   const [mediaLoading, setMediaLoading] = useState(false);
   const [loadingMoreMedia, setLoadingMoreMedia] = useState(false);
   const [mediaError, setMediaError] = useState("");
-  const [mediaOffsetByTab, setMediaOffsetByTab] = useState({ love: 0, sticker: 0, gif: 0 });
-  const [mediaHasMoreByTab, setMediaHasMoreByTab] = useState({ love: true, sticker: true, gif: true });
+  const [mediaOffsetByTab, setMediaOffsetByTab] = useState({
+    love: 0,
+    sticker: 0,
+    gif: 0,
+  });
+  const [mediaHasMoreByTab, setMediaHasMoreByTab] = useState({
+    love: true,
+    sticker: true,
+    gif: true,
+  });
   const [e2eeStatus, setE2eeStatus] = useState("initializing");
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
@@ -444,7 +658,11 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
       console.log("[chat/e2ee] ensureE2EEKeys skipped: room not joined yet");
       return true;
     }
-    console.log("[chat/e2ee] ensureE2EEKeys called", { selfUserId, socketConnected: socket?.connected, roomJoined });
+    console.log("[chat/e2ee] ensureE2EEKeys called", {
+      selfUserId,
+      socketConnected: socket?.connected,
+      roomJoined,
+    });
     if (!hasCryptoSupport()) {
       console.warn("[chat/e2ee] crypto unsupported");
       setE2eeStatus("unsupported");
@@ -453,7 +671,9 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
 
     // ✅ CRITICAL FIX: Check if localStorage is available and working
     if (!window.localStorage) {
-      console.error('[chat] localStorage is not available - end-to-end encryption cannot be initialized');
+      console.error(
+        "[chat] localStorage is not available - end-to-end encryption cannot be initialized",
+      );
       setE2eeStatus("unsupported");
       return false;
     }
@@ -463,20 +683,31 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
       if (restored?.privateKey && restored?.publicKey) {
         e2eePrivateKeyRef.current = restored.privateKey;
         e2eePublicKeyRef.current = restored.publicKey;
-        console.log('[chat] loaded existing keypair from storage');
+        console.log("[chat] loaded existing keypair from storage");
       } else {
-        console.log('[chat] generating new ECDH P-256 keypair (first time or storage unavailable)');
+        console.log(
+          "[chat] generating new ECDH P-256 keypair (first time or storage unavailable)",
+        );
         const pair = await window.crypto.subtle.generateKey(
           { name: "ECDH", namedCurve: "P-256" },
           true,
-          ["deriveKey"]
+          ["deriveKey"],
         );
-        const exported = await window.crypto.subtle.exportKey("raw", pair.publicKey);
+        const exported = await window.crypto.subtle.exportKey(
+          "raw",
+          pair.publicKey,
+        );
         e2eePrivateKeyRef.current = pair.privateKey;
         e2eePublicKeyRef.current = arrayBufferToBase64(exported);
-        const saved = await saveStoredKeypair(selfUserId, pair.privateKey, e2eePublicKeyRef.current);
+        const saved = await saveStoredKeypair(
+          selfUserId,
+          pair.privateKey,
+          e2eePublicKeyRef.current,
+        );
         if (!saved) {
-          console.warn('[chat] keypair could not be persisted - using session-only keys');
+          console.warn(
+            "[chat] keypair could not be persisted - using session-only keys",
+          );
         }
       }
     }
@@ -484,14 +715,19 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     if (selfUserId && peerPublicKeysRef.current.size === 0) {
       const storedPeers = loadStoredPeerKeys(selfUserId, roomId);
       for (const [peerUserId, publicKey] of Object.entries(storedPeers)) {
-        if (!peerUserId || !publicKey || String(peerUserId) === String(selfUserId)) continue;
+        if (
+          !peerUserId ||
+          !publicKey ||
+          String(peerUserId) === String(selfUserId)
+        )
+          continue;
         try {
           const imported = await window.crypto.subtle.importKey(
             "raw",
             base64ToArrayBuffer(publicKey),
             { name: "ECDH", namedCurve: "P-256" },
             false,
-            []
+            [],
           );
           peerPublicKeysRef.current.set(String(peerUserId), imported);
         } catch {
@@ -501,11 +737,19 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     }
 
     if (socket && socket.connected) {
-      socket.emit("chat:e2ee:key", { publicKey: e2eePublicKeyRef.current, roomId });
+      socket.emit("chat:e2ee:key", {
+        publicKey: e2eePublicKeyRef.current,
+        roomId,
+      });
       socket.emit("chat:e2ee:keys", { roomId }, async (res) => {
         const keys = Array.isArray(res?.keys) ? res.keys : [];
         for (const item of keys) {
-          if (!item?.userId || !item?.publicKey || String(item.userId) === String(selfUserId)) continue;
+          if (
+            !item?.userId ||
+            !item?.publicKey ||
+            String(item.userId) === String(selfUserId)
+          )
+            continue;
           try {
             const keyBuffer = base64ToArrayBuffer(item.publicKey);
             const imported = await window.crypto.subtle.importKey(
@@ -513,7 +757,7 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
               keyBuffer,
               { name: "ECDH", namedCurve: "P-256" },
               false,
-              []
+              [],
             );
             peerPublicKeysRef.current.set(String(item.userId), imported);
             saveStoredPeerKey(selfUserId, roomId, item.userId, item.publicKey);
@@ -524,7 +768,11 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
         // Only upgrade to "ready" — never downgrade back to "waiting" because
         // the key may already have been obtained from a decrypted message.
         setE2eeStatus((prev) =>
-          peerPublicKeysRef.current.size > 0 ? "ready" : prev === "ready" ? "ready" : "waiting"
+          peerPublicKeysRef.current.size > 0
+            ? "ready"
+            : prev === "ready"
+              ? "ready"
+              : "waiting",
         );
       });
     } else {
@@ -536,11 +784,17 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
       try {
         const { keys } = await getChatE2EEKeys();
         const keyList = Array.isArray(keys) ? keys : [];
-        console.log("[chat/e2ee] REST e2ee-keys response", { keysCount: keyList.length, peerIds: keyList.map((k) => k?.userId) });
+        console.log("[chat/e2ee] REST e2ee-keys response", {
+          keysCount: keyList.length,
+          peerIds: keyList.map((k) => k?.userId),
+        });
         await processKeys(keyList);
         if (peerPublicKeysRef.current.size > 0) return true;
       } catch (err) {
-        console.warn("[chat/e2ee] REST e2ee-keys failed, trying socket", err?.message);
+        console.warn(
+          "[chat/e2ee] REST e2ee-keys failed, trying socket",
+          err?.message,
+        );
       }
 
       // Fallback: socket ack (when REST fails or returns empty)
@@ -583,7 +837,7 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
       privateKey,
       { name: "AES-GCM", length: 256 },
       false,
-      ["encrypt", "decrypt"]
+      ["encrypt", "decrypt"],
     );
     sharedKeysRef.current.set(peerId, sharedKey);
     return sharedKey;
@@ -598,7 +852,7 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     const encrypted = await window.crypto.subtle.encrypt(
       { name: "AES-GCM", iv },
       sharedKey,
-      plaintext
+      plaintext,
     );
 
     return {
@@ -616,13 +870,14 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     if (!encrypted?.iv || !encrypted?.data) return message;
 
     const senderId = String(message.userId || "");
-    const peerId = senderId === String(selfUserId)
-      ? String(encrypted.peerUserId || "")
-      : senderId;
+    const peerId =
+      senderId === String(selfUserId)
+        ? String(encrypted.peerUserId || "")
+        : senderId;
 
     // ✅ Validate peerId
     if (!peerId) {
-      console.warn('[chat] decryption: invalid peerId in message', {
+      console.warn("[chat] decryption: invalid peerId in message", {
         messageId: message.id,
         senderId,
         peerUserId: encrypted.peerUserId,
@@ -637,7 +892,12 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
 
     let sharedKey = await getSharedKeyWith(peerId);
 
-    if (!sharedKey && senderId && encrypted?.senderPublicKey && senderId !== String(selfUserId)) {
+    if (
+      !sharedKey &&
+      senderId &&
+      encrypted?.senderPublicKey &&
+      senderId !== String(selfUserId)
+    ) {
       try {
         const keyBuffer = base64ToArrayBuffer(encrypted.senderPublicKey);
         const imported = await window.crypto.subtle.importKey(
@@ -645,19 +905,27 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
           keyBuffer,
           { name: "ECDH", namedCurve: "P-256" },
           false,
-          []
+          [],
         );
         peerPublicKeysRef.current.set(senderId, imported);
-        saveStoredPeerKey(selfUserId, roomId, senderId, encrypted.senderPublicKey);
+        saveStoredPeerKey(
+          selfUserId,
+          roomId,
+          senderId,
+          encrypted.senderPublicKey,
+        );
         sharedKeysRef.current.delete(senderId);
         sharedKey = await getSharedKeyWith(senderId);
-        console.log('[chat] decryption: imported sender public key from message', {
-          messageId: message.id,
-          senderId: senderId.slice(0, 8),
-        });
+        console.log(
+          "[chat] decryption: imported sender public key from message",
+          {
+            messageId: message.id,
+            senderId: senderId.slice(0, 8),
+          },
+        );
         if (sharedKey) setE2eeStatus("ready");
       } catch (err) {
-        console.error('[chat] decryption: failed to import sender public key', {
+        console.error("[chat] decryption: failed to import sender public key", {
           messageId: message.id,
           senderId: senderId.slice(0, 8),
           error: err.message,
@@ -666,7 +934,7 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     }
 
     if (!sharedKey) {
-      console.warn('[chat] decryption: no shared key available', {
+      console.warn("[chat] decryption: no shared key available", {
         messageId: message.id,
         peerId: peerId.slice(0, 8),
         e2eeStatus,
@@ -686,7 +954,7 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
       const plainBuffer = await window.crypto.subtle.decrypt(
         { name: "AES-GCM", iv },
         sharedKey,
-        encryptedData
+        encryptedData,
       );
       const decoded = JSON.parse(new TextDecoder().decode(plainBuffer));
 
@@ -697,12 +965,15 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
         media: decoded?.media || null,
       };
     } catch (err) {
-      console.error('[chat] AES-GCM decryption failed - possible key mismatch', {
-        messageId: message.id,
-        peerId: peerId.slice(0, 8),
-        error: err.message,
-        e2eeStatus,
-      });
+      console.error(
+        "[chat] AES-GCM decryption failed - possible key mismatch",
+        {
+          messageId: message.id,
+          peerId: peerId.slice(0, 8),
+          error: err.message,
+          e2eeStatus,
+        },
+      );
       return {
         ...message,
         text: "[Encrypted message - decryption failed]",
@@ -721,18 +992,16 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     const fetchHistory = () => {
       socket.emit("chat:history", { roomId }, (history) => {
         if (!Array.isArray(history) || !active) return;
-        const resolved = await Promise.all(history.map((item) => decryptChatPayload(item).catch(() => item)));
-        if (active) setMessages(resolved);
-      } catch {
-        if (socket?.connected) {
-          socket.emit("chat:history", null, (history) => {
-            if (!Array.isArray(history) || !active) return;
-            Promise.all(history.map((item) => decryptChatPayload(item).catch(() => item)))
-              .then((resolved) => { if (active) setMessages(resolved); })
-              .catch(() => { if (active) setMessages(history); });
+        Promise.all(
+          history.map((item) => decryptChatPayload(item).catch(() => item)),
+        )
+          .then((resolved) => {
+            if (active) setMessages(resolved);
+          })
+          .catch(() => {
+            if (active) setMessages(history);
           });
-        }
-      }
+      });
     };
 
     ensureE2EEKeys()
@@ -743,30 +1012,42 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
 
     // Retry once after a short delay — covers the case where keys arrive
     // slightly after the first fetch (partner joining, reconnection, etc.)
-    const retryId = setTimeout(() => { if (active) fetchHistory(); }, 800);
+    const retryId = setTimeout(() => {
+      if (active) fetchHistory();
+    }, 800);
 
     const onConnect = () => {
       ensureE2EEKeys().catch(() => setE2eeStatus("unsupported"));
     };
 
     const onE2EEKey = async ({ userId, publicKey } = {}) => {
-      console.log("[chat/e2ee] received chat:e2ee:key event", { userId, hasPublicKey: Boolean(publicKey), selfUserId });
-      if (!userId || !publicKey || String(userId) === String(selfUserId)) return;
+      console.log("[chat/e2ee] received chat:e2ee:key event", {
+        userId,
+        hasPublicKey: Boolean(publicKey),
+        selfUserId,
+      });
+      if (!userId || !publicKey || String(userId) === String(selfUserId))
+        return;
       try {
         const imported = await window.crypto.subtle.importKey(
           "raw",
           base64ToArrayBuffer(publicKey),
           { name: "ECDH", namedCurve: "P-256" },
           false,
-          []
+          [],
         );
         peerPublicKeysRef.current.set(String(userId), imported);
         saveStoredPeerKey(selfUserId, roomId, userId, publicKey);
         sharedKeysRef.current.delete(String(userId));
         setE2eeStatus("ready");
-        console.log("[chat/e2ee] imported key from event, status=ready", { peerUserId: userId });
+        console.log("[chat/e2ee] imported key from event, status=ready", {
+          peerUserId: userId,
+        });
       } catch (err) {
-        console.warn("[chat/e2ee] failed to import key from event", { userId, err: err?.message });
+        console.warn("[chat/e2ee] failed to import key from event", {
+          userId,
+          err: err?.message,
+        });
       }
     };
 
@@ -776,7 +1057,8 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
           if (!active) return;
           setMessages((prev) => {
             const exists = prev.some((m) => m.id === resolved.id);
-            if (exists) return prev.map((m) => (m.id === resolved.id ? resolved : m));
+            if (exists)
+              return prev.map((m) => (m.id === resolved.id ? resolved : m));
             const fromSelf = String(resolved.userId) === String(selfUserId);
             if (fromSelf) {
               const optimisticIdx = prev.findIndex((m) => m._optimistic);
@@ -842,27 +1124,41 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
       try {
         const history = await getChatHistory();
         if (!Array.isArray(history) || !active) return;
-        const resolved = await Promise.all(history.map((item) => decryptChatPayload(item).catch(() => item)));
+        const resolved = await Promise.all(
+          history.map((item) => decryptChatPayload(item).catch(() => item)),
+        );
         if (active) setMessages(resolved);
       } catch {
         if (socket?.connected) {
           socket.emit("chat:history", null, (history) => {
             if (!Array.isArray(history) || !active) return;
-            Promise.all(history.map((item) => decryptChatPayload(item).catch(() => item)))
-              .then((resolved) => { if (active) setMessages(resolved); })
+            Promise.all(
+              history.map((item) => decryptChatPayload(item).catch(() => item)),
+            )
+              .then((resolved) => {
+                if (active) setMessages(resolved);
+              })
               .catch(() => {});
           });
         }
       }
     };
     refetch();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [open]);
 
   // Retry key exchange when socket connects and room is joined (roomJoined set in room:join callback)
   // Small delay after roomJoined so server has socket.roomId ready before chat:e2ee:keys
   useEffect(() => {
-    if (!socket || !socketConnected || !roomJoined || peerPublicKeysRef.current.size > 0) return;
+    if (
+      !socket ||
+      !socketConnected ||
+      !roomJoined ||
+      peerPublicKeysRef.current.size > 0
+    )
+      return;
     const t = setTimeout(() => {
       console.log("[chat/e2ee] retry: socket connected and room joined");
       ensureE2EEKeys().catch(() => {});
@@ -883,19 +1179,36 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
 
     const timer = setTimeout(async () => {
       try {
-        const response = await searchGiphyMedia({ q: query, type: tabType, limit: 50, offset: 0 });
+        const response = await searchGiphyMedia({
+          q: query,
+          type: tabType,
+          limit: 50,
+          offset: 0,
+        });
         if (cancelled) return;
 
-        const items = Array.isArray(response?.items) && response.items.length > 0
-          ? response.items
-          : fallback;
+        const items =
+          Array.isArray(response?.items) && response.items.length > 0
+            ? response.items
+            : fallback;
         setMediaItems(items);
-        setMediaOffsetByTab((prev) => ({ ...prev, [mediaTab]: Number.isFinite(response?.nextOffset) ? response.nextOffset : items.length }));
-        setMediaHasMoreByTab((prev) => ({ ...prev, [mediaTab]: items.length >= 50 }));
+        setMediaOffsetByTab((prev) => ({
+          ...prev,
+          [mediaTab]: Number.isFinite(response?.nextOffset)
+            ? response.nextOffset
+            : items.length,
+        }));
+        setMediaHasMoreByTab((prev) => ({
+          ...prev,
+          [mediaTab]: items.length >= 50,
+        }));
       } catch (error) {
         if (cancelled) return;
         setMediaItems(fallback);
-        setMediaOffsetByTab((prev) => ({ ...prev, [mediaTab]: fallback.length }));
+        setMediaOffsetByTab((prev) => ({
+          ...prev,
+          [mediaTab]: fallback.length,
+        }));
         setMediaHasMoreByTab((prev) => ({ ...prev, [mediaTab]: false }));
         setMediaError(error?.message || "Giphy unavailable right now");
       } finally {
@@ -910,7 +1223,8 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
   }, [mediaPickerOpen, mediaTab, mediaSearch]);
 
   async function loadMoreMedia() {
-    if (mediaLoading || loadingMoreMedia || !mediaHasMoreByTab[mediaTab]) return;
+    if (mediaLoading || loadingMoreMedia || !mediaHasMoreByTab[mediaTab])
+      return;
 
     const tabType = mediaTab === "sticker" ? "sticker" : "gif";
     const query = mediaSearch.trim() || getDefaultQueryByTab(mediaTab);
@@ -920,7 +1234,12 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     setMediaError("");
 
     try {
-      const response = await searchGiphyMedia({ q: query, type: tabType, limit: 50, offset });
+      const response = await searchGiphyMedia({
+        q: query,
+        type: tabType,
+        limit: 50,
+        offset,
+      });
       const items = Array.isArray(response?.items) ? response.items : [];
 
       setMediaItems((prev) => {
@@ -934,9 +1253,14 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
 
       setMediaOffsetByTab((prev) => ({
         ...prev,
-        [mediaTab]: Number.isFinite(response?.nextOffset) ? response.nextOffset : offset + items.length,
+        [mediaTab]: Number.isFinite(response?.nextOffset)
+          ? response.nextOffset
+          : offset + items.length,
       }));
-      setMediaHasMoreByTab((prev) => ({ ...prev, [mediaTab]: items.length >= 50 }));
+      setMediaHasMoreByTab((prev) => ({
+        ...prev,
+        [mediaTab]: items.length >= 50,
+      }));
     } catch (error) {
       setMediaError(error?.message || "Could not load more from Giphy");
     } finally {
@@ -1024,7 +1348,7 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
     if ((!trimmedText && !attachment && !selectedMedia) || !socket) return;
 
     const peerIds = Array.from(peerPublicKeysRef.current.keys()).filter(
-      (id) => String(id) !== String(selfUserId)
+      (id) => String(id) !== String(selfUserId),
     );
 
     if (!hasCryptoSupport()) {
@@ -1032,7 +1356,9 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
       return;
     }
     if (!peerIds.length) {
-      console.warn("[chat/e2ee] send blocked: no peer keys", { peerCount: peerPublicKeysRef.current.size });
+      console.warn("[chat/e2ee] send blocked: no peer keys", {
+        peerCount: peerPublicKeysRef.current.size,
+      });
       setComposerError("Waiting for partner secure connection...");
       setE2eeStatus("waiting");
       return;
@@ -1048,7 +1374,7 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
           size: uploaded.size || attachment.size,
           kind: uploaded.kind || attachment.kind,
           dataUrl: uploaded.url,
-          storage: uploaded.storage || 'cloudinary',
+          storage: uploaded.storage || "cloudinary",
           cloudinaryPublicId: uploaded.publicId || null,
         };
       } catch (error) {
@@ -1084,7 +1410,7 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
 
     const replaceOptimistic = (realMsg) => {
       setMessages((prev) =>
-        prev.map((m) => (m.id === optimisticId ? realMsg : m))
+        prev.map((m) => (m.id === optimisticId ? realMsg : m)),
       );
     };
 
@@ -1154,8 +1480,17 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
           }}>
           Chat
         </span>
-        <span style={{ color: e2eeStatus === "ready" ? "#4ade80" : "#fbbf24", fontSize: 11, marginLeft: 8 }}>
-          {e2eeStatus === "ready" ? "🔒 End-to-end encrypted" : e2eeStatus === "unsupported" ? "⚠️ Secure chat unavailable" : "🔐 Securing chat..."}
+        <span
+          style={{
+            color: e2eeStatus === "ready" ? "#4ade80" : "#fbbf24",
+            fontSize: 11,
+            marginLeft: 8,
+          }}>
+          {e2eeStatus === "ready"
+            ? "🔒 End-to-end encrypted"
+            : e2eeStatus === "unsupported"
+              ? "⚠️ Secure chat unavailable"
+              : "🔐 Securing chat..."}
         </span>
         <button
           onClick={onClose}
@@ -1466,7 +1801,9 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
                   ) : null}
                 </div>
 
-                <div ref={mediaPickerRef} style={{ position: "relative" }}>
+                <div
+                  ref={mediaPickerRef}
+                  style={{ position: "relative" }}>
                   <button
                     onClick={() => {
                       setMediaPickerOpen((prev) => !prev);
@@ -1507,7 +1844,10 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
                           style={{
                             flex: 1,
                             border: "1px solid rgba(255,255,255,0.12)",
-                            background: mediaTab === "love" ? "rgba(124,58,237,0.35)" : "rgba(255,255,255,0.04)",
+                            background:
+                              mediaTab === "love"
+                                ? "rgba(124,58,237,0.35)"
+                                : "rgba(255,255,255,0.04)",
                             color: "#fff",
                             borderRadius: 10,
                             padding: "6px 8px",
@@ -1521,7 +1861,10 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
                           style={{
                             flex: 1,
                             border: "1px solid rgba(255,255,255,0.12)",
-                            background: mediaTab === "sticker" ? "rgba(124,58,237,0.35)" : "rgba(255,255,255,0.04)",
+                            background:
+                              mediaTab === "sticker"
+                                ? "rgba(124,58,237,0.35)"
+                                : "rgba(255,255,255,0.04)",
                             color: "#fff",
                             borderRadius: 10,
                             padding: "6px 8px",
@@ -1535,7 +1878,10 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
                           style={{
                             flex: 1,
                             border: "1px solid rgba(255,255,255,0.12)",
-                            background: mediaTab === "gif" ? "rgba(124,58,237,0.35)" : "rgba(255,255,255,0.04)",
+                            background:
+                              mediaTab === "gif"
+                                ? "rgba(124,58,237,0.35)"
+                                : "rgba(255,255,255,0.04)",
                             color: "#fff",
                             borderRadius: 10,
                             padding: "6px 8px",
@@ -1550,7 +1896,13 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
                         <input
                           value={mediaSearch}
                           onChange={(e) => setMediaSearch(e.target.value)}
-                          placeholder={mediaTab === "sticker" ? "Search stickers" : mediaTab === "love" ? "Search love GIFs" : "Search GIFs"}
+                          placeholder={
+                            mediaTab === "sticker"
+                              ? "Search stickers"
+                              : mediaTab === "love"
+                                ? "Search love GIFs"
+                                : "Search GIFs"
+                          }
                           style={{
                             width: "100%",
                             border: "1px solid rgba(255,255,255,0.12)",
@@ -1574,55 +1926,86 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
                           overflowY: "auto",
                         }}>
                         {mediaLoading ? (
-                          <div style={{ gridColumn: "1 / -1", color: "#9aa4c3", fontSize: 12, textAlign: "center", padding: "12px 0" }}>
+                          <div
+                            style={{
+                              gridColumn: "1 / -1",
+                              color: "#9aa4c3",
+                              fontSize: 12,
+                              textAlign: "center",
+                              padding: "12px 0",
+                            }}>
                             Loading from Giphy...
                           </div>
                         ) : null}
 
                         {!mediaLoading && mediaError ? (
-                          <div style={{ gridColumn: "1 / -1", color: "#fca5a5", fontSize: 12, textAlign: "center", paddingBottom: 8 }}>
+                          <div
+                            style={{
+                              gridColumn: "1 / -1",
+                              color: "#fca5a5",
+                              fontSize: 12,
+                              textAlign: "center",
+                              paddingBottom: 8,
+                            }}>
                             {mediaError}
                           </div>
                         ) : null}
 
                         {!mediaLoading && mediaItems.length === 0 ? (
-                          <div style={{ gridColumn: "1 / -1", color: "#9aa4c3", fontSize: 12, textAlign: "center", padding: "12px 0" }}>
+                          <div
+                            style={{
+                              gridColumn: "1 / -1",
+                              color: "#9aa4c3",
+                              fontSize: 12,
+                              textAlign: "center",
+                              padding: "12px 0",
+                            }}>
                             No results found.
                           </div>
                         ) : null}
 
-                        {!mediaLoading && mediaItems.map((item) => (
-                          <button
-                            key={item.id}
-                            onClick={() => selectMedia(mediaTab === "sticker" ? "sticker" : "gif", item)}
-                            title={item.label}
-                            style={{
-                              border: "1px solid rgba(255,255,255,0.1)",
-                              borderRadius: 10,
-                              background: "rgba(255,255,255,0.03)",
-                              cursor: "pointer",
-                              padding: 4,
-                            }}>
-                            <img
-                              src={item.url}
-                              alt={item.label}
-                              loading="lazy"
+                        {!mediaLoading &&
+                          mediaItems.map((item) => (
+                            <button
+                              key={item.id}
+                              onClick={() =>
+                                selectMedia(
+                                  mediaTab === "sticker" ? "sticker" : "gif",
+                                  item,
+                                )
+                              }
+                              title={item.label}
                               style={{
-                                width: "100%",
-                                height: mediaTab === "sticker" ? 68 : 56,
-                                objectFit: "contain",
-                                borderRadius: 8,
-                                display: "block",
-                              }}
-                            />
-                          </button>
-                        ))}
+                                border: "1px solid rgba(255,255,255,0.1)",
+                                borderRadius: 10,
+                                background: "rgba(255,255,255,0.03)",
+                                cursor: "pointer",
+                                padding: 4,
+                              }}>
+                              <img
+                                src={item.url}
+                                alt={item.label}
+                                loading="lazy"
+                                style={{
+                                  width: "100%",
+                                  height: mediaTab === "sticker" ? 68 : 56,
+                                  objectFit: "contain",
+                                  borderRadius: 8,
+                                  display: "block",
+                                }}
+                              />
+                            </button>
+                          ))}
                       </div>
 
                       <div style={{ padding: "0 8px 8px" }}>
                         <button
                           onClick={loadMoreMedia}
-                          disabled={mediaLoading || loadingMoreMedia || !mediaHasMoreByTab[mediaTab]}
+                          disabled={
+                            mediaLoading ||
+                            loadingMoreMedia ||
+                            !mediaHasMoreByTab[mediaTab]
+                          }
                           style={{
                             width: "100%",
                             border: "1px solid rgba(255,255,255,0.12)",
@@ -1631,10 +2014,24 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
                             borderRadius: 10,
                             padding: "8px 10px",
                             fontSize: 12,
-                            cursor: mediaLoading || loadingMoreMedia || !mediaHasMoreByTab[mediaTab] ? "not-allowed" : "pointer",
-                            opacity: mediaLoading || loadingMoreMedia || !mediaHasMoreByTab[mediaTab] ? 0.6 : 1,
+                            cursor:
+                              mediaLoading ||
+                              loadingMoreMedia ||
+                              !mediaHasMoreByTab[mediaTab]
+                                ? "not-allowed"
+                                : "pointer",
+                            opacity:
+                              mediaLoading ||
+                              loadingMoreMedia ||
+                              !mediaHasMoreByTab[mediaTab]
+                                ? 0.6
+                                : 1,
                           }}>
-                          {loadingMoreMedia ? "Loading more..." : mediaHasMoreByTab[mediaTab] ? "Load more" : "No more results"}
+                          {loadingMoreMedia
+                            ? "Loading more..."
+                            : mediaHasMoreByTab[mediaTab]
+                              ? "Load more"
+                              : "No more results"}
                         </button>
                       </div>
                     </div>
@@ -1656,7 +2053,9 @@ export default function ChatPanel({ socket, roomId, open, onClose }) {
                   color: "#fff",
                   fontWeight: 700,
                   cursor:
-                    !text.trim() && !attachment && !selectedMedia ? "not-allowed" : "pointer",
+                    !text.trim() && !attachment && !selectedMedia
+                      ? "not-allowed"
+                      : "pointer",
                   fontSize: 14,
                   minWidth: 82,
                 }}>
