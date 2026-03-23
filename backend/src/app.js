@@ -20,6 +20,8 @@ function normalizeOrigin(value = '') {
 const configuredOrigins = [
   process.env.FRONTEND_URL,
   ...(process.env.FRONTEND_URLS || '').split(',').map((v) => v.trim()).filter(Boolean),
+  'https://www.togetherus.in',
+  'https://togetherus.in',
 ]
   .map(normalizeOrigin)
   .filter(Boolean);
