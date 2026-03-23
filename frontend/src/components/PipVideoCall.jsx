@@ -64,6 +64,7 @@ function useDraggable(isRight) {
 
 export default function PipVideoCall({
   socket,
+  roomId,
   onClose,
   myName = 'You',
   partnerName = 'Partner',
@@ -83,6 +84,7 @@ export default function PipVideoCall({
     hangup,
   } = useWebRTC({
     socket,
+    roomId,
     events: PIP_EVENTS,
   });
 

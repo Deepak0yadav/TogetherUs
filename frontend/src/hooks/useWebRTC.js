@@ -48,6 +48,7 @@ function getMediaErrorMessage(kind, error) {
  */
 export default function useWebRTC({
   socket,
+  roomId,
   events = WEBRTC_EVENTS,
   initialMicOn = true,
   initialCamOn = true,
@@ -78,6 +79,7 @@ export default function useWebRTC({
   const camOnRef = useRef(camOn);
   const eventsRef = useRef(events);
   const socketRef = useRef(socket);
+  const roomIdRef = useRef(roomId);
   const initialMicRef = useRef(initialMicOn);
   const initialCamRef = useRef(initialCamOn);
   const cbRefs = useRef({ onStreamReady, onMicStateChange, onCamStateChange });
@@ -86,6 +88,7 @@ export default function useWebRTC({
   useEffect(() => { camOnRef.current = camOn; }, [camOn]);
   useEffect(() => { eventsRef.current = events; });
   useEffect(() => { socketRef.current = socket; }, [socket]);
+  useEffect(() => { roomIdRef.current = roomId; }, [roomId]);
   useEffect(() => {
     cbRefs.current = { onStreamReady, onMicStateChange, onCamStateChange };
   }, [onStreamReady, onMicStateChange, onCamStateChange]);
@@ -218,7 +221,7 @@ export default function useWebRTC({
       await flushPendingIceCandidates();
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
-      socket.emit(ev.answer, { answer: pc.localDescription });
+      socket.emit(ev.answer, { answer: pc.localDescription, roomId: roomIdRef.current });
     };
 
     async function initCall() {
@@ -282,7 +285,7 @@ export default function useWebRTC({
         setError(acquireFailures[0] || null);
 
         pc.onicecandidate = (e) => {
-          if (e.candidate) socket.emit(ev.ice, { candidate: e.candidate });
+          if (e.candidate) socket.emit(ev.ice, { candidate: e.candidate, roomId: roomIdRef.current });
         };
 
         pc.ontrack = (e) => {
@@ -301,7 +304,10 @@ export default function useWebRTC({
         };
 
         pc.onconnectionstatechange = () => {
-          if (pc.connectionState === 'connected') negotiationDoneRef.current = true;
+          if (pc.connectionState === 'connected') {
+            negotiationDoneRef.current = true;
+            setConnected(true); // Fallback in case ontrack didn't fire
+          }
           if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')
             setConnected(false);
         };
@@ -316,7 +322,7 @@ export default function useWebRTC({
             const offer = await pc.createOffer();
             if (pc.signalingState === 'closed') return;
             await pc.setLocalDescription(offer);
-            socket.emit(ev.offer, { offer: pc.localDescription });
+            socket.emit(ev.offer, { offer: pc.localDescription, roomId: roomIdRef.current });
           } catch (e) {
             console.error('[useWebRTC] renegotiation error', e);
           } finally {
@@ -340,7 +346,7 @@ export default function useWebRTC({
           if (!mounted || !pcRef.current) return;
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
-          socket.emit(ev.offer, { offer: pc.localDescription });
+          socket.emit(ev.offer, { offer: pc.localDescription, roomId: roomIdRef.current });
         } finally {
           makingOfferRef.current = false;
         }
@@ -405,7 +411,7 @@ export default function useWebRTC({
       socket.off(ev.ice, onIce);
       socket.off(ev.hangup, onHangup);
       socket.off(ev.mediaState, onMediaState);
-      socket.emit(ev.hangup);
+      socket.emit(ev.hangup, { roomId: roomIdRef.current });
       cleanup();
       cbRefs.current.onStreamReady?.(null);
     };
@@ -430,7 +436,7 @@ export default function useWebRTC({
         setMicOn(false);
         micOnRef.current = false;
         cbRefs.current.onMicStateChange?.(false);
-        socketRef.current?.emit(eventsRef.current.mediaState, { micOn: false, camOn: camOnRef.current });
+        socketRef.current?.emit(eventsRef.current.mediaState, { micOn: false, camOn: camOnRef.current, roomId: roomIdRef.current });
         return;
       }
     }
@@ -446,6 +452,7 @@ export default function useWebRTC({
     socketRef.current?.emit(eventsRef.current.mediaState, {
       micOn: en && Boolean(track),
       camOn: camOnRef.current,
+      roomId: roomIdRef.current,
     });
   }, [acquireTrack, attachLocalTrack]);
 
@@ -467,7 +474,7 @@ export default function useWebRTC({
         setCamOn(false);
         camOnRef.current = false;
         cbRefs.current.onCamStateChange?.(false);
-        socketRef.current?.emit(eventsRef.current.mediaState, { micOn: micOnRef.current, camOn: false });
+        socketRef.current?.emit(eventsRef.current.mediaState, { micOn: micOnRef.current, camOn: false, roomId: roomIdRef.current });
         return;
       }
     }
@@ -483,6 +490,7 @@ export default function useWebRTC({
     socketRef.current?.emit(eventsRef.current.mediaState, {
       micOn: micOnRef.current,
       camOn: en && Boolean(track),
+      roomId: roomIdRef.current,
     });
   }, [acquireTrack, attachLocalTrack]);
 
@@ -495,7 +503,7 @@ export default function useWebRTC({
   }, [setCamEnabled]);
 
   const hangup = useCallback(() => {
-    socketRef.current?.emit(eventsRef.current.hangup);
+    socketRef.current?.emit(eventsRef.current.hangup, { roomId: roomIdRef.current });
     cleanup();
     cbRefs.current.onStreamReady?.(null);
   }, [cleanup]);
