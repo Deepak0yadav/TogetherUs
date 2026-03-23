@@ -297,36 +297,23 @@ export default function Apartment() {
     // ✅ ATTACH ALL LISTENERS FIRST before calling joinRoomForRealtime()
     // This prevents race conditions where events arrive before listeners are ready
     const onRoomPositions = (positions) => {
-      // Parse stringified position entries and make players visible
+      // Positions are used by Game component for rendering avatars, but NOT for online status
+      // Online status comes from room:presence to avoid race conditions with initial position sync
       if (!positions || typeof positions !== "object") return;
-
-      let foundPartner = false;
-      const roomSockets = [];
-
-      for (const val of Object.values(positions)) {
-        try {
-          const parsed = typeof val === "string" ? JSON.parse(val) : val;
-          if (parsed && parsed.userId) {
-            roomSockets.push(parsed);
-            if (parsed.userId !== user?.id) {
-              foundPartner = true;
-            }
-          }
-        } catch (err) {}
-      }
-
-      setPartnerOnline(foundPartner);
+      // This listener exists for Game component to receive position updates
     };
 
     const onAvatarLeft = (data) => {
+      // Avatar left events are primarily for Game component cleanup
       if (data && data.userId && data.userId !== user?.id) {
-        setPartnerOnline(false);
+        // Partner left - but don't set offline here, let room:presence handle it
       }
     };
 
     const onAvatarMove = (data) => {
+      // Avatar move events are for Game component real-time updates
       if (data && data.userId && data.userId !== user?.id) {
-        setPartnerOnline(true);
+        // Partner moved - partner online status determined by room:presence, not movements
       }
     };
 
@@ -334,31 +321,36 @@ export default function Apartment() {
     sock.on("avatar:left", onAvatarLeft);
     sock.on("avatar:move", onAvatarMove);
 
-    // NOW register room join logic AFTER listeners are in place
-    const joinRoomForRealtime = () => {
-      const roomId = String(room.id);
-      console.log("[socket][apartment] room:join emit", {
-        roomId,
-        socketId: sock.id,
-        connected: sock.connected,
-      });
-      sock.emit("room:join", roomId, (res) => {
-        if (res?.error) {
-          console.error("[socket][apartment] room:join error", {
-            roomId,
-            socketId: sock.id,
-            error: res.error,
-          });
-          setRoomJoined(false);
-          return;
-        }
-        setRoomJoined(true);
-        console.log("[socket][apartment] room:join ack", {
-          roomId,
-          socketId: sock.id,
-          positionEntries: Object.keys(res?.positions || {}).length,
+    // ✅ CRITICAL FIX: Listen for room:presence FIRST in main effect to avoid race condition
+    // This must be in the main socket effect, not in a separate useEffect
+    const onRoomPresence = (data) => {
+      if (data?.users && Array.isArray(data.users)) {
+        setRoomPresence(data.users);
+        // ✅ Determine partnerOnline from official room:presence, not position data
+        const partnerUser = data.users.find((u) => u.userId !== user?.id);
+        setPartnerOnline(Boolean(partnerUser));
+        console.log("[room:presence] updated in main effect", {
+          users: data.users.map((u) => u.userId),
+          foundPartner: Boolean(partnerUser),
         });
-      });
+      }
+    };
+    sock.on("room:presence", onRoomPresence);
+
+    // NOW register room join logic AFTER listeners are in place
+    // NOTE: We don't emit room:join here anymore - the Game component handles that.
+    // Apartment just manages the socket connection and feature orchestration.
+    // This prevents double room:join emissions and ensures positions are properly applied.
+    const joinRoomForRealtime = () => {
+      // Game component will emit room:join when it initializes
+      console.log(
+        "[socket][apartment] socket connected - Game component will handle room:join",
+        {
+          roomId: room?.id,
+          socketId: sock.id,
+          connected: sock.connected,
+        },
+      );
     };
 
     const onConnect = () => {
@@ -367,7 +359,6 @@ export default function Apartment() {
     };
     const onDisconnect = (reason) => {
       setSocketConnected(false);
-      setRoomJoined(false);
       console.warn("[socket][apartment] disconnected", {
         socketId: sock.id,
         reason,
@@ -586,6 +577,7 @@ export default function Apartment() {
       sock.off("zone:left");
       sock.off("feature:open");
       sock.off("feature:close");
+      sock.off("room:presence", onRoomPresence);
       sock.disconnect();
       setSocket(null);
       setSocketConnected(false);
@@ -620,21 +612,6 @@ export default function Apartment() {
       socket?.off?.("game:select", handleGameSelect);
     };
   }, [setIncomingGameSelect, socket, room?.id]);
-
-  // Listen for room presence updates (who's online in this room)
-  useEffect(() => {
-    if (!socket?.on || !room?.id) return;
-    const handleRoomPresence = (data) => {
-      if (data?.users) {
-        setRoomPresence(data.users);
-        console.log("[room:presence] updated", { users: data.users });
-      }
-    };
-    socket.on("room:presence", handleRoomPresence);
-    return () => {
-      socket?.off?.("room:presence", handleRoomPresence);
-    };
-  }, [socket, room?.id]);
 
   const closeOverlay = useCallback(() => {
     setActiveFeature(null);
