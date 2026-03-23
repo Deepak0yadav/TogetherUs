@@ -118,7 +118,7 @@ export function registerRoomHandlers(io, socket) {
     io.to(roomId).emit('room:presence', { users });
   }
 
-  socket.on('room:join', async (roomId, cb) => {
+  socket.on('room:join', async (payload, cb) => {
     try {
       const { roomId, initialPresence } = normalizeJoinPayload(payload);
       console.log('[room:join] attempt', { socketId: socket.id, userId: socket.user?.id, roomId });

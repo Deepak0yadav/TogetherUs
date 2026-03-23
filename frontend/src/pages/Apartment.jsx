@@ -294,6 +294,47 @@ export default function Apartment() {
       transports: ["websocket", "polling"],
     });
 
+    // ✅ ATTACH ALL LISTENERS FIRST before calling joinRoomForRealtime()
+    // This prevents race conditions where events arrive before listeners are ready
+    const onRoomPositions = (positions) => {
+      // Parse stringified position entries and make players visible
+      if (!positions || typeof positions !== "object") return;
+
+      let foundPartner = false;
+      const roomSockets = [];
+
+      for (const val of Object.values(positions)) {
+        try {
+          const parsed = typeof val === "string" ? JSON.parse(val) : val;
+          if (parsed && parsed.userId) {
+            roomSockets.push(parsed);
+            if (parsed.userId !== user?.id) {
+              foundPartner = true;
+            }
+          }
+        } catch (err) {}
+      }
+
+      setPartnerOnline(foundPartner);
+    };
+
+    const onAvatarLeft = (data) => {
+      if (data && data.userId && data.userId !== user?.id) {
+        setPartnerOnline(false);
+      }
+    };
+
+    const onAvatarMove = (data) => {
+      if (data && data.userId && data.userId !== user?.id) {
+        setPartnerOnline(true);
+      }
+    };
+
+    sock.on("room:positions", onRoomPositions);
+    sock.on("avatar:left", onAvatarLeft);
+    sock.on("avatar:move", onAvatarMove);
+
+    // NOW register room join logic AFTER listeners are in place
     const joinRoomForRealtime = () => {
       const roomId = String(room.id);
       console.log("[socket][apartment] room:join emit", {
@@ -339,36 +380,6 @@ export default function Apartment() {
       setSocketConnected(true);
       joinRoomForRealtime();
     }
-
-    const onRoomPositions = (positions) => {
-      // Loop over positions to check if partner is online
-      let foundPartner = false;
-      for (const val of Object.values(positions)) {
-        try {
-          const parsed = typeof val === "string" ? JSON.parse(val) : val;
-          if (parsed && parsed.userId && parsed.userId !== user?.id) {
-            foundPartner = true;
-          }
-        } catch (err) {}
-      }
-      setPartnerOnline(foundPartner);
-    };
-
-    const onAvatarLeft = (data) => {
-      if (data && data.userId && data.userId !== user?.id) {
-        setPartnerOnline(false);
-      }
-    };
-
-    const onAvatarMove = (data) => {
-      if (data && data.userId && data.userId !== user?.id) {
-        setPartnerOnline(true);
-      }
-    };
-
-    sock.on("room:positions", onRoomPositions);
-    sock.on("avatar:left", onAvatarLeft);
-    sock.on("avatar:move", onAvatarMove);
 
     const clearDismissedZoneFeatureInSocketEffect = (zone = null) => {
       if (zone && dismissedZoneFeatureRef.current !== zone) return;
