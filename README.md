@@ -1,161 +1,228 @@
-# TogetherOS
+# TogetherUs (TogetherOS)
 
-A **persistent virtual home for long-distance couples**. Share a pixel-art 2D apartment, move in real time, and unlock interaction zones -- watch YouTube together, run focus timers, and video-call from the balcony.
+A persistent 2D virtual home for couples. Explore a shared pixel apartment, meet in feature zones, and use real-time collaborative tools like watch parties, study rooms, chat, music, whiteboard, and calls.
 
-## Features
+## Current Status
 
-| Zone | Mode | What it does |
-|------|------|--------------|
-| Lounge (couch) | Watch Mode | Synced YouTube player -- paste a link, play/pause/seek together |
-| Office (desk) | Focus Mode | Shared Pomodoro timer (15/25/45/60 min) with server-authoritative countdown |
-| Garden (balcony) | Video Chat | WebRTC peer-to-peer video call, auto-starts when both enter the zone |
-| Kitchen | (planned) | Challenge / shared task mode |
+- Monorepo with npm workspaces (`backend`, `frontend`)
+- Active local development stack: Node.js + Express + Socket.IO + PostgreSQL + Redis + React + Phaser
+- Production domain support and permissive CORS for `togetherus.in` + Vercel previews
 
-**Also includes:**
-- Email auth (register/login with JWT)
-- Google auth via Firebase (popup login + backend token verification)
-- Couple system with invite codes (create space, share code, partner joins)
-- Phaser.js 2D game with tile-based movement and collision detection
-- Real-time multiplayer movement via Socket.io + Redis
-- Session persistence (focus & watch sessions saved to PostgreSQL)
-- HUD toolbar with mic/cam toggle, fullscreen, space switching
+## What Is In The App Now
+
+### Core world and multiplayer
+
+- Persistent couple room + invite code onboarding
+- Phaser-based 2D apartment with collisions, interactions, and object depth handling
+- Real-time movement, presence, and zone state over Socket.IO
+- Redis-backed ephemeral multiplayer state (positions, zones, watch state, focus state)
+
+### Zone and overlay features
+
+- Watch mode (synchronized YouTube playback controls)
+- Study mode (focus timer, whiteboard, AI panel, shared PDF flow)
+- Garden call / proximity call modes (WebRTC-based)
+- Optimized screen sharing with adaptive quality controls
+
+### Communication and collaboration
+
+- Room chat over sockets + persisted chat history in PostgreSQL
+- Media uploads and rich chat payload support
+- Giphy search integration endpoints
+- Music search endpoint (YouTube result proxy)
+- Watch Together socket module (room roles, controller permissions, WebRTC signaling helpers)
+
+### Auth and platform
+
+- Email/password auth with JWT
+- Google sign-in support via Firebase token verification
+- Session middleware + Passport integration
 
 ## Tech Stack
 
-| Layer | Tech |
-|-------|------|
-| Frontend | React (Vite), Phaser.js, Zustand, TailwindCSS |
-| Backend | Node.js, Express, Socket.io |
-| Database | PostgreSQL (persistent data), Redis (live state) |
-| Media | Native WebRTC API (no external dependencies) |
-| Infra | Docker Compose (Postgres + Redis) |
+| Layer | Technologies |
+|---|---|
+| Frontend | React (Vite), Phaser 3, Zustand, TailwindCSS, Socket.IO client |
+| Backend | Node.js (ESM), Express, Socket.IO, Passport |
+| Data | PostgreSQL (persistent), Redis (realtime/cache + socket adapter) |
+| Realtime media | WebRTC (calls + screen sharing) |
+| Infra | Docker Compose (Postgres + Redis), Vercel-ready frontend config |
 
-## Quick Start
+## Quick Start (Local)
 
-### 1. Start Docker Desktop (required)
+### 1. Prerequisites
 
-**PostgreSQL and Redis run in Docker.** You must have [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed and **running** before the next steps.
+- Node.js 20.x
+- npm 9+
+- Docker Desktop running (Postgres + Redis are containerized)
 
-On Windows: open Docker Desktop from the Start menu and wait until it shows "Docker Desktop is running".
+### 2. Install dependencies
 
-### 2. Start Postgres and Redis
+From repository root:
 
 ```bash
-docker-compose up -d
+npm install
 ```
 
-Check that containers are running: `docker ps` — you should see `postgres` and `redis`.
+### 3. Start infrastructure
 
-### 3. One-time setup
+From repository root:
 
-Run from the project root (the folder that contains `backend/` and `frontend/`).
+```bash
+npm run docker:up
+```
+
+### 4. Configure backend env
+
+Create backend env from template:
 
 ```bash
 cd backend
 cp .env.example .env
-# .env is preconfigured for docker-compose (port 4001 matches Vite proxy)
-npm install
-npm run db:migrate
-cd ..
 ```
 
-### 4. Run the app
+On Windows PowerShell:
 
-From the **project root**:
+```powershell
+Copy-Item .env.example .env
+```
+
+### 5. Run DB migrations
 
 ```bash
-npm install
+cd backend
+npm run db:migrate
+```
+
+### 6. Start app
+
+From repository root:
+
+```bash
 npm run dev
 ```
 
-This starts both backend (port 4001) and frontend (port 5173) concurrently.
+Default local URLs:
 
-Open **http://localhost:5173**, register an account, create a space, copy the invite code, then open another browser/incognito window to join as your partner.
+- Frontend: http://localhost:5173
+- Backend API/Socket origin: http://localhost:4001
 
-## Troubleshooting
+## Scripts
 
-| Error | Cause | Fix |
-|-------|-------|-----|
-| `ECONNREFUSED 127.0.0.1:5432` | PostgreSQL not running or wrong DB port in `.env` | Start Docker Desktop, run `docker-compose up -d`, and ensure `DATABASE_URL` uses port `5432` |
-| `Backend not running at localhost:4001` | Backend crashed (usually due to DB) | Fix PostgreSQL first; ensure `backend/.env` has `PORT=4001` |
-| `open //./pipe/dockerDesktopLinuxEngine` | Docker Desktop not running | Launch Docker Desktop and wait for it to be ready |
+### Root
 
-## Project Structure
+- `npm run dev` - run backend and frontend concurrently
+- `npm run dev:backend` - run backend workspace only
+- `npm run dev:frontend` - run frontend workspace only
+- `npm run docker:up` - start Postgres + Redis containers
+- `npm run docker:down` - stop containers
 
-```
-Together/
-├── backend/
-│   └── src/
-│       ├── app.js                    Express app setup + route registration
-│       ├── server.js                 HTTP server + socket init
-│       ├── socket.js                 Socket.io setup + handler registration
-│       ├── db/
-│       │   ├── client.js             PostgreSQL connection pool
-│       │   ├── redis.js              Redis client + key helpers
-│       │   ├── schema.sql            Database schema
-│       │   └── migrate.js            Migration runner
-│       └── modules/
-│           ├── auth/                 Login, register, couples, JWT, socket auth
-│           ├── room/                 Room routes, service, session routes
-│           └── socket/
-│               ├── room-handlers.js       Join/leave rooms
-│               ├── movement-handlers.js   Avatar position sync
-│               ├── zone-handlers.js       Zone enter/leave detection
-│               ├── watch-handlers.js      YouTube sync events
-│               ├── focus-handlers.js      Pomodoro timer (server-authoritative)
-│               └── webrtc-handlers.js     WebRTC signaling relay
-├── frontend/
-│   └── src/
-│       ├── api/client.js             REST API helpers
-│       ├── components/
-│       │   ├── GameHUD.jsx           Top bar + bottom toolbar
-│       │   ├── WatchMode.jsx         YouTube sync overlay (lounge zone)
-│       │   ├── FocusMode.jsx         Pomodoro timer overlay (office zone)
-│       │   └── ProximityVideo.jsx    WebRTC video chat (garden zone)
-│       ├── game/
-│       │   ├── Game.jsx              Phaser game wrapper
-│       │   ├── config.js             Tile map, furniture, zones, colors
-│       │   ├── characters.js         Pixel character rendering
-│       │   └── scenes/RoomScene.js   Main game scene (rendering, movement, collision, zones)
-│       ├── hooks/useSocket.js        Socket.io hook
-│       ├── pages/
-│       │   ├── Home.jsx              Landing page
-│       │   ├── Login.jsx             Login form
-│       │   ├── Register.jsx          Registration form
-│       │   └── Apartment.jsx         Main game view (socket, zone overlays, HUD)
-│       └── store/authStore.js        Zustand auth state
-├── docker-compose.yml
-├── package.json                      Workspaces: backend, frontend
-└── .gitignore
-```
+### Backend
+
+- `npm run dev` - start backend with watch mode
+- `npm run start` - start backend normally
+- `npm run db:migrate` - apply schema/migrations
+
+### Frontend
+
+- `npm run dev` - start Vite dev server
+- `npm run build` - build production bundle
+- `npm run preview` - preview production build
 
 ## Environment Variables
 
-See `backend/.env.example` for all options.
+Use `backend/.env.example` as the source of truth.
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `DATABASE_URL` | Yes | `postgresql://togetheros:togetheros@localhost:5432/togetheros` | PostgreSQL connection |
-| `REDIS_URL` | Yes | `redis://localhost:6379` | Redis connection |
-| `JWT_SECRET` | No | `togetheros-secret` | JWT signing key |
-| `PORT` | No | `4000` | Backend port |
-| `FRONTEND_URL` | No | `http://localhost:5173` | CORS origin |
+### Backend (core)
 
-For Firebase Google login, also set:
+| Variable | Required | Description |
+|---|---|---|
+| `PORT` | Yes (for local) | Backend port (`4001` expected in current dev setup) |
+| `FRONTEND_URL` | Yes | Primary allowed frontend origin |
+| `FRONTEND_URLS` | Optional | Comma-separated additional origins |
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `REDIS_URL` | Yes | Redis connection string |
+| `SESSION_SECRET` | Yes | Session secret |
+| `JWT_SECRET` | Yes | JWT signing secret |
 
-- Frontend (`frontend/.env`): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`
-- Backend (`backend/.env`): `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`
+### Backend (optional integrations)
 
-## How It Works
+- Firebase Admin: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`
+- AI providers: `GEMINI_API_KEY` or `OPENROUTER_API_KEY` or `OPENAI_API_KEY`
+- Chat/PDF uploads: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+- Giphy search: `GIPHY_API_KEY`
 
-1. **Auth**: Users register/login and receive a JWT token
-2. **Couples**: One user creates a space (gets invite code), partner joins with the code
-3. **Room**: Each couple gets a persistent room with a 2D apartment layout stored as JSONB
-4. **Movement**: Arrow keys / WASD move the avatar; positions broadcast via Socket.io and cached in Redis
-5. **Zones**: Walking into a zone triggers `zone:enter`; when both partners are in the same zone, the zone overlay activates
-6. **Watch Mode**: YouTube IFrame API with synced play/pause/seek via socket events; video state cached in Redis
-7. **Focus Mode**: Server runs a `setInterval` timer, emits `focus:tick` every second; completed sessions saved to DB
-8. **Video Chat**: Native WebRTC with signaling relayed through Socket.io; auto-starts when both enter the garden zone
+### Frontend (optional)
+
+- API override: `VITE_API_URL`
+- Firebase client config:
+	- `VITE_FIREBASE_API_KEY`
+	- `VITE_FIREBASE_AUTH_DOMAIN`
+	- `VITE_FIREBASE_PROJECT_ID`
+	- `VITE_FIREBASE_STORAGE_BUCKET`
+	- `VITE_FIREBASE_MESSAGING_SENDER_ID`
+	- `VITE_FIREBASE_APP_ID`
+
+## Architecture Snapshot
+
+- HTTP routes in backend:
+	- `/api/auth`
+	- `/api/couples`
+	- `/api/rooms`
+	- `/api/music`
+	- `/api/chat`
+	- `/api/upload-pdf`
+	- `/api/health`
+- Socket handlers cover room, movement, zones, watch, focus, WebRTC, chat, whiteboard, AI, music, feature sync, arcade, and watch-together.
+- PostgreSQL stores users/couples/rooms/sessions/chat history.
+- Redis stores live room state and is also used for cross-instance Socket.IO adapter.
+
+## Project Layout
+
+```text
+Together/
+	backend/
+		src/
+			app.js
+			server.js
+			socket.js
+			db/
+			modules/
+				auth/
+				room/
+				chat/
+				music/
+				pdf/
+				socket/
+				watch-together/
+	frontend/
+		src/
+			App.jsx
+			pages/Apartment.jsx
+			game/
+			components/
+			api/
+			store/
+	docker-compose.yml
+	ARCHITECTURE.md
+```
+
+## Related Docs
+
+- Full architecture: `ARCHITECTURE.md`
+- Screen sharing optimization notes: `SCREEN_SHARING_ENHANCEMENT.md`
+- Watch Together quick start: `WATCH_TOGETHER_QUICKSTART.md`
+- Watch Together implementation manifest: `WATCH_TOGETHER_IMPLEMENTATION_MANIFEST.md`
+
+## Troubleshooting
+
+| Issue | Likely Cause | Fix |
+|---|---|---|
+| `ECONNREFUSED 127.0.0.1:5432` | Postgres not running | Start Docker Desktop, then `npm run docker:up` |
+| Vite proxy warnings for backend at `:4001` | Backend not running/crashed | Start backend from root with `npm run dev`, check backend logs |
+| Socket connection blocked by CORS | Origin not allowed | Add frontend URL to `FRONTEND_URL` or `FRONTEND_URLS` |
+| AI panel unavailable | Missing AI provider key | Set `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY` |
+| PDF/chat media upload errors | Missing Cloudinary env vars | Set all `CLOUDINARY_*` variables on backend |
 
 ## License
 

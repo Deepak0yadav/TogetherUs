@@ -104,10 +104,13 @@ export function registerRoomHandlers(io, socket) {
     const seen = new Set();
     const users = [];
     for (const s of roomSockets) {
-      const uid = s.user?.id;
+      const uid = getSocketUserId(s);
       if (uid && !seen.has(uid)) {
         seen.add(uid);
-        users.push({ userId: uid, name: s.user.name || s.user.email?.split('@')[0] || 'Anon' });
+        users.push({
+          userId: uid,
+          name: s.user?.name || s.data?.name || s.user?.email?.split('@')[0] || s.data?.email?.split('@')[0] || 'Anon',
+        });
       }
     }
     return users;
@@ -119,8 +122,11 @@ export function registerRoomHandlers(io, socket) {
   }
 
   socket.on('room:join', async (payload, cb) => {
+    let roomId = '';
     try {
-      const { roomId, initialPresence } = normalizeJoinPayload(payload);
+      const normalized = normalizeJoinPayload(payload);
+      roomId = normalized.roomId;
+      const { initialPresence } = normalized;
       console.log('[room:join] attempt', { socketId: socket.id, userId: socket.user?.id, roomId });
       const room = await getRoomById(roomId);
       if (!room) {

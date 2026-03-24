@@ -25,6 +25,7 @@ export async function socketAuth(socket, next) {
     socket.user = user;
     socket.data.userId = user.id;
     socket.data.email = user.email;
+    socket.data.name = user.name;
     console.log('[socket-auth] authenticated', { socketId: socket.id, userId: user.id, email: user.email });
     next();
   } catch (error) {

@@ -29,6 +29,7 @@ import { useArcadeStore } from "../store/arcadeStore";
 import ChatNotification from "../components/ChatNotification";
 import { getTogetherMapData } from "../game/tiledMapData";
 import { useOverlay } from "../context/OverlayContext";
+import { SOCKET_ORIGIN } from "../lib/runtimeConfig";
 
 const WatchMode = lazy(() => import("../components/WatchMode"));
 const FocusMode = lazy(() => import("../components/FocusMode"));
@@ -38,7 +39,7 @@ const AIChatPanel = lazy(() => import("../components/AIChatPanel"));
 const PDFStudyPanel = lazy(() => import("../components/PDFStudyPanel"));
 const GardenVideoCall = lazy(() => import("../components/GardenVideoCall"));
 
-const SOCKET_URL = import.meta.env.VITE_API_URL || "http://localhost:4001";
+const SOCKET_URL = SOCKET_ORIGIN;
 const MAP_ZONE_FEATURES = (getTogetherMapData().featureZones || [])
   .filter(
     (zone) =>
@@ -297,10 +298,38 @@ export default function Apartment() {
     // ✅ ATTACH ALL LISTENERS FIRST before calling joinRoomForRealtime()
     // This prevents race conditions where events arrive before listeners are ready
     const onRoomPositions = (positions) => {
-      // Positions are used by Game component for rendering avatars, but NOT for online status
-      // Online status comes from room:presence to avoid race conditions with initial position sync
+      // Deployment-safe fallback: derive online users from Redis-backed position snapshots.
       if (!positions || typeof positions !== "object") return;
-      // This listener exists for Game component to receive position updates
+
+      const usersById = new Map();
+      for (const raw of Object.values(positions)) {
+        let parsed = raw;
+        if (typeof raw === "string") {
+          try {
+            parsed = JSON.parse(raw);
+          } catch {
+            parsed = null;
+          }
+        }
+
+        const uid = parsed?.userId;
+        if (uid === null || uid === undefined) continue;
+        const key = String(uid);
+        if (!usersById.has(key)) {
+          usersById.set(key, {
+            userId: uid,
+            name: parsed?.name || "Partner",
+          });
+        }
+      }
+
+      if (usersById.size > 0) {
+        const users = Array.from(usersById.values());
+        setRoomPresence(users);
+        const localId = String(user?.id ?? "");
+        const hasPartner = users.some((u) => String(u.userId) !== localId);
+        setPartnerOnline(hasPartner);
+      }
     };
 
     const onAvatarLeft = (data) => {
@@ -326,8 +355,12 @@ export default function Apartment() {
     const onRoomPresence = (data) => {
       if (data?.users && Array.isArray(data.users)) {
         setRoomPresence(data.users);
+        setRoomJoined(true);
         // ✅ Determine partnerOnline from official room:presence, not position data
-        const partnerUser = data.users.find((u) => u.userId !== user?.id);
+        const localId = String(user?.id ?? "");
+        const partnerUser = data.users.find(
+          (u) => String(u.userId) !== localId,
+        );
         setPartnerOnline(Boolean(partnerUser));
         console.log("[room:presence] updated in main effect", {
           users: data.users.map((u) => u.userId),
@@ -337,20 +370,32 @@ export default function Apartment() {
     };
     sock.on("room:presence", onRoomPresence);
 
-    // NOW register room join logic AFTER listeners are in place
-    // NOTE: We don't emit room:join here anymore - the Game component handles that.
-    // Apartment just manages the socket connection and feature orchestration.
-    // This prevents double room:join emissions and ensures positions are properly applied.
+    // Join from Apartment too (idempotent) so roomJoined-dependent features are reliable.
     const joinRoomForRealtime = () => {
-      // Game component will emit room:join when it initializes
-      console.log(
-        "[socket][apartment] socket connected - Game component will handle room:join",
-        {
-          roomId: room?.id,
+      const roomId = String(room?.id || "");
+      if (!roomId) return;
+      sock.emit("room:join", { roomId }, (res) => {
+        if (res?.error) {
+          setRoomJoined(false);
+          console.warn("[socket][apartment] room:join error", {
+            roomId,
+            socketId: sock.id,
+            error: res.error,
+          });
+          return;
+        }
+
+        setRoomJoined(true);
+        if (res?.positions && typeof res.positions === "object") {
+          onRoomPositions(res.positions);
+        }
+
+        console.log("[socket][apartment] room:join ack", {
+          roomId,
           socketId: sock.id,
-          connected: sock.connected,
-        },
-      );
+          positionEntries: Object.keys(res?.positions || {}).length,
+        });
+      });
     };
 
     const onConnect = () => {
@@ -359,13 +404,24 @@ export default function Apartment() {
     };
     const onDisconnect = (reason) => {
       setSocketConnected(false);
+      setRoomJoined(false);
       console.warn("[socket][apartment] disconnected", {
         socketId: sock.id,
         reason,
       });
     };
+    const onConnectError = (err) => {
+      setSocketConnected(false);
+      setRoomJoined(false);
+      console.warn("[socket][apartment] connect_error", {
+        roomId: room?.id,
+        socketId: sock.id,
+        message: err?.message,
+      });
+    };
     sock.on("connect", onConnect);
     sock.on("disconnect", onDisconnect);
+    sock.on("connect_error", onConnectError);
 
     if (sock.connected) {
       setSocketConnected(true);
@@ -560,6 +616,7 @@ export default function Apartment() {
       sock.emit("room:leave");
       sock.off("connect", onConnect);
       sock.off("disconnect", onDisconnect);
+      sock.off("connect_error", onConnectError);
       sock.off("room:positions", onRoomPositions);
       sock.off("avatar:left", onAvatarLeft);
       sock.off("avatar:move", onAvatarMove);

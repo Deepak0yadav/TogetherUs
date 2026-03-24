@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { useAuthStore } from '../store/authStore';
+import { SOCKET_ORIGIN } from '../lib/runtimeConfig';
 
-const SOCKET_URL = import.meta.env.VITE_API_URL || '';
+const SOCKET_URL = SOCKET_ORIGIN;
 
 export function useSocket(roomId) {
   const token = useAuthStore((s) => s.token);
