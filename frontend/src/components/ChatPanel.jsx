@@ -840,7 +840,7 @@ export default function ChatPanel({
             console.warn("[chat/e2ee] socket keys timeout, will retry");
             resolve();
           }, 8000);
-          socket.emit("chat:e2ee:keys", null, async (res) => {
+          socket.emit("chat:e2ee:keys", { roomId }, async (res) => {
             clearTimeout(timeout);
             const keys = Array.isArray(res?.keys) ? res.keys : [];
             await processKeys(keys);
@@ -1162,7 +1162,7 @@ export default function ChatPanel({
         if (active) setMessages(resolved);
       } catch {
         if (socket?.connected) {
-          socket.emit("chat:history", null, (history) => {
+          socket.emit("chat:history", { roomId }, (history) => {
             if (!Array.isArray(history) || !active) return;
             Promise.all(
               history.map((item) => decryptChatPayload(item).catch(() => item)),
