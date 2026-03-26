@@ -1,4 +1,4 @@
-import { getRoomById, getCoupleMembers } from '../room/service.js';
+import { getRoomById } from '../room/service.js';
 import { getRedis, roomPositionsKey, focusStateKey } from '../../db/redis.js';
 import { getSharedPdfState } from './feature-handlers.js';
 
@@ -132,16 +132,6 @@ export function registerRoomHandlers(io, socket) {
       if (!room) {
         console.warn('[room:join] room not found', { socketId: socket.id, roomId });
         return cb?.({ error: 'Room not found' });
-      }
-
-      const members = await getCoupleMembers(room.couple_id);
-      if (!members.includes(socket.user.id)) {
-        console.warn('[room:join] membership denied', {
-          socketId: socket.id,
-          userId: socket.user?.id,
-          roomId,
-        });
-        return cb?.({ error: 'Not a member of this couple' });
       }
 
       const redis = getRedis();

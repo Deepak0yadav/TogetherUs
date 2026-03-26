@@ -172,7 +172,6 @@ export default function Apartment() {
   const [couple, setCouple] = useState(null);
   const [room, setRoom] = useState(null);
   const [partner, setPartner] = useState(null);
-  const [partnerOnline, setPartnerOnline] = useState(false);
   const [spaceCode, setSpaceCode] = useState("");
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [loading, setLoading] = useState(true);
@@ -238,14 +237,6 @@ export default function Apartment() {
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
-
-  // Helper: Check if a user is online in this room
-  const isUserOnline = useCallback(
-    (userId) => {
-      return roomPresence.some((user) => user.userId === userId);
-    },
-    [roomPresence],
-  );
 
   useEffect(() => {
     socketRef.current = socket;
@@ -326,9 +317,6 @@ export default function Apartment() {
       if (usersById.size > 0) {
         const users = Array.from(usersById.values());
         setRoomPresence(users);
-        const localId = String(user?.id ?? "");
-        const hasPartner = users.some((u) => String(u.userId) !== localId);
-        setPartnerOnline(hasPartner);
       }
     };
 
@@ -356,15 +344,9 @@ export default function Apartment() {
       if (data?.users && Array.isArray(data.users)) {
         setRoomPresence(data.users);
         setRoomJoined(true);
-        // ✅ Determine partnerOnline from official room:presence, not position data
-        const localId = String(user?.id ?? "");
-        const partnerUser = data.users.find(
-          (u) => String(u.userId) !== localId,
-        );
-        setPartnerOnline(Boolean(partnerUser));
         console.log("[room:presence] updated in main effect", {
           users: data.users.map((u) => u.userId),
-          foundPartner: Boolean(partnerUser),
+          hasOtherUser: data.users.length > 1,
         });
       }
     };
@@ -405,6 +387,7 @@ export default function Apartment() {
     const onDisconnect = (reason) => {
       setSocketConnected(false);
       setRoomJoined(false);
+      setRoomPresence([]);
       console.warn("[socket][apartment] disconnected", {
         socketId: sock.id,
         reason,
@@ -413,6 +396,7 @@ export default function Apartment() {
     const onConnectError = (err) => {
       setSocketConnected(false);
       setRoomJoined(false);
+      setRoomPresence([]);
       console.warn("[socket][apartment] connect_error", {
         roomId: room?.id,
         socketId: sock.id,
@@ -639,10 +623,19 @@ export default function Apartment() {
       setSocket(null);
       setSocketConnected(false);
       setRoomJoined(false);
+      setRoomPresence([]);
       setActiveFeature(null);
       setIncomingSharedPdf(null);
     };
   }, [room?.id, token, user?.id]);
+
+  const localUserId = String(user?.id ?? "");
+  const liveRoomPartner =
+    roomPresence.find((u) => String(u.userId) !== localUserId) || null;
+  const hudPartner = liveRoomPartner
+    ? { id: liveRoomPartner.userId, name: liveRoomPartner.name }
+    : partner;
+  const hudPartnerOnline = Boolean(liveRoomPartner);
 
   useEffect(() => {
     if (!socket?.on || !room?.id) return;
@@ -1175,8 +1168,8 @@ export default function Apartment() {
       <GameHUD
         spaceCode={spaceCode}
         roomName="Your Space"
-        partner={partner}
-        partnerOnline={partnerOnline}
+        partner={hudPartner}
+        partnerOnline={hudPartnerOnline}
         onCopyInvite={copyInvite}
         onChangeSpace={handleSwitchSpaceFromHUD}
         micOn={micOn}
