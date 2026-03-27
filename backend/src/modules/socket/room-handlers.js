@@ -1,4 +1,4 @@
-import { getRoomById, getCoupleMembers } from '../room/service.js';
+import { getRoomById } from '../room/service.js';
 import { getRedis, roomPositionsKey, focusStateKey } from '../../db/redis.js';
 import { getSharedPdfState } from './feature-handlers.js';
 
@@ -104,10 +104,13 @@ export function registerRoomHandlers(io, socket) {
     const seen = new Set();
     const users = [];
     for (const s of roomSockets) {
-      const uid = s.user?.id;
+      const uid = getSocketUserId(s);
       if (uid && !seen.has(uid)) {
         seen.add(uid);
-        users.push({ userId: uid, name: s.user.name || s.user.email?.split('@')[0] || 'Anon' });
+        users.push({
+          userId: uid,
+          name: s.user?.name || s.data?.name || s.user?.email?.split('@')[0] || s.data?.email?.split('@')[0] || 'Anon',
+        });
       }
     }
     return users;
@@ -118,24 +121,17 @@ export function registerRoomHandlers(io, socket) {
     io.to(roomId).emit('room:presence', { users });
   }
 
-  socket.on('room:join', async (roomId, cb) => {
+  socket.on('room:join', async (payload, cb) => {
+    let roomId = '';
     try {
-      const { roomId, initialPresence } = normalizeJoinPayload(payload);
+      const normalized = normalizeJoinPayload(payload);
+      roomId = normalized.roomId;
+      const { initialPresence } = normalized;
       console.log('[room:join] attempt', { socketId: socket.id, userId: socket.user?.id, roomId });
       const room = await getRoomById(roomId);
       if (!room) {
         console.warn('[room:join] room not found', { socketId: socket.id, roomId });
         return cb?.({ error: 'Room not found' });
-      }
-
-      const members = await getCoupleMembers(room.couple_id);
-      if (!members.includes(socket.user.id)) {
-        console.warn('[room:join] membership denied', {
-          socketId: socket.id,
-          userId: socket.user?.id,
-          roomId,
-        });
-        return cb?.({ error: 'Not a member of this couple' });
       }
 
       const redis = getRedis();

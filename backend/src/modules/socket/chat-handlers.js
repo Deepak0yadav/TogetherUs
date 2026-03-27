@@ -317,7 +317,7 @@ async function persistChatMessage(roomId, msg) {
   );
 }
 
-async function loadRecentChatHistory(roomId, limit = 50) {
+export async function loadRecentChatHistory(roomId, limit = 50) {
   const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
   const { rows } = await query(
     `
@@ -356,7 +356,9 @@ export function registerChatHandlers(io, socket) {
   const resolveRoom = (clientRoomId) =>
     socket.roomId || (typeof clientRoomId === 'string' ? clientRoomId : null);
 
-  socket.on('chat:e2ee:key', ({ publicKey, roomId: clientRoomId } = {}) => {
+  socket.on('chat:e2ee:key', (payload) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { publicKey, roomId: clientRoomId } = safePayload;
     const roomId = resolveRoom(clientRoomId);
     if (!roomId || !socket.user?.id) return;
     const normalized = typeof publicKey === 'string' ? publicKey.trim() : '';
@@ -373,11 +375,16 @@ export function registerChatHandlers(io, socket) {
       userId: String(socket.user.id),
       publicKey: normalized,
     });
-    console.log('[chat/e2ee] key broadcast to room', { roomId: socket.roomId, userId });
+    console.log('[chat/e2ee] key broadcast to room', {
+      roomId: socket.roomId,
+      userId: socket.user?.id,
+    });
   });
 
-  socket.on('chat:e2ee:keys', ({ roomId: clientRoomId } = {}, cb) => {
+  socket.on('chat:e2ee:keys', (payload, cb) => {
     if (typeof cb !== 'function') return;
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { roomId: clientRoomId } = safePayload;
     const roomId = resolveRoom(clientRoomId);
     if (!roomId || !socket.user?.id) {
       cb({ keys: [] });
@@ -448,15 +455,17 @@ export function registerChatHandlers(io, socket) {
       socketId: socket.id,
       roomId,
       userId: socket.user.id,
-      messageId: result.msg.id,
+      messageId: msg.id,
     });
 
     io.to(roomId).emit('chat:message', msg);
     cb?.({ ok: true, id: msg.id });
   });
 
-  socket.on('chat:history', async ({ roomId: clientRoomId } = {}, cb) => {
+  socket.on('chat:history', async (payload, cb) => {
     if (typeof cb !== 'function') return;
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { roomId: clientRoomId } = safePayload;
     const roomId = resolveRoom(clientRoomId);
     if (!roomId) {
       cb([]);
@@ -483,7 +492,9 @@ export function registerChatHandlers(io, socket) {
     }
   });
 
-  socket.on('chat:reaction', ({ emoji, roomId: clientRoomId } = {}) => {
+  socket.on('chat:reaction', (payload) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { emoji, roomId: clientRoomId } = safePayload;
     const roomId = resolveRoom(clientRoomId);
     if (!roomId || !emoji) return;
     io.to(roomId).emit('chat:reaction', {
@@ -493,15 +504,21 @@ export function registerChatHandlers(io, socket) {
   });
 
   // Screen share signaling relay
-  socket.on('screen:offer', ({ offer }) => {
+  socket.on('screen:offer', (payload) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { offer } = safePayload;
     if (!socket.roomId) return;
     socket.to(socket.roomId).emit('screen:offer', { offer, from: socket.user.id });
   });
-  socket.on('screen:answer', ({ answer }) => {
+  socket.on('screen:answer', (payload) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { answer } = safePayload;
     if (!socket.roomId) return;
     socket.to(socket.roomId).emit('screen:answer', { answer, from: socket.user.id });
   });
-  socket.on('screen:ice', ({ candidate }) => {
+  socket.on('screen:ice', (payload) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { candidate } = safePayload;
     if (!socket.roomId) return;
     socket.to(socket.roomId).emit('screen:ice', { candidate, from: socket.user.id });
   });

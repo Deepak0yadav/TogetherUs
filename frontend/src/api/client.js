@@ -1,6 +1,6 @@
 import { useAuthStore } from '../store/authStore';
+import { API_ORIGIN } from '../lib/runtimeConfig';
 
-const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const BASE = API_ORIGIN ? `${API_ORIGIN}/api` : '/api';
 
 function getStoredAuthToken() {

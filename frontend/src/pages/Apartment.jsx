@@ -29,6 +29,7 @@ import { useArcadeStore } from "../store/arcadeStore";
 import ChatNotification from "../components/ChatNotification";
 import { getTogetherMapData } from "../game/tiledMapData";
 import { useOverlay } from "../context/OverlayContext";
+import { SOCKET_ORIGIN } from "../lib/runtimeConfig";
 
 const WatchMode = lazy(() => import("../components/WatchMode"));
 const FocusMode = lazy(() => import("../components/FocusMode"));
@@ -38,7 +39,7 @@ const AIChatPanel = lazy(() => import("../components/AIChatPanel"));
 const PDFStudyPanel = lazy(() => import("../components/PDFStudyPanel"));
 const GardenVideoCall = lazy(() => import("../components/GardenVideoCall"));
 
-const SOCKET_URL = import.meta.env.VITE_API_URL || "http://localhost:4001";
+const SOCKET_URL = SOCKET_ORIGIN;
 const MAP_ZONE_FEATURES = (getTogetherMapData().featureZones || [])
   .filter(
     (zone) =>
@@ -171,7 +172,6 @@ export default function Apartment() {
   const [couple, setCouple] = useState(null);
   const [room, setRoom] = useState(null);
   const [partner, setPartner] = useState(null);
-  const [partnerOnline, setPartnerOnline] = useState(false);
   const [spaceCode, setSpaceCode] = useState("");
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [loading, setLoading] = useState(true);
@@ -187,6 +187,8 @@ export default function Apartment() {
     }
   });
   const [socket, setSocket] = useState(null);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [roomJoined, setRoomJoined] = useState(false);
   const [roomPresence, setRoomPresence] = useState([]);
   const socketRef = useRef(null);
   const [activeFeature, setActiveFeature] = useState(null);
@@ -236,14 +238,6 @@ export default function Apartment() {
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
 
-  // Helper: Check if a user is online in this room
-  const isUserOnline = useCallback(
-    (userId) => {
-      return roomPresence.some((user) => user.userId === userId);
-    },
-    [roomPresence],
-  );
-
   useEffect(() => {
     socketRef.current = socket;
   }, [socket]);
@@ -292,24 +286,92 @@ export default function Apartment() {
       transports: ["websocket", "polling"],
     });
 
+    // ✅ ATTACH ALL LISTENERS FIRST before calling joinRoomForRealtime()
+    // This prevents race conditions where events arrive before listeners are ready
+    const onRoomPositions = (positions) => {
+      // Deployment-safe fallback: derive online users from Redis-backed position snapshots.
+      if (!positions || typeof positions !== "object") return;
+
+      const usersById = new Map();
+      for (const raw of Object.values(positions)) {
+        let parsed = raw;
+        if (typeof raw === "string") {
+          try {
+            parsed = JSON.parse(raw);
+          } catch {
+            parsed = null;
+          }
+        }
+
+        const uid = parsed?.userId;
+        if (uid === null || uid === undefined) continue;
+        const key = String(uid);
+        if (!usersById.has(key)) {
+          usersById.set(key, {
+            userId: uid,
+            name: parsed?.name || "Partner",
+          });
+        }
+      }
+
+      if (usersById.size > 0) {
+        const users = Array.from(usersById.values());
+        setRoomPresence(users);
+      }
+    };
+
+    const onAvatarLeft = (data) => {
+      // Avatar left events are primarily for Game component cleanup
+      if (data && data.userId && data.userId !== user?.id) {
+        // Partner left - but don't set offline here, let room:presence handle it
+      }
+    };
+
+    const onAvatarMove = (data) => {
+      // Avatar move events are for Game component real-time updates
+      if (data && data.userId && data.userId !== user?.id) {
+        // Partner moved - partner online status determined by room:presence, not movements
+      }
+    };
+
+    sock.on("room:positions", onRoomPositions);
+    sock.on("avatar:left", onAvatarLeft);
+    sock.on("avatar:move", onAvatarMove);
+
+    // ✅ CRITICAL FIX: Listen for room:presence FIRST in main effect to avoid race condition
+    // This must be in the main socket effect, not in a separate useEffect
+    const onRoomPresence = (data) => {
+      if (data?.users && Array.isArray(data.users)) {
+        setRoomPresence(data.users);
+        setRoomJoined(true);
+        console.log("[room:presence] updated in main effect", {
+          users: data.users.map((u) => u.userId),
+          hasOtherUser: data.users.length > 1,
+        });
+      }
+    };
+    sock.on("room:presence", onRoomPresence);
+
+    // Join from Apartment too (idempotent) so roomJoined-dependent features are reliable.
     const joinRoomForRealtime = () => {
-      const roomId = String(room.id);
-      console.log("[socket][apartment] room:join emit", {
-        roomId,
-        socketId: sock.id,
-        connected: sock.connected,
-      });
-      sock.emit("room:join", roomId, (res) => {
+      const roomId = String(room?.id || "");
+      if (!roomId) return;
+      sock.emit("room:join", { roomId }, (res) => {
         if (res?.error) {
-          console.error("[socket][apartment] room:join error", {
+          setRoomJoined(false);
+          console.warn("[socket][apartment] room:join error", {
             roomId,
             socketId: sock.id,
             error: res.error,
           });
-          setRoomJoined(false);
           return;
         }
+
         setRoomJoined(true);
+        if (res?.positions && typeof res.positions === "object") {
+          onRoomPositions(res.positions);
+        }
+
         console.log("[socket][apartment] room:join ack", {
           roomId,
           socketId: sock.id,
@@ -325,48 +387,30 @@ export default function Apartment() {
     const onDisconnect = (reason) => {
       setSocketConnected(false);
       setRoomJoined(false);
+      setRoomPresence([]);
       console.warn("[socket][apartment] disconnected", {
         socketId: sock.id,
         reason,
       });
     };
+    const onConnectError = (err) => {
+      setSocketConnected(false);
+      setRoomJoined(false);
+      setRoomPresence([]);
+      console.warn("[socket][apartment] connect_error", {
+        roomId: room?.id,
+        socketId: sock.id,
+        message: err?.message,
+      });
+    };
     sock.on("connect", onConnect);
     sock.on("disconnect", onDisconnect);
+    sock.on("connect_error", onConnectError);
 
     if (sock.connected) {
       setSocketConnected(true);
       joinRoomForRealtime();
     }
-
-    const onRoomPositions = (positions) => {
-      // Loop over positions to check if partner is online
-      let foundPartner = false;
-      for (const val of Object.values(positions)) {
-        try {
-          const parsed = typeof val === "string" ? JSON.parse(val) : val;
-          if (parsed && parsed.userId && parsed.userId !== user?.id) {
-            foundPartner = true;
-          }
-        } catch (err) {}
-      }
-      setPartnerOnline(foundPartner);
-    };
-
-    const onAvatarLeft = (data) => {
-      if (data && data.userId && data.userId !== user?.id) {
-        setPartnerOnline(false);
-      }
-    };
-
-    const onAvatarMove = (data) => {
-      if (data && data.userId && data.userId !== user?.id) {
-        setPartnerOnline(true);
-      }
-    };
-
-    sock.on("room:positions", onRoomPositions);
-    sock.on("avatar:left", onAvatarLeft);
-    sock.on("avatar:move", onAvatarMove);
 
     const clearDismissedZoneFeatureInSocketEffect = (zone = null) => {
       if (zone && dismissedZoneFeatureRef.current !== zone) return;
@@ -556,6 +600,7 @@ export default function Apartment() {
       sock.emit("room:leave");
       sock.off("connect", onConnect);
       sock.off("disconnect", onDisconnect);
+      sock.off("connect_error", onConnectError);
       sock.off("room:positions", onRoomPositions);
       sock.off("avatar:left", onAvatarLeft);
       sock.off("avatar:move", onAvatarMove);
@@ -573,14 +618,24 @@ export default function Apartment() {
       sock.off("zone:left");
       sock.off("feature:open");
       sock.off("feature:close");
+      sock.off("room:presence", onRoomPresence);
       sock.disconnect();
       setSocket(null);
       setSocketConnected(false);
       setRoomJoined(false);
+      setRoomPresence([]);
       setActiveFeature(null);
       setIncomingSharedPdf(null);
     };
   }, [room?.id, token, user?.id]);
+
+  const localUserId = String(user?.id ?? "");
+  const liveRoomPartner =
+    roomPresence.find((u) => String(u.userId) !== localUserId) || null;
+  const hudPartner = liveRoomPartner
+    ? { id: liveRoomPartner.userId, name: liveRoomPartner.name }
+    : partner;
+  const hudPartnerOnline = Boolean(liveRoomPartner);
 
   useEffect(() => {
     if (!socket?.on || !room?.id) return;
@@ -607,21 +662,6 @@ export default function Apartment() {
       socket?.off?.("game:select", handleGameSelect);
     };
   }, [setIncomingGameSelect, socket, room?.id]);
-
-  // Listen for room presence updates (who's online in this room)
-  useEffect(() => {
-    if (!socket?.on || !room?.id) return;
-    const handleRoomPresence = (data) => {
-      if (data?.users) {
-        setRoomPresence(data.users);
-        console.log("[room:presence] updated", { users: data.users });
-      }
-    };
-    socket.on("room:presence", handleRoomPresence);
-    return () => {
-      socket?.off?.("room:presence", handleRoomPresence);
-    };
-  }, [socket, room?.id]);
 
   const closeOverlay = useCallback(() => {
     setActiveFeature(null);
@@ -1128,8 +1168,8 @@ export default function Apartment() {
       <GameHUD
         spaceCode={spaceCode}
         roomName="Your Space"
-        partner={partner}
-        partnerOnline={partnerOnline}
+        partner={hudPartner}
+        partnerOnline={hudPartnerOnline}
         onCopyInvite={copyInvite}
         onChangeSpace={handleSwitchSpaceFromHUD}
         micOn={micOn}
@@ -1434,6 +1474,8 @@ export default function Apartment() {
       <ChatPanel
         socket={socket}
         roomId={String(room.id)}
+        socketConnected={socketConnected}
+        roomJoined={roomJoined}
         open={chatOpen}
         onClose={() => setChatOpen(false)}
       />

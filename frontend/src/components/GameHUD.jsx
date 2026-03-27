@@ -108,9 +108,10 @@ function useDraggableBar() {
   }, [dragging]);
 
   // Build the position style — centered at bottom by default, free-placed after drag
-  const posStyle = pos.left != null
-    ? { left: pos.left, top: pos.top }
-    : { bottom: pos.bottom, left: "50%", transform: "translateX(-50%)" };
+  const posStyle =
+    pos.left != null
+      ? { left: pos.left, top: pos.top }
+      : { bottom: pos.bottom, left: "50%", transform: "translateX(-50%)" };
 
   return { barRef, posStyle, onGripDown, dragging };
 }
@@ -178,9 +179,14 @@ export default function GameHUD({
           zIndex: 1001,
           pointerEvents: "auto",
         }}>
-
         {/* Left: room name */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 120 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            minWidth: 120,
+          }}>
           <span
             style={{
               width: 8,
@@ -272,8 +278,14 @@ export default function GameHUD({
         )}
 
         {/* Right: Settings + Profile */}
-        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 120, justifyContent: "flex-end" }}>
-
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            minWidth: 120,
+            justifyContent: "flex-end",
+          }}>
           {/* Two-User Profile Pill */}
           <div
             style={{
@@ -287,7 +299,6 @@ export default function GameHUD({
               boxShadow: "inset 0 1px 4px rgba(0,0,0,0.5)",
               cursor: "default",
             }}>
-            
             {/* User 1 (Local) */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <div style={{ position: "relative" }}>
@@ -308,16 +319,18 @@ export default function GameHUD({
                   {displayName[0]?.toUpperCase()}
                 </div>
                 {/* Status Dot (Local always online) */}
-                <div style={{
-                  position: "absolute",
-                  bottom: -2,
-                  right: -2,
-                  width: 8,
-                  height: 8,
-                  borderRadius: "50%",
-                  background: "#22c55e",
-                  border: "2px solid #14141e",
-                }} />
+                <div
+                  style={{
+                    position: "absolute",
+                    bottom: -2,
+                    right: -2,
+                    width: 8,
+                    height: 8,
+                    borderRadius: "50%",
+                    background: "#22c55e",
+                    border: "2px solid #14141e",
+                  }}
+                />
               </div>
               <span
                 style={{
@@ -334,7 +347,13 @@ export default function GameHUD({
             </div>
 
             {/* Divider */}
-            <div style={{ width: 1, height: 16, background: "rgba(255,255,255,0.15)" }} />
+            <div
+              style={{
+                width: 1,
+                height: 16,
+                background: "rgba(255,255,255,0.15)",
+              }}
+            />
 
             {/* User 2 (Partner) */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -344,7 +363,9 @@ export default function GameHUD({
                     width: 24,
                     height: 24,
                     borderRadius: "50%",
-                    background: partner ? "linear-gradient(135deg, #ec4899, #f43f5e)" : "rgba(255,255,255,0.1)",
+                    background: partner
+                      ? "linear-gradient(135deg, #ec4899, #f43f5e)"
+                      : "rgba(255,255,255,0.1)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -353,19 +374,25 @@ export default function GameHUD({
                     color: "#fff",
                     flexShrink: 0,
                   }}>
-                  {partner ? (partner.name || partner.email)?.[0]?.toUpperCase() : "?"}
+                  {partner
+                    ? (partner.name || partner.email)?.[0]?.toUpperCase()
+                    : "?"}
                 </div>
                 {/* Status Dot (Partner) */}
-                <div style={{
-                  position: "absolute",
-                  bottom: -2,
-                  right: -2,
-                  width: 8,
-                  height: 8,
-                  borderRadius: "50%",
-                  background: partnerOnline ? "#22c55e" : "#ef4444",
-                  border: "2px solid #14141e",
-                }} />
+                <div
+                  style={{
+                    position: "absolute",
+                    bottom: -2,
+                    right: -2,
+                    width: 8,
+                    height: 8,
+                    borderRadius: "50%",
+                    background: partnerOnline
+                      ? "#22c55e"
+                      : "rgba(255,255,255,0.45)",
+                    border: "2px solid #14141e",
+                  }}
+                />
               </div>
               <span
                 style={{
@@ -377,7 +404,9 @@ export default function GameHUD({
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
                 }}>
-                {partner ? (partner.name || partner.email?.split("@")[0] || "Partner") : "Waiting"}
+                {partner
+                  ? partner.name || partner.email?.split("@")[0] || "Partner"
+                  : "Waiting"}
               </span>
             </div>
           </div>
@@ -398,8 +427,12 @@ export default function GameHUD({
               cursor: "pointer",
               transition: "background 0.2s",
             }}
-            onMouseEnter={(e) => e.currentTarget.style.background = "rgba(124,58,237,0.3)"}
-            onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.08)"}>
+            onMouseEnter={(e) =>
+              (e.currentTarget.style.background = "rgba(124,58,237,0.3)")
+            }
+            onMouseLeave={(e) =>
+              (e.currentTarget.style.background = "rgba(255,255,255,0.08)")
+            }>
             <Settings size={15} />
           </button>
 
@@ -419,8 +452,12 @@ export default function GameHUD({
               cursor: "pointer",
               transition: "background 0.2s",
             }}
-            onMouseEnter={(e) => e.currentTarget.style.background = "rgba(239,68,68,0.3)"}
-            onMouseLeave={(e) => e.currentTarget.style.background = "rgba(239,68,68,0.12)"}>
+            onMouseEnter={(e) =>
+              (e.currentTarget.style.background = "rgba(239,68,68,0.3)")
+            }
+            onMouseLeave={(e) =>
+              (e.currentTarget.style.background = "rgba(239,68,68,0.12)")
+            }>
             <LogOut size={15} />
           </button>
         </div>
@@ -542,10 +579,10 @@ export default function GameHUD({
           border: "1px solid rgba(255,255,255,0.1)",
           borderRadius: 16,
           padding: "10px 10px 10px 6px",
-          boxShadow: "0 8px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(124,58,237,0.15)",
+          boxShadow:
+            "0 8px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(124,58,237,0.15)",
           userSelect: "none",
         }}>
-
         {/* Drag grip */}
         <div
           onMouseDown={onGripDown}

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createSession } from "../api/client";
+import { API_ORIGIN } from "../lib/runtimeConfig";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:4001";
+const API = API_ORIGIN;
 
 // ─── YouTube IFrame API loader (shared singleton) ──────────────────────────
 let _ytState = "idle";
