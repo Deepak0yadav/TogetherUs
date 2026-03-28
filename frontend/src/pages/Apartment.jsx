@@ -89,6 +89,13 @@ const AUTO_ZONE_FEATURES = {
   ...MAP_ZONE_FEATURES,
 };
 
+const MAP_WIDE_VIDEO_FEATURE = {
+  id: "map-video-call",
+  feature: "video",
+  name: "Video Call",
+  source: "shared",
+};
+
 function isSyncedZoneFeature(feature) {
   return (
     feature === "watch" || feature === "study" || feature === "garden-call"
@@ -247,6 +254,55 @@ export default function Apartment() {
     activeCallControlsRef.current = controls || null;
   }, []);
 
+  const openPipCall = useCallback(
+    ({ notifyPartner = true, reason = "local" } = {}) => {
+      setPipOpen(true);
+
+      console.log("[pip-sync] opening mini call", {
+        reason,
+        notifyPartner,
+        roomId: room?.id,
+      });
+
+      if (notifyPartner) {
+        socketRef.current?.emit("feature:open", {
+          ...MAP_WIDE_VIDEO_FEATURE,
+          roomId: String(room?.id || ""),
+        });
+      }
+    },
+    [room?.id, setPipOpen],
+  );
+
+  const closePipCall = useCallback(
+    ({ notifyPartner = true, reason = "local" } = {}) => {
+      setPipOpen(false);
+
+      console.log("[pip-sync] closing mini call", {
+        reason,
+        notifyPartner,
+        roomId: room?.id,
+      });
+
+      if (notifyPartner) {
+        socketRef.current?.emit("feature:close", {
+          ...MAP_WIDE_VIDEO_FEATURE,
+          roomId: String(room?.id || ""),
+        });
+      }
+    },
+    [room?.id, setPipOpen],
+  );
+
+  const togglePipCall = useCallback(() => {
+    if (pipOpen) {
+      closePipCall();
+      return;
+    }
+
+    openPipCall();
+  }, [closePipCall, openPipCall, pipOpen]);
+
   function openSyncedZoneFeature(
     featureZone,
     targetSocket = socketRef.current,
@@ -276,6 +332,7 @@ export default function Apartment() {
         id: payload.id,
         feature: payload.feature,
         name: payload.name,
+        roomId: String(room?.id || ""),
         zone,
         backendZone: zone,
         objectId: payload.objectId ?? null,
@@ -453,6 +510,17 @@ export default function Apartment() {
     });
 
     sock.on("feature:open", (payload = {}) => {
+      const feature =
+        typeof payload.feature === "string" ? payload.feature.trim() : "";
+      if (feature === "video") {
+        console.log("[pip-sync] received feature:open", {
+          roomId: room?.id,
+          socketId: sock.id,
+        });
+        setPipOpen(true);
+        return;
+      }
+
       const incomingFeature = buildZoneFeatureFromPayload(payload);
       if (!incomingFeature) return;
 
@@ -475,6 +543,17 @@ export default function Apartment() {
     });
 
     sock.on("feature:close", (payload = {}) => {
+      const feature =
+        typeof payload.feature === "string" ? payload.feature.trim() : "";
+      if (feature === "video") {
+        console.log("[pip-sync] received feature:close", {
+          roomId: room?.id,
+          socketId: sock.id,
+        });
+        setPipOpen(false);
+        return;
+      }
+
       const incomingFeature = buildZoneFeatureFromPayload(payload);
       if (!incomingFeature) return;
 
@@ -688,6 +767,7 @@ export default function Apartment() {
       dismissZoneFeature(watchZone);
       socket?.emit("feature:close", {
         feature: "watch",
+        roomId: String(room?.id || ""),
         zone: watchZone,
         backendZone: watchZone,
       });
@@ -702,6 +782,7 @@ export default function Apartment() {
       dismissZoneFeature(studyZone);
       socket?.emit("feature:close", {
         feature: "study",
+        roomId: String(room?.id || ""),
         zone: studyZone,
         backendZone: studyZone,
       });
@@ -718,6 +799,7 @@ export default function Apartment() {
       dismissZoneFeature(gardenZone);
       socket?.emit("feature:close", {
         feature: "garden-call",
+        roomId: String(room?.id || ""),
         zone: gardenZone,
         backendZone: gardenZone,
       });
@@ -1097,7 +1179,7 @@ export default function Apartment() {
         onToggleMic={toggleMic}
         onOpenSettings={() => setSettingsOpen(true)}
         pipOpen={pipOpen}
-        onTogglePip={() => setPipOpen((o) => !o)}
+        onTogglePip={togglePipCall}
         chatOpen={chatOpen}
         onToggleChat={toggleChat}
         unreadCount={unreadCount}
@@ -1416,7 +1498,7 @@ export default function Apartment() {
         <PipVideoCall
           socket={socket}
           roomId={String(room.id)}
-          onClose={() => setPipOpen(false)}
+          onClose={() => closePipCall()}
           myName={user?.name || user?.email?.split("@")[0] || "You"}
           partnerName={hudPartner?.name || "Partner"}
           micOn={micOn}

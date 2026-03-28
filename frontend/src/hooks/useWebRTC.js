@@ -16,6 +16,8 @@ export const PIP_EVENTS = {
   ice: 'pip:ice',
   hangup: 'pip:hangup',
   mediaState: 'pip:media-state',
+  cameraRequest: 'pip:camera-request',
+  cameraRequestResponse: 'pip:camera-request-response',
 };
 
 export const GARDEN_EVENTS = {
@@ -62,6 +64,8 @@ export default function useWebRTC({
   onStreamReady,
   onMicStateChange,
   onCamStateChange,
+  debugLabel = null,
+  restartOnRemoteHangup = true,
 }) {
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
@@ -94,6 +98,8 @@ export default function useWebRTC({
   const roomIdRef = useRef(roomId);
   const initialMicRef = useRef(initialMicOn);
   const initialCamRef = useRef(initialCamOn);
+  const debugLabelRef = useRef(debugLabel);
+  const restartOnRemoteHangupRef = useRef(restartOnRemoteHangup);
   const cbRefs = useRef({ onStreamReady, onMicStateChange, onCamStateChange });
 
   useEffect(() => { micOnRef.current = micOn; }, [micOn]);
@@ -103,9 +109,21 @@ export default function useWebRTC({
   useEffect(() => { roomIdRef.current = roomId; }, [roomId]);
   useEffect(() => { initialMicRef.current = initialMicOn; }, [initialMicOn]);
   useEffect(() => { initialCamRef.current = initialCamOn; }, [initialCamOn]);
+  useEffect(() => { debugLabelRef.current = debugLabel; }, [debugLabel]);
+  useEffect(() => {
+    restartOnRemoteHangupRef.current = restartOnRemoteHangup;
+  }, [restartOnRemoteHangup]);
   useEffect(() => {
     cbRefs.current = { onStreamReady, onMicStateChange, onCamStateChange };
   }, [onStreamReady, onMicStateChange, onCamStateChange]);
+
+  const debugLog = useCallback((level, message, details = {}) => {
+    if (!debugLabelRef.current) return;
+
+    const logger =
+      typeof console[level] === 'function' ? console[level] : console.log;
+    logger(`[${debugLabelRef.current}][webrtc] ${message}`, details);
+  }, []);
 
   const clearRemoteStream = useCallback(() => {
     remoteStreamRef.current = null;
@@ -241,13 +259,27 @@ export default function useWebRTC({
   }, [clearRemoteStream]);
 
   useEffect(() => {
-    if (!socket) return;
+    if (!socket) {
+      debugLog('warn', 'skipping init because socket is unavailable');
+      return;
+    }
+
+    const normalizedRoomId = String(roomIdRef.current ?? '').trim();
+    if (!normalizedRoomId) {
+      debugLog('warn', 'skipping init because roomId is missing');
+      return;
+    }
 
     let mounted = true;
     suppressCleanupHangupRef.current = false;
     const ev = eventsRef.current;
     const initMic = initialMicRef.current;
     const initCam = initialCamRef.current;
+    debugLog('info', 'mounting call session', {
+      roomId: normalizedRoomId,
+      micOn: initMic,
+      camOn: initCam,
+    });
 
     const scheduleIceRestart = (pc) => {
       if (!pc || pc.signalingState === 'closed' || iceRestartRequestedRef.current) {
@@ -266,6 +298,9 @@ export default function useWebRTC({
     const acceptDescription = async (description, fromSocketId) => {
       const pc = pcRef.current;
       if (!pc) {
+        debugLog('info', 'queueing description until peer connection is ready', {
+          type: description?.type || 'unknown',
+        });
         pendingOfferRef.current = { offer: description, fromSocketId };
         return;
       }
@@ -282,12 +317,19 @@ export default function useWebRTC({
 
       ignoreOfferRef.current = !polite && offerCollision;
       if (ignoreOfferRef.current) {
+        debugLog('warn', 'ignoring colliding offer from impolite peer', {
+          signalingState: pc.signalingState,
+        });
         return;
       }
 
       isSettingRemoteAnswerPendingRef.current = description?.type === 'answer';
       try {
         await pc.setRemoteDescription(new RTCSessionDescription(description));
+        debugLog('info', 'accepted remote session description', {
+          type: description?.type || 'unknown',
+          signalingState: pc.signalingState,
+        });
       } finally {
         isSettingRemoteAnswerPendingRef.current = false;
       }
@@ -361,6 +403,10 @@ export default function useWebRTC({
         const pc = new RTCPeerConnection({ iceServers: WEBRTC_ICE_SERVERS });
         pcRef.current = pc;
         setError(acquireFailures[0] || null);
+        debugLog('info', 'peer connection created', {
+          roomId: roomIdRef.current,
+          hadAcquireFailures: acquireFailures.length > 0,
+        });
 
         pc.onicecandidate = (event) => {
           if (event.candidate) {
@@ -390,6 +436,12 @@ export default function useWebRTC({
         };
 
         pc.onconnectionstatechange = () => {
+          debugLog('info', 'connection state changed', {
+            connectionState: pc.connectionState,
+            iceConnectionState: pc.iceConnectionState,
+            signalingState: pc.signalingState,
+          });
+
           if (iceRestartTimeoutRef.current) {
             clearTimeout(iceRestartTimeoutRef.current);
             iceRestartTimeoutRef.current = null;
@@ -426,6 +478,9 @@ export default function useWebRTC({
         };
 
         pc.oniceconnectionstatechange = () => {
+          debugLog('info', 'ice connection state changed', {
+            iceConnectionState: pc.iceConnectionState,
+          });
           if (pc.iceConnectionState === 'failed') {
             scheduleIceRestart(pc);
           }
@@ -472,6 +527,9 @@ export default function useWebRTC({
         }
       } catch (initError) {
         console.error('[useWebRTC] init error', initError);
+        debugLog('error', 'call init failed', {
+          message: initError?.message || initError,
+        });
         if (mounted) {
           setError(initError?.message || 'Camera/mic access denied');
         }
@@ -490,6 +548,7 @@ export default function useWebRTC({
       try {
         const pc = pcRef.current;
         if (!pc || pc.signalingState === 'closed') {
+          debugLog('warn', 'dropping answer because peer connection is closed');
           return;
         }
 
@@ -504,10 +563,12 @@ export default function useWebRTC({
         const pc = pcRef.current;
         if (!candidate) return;
         if (!pc || pc.signalingState === 'closed') {
+          debugLog('info', 'queueing ICE candidate until peer connection is ready');
           pendingIceRef.current.push(candidate);
           return;
         }
         if (!pc.remoteDescription) {
+          debugLog('info', 'queueing ICE candidate until remote description is set');
           pendingIceRef.current.push(candidate);
           return;
         }
@@ -520,12 +581,19 @@ export default function useWebRTC({
     };
 
     const onHangup = () => {
+      const shouldRestart = restartOnRemoteHangupRef.current;
+      debugLog('info', 'received remote hangup', {
+        restartOnRemoteHangup: shouldRestart,
+      });
       cleanup();
       setRemoteMicOn(true);
       setRemoteCamOn(true);
       setError(null);
+      cbRefs.current.onStreamReady?.(null);
       suppressCleanupHangupRef.current = true;
-      setSessionNonce((value) => value + 1);
+      if (shouldRestart) {
+        setSessionNonce((value) => value + 1);
+      }
     };
 
     const onMediaState = ({ micOn: remoteMic, camOn: remoteCam }) => {
@@ -542,6 +610,9 @@ export default function useWebRTC({
 
     return () => {
       mounted = false;
+      debugLog('info', 'tearing down call session', {
+        roomId: roomIdRef.current,
+      });
       socket.off(ev.offer, onOffer);
       socket.off(ev.answer, onAnswer);
       socket.off(ev.ice, onIce);
@@ -557,7 +628,16 @@ export default function useWebRTC({
       cleanup();
       cbRefs.current.onStreamReady?.(null);
     };
-  }, [socket, cleanup, attachRemoteStream, clearRemoteStream, flushPendingIceCandidates, sessionNonce]);
+  }, [
+    socket,
+    roomId,
+    cleanup,
+    attachRemoteStream,
+    clearRemoteStream,
+    flushPendingIceCandidates,
+    debugLog,
+    sessionNonce,
+  ]);
 
   const setMicEnabled = useCallback(async (enabled) => {
     const shouldEnable = Boolean(enabled);

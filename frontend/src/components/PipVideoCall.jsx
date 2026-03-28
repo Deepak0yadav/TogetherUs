@@ -4,16 +4,20 @@ import useWebRTC, { PIP_EVENTS } from '../hooks/useWebRTC';
 // Top: 56px = below the HUD top bar (48px) + 8px gap
 const TOP = 56;
 
+function createCameraRequestId() {
+  return `camreq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function useDraggable(isRight) {
   const initial = isRight ? { right: 16, top: TOP } : { left: 16, top: TOP };
   const [pos, setPos] = useState(initial);
   const [dragging, setDragging] = useState(false);
   const startRef = useRef({ x: 0, y: 0, ...initial });
 
-  const onPointerDown = useCallback((e) => {
-    e.preventDefault();
-    const clientX = e.clientX ?? e.touches?.[0]?.clientX ?? 0;
-    const clientY = e.clientY ?? e.touches?.[0]?.clientY ?? 0;
+  const onPointerDown = useCallback((event) => {
+    event.preventDefault();
+    const clientX = event.clientX ?? event.touches?.[0]?.clientX ?? 0;
+    const clientY = event.clientY ?? event.touches?.[0]?.clientY ?? 0;
     startRef.current = {
       x: clientX,
       y: clientY,
@@ -25,32 +29,39 @@ function useDraggable(isRight) {
   }, [pos.left, pos.right, pos.top]);
 
   useEffect(() => {
-    if (!dragging) return;
-    const getCoords = (e) => ({
-      x: e.clientX ?? e.touches?.[0]?.clientX ?? 0,
-      y: e.clientY ?? e.touches?.[0]?.clientY ?? 0,
+    if (!dragging) return undefined;
+
+    const getCoords = (event) => ({
+      x: event.clientX ?? event.touches?.[0]?.clientX ?? 0,
+      y: event.clientY ?? event.touches?.[0]?.clientY ?? 0,
     });
-    const onMove = (e) => {
-      const { x, y } = getCoords(e);
+
+    const onMove = (event) => {
+      const { x, y } = getCoords(event);
       const dx = x - startRef.current.x;
       const dy = y - startRef.current.y;
+
       if (isRight) {
         setPos({
           right: Math.max(0, (startRef.current.right ?? 16) - dx),
           top: Math.max(TOP, (startRef.current.top ?? TOP) + dy),
         });
-      } else {
-        setPos({
-          left: Math.max(0, (startRef.current.left ?? 16) + dx),
-          top: Math.max(TOP, (startRef.current.top ?? TOP) + dy),
-        });
+        return;
       }
+
+      setPos({
+        left: Math.max(0, (startRef.current.left ?? 16) + dx),
+        top: Math.max(TOP, (startRef.current.top ?? TOP) + dy),
+      });
     };
+
     const onUp = () => setDragging(false);
+
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onUp);
     document.addEventListener('touchmove', onMove, { passive: false });
     document.addEventListener('touchend', onUp);
+
     return () => {
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
@@ -70,7 +81,7 @@ export default function PipVideoCall({
   partnerName = 'Partner',
   mediaPlaying = false,
   micOn: globalMicOn = true,
-  camOn: globalCamOn = true,
+  camOn: _globalCamOn = true,
   onMicStateChange,
   onCamStateChange,
   onControlsReady,
@@ -84,7 +95,6 @@ export default function PipVideoCall({
     remoteMicOn,
     remoteCamOn,
     toggleMic,
-    toggleCam,
     setMicEnabled,
     setCamEnabled,
     hangup,
@@ -93,16 +103,32 @@ export default function PipVideoCall({
     roomId,
     events: PIP_EVENTS,
     initialMicOn: globalMicOn,
-    initialCamOn: globalCamOn,
+    // Mini-screen calls should never auto-activate camera from stale app state.
+    initialCamOn: false,
     onMicStateChange,
     onCamStateChange,
+    debugLabel: 'pip-call',
+    restartOnRemoteHangup: false,
   });
 
   const [minimized, setMinimized] = useState(false);
   const [posLeft, onDragLeft] = useDraggable(false);
   const [posRight, onDragRight] = useDraggable(true);
+  const [cameraRequestPending, setCameraRequestPending] = useState(null);
+  const [incomingCameraRequest, setIncomingCameraRequest] = useState(null);
+  const [cameraRequestFeedback, setCameraRequestFeedback] = useState(null);
   const didMountRef = useRef(false);
   const micRestoreAfterMediaRef = useRef(null);
+  const camOnRef = useRef(camOn);
+  const roomIdRef = useRef(String(roomId || ''));
+
+  useEffect(() => {
+    camOnRef.current = camOn;
+  }, [camOn]);
+
+  useEffect(() => {
+    roomIdRef.current = String(roomId || '');
+  }, [roomId]);
 
   useEffect(() => {
     if (!didMountRef.current) return;
@@ -110,19 +136,126 @@ export default function PipVideoCall({
   }, [globalMicOn, setMicEnabled]);
 
   useEffect(() => {
-    if (!didMountRef.current) return;
-    setCamEnabled(globalCamOn);
-  }, [globalCamOn, setCamEnabled]);
+    didMountRef.current = true;
+  }, []);
 
-  useEffect(() => { didMountRef.current = true; }, []);
+  const effectiveMicOn = mediaPlaying ? false : micOn;
+
+  const emitCameraRequestResponse = useCallback((requestId, accepted) => {
+    if (!socket || !requestId) return;
+
+    socket.emit(PIP_EVENTS.cameraRequestResponse, {
+      requestId,
+      accepted,
+      responderName: myName,
+      roomId: roomIdRef.current,
+    });
+  }, [myName, socket]);
+
+  const isLocalCameraActive = useCallback(() => {
+    const localStream = localVideoRef.current?.srcObject;
+    const localTrack = localStream?.getVideoTracks?.()?.[0] || null;
+
+    return Boolean(
+      localTrack &&
+      localTrack.readyState !== 'ended' &&
+      localTrack.enabled !== false
+    );
+  }, []);
+
+  const requestPartnerCamera = useCallback(() => {
+    if (!socket || !connected || remoteCamOn) return;
+
+    const requestId = createCameraRequestId();
+    setCameraRequestPending({
+      requestId,
+      requestedName: partnerName,
+    });
+    setCameraRequestFeedback(null);
+    socket.emit(PIP_EVENTS.cameraRequest, {
+      requestId,
+      requesterName: myName,
+      roomId: roomIdRef.current,
+    });
+
+    console.log('[pip-call][camera-request] sent', {
+      requestId,
+      requesterName: myName,
+      roomId: roomIdRef.current,
+    });
+  }, [connected, myName, partnerName, remoteCamOn, socket]);
+
+  const setCamEnabledWithConsent = useCallback(async (enabled) => {
+    const shouldEnable = Boolean(enabled);
+
+    if (!shouldEnable) {
+      setCameraRequestPending(null);
+      setCameraRequestFeedback(null);
+      await setCamEnabled(false);
+      return;
+    }
+
+    await setCamEnabled(true);
+    if (!isLocalCameraActive()) {
+      console.warn('[pip-call][camera-request] local camera did not start after enable');
+      return;
+    }
+
+    requestPartnerCamera();
+  }, [isLocalCameraActive, requestPartnerCamera, setCamEnabled]);
+
+  const handleCamToggle = useCallback(async () => {
+    await setCamEnabledWithConsent(!camOn);
+  }, [camOn, setCamEnabledWithConsent]);
+
+  const respondToCameraRequest = useCallback(async (accepted) => {
+    if (!incomingCameraRequest) return;
+
+    let finalAccepted = Boolean(accepted);
+    if (finalAccepted) {
+      await setCamEnabled(true);
+      finalAccepted = isLocalCameraActive();
+    }
+
+    emitCameraRequestResponse(incomingCameraRequest.requestId, finalAccepted);
+    setIncomingCameraRequest(null);
+
+    console.log('[pip-call][camera-request] responded', {
+      requestId: incomingCameraRequest.requestId,
+      accepted: finalAccepted,
+      requesterName: incomingCameraRequest.requesterName,
+    });
+
+    if (accepted && !finalAccepted) {
+      setCameraRequestFeedback({
+        tone: 'error',
+        message: 'Camera stayed off. Check permissions and try again.',
+      });
+    }
+  }, [
+    emitCameraRequestResponse,
+    incomingCameraRequest,
+    isLocalCameraActive,
+    setCamEnabled,
+  ]);
 
   useEffect(() => {
-    onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });
+    onControlsReady?.({
+      toggleMic,
+      toggleCam: handleCamToggle,
+      setMicEnabled,
+      setCamEnabled: setCamEnabledWithConsent,
+    });
     return () => onControlsReady?.(null);
-  }, [onControlsReady, toggleMic, toggleCam, setMicEnabled, setCamEnabled]);
+  }, [
+    handleCamToggle,
+    onControlsReady,
+    setCamEnabledWithConsent,
+    setMicEnabled,
+    toggleMic,
+  ]);
 
   // Auto-mute mic when media (movie/music/game) is playing
-  const effectiveMicOn = mediaPlaying ? false : micOn;
   useEffect(() => {
     if (!didMountRef.current) return;
 
@@ -130,6 +263,7 @@ export default function PipVideoCall({
       if (micRestoreAfterMediaRef.current === null) {
         micRestoreAfterMediaRef.current = micOn;
       }
+
       if (micOn) {
         setMicEnabled(false).catch((error) => {
           console.error('[PipVideoCall] auto-mute failed', error);
@@ -149,70 +283,241 @@ export default function PipVideoCall({
 
   // Lower remote volume while media is playing
   useEffect(() => {
-    const el = remoteVideoRef.current;
-    if (el) el.volume = mediaPlaying ? 0.35 : 1;
+    const element = remoteVideoRef.current;
+    if (element) element.volume = mediaPlaying ? 0.35 : 1;
   }, [mediaPlaying, remoteVideoRef]);
 
+  useEffect(() => {
+    if (!cameraRequestFeedback) return undefined;
+
+    const timer = window.setTimeout(() => {
+      setCameraRequestFeedback(null);
+    }, 3200);
+
+    return () => window.clearTimeout(timer);
+  }, [cameraRequestFeedback]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+
+    const onCameraRequest = ({ requestId, requesterName }) => {
+      if (!requestId) return;
+
+      if (camOnRef.current) {
+        emitCameraRequestResponse(requestId, true);
+        console.log('[pip-call][camera-request] auto-accepted because camera is already on', {
+          requestId,
+          requesterName,
+        });
+        return;
+      }
+
+      console.log('[pip-call][camera-request] received', {
+        requestId,
+        requesterName,
+      });
+
+      setIncomingCameraRequest({
+        requestId,
+        requesterName: requesterName || partnerName,
+      });
+      setCameraRequestFeedback(null);
+    };
+
+    const onCameraRequestResponse = ({
+      requestId,
+      accepted,
+      responderName,
+    }) => {
+      if (!requestId) return;
+
+      console.log('[pip-call][camera-request] response received', {
+        requestId,
+        accepted,
+        responderName,
+      });
+
+      setCameraRequestPending((current) => {
+        if (!current || current.requestId !== requestId) {
+          return current;
+        }
+        return null;
+      });
+
+      setCameraRequestFeedback({
+        tone: accepted ? 'success' : 'neutral',
+        message: accepted
+          ? `${responderName || partnerName} turned on their camera.`
+          : `${responderName || partnerName} kept their camera off.`,
+      });
+    };
+
+    socket.on(PIP_EVENTS.cameraRequest, onCameraRequest);
+    socket.on(PIP_EVENTS.cameraRequestResponse, onCameraRequestResponse);
+
+    return () => {
+      socket.off(PIP_EVENTS.cameraRequest, onCameraRequest);
+      socket.off(PIP_EVENTS.cameraRequestResponse, onCameraRequestResponse);
+    };
+  }, [emitCameraRequestResponse, partnerName, socket]);
+
+  useEffect(() => {
+    if (!incomingCameraRequest || !camOn) return;
+
+    emitCameraRequestResponse(incomingCameraRequest.requestId, true);
+    setIncomingCameraRequest(null);
+
+    console.log('[pip-call][camera-request] accepted after local camera turned on', {
+      requestId: incomingCameraRequest.requestId,
+    });
+  }, [camOn, emitCameraRequestResponse, incomingCameraRequest]);
+
+  useEffect(() => {
+    if (!remoteCamOn) return;
+    setCameraRequestPending(null);
+  }, [remoteCamOn]);
+
+  const requestBanner = incomingCameraRequest ? (
+    <div style={styles.requestBanner}>
+      <div style={styles.requestTitle}>Camera request</div>
+      <div style={styles.requestText}>
+        {incomingCameraRequest.requesterName || partnerName} is requesting you
+        to turn on your camera.
+      </div>
+      <div style={styles.requestActions}>
+        <button
+          onClick={() => respondToCameraRequest(true)}
+          style={styles.acceptBtn}
+        >
+          Accept
+        </button>
+        <button
+          onClick={() => respondToCameraRequest(false)}
+          style={styles.declineBtn}
+        >
+          Decline
+        </button>
+      </div>
+    </div>
+  ) : cameraRequestPending ? (
+    <div
+      style={{
+        ...styles.requestBanner,
+        borderColor: 'rgba(56,189,248,0.35)',
+      }}
+    >
+      <div style={styles.requestTitle}>Request pending</div>
+      <div style={styles.requestText}>
+        Waiting for {cameraRequestPending.requestedName || partnerName} to
+        respond.
+      </div>
+    </div>
+  ) : cameraRequestFeedback ? (
+    <div
+      style={{
+        ...styles.requestBanner,
+        borderColor:
+          cameraRequestFeedback.tone === 'success'
+            ? 'rgba(74,222,128,0.35)'
+            : cameraRequestFeedback.tone === 'error'
+              ? 'rgba(248,113,113,0.35)'
+              : 'rgba(148,163,184,0.28)',
+      }}
+    >
+      <div style={styles.requestText}>{cameraRequestFeedback.message}</div>
+    </div>
+  ) : null;
+
   function handleClose() {
+    setCameraRequestPending(null);
+    setIncomingCameraRequest(null);
+    setCameraRequestFeedback(null);
     hangup();
     onClose?.();
   }
 
-  /* ── Minimized: two tiny pills at top corners ── */
   if (minimized) {
     return (
       <>
-        {/* Left pill — you */}
+        {requestBanner}
         <div
           onClick={() => setMinimized(false)}
           title="Expand video"
           style={{
-            position: 'fixed', top: TOP, left: 16, zIndex: 620,
-            display: 'flex', alignItems: 'center', gap: 6,
+            position: 'fixed',
+            top: TOP,
+            left: 16,
+            zIndex: 620,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
             background: 'rgba(10,10,22,0.92)',
             border: '1px solid rgba(74,222,128,0.4)',
-            borderRadius: 20, padding: '5px 12px',
-            cursor: 'pointer', backdropFilter: 'blur(12px)',
+            borderRadius: 20,
+            padding: '5px 12px',
+            cursor: 'pointer',
+            backdropFilter: 'blur(12px)',
             boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
           }}
         >
-          <span style={{ fontSize: 13 }}>📷</span>
-          <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>{myName}</span>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#e8e8f0' }}>
+            {camOn ? 'CAM' : 'OFF'}
+          </span>
+          <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>
+            {myName}
+          </span>
         </div>
 
-        {/* Right pill — partner */}
         <div
           onClick={() => setMinimized(false)}
           title="Expand video"
           style={{
-            position: 'fixed', top: TOP, right: 16, zIndex: 620,
-            display: 'flex', alignItems: 'center', gap: 6,
+            position: 'fixed',
+            top: TOP,
+            right: 16,
+            zIndex: 620,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
             background: 'rgba(10,10,22,0.92)',
             border: `1px solid ${connected ? 'rgba(139,92,246,0.5)' : 'rgba(251,191,36,0.4)'}`,
-            borderRadius: 20, padding: '5px 12px',
-            cursor: 'pointer', backdropFilter: 'blur(12px)',
+            borderRadius: 20,
+            padding: '5px 12px',
+            cursor: 'pointer',
+            backdropFilter: 'blur(12px)',
             boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
           }}
         >
-          <span style={{
-            width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
-            background: connected ? '#4ade80' : '#fbbf24',
-            boxShadow: `0 0 5px ${connected ? '#4ade80' : '#fbbf24'}`,
-          }} />
-          <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>{partnerName}</span>
+          <span
+            style={{
+              width: 7,
+              height: 7,
+              borderRadius: '50%',
+              flexShrink: 0,
+              background: connected ? '#4ade80' : '#fbbf24',
+              boxShadow: `0 0 5px ${connected ? '#4ade80' : '#fbbf24'}`,
+            }}
+          />
+          <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>
+            {partnerName}
+          </span>
         </div>
       </>
     );
   }
 
-  /* ── Expanded: two video boxes at top corners ── */
-  const BOX_W = 220;
-  const BOX_H = Math.round(BOX_W * 9 / 16); // 123px
+  const boxWidth = 220;
+  const boxHeight = Math.round((boxWidth * 9) / 16);
 
   const boxBase = {
-    position: 'fixed', top: TOP, zIndex: 620, width: BOX_W,
-    borderRadius: 14, overflow: 'hidden',
-    backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
+    position: 'fixed',
+    top: TOP,
+    zIndex: 620,
+    width: boxWidth,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backdropFilter: 'blur(12px)',
+    WebkitBackdropFilter: 'blur(12px)',
     boxShadow: '0 8px 32px rgba(0,0,0,0.7)',
     background: '#0a0a18',
   };
@@ -230,7 +535,7 @@ export default function PipVideoCall({
 
   return (
     <>
-      {/* ── LEFT BOX — You (draggable) ───────────────────── */}
+      {requestBanner}
       <div
         style={{
           ...boxBase,
@@ -239,125 +544,235 @@ export default function PipVideoCall({
           border: '1.5px solid rgba(74,222,128,0.45)',
         }}
       >
-        <div style={{ ...dragHandleStyle, userSelect: 'none' }} onMouseDown={onDragLeft} onTouchStart={onDragLeft} title="Drag to move">
-          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>⋮⋮</span>
+        <div
+          style={{ ...dragHandleStyle, userSelect: 'none' }}
+          onMouseDown={onDragLeft}
+          onTouchStart={onDragLeft}
+          title="Drag to move"
+        >
+          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>
+            ::
+          </span>
         </div>
-        {/* Video */}
-        <div style={{ position: 'relative', width: BOX_W, height: BOX_H }}>
+
+        <div style={{ position: 'relative', width: boxWidth, height: boxHeight }}>
           <video
             ref={localVideoRef}
-            autoPlay playsInline muted
-            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            autoPlay
+            playsInline
+            muted
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              display: 'block',
+            }}
           />
           {!camOn && (
-            <div style={{
-              position: 'absolute', inset: 0, background: '#0a0a18',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22,
-            }}>🚫</div>
-          )}
-          {/* Name tag */}
-          <div style={styles.nameTag}>{myName} <span style={{ opacity: 0.6, fontSize: 9 }}>(you)</span></div>
-          {mediaPlaying && (
-            <div style={{
-              position: 'absolute', top: 6, left: 8,
-              background: 'rgba(245,158,11,0.9)', color: '#1a1a2e',
-              fontSize: 9, fontWeight: 600, padding: '2px 6px', borderRadius: 6,
-            }}>
-              Mic off — media playing
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: '#0a0a18',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+                color: '#94a3b8',
+                fontSize: 11,
+                fontWeight: 700,
+              }}
+            >
+              <span style={{ fontSize: 20 }}>CAM</span>
+              <span>Camera off</span>
             </div>
+          )}
+          <div style={styles.nameTag}>
+            {myName} <span style={{ opacity: 0.6, fontSize: 9 }}>(you)</span>
+          </div>
+          {mediaPlaying && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 6,
+                left: 8,
+                background: 'rgba(245,158,11,0.9)',
+                color: '#1a1a2e',
+                fontSize: 9,
+                fontWeight: 600,
+                padding: '2px 6px',
+                borderRadius: 6,
+              }}
+            >
+              Mic off - media playing
+            </div>
+          )}
+          {cameraRequestPending && (
+            <div style={styles.pendingBadge}>Request pending</div>
           )}
         </div>
 
-        {/* Controls row */}
         <div style={styles.controls}>
           <button
             onClick={mediaPlaying ? undefined : toggleMic}
-            title={mediaPlaying ? 'Mic muted while media is playing' : (micOn ? 'Mute' : 'Unmute')}
+            title={
+              mediaPlaying
+                ? 'Mic muted while media is playing'
+                : micOn
+                  ? 'Mute'
+                  : 'Unmute'
+            }
             style={{
               ...styles.ctrlBtn(effectiveMicOn),
               ...(mediaPlaying ? { opacity: 0.6, cursor: 'not-allowed' } : {}),
             }}
           >
-            {effectiveMicOn ? '🎤' : '🔇'}
+            {effectiveMicOn ? 'Mic' : 'Mute'}
           </button>
-          <button onClick={toggleCam} title={camOn ? 'Cam off' : 'Cam on'} style={styles.ctrlBtn(camOn)}>
-            {camOn ? '📷' : '🚫'}
+          <button
+            onClick={handleCamToggle}
+            title={camOn ? 'Cam off' : 'Cam on'}
+            style={styles.ctrlBtn(camOn)}
+          >
+            {camOn ? 'Cam' : 'Off'}
           </button>
           <div style={{ flex: 1 }} />
-          <button onClick={() => setMinimized(true)} title="Minimize" style={styles.iconBtn}>─</button>
-          <button onClick={handleClose} title="End call" style={{ ...styles.iconBtn, color: '#f87171' }}>✕</button>
+          <button
+            onClick={() => setMinimized(true)}
+            title="Minimize"
+            style={styles.iconBtn}
+          >
+            _
+          </button>
+          <button
+            onClick={handleClose}
+            title="End call"
+            style={{ ...styles.iconBtn, color: '#f87171' }}
+          >
+            X
+          </button>
         </div>
       </div>
 
-      {/* ── RIGHT BOX — Partner (draggable) ─────────────── */}
-      <div style={{
-        ...boxBase,
-        right: posRight.right,
-        top: posRight.top,
-        left: 'auto',
-        border: `1.5px solid ${connected ? 'rgba(139,92,246,0.5)' : 'rgba(251,191,36,0.35)'}`,
-      }}>
-        <div style={{ ...dragHandleStyle, userSelect: 'none' }} onMouseDown={onDragRight} onTouchStart={onDragRight} title="Drag to move">
-          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>⋮⋮</span>
+      <div
+        style={{
+          ...boxBase,
+          right: posRight.right,
+          top: posRight.top,
+          left: 'auto',
+          border: `1.5px solid ${connected ? 'rgba(139,92,246,0.5)' : 'rgba(251,191,36,0.35)'}`,
+        }}
+      >
+        <div
+          style={{ ...dragHandleStyle, userSelect: 'none' }}
+          onMouseDown={onDragRight}
+          onTouchStart={onDragRight}
+          title="Drag to move"
+        >
+          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>
+            ::
+          </span>
         </div>
-        {/* Video */}
-        <div style={{ position: 'relative', width: BOX_W, height: BOX_H }}>
+
+        <div style={{ position: 'relative', width: boxWidth, height: boxHeight }}>
           <video
             ref={remoteVideoRef}
-            autoPlay playsInline
-            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            autoPlay
+            playsInline
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              display: 'block',
+            }}
           />
-          {/* Waiting placeholder */}
           {!connected && (
-            <div style={{
-              position: 'absolute', inset: 0, background: '#0a0a18',
-              display: 'flex', flexDirection: 'column', alignItems: 'center',
-              justifyContent: 'center', gap: 6,
-            }}>
-              <span style={{ fontSize: 22 }}>🌸</span>
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: '#0a0a18',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
               <span style={{ color: '#6b7280', fontSize: 11 }}>Waiting...</span>
             </div>
           )}
-          {/* Partner cam off placeholder */}
           {connected && !remoteCamOn && (
-            <div style={{
-              position: 'absolute', inset: 0, background: '#0a0a18',
-              display: 'flex', flexDirection: 'column', alignItems: 'center',
-              justifyContent: 'center', gap: 4,
-            }}>
-              <div style={{
-                width: 36, height: 36, borderRadius: '50%',
-                background: 'linear-gradient(135deg, #7c3aed, #14b8a6)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 16, fontWeight: 700, color: '#fff',
-              }}>{partnerName[0]?.toUpperCase()}</div>
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: '#0a0a18',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+              }}
+            >
+              <div
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: '50%',
+                  background: 'linear-gradient(135deg, #7c3aed, #14b8a6)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 16,
+                  fontWeight: 700,
+                  color: '#fff',
+                }}
+              >
+                {partnerName[0]?.toUpperCase()}
+              </div>
               <span style={{ color: '#6b7280', fontSize: 10 }}>Camera off</span>
             </div>
           )}
-          {/* Partner mic off indicator */}
           {connected && !remoteMicOn && (
-            <div style={{
-              position: 'absolute', top: 6, left: 8,
-              background: 'rgba(239,68,68,0.85)', color: '#fff',
-              fontSize: 9, fontWeight: 600, padding: '2px 6px', borderRadius: 6,
-              display: 'flex', alignItems: 'center', gap: 3,
-            }}>🔇 Muted</div>
+            <div
+              style={{
+                position: 'absolute',
+                top: 6,
+                left: 8,
+                background: 'rgba(239,68,68,0.85)',
+                color: '#fff',
+                fontSize: 9,
+                fontWeight: 600,
+                padding: '2px 6px',
+                borderRadius: 6,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 3,
+              }}
+            >
+              Muted
+            </div>
           )}
-          {/* Status dot */}
-          <div style={{
-            position: 'absolute', top: 7, right: 8,
-            width: 8, height: 8, borderRadius: '50%',
-            background: connected ? '#4ade80' : '#fbbf24',
-            boxShadow: `0 0 6px ${connected ? '#4ade80' : '#fbbf24'}`,
-          }} />
-          {/* Name tag */}
+          <div
+            style={{
+              position: 'absolute',
+              top: 7,
+              right: 8,
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              background: connected ? '#4ade80' : '#fbbf24',
+              boxShadow: `0 0 6px ${connected ? '#4ade80' : '#fbbf24'}`,
+            }}
+          />
           <div style={styles.nameTag}>{partnerName}</div>
         </div>
 
-        {/* Empty row just to match height with left box controls */}
         <div style={{ ...styles.controls, justifyContent: 'flex-end' }}>
           <span style={{ color: '#6b7280', fontSize: 10 }}>
-            {connected ? '● Connected' : '○ Waiting'}
+            {connected ? 'Connected' : 'Waiting'}
           </span>
         </div>
       </div>
@@ -367,13 +782,85 @@ export default function PipVideoCall({
 
 const styles = {
   nameTag: {
-    position: 'absolute', bottom: 6, left: 8,
-    background: 'rgba(0,0,0,0.6)', border: '1px solid rgba(255,255,255,0.1)',
-    color: '#e2e8f0', fontSize: 10, fontWeight: 600,
-    padding: '2px 8px', borderRadius: 10, backdropFilter: 'blur(4px)',
+    position: 'absolute',
+    bottom: 6,
+    left: 8,
+    background: 'rgba(0,0,0,0.6)',
+    border: '1px solid rgba(255,255,255,0.1)',
+    color: '#e2e8f0',
+    fontSize: 10,
+    fontWeight: 600,
+    padding: '2px 8px',
+    borderRadius: 10,
+    backdropFilter: 'blur(4px)',
+  },
+  requestBanner: {
+    position: 'fixed',
+    top: TOP + 8,
+    left: '50%',
+    transform: 'translateX(-50%)',
+    zIndex: 640,
+    width: 'min(320px, calc(100vw - 32px))',
+    padding: '12px 14px',
+    borderRadius: 14,
+    border: '1px solid rgba(255,255,255,0.14)',
+    background: 'rgba(10,10,22,0.95)',
+    boxShadow: '0 12px 28px rgba(0,0,0,0.45)',
+    backdropFilter: 'blur(14px)',
+  },
+  requestTitle: {
+    color: '#f8fafc',
+    fontSize: 12,
+    fontWeight: 700,
+    marginBottom: 6,
+  },
+  requestText: {
+    color: '#cbd5e1',
+    fontSize: 12,
+    lineHeight: 1.45,
+  },
+  requestActions: {
+    display: 'flex',
+    gap: 8,
+    marginTop: 10,
+  },
+  acceptBtn: {
+    flex: 1,
+    border: '1px solid rgba(74,222,128,0.35)',
+    background: 'rgba(34,197,94,0.16)',
+    color: '#dcfce7',
+    borderRadius: 9,
+    padding: '8px 10px',
+    fontSize: 12,
+    fontWeight: 700,
+    cursor: 'pointer',
+  },
+  declineBtn: {
+    flex: 1,
+    border: '1px solid rgba(248,113,113,0.35)',
+    background: 'rgba(239,68,68,0.14)',
+    color: '#fecaca',
+    borderRadius: 9,
+    padding: '8px 10px',
+    fontSize: 12,
+    fontWeight: 700,
+    cursor: 'pointer',
+  },
+  pendingBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 8,
+    background: 'rgba(56,189,248,0.88)',
+    color: '#082f49',
+    fontSize: 9,
+    fontWeight: 700,
+    padding: '2px 6px',
+    borderRadius: 6,
   },
   controls: {
-    display: 'flex', alignItems: 'center', gap: 4,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 4,
     padding: '5px 8px',
     borderTop: '1px solid rgba(255,255,255,0.07)',
     background: 'rgba(10,10,22,0.8)',
@@ -381,14 +868,25 @@ const styles = {
   ctrlBtn: (active) => ({
     background: active ? 'rgba(255,255,255,0.07)' : 'rgba(239,68,68,0.18)',
     border: `1px solid ${active ? 'rgba(255,255,255,0.1)' : 'rgba(239,68,68,0.3)'}`,
-    borderRadius: 7, color: active ? '#e2e8f0' : '#f87171',
-    fontSize: 13, padding: '3px 7px', cursor: 'pointer', lineHeight: 1,
+    borderRadius: 7,
+    color: active ? '#e2e8f0' : '#f87171',
+    fontSize: 13,
+    padding: '3px 7px',
+    cursor: 'pointer',
+    lineHeight: 1,
   }),
   iconBtn: {
     background: 'rgba(255,255,255,0.06)',
     border: '1px solid rgba(255,255,255,0.1)',
-    borderRadius: 7, color: '#9ca3af',
-    fontSize: 11, width: 22, height: 22, cursor: 'pointer',
-    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0,
+    borderRadius: 7,
+    color: '#9ca3af',
+    fontSize: 11,
+    width: 22,
+    height: 22,
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 0,
   },
 };
