@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import useWebRTC, { GARDEN_EVENTS } from '../hooks/useWebRTC';
 
 function GardenVideoCall({
@@ -14,6 +14,7 @@ function GardenVideoCall({
   myName = 'You',
   partnerName = 'Partner',
 }) {
+  const [partnerFocusMode, setPartnerFocusMode] = useState(false);
   const previousGlobalMicRef = useRef(globalMicOn);
   const previousGlobalCamRef = useRef(globalCamOn);
   const {
@@ -106,18 +107,51 @@ function GardenVideoCall({
           />
         </div>
 
-        <div style={styles.stage}>
-          <VideoCard
-            videoRef={remoteVideoRef}
-            label={partnerName}
-            waiting={!connected}
-            cameraOn={remoteCamOn}
-            muted={!remoteMicOn}
-            waitingText={`Waiting for ${partnerName} to join...`}
-            accent='rgba(74, 222, 128, 0.35)'
-            cardStyle={styles.heroCard}
-          />
-          <div style={styles.localPreviewWrap}>
+        {partnerFocusMode ? (
+          <div style={styles.stage}>
+            <div style={styles.stageGlow} />
+            <VideoCard
+              videoRef={remoteVideoRef}
+              label={partnerName}
+              waiting={!connected}
+              cameraOn={remoteCamOn}
+              muted={!remoteMicOn}
+              waitingText={`Waiting for ${partnerName} to join...`}
+              accent='rgba(74, 222, 128, 0.35)'
+              cardStyle={styles.heroCard}
+              onExpand={() => setPartnerFocusMode(false)}
+            />
+            <div style={styles.localPreviewWrap}>
+              <VideoCard
+                videoRef={localVideoRef}
+                label={`${myName} (you)`}
+                cameraOn={camOn}
+                muted={!micOn}
+                waiting={false}
+                waitingText='Start your camera to preview yourself here.'
+                accent='rgba(56, 189, 248, 0.45)'
+                mutedVideo
+                cardStyle={styles.localPreviewCard}
+                compact
+                onExpand={() => setPartnerFocusMode(false)}
+              />
+            </div>
+            <div style={styles.focusPill}>
+              {partnerName}'s view
+            </div>
+          </div>
+        ) : (
+          <div style={styles.videoGrid}>
+            <VideoCard
+              videoRef={remoteVideoRef}
+              label={partnerName}
+              waiting={!connected}
+              cameraOn={remoteCamOn}
+              muted={!remoteMicOn}
+              waitingText={`Waiting for ${partnerName} to join...`}
+              accent='rgba(74, 222, 128, 0.35)'
+              onExpand={() => setPartnerFocusMode(true)}
+            />
             <VideoCard
               videoRef={localVideoRef}
               label={`${myName} (you)`}
@@ -125,12 +159,11 @@ function GardenVideoCall({
               muted={!micOn}
               waiting={false}
               waitingText='Start your camera to preview yourself here.'
-              accent='rgba(56, 189, 248, 0.45)'
+              accent='rgba(56, 189, 248, 0.35)'
               mutedVideo
-              cardStyle={styles.localPreviewCard}
             />
           </div>
-        </div>
+        )}
 
         <div style={styles.controls}>
           <ActionButton active={micOn} onClick={toggleMic}>
@@ -158,6 +191,8 @@ function VideoCard({
   accent,
   mutedVideo = false,
   cardStyle,
+  compact = false,
+  onExpand,
 }) {
   const initial = (label || '?').trim()[0]?.toUpperCase() || '?';
 
@@ -168,20 +203,60 @@ function VideoCard({
         autoPlay
         playsInline
         muted={mutedVideo}
-        style={styles.video}
+        style={{
+          ...styles.video,
+          objectFit: compact ? 'cover' : styles.video.objectFit,
+        }}
       />
 
       {(waiting || !cameraOn) && (
-        <div style={styles.placeholder}>
-          <div style={styles.avatar}>{initial}</div>
+        <div style={{
+          ...styles.placeholder,
+          padding: compact ? 16 : styles.placeholder.padding,
+          gap: compact ? 8 : styles.placeholder.gap,
+        }}>
+          <div style={{
+            ...styles.avatar,
+            width: compact ? 48 : styles.avatar.width,
+            height: compact ? 48 : styles.avatar.height,
+            fontSize: compact ? 20 : styles.avatar.fontSize,
+          }}>{initial}</div>
           <div style={styles.placeholderTitle}>
             {waiting ? 'Waiting for video' : 'Camera is off'}
           </div>
-          <div style={styles.placeholderText}>{waitingText}</div>
+          <div style={{
+            ...styles.placeholderText,
+            fontSize: compact ? 11 : styles.placeholderText.fontSize,
+            maxWidth: compact ? 160 : styles.placeholderText.maxWidth,
+          }}>{waitingText}</div>
         </div>
       )}
 
-      <div style={styles.nameTag}>{label}</div>
+      <div style={{
+        ...styles.nameTag,
+        left: compact ? 10 : styles.nameTag.left,
+        bottom: compact ? 10 : styles.nameTag.bottom,
+        padding: compact ? '5px 8px' : styles.nameTag.padding,
+        fontSize: compact ? 11 : styles.nameTag.fontSize,
+      }}>{label}</div>
+      {onExpand && (
+        <button
+          type='button'
+          onClick={onExpand}
+          title='Toggle fullscreen view'
+          aria-label='Toggle fullscreen view'
+          style={{
+            ...styles.expandButton,
+            right: compact ? 10 : styles.expandButton.right,
+            bottom: compact ? 10 : styles.expandButton.bottom,
+          }}
+        >
+          <span style={styles.expandCornerTopLeft} />
+          <span style={styles.expandCornerTopRight} />
+          <span style={styles.expandCornerBottomLeft} />
+          <span style={styles.expandCornerBottomRight} />
+        </button>
+      )}
       {muted && <div style={styles.mutedBadge}>Muted</div>}
     </div>
   );
@@ -327,6 +402,11 @@ const styles = {
     borderRadius: '50%',
     flexShrink: 0,
   },
+  videoGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+    gap: 16,
+  },
   stage: {
     position: 'relative',
     minHeight: 'min(72vh, 720px)',
@@ -337,14 +417,22 @@ const styles = {
       'radial-gradient(circle at top, rgba(30, 41, 59, 0.5), rgba(2, 6, 23, 0.96) 70%)',
     boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.04)',
   },
+  stageGlow: {
+    position: 'absolute',
+    inset: 0,
+    pointerEvents: 'none',
+    background:
+      'linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0) 18%, rgba(2, 6, 23, 0.08) 100%)',
+    zIndex: 1,
+  },
   localPreviewWrap: {
     position: 'absolute',
-    right: 20,
-    bottom: 20,
-    width: 'min(28vw, 280px)',
-    minWidth: 180,
-    maxWidth: '42%',
-    zIndex: 2,
+    right: 22,
+    bottom: 22,
+    width: 'min(19vw, 210px)',
+    minWidth: 150,
+    maxWidth: '34%',
+    zIndex: 3,
   },
   videoCard: {
     position: 'relative',
@@ -363,12 +451,30 @@ const styles = {
     border: 'none',
   },
   localPreviewCard: {
-    aspectRatio: '16 / 10',
-    minHeight: 140,
-    borderRadius: 18,
+    aspectRatio: '1 / 1',
+    minHeight: 150,
+    borderRadius: 24,
     borderWidth: 1.5,
+    background:
+      'linear-gradient(180deg, rgba(15, 23, 42, 0.96), rgba(2, 6, 23, 0.98))',
     boxShadow:
-      '0 18px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
+      '0 22px 48px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255,255,255,0.06), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
+  },
+  focusPill: {
+    position: 'absolute',
+    top: 18,
+    left: 18,
+    zIndex: 3,
+    borderRadius: 999,
+    padding: '9px 14px',
+    background: 'rgba(2, 6, 23, 0.62)',
+    border: '1px solid rgba(148, 163, 184, 0.16)',
+    color: '#f8fafc',
+    fontSize: 12,
+    fontWeight: 700,
+    letterSpacing: 0.2,
+    backdropFilter: 'blur(14px)',
+    boxShadow: '0 10px 30px rgba(0,0,0,0.22)',
   },
   video: {
     width: '100%',
@@ -419,12 +525,13 @@ const styles = {
     bottom: 14,
     borderRadius: 999,
     padding: '6px 10px',
-    background: 'rgba(2, 6, 23, 0.72)',
-    border: '1px solid rgba(148, 163, 184, 0.16)',
+    background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.86), rgba(2, 6, 23, 0.9))',
+    border: '1px solid rgba(148, 163, 184, 0.14)',
     color: '#f8fafc',
     fontSize: 12,
     fontWeight: 700,
-    backdropFilter: 'blur(8px)',
+    backdropFilter: 'blur(12px)',
+    boxShadow: '0 10px 24px rgba(0,0,0,0.18)',
   },
   mutedBadge: {
     position: 'absolute',
@@ -432,23 +539,85 @@ const styles = {
     left: 14,
     borderRadius: 999,
     padding: '6px 10px',
-    background: 'rgba(239, 68, 68, 0.9)',
+    background: 'linear-gradient(135deg, rgba(248, 113, 113, 0.98), rgba(239, 68, 68, 0.92))',
     color: '#fff',
     fontSize: 11,
     fontWeight: 700,
+    boxShadow: '0 10px 22px rgba(239, 68, 68, 0.28)',
+  },
+  expandButton: {
+    position: 'absolute',
+    right: 14,
+    bottom: 14,
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    border: '1px solid rgba(148, 163, 184, 0.16)',
+    background:
+      'linear-gradient(180deg, rgba(15, 23, 42, 0.88), rgba(2, 6, 23, 0.84))',
+    color: '#f8fafc',
+    cursor: 'pointer',
+    backdropFilter: 'blur(14px)',
+    boxShadow:
+      '0 14px 28px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.08)',
+    padding: 0,
+    transition: 'transform 160ms ease, border-color 160ms ease, background 160ms ease',
+  },
+  expandCornerTopLeft: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    width: 8,
+    height: 8,
+    borderLeft: '2px solid #f8fafc',
+    borderTop: '2px solid #f8fafc',
+    borderTopLeftRadius: 2,
+  },
+  expandCornerTopRight: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 8,
+    height: 8,
+    borderRight: '2px solid #f8fafc',
+    borderTop: '2px solid #f8fafc',
+    borderTopRightRadius: 2,
+  },
+  expandCornerBottomLeft: {
+    position: 'absolute',
+    bottom: 10,
+    left: 10,
+    width: 8,
+    height: 8,
+    borderLeft: '2px solid #f8fafc',
+    borderBottom: '2px solid #f8fafc',
+    borderBottomLeftRadius: 2,
+  },
+  expandCornerBottomRight: {
+    position: 'absolute',
+    bottom: 10,
+    right: 10,
+    width: 8,
+    height: 8,
+    borderRight: '2px solid #f8fafc',
+    borderBottom: '2px solid #f8fafc',
+    borderBottomRightRadius: 2,
   },
   controls: {
     display: 'flex',
     flexWrap: 'wrap',
     gap: 12,
+    alignItems: 'center',
   },
   actionButton: {
     borderRadius: 14,
     border: '1px solid transparent',
-    padding: '12px 16px',
+    padding: '12px 18px',
     fontSize: 14,
     fontWeight: 700,
     cursor: 'pointer',
+    backdropFilter: 'blur(10px)',
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04)',
   },
 };
 
