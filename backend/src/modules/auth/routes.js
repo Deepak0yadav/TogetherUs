@@ -24,6 +24,15 @@ function isUniqueViolation(err) {
   return err?.code === '23505';
 }
 
+function toSafeAuthErrorMessage(error) {
+  if (!error) return 'Unexpected authentication error';
+  if (isUniqueViolation(error)) return 'This Google account is already linked to another user';
+  if (error?.code === 'auth/id-token-expired') return 'Google sign-in expired. Please try again';
+  if (error?.code === 'auth/argument-error') return 'Invalid Google sign-in token';
+  if (error?.message) return error.message;
+  return 'Unexpected authentication error';
+}
+
 router.get('/me', (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
   res.json({ ...req.user, token: createToken(req.user.id) });
@@ -123,7 +132,11 @@ router.post('/firebase/google', async (req, res) => {
     res.json({ id: user.id, email: user.email, name: user.name, token: createToken(user.id) });
   } catch (e) {
     console.error('[auth] firebase login error:', e);
-    res.status(401).json({ error: 'Invalid Firebase token' });
+    const status =
+      isUniqueViolation(e) ? 409
+        : String(e?.code || '').startsWith('auth/') ? 401
+          : 500;
+    res.status(status).json({ error: toSafeAuthErrorMessage(e) });
   }
 });
 
