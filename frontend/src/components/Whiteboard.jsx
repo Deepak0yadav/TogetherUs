@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Excalidraw, reconcileElements } from "@excalidraw/excalidraw";
-import "@excalidraw/excalidraw/index.css";
+import "@excalidraw/excalidraw/dist/excalidraw.min.css";
 
 const panelStyle = {
   position: "fixed",
