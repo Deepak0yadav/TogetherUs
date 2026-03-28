@@ -247,9 +247,9 @@ class RoomScene extends Phaser.Scene {
 
     this.onAvatarLeft = ({ socketId, userId } = {}) => {
       const avatarId = socketId || userId;
-      if (!avatarId) return;
+      if (!avatarId && !userId) return;
       console.log('[RoomScene] avatar:left received', { roomId, socketId: socket.id, avatarId, userId });
-      this.removeRemoteAvatar(avatarId);
+      this.removeRemoteAvatar(avatarId, userId);
     };
 
     this.onRoomPositions = (positions) => {
@@ -1003,6 +1003,16 @@ class RoomScene extends Phaser.Scene {
     if (mySocketId && payload.socketId === mySocketId) return;
     if (typeof payload.x !== 'number' || typeof payload.y !== 'number') return;
 
+    const normalizedUserId = String(userId);
+
+    // Prevent duplicate/ghost avatars for the same user when key changes
+    // (e.g. snapshot keyed by userId, live move keyed by socketId after reconnect).
+    this.remoteAvatars.forEach((existingAvatar, existingId) => {
+      if (existingId === avatarId) return;
+      if (String(existingAvatar?._userId || '') !== normalizedUserId) return;
+      this.removeRemoteAvatar(existingId, normalizedUserId);
+    });
+
     let avatar = this.remoteAvatars.get(avatarId);
     if (!avatar) {
       avatar = this.createPlayer(payload.x, payload.y, {
@@ -1017,6 +1027,7 @@ class RoomScene extends Phaser.Scene {
         userId,
       });
     }
+    avatar._userId = normalizedUserId;
 
     // Snapshot updates are only a fallback: avoid fighting fresh movement events.
     if (source === 'snapshot' && avatar.lastNetworkAt && Date.now() - avatar.lastNetworkAt < 1500) {
@@ -1060,14 +1071,37 @@ class RoomScene extends Phaser.Scene {
     this.updateRemoteAvatarVisual(avatar, direction, emote, isWalking);
   }
 
-  removeRemoteAvatar(avatarId) {
-    const avatar = this.remoteAvatars.get(avatarId);
-    if (!avatar) return;
-    avatar.destroy();
-    this.remoteAvatars.delete(avatarId);
+  removeRemoteAvatar(avatarId, userId = null) {
+    const removedIds = [];
+    const normalizedUserId =
+      userId === null || userId === undefined ? null : String(userId);
+
+    const removeById = (id) => {
+      const avatar = this.remoteAvatars.get(id);
+      if (!avatar) return;
+      avatar.destroy();
+      this.remoteAvatars.delete(id);
+      removedIds.push(id);
+    };
+
+    if (avatarId !== null && avatarId !== undefined) {
+      removeById(avatarId);
+    }
+
+    if (normalizedUserId) {
+      this.remoteAvatars.forEach((avatar, id) => {
+        if (String(avatar?._userId || '') === normalizedUserId) {
+          removeById(id);
+        }
+      });
+    }
+
+    if (removedIds.length === 0) return;
     console.log('[RoomScene] remote avatar removed', {
       roomId: this.sceneData?.roomId,
       avatarId,
+      userId: normalizedUserId,
+      removedIds,
       remoteCount: this.remoteAvatars.size,
     });
   }

@@ -344,7 +344,7 @@ export default function Apartment() {
       if (data?.users && Array.isArray(data.users)) {
         setRoomPresence(data.users);
         setRoomJoined(true);
-        console.log("[room:presence] updated in main effect", {
+        console.log("room-presence updated in main effect", {
           users: data.users.map((u) => u.userId),
           hasOtherUser: data.users.length > 1,
         });
@@ -703,6 +703,20 @@ export default function Apartment() {
     }
     setAiOpen(false);
     setStudyTool(null);
+    closeOverlay();
+  }, [activeFeature, closeOverlay, dismissZoneFeature, socket]);
+
+  const closeGardenRoom = useCallback(() => {
+    const gardenZone =
+      activeFeature?.zone || activeFeature?.backendZone || localZoneRef.current;
+    if (activeFeature?.feature === "garden-call" && gardenZone) {
+      dismissZoneFeature(gardenZone);
+      socket?.emit("feature:close", {
+        feature: "garden-call",
+        zone: gardenZone,
+        backendZone: gardenZone,
+      });
+    }
     closeOverlay();
   }, [activeFeature, closeOverlay, dismissZoneFeature, socket]);
 
@@ -1426,19 +1440,7 @@ export default function Apartment() {
             <GardenVideoCall
               socket={socket}
               roomId={String(room.id)}
-              onClose={() => {
-                const gardenZone =
-                  activeFeature?.zone ||
-                  activeFeature?.backendZone ||
-                  localZoneRef.current ||
-                  "garden";
-                socket?.emit("feature:close", {
-                  feature: "garden-call",
-                  zone: gardenZone,
-                  backendZone: gardenZone,
-                });
-                closeOverlay();
-              }}
+              onClose={closeGardenRoom}
               onStreamReady={setMediaStream}
               onMicStateChange={setMicOn}
               onCamStateChange={setCamOn}
