@@ -749,6 +749,25 @@ export default function Apartment() {
     }
   }, [chatOpen]);
 
+  function setMediaStream(stream) {
+    mediaStreamRef.current = stream;
+    console.log("[mic-debug][hud] media stream ref updated", {
+      hasStream: Boolean(stream),
+      audioTracks:
+        stream?.getAudioTracks?.().map((t) => ({
+          id: t.id,
+          enabled: t.enabled,
+          readyState: t.readyState,
+        })) || [],
+      videoTracks:
+        stream?.getVideoTracks?.().map((t) => ({
+          id: t.id,
+          enabled: t.enabled,
+          readyState: t.readyState,
+        })) || [],
+    });
+  }
+
   const toggleMic = useCallback(async () => {
     if (activeCallControlsRef.current?.toggleMic) {
       await activeCallControlsRef.current.toggleMic();
