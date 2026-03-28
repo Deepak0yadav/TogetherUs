@@ -2,6 +2,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { leaveCouple } from "../api/client";
 
 const GAME_ROUTES = ["/home"];
 
@@ -10,6 +11,16 @@ export default function Layout() {
   const location = useLocation();
   const isGameRoute = GAME_ROUTES.some((r) => location.pathname.startsWith(r));
   const isHome = location.pathname === "/";
+
+  async function handleLogout() {
+    try {
+      await leaveCouple();
+    } catch (error) {
+      console.warn("[auth] leave room on logout failed", error?.message || error);
+    } finally {
+      useAuthStore.getState().logout();
+    }
+  }
 
   if (isGameRoute) {
     return (
@@ -84,7 +95,7 @@ export default function Layout() {
                 Your Space
               </Link>
               <button
-                onClick={() => useAuthStore.getState().logout()}
+                onClick={handleLogout}
                 className="btn-love-outline"
                 style={{ padding: "8px 18px", fontSize: 13, width: "auto" }}>
                 Logout

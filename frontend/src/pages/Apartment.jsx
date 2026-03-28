@@ -11,6 +11,7 @@ import {
   getMyRoom,
   createCouple,
   joinCouple,
+  leaveCouple,
 } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 import { io } from "socket.io-client";
@@ -929,11 +930,53 @@ export default function Apartment() {
     }
   }
 
+  async function handleLeaveRoom() {
+    try {
+      socketRef.current?.emit("room:leave");
+      await leaveCouple();
+    } catch (e) {
+      console.error("[room] leave failed", e?.message || e);
+    } finally {
+      closeAllOverlays();
+      setChatOpen(false);
+      setRoomJoined(false);
+      setRoomPresence([]);
+      setActiveFeature(null);
+      setIncomingSharedPdf(null);
+      setPartner(null);
+      setSpaceCode("");
+      setCouple(null);
+      setRoom(null);
+      setError(null);
+      setJoinCodeInput("");
+    }
+  }
+
   function copyInvite() {
     if (!spaceCode) return;
     navigator.clipboard.writeText(spaceCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function shareInviteLink() {
+    if (!spaceCode) return;
+    const inviteLink = `${window.location.origin}/invite/${spaceCode}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: "Join my TogetherUs room",
+          text: "Join my TogetherUs room using this invite link.",
+          url: inviteLink,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(inviteLink);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (error) {
+      console.warn("[invite] share failed", error?.message || error);
+    }
   }
 
   // ── Loading screen ─────────────────────────────────────────
@@ -1174,7 +1217,9 @@ export default function Apartment() {
         partner={hudPartner}
         partnerOnline={hudPartnerOnline}
         onCopyInvite={copyInvite}
+        onShareInviteLink={shareInviteLink}
         onChangeSpace={handleSwitchSpaceFromHUD}
+        onLeaveRoom={handleLeaveRoom}
         micOn={micOn}
         onToggleMic={toggleMic}
         onOpenSettings={() => setSettingsOpen(true)}

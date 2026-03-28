@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuthStore } from '../store/authStore';
+import { leaveCouple } from '../api/client';
 
 export default function SettingsPanel({ open, onClose, character, onCharacterChange }) {
   const user = useAuthStore((s) => s.user);
@@ -15,9 +16,15 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
     setTimeout(() => setSaved(false), 2000);
   }
 
-  function handleLogout() {
+  async function handleLogout() {
     onClose?.();
-    logout();
+    try {
+      await leaveCouple();
+    } catch (error) {
+      console.warn('[auth] leave room on sign out failed', error?.message || error);
+    } finally {
+      logout();
+    }
   }
 
   if (!open) return null;

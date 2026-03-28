@@ -5,6 +5,7 @@ import { createToken } from './jwt.js';
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './firebase-admin.js';
 
 const router = Router();
+const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
 
 function normalizeEmail(value) {
   if (typeof value !== 'string') return '';
@@ -38,7 +39,7 @@ router.get(
   '/google/callback',
   passport.authenticate('google', { failureRedirect: '/login' }),
   (req, res) => {
-    res.redirect(process.env.FRONTEND_URL || 'http://localhost:5173');
+    res.redirect(process.env.FRONTEND_URL || DEFAULT_FRONTEND_URL);
   }
 );
 

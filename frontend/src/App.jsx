@@ -5,6 +5,7 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Apartment from './pages/Apartment';
+import InviteRedirect from './pages/InviteRedirect';
 import { OverlayProvider } from './context/OverlayContext';
 
 function ProtectedRoute({ children }) {
@@ -20,6 +21,7 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="login" element={<Login />} />
         <Route path="register" element={<Register />} />
+        <Route path="invite/:inviteCode" element={<InviteRedirect />} />
         <Route
           path="home"
           element={

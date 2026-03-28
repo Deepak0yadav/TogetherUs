@@ -3,10 +3,12 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { signInWithPopup } from "firebase/auth";
 import { useAuthStore } from "../store/authStore";
-import { login, loginWithFirebase } from "../api/client";
+import { joinCouple, login, loginWithFirebase } from "../api/client";
 import { auth, googleProvider, isFirebaseConfigured } from "../lib/firebase";
 import PixelScene from "../components/PixelScene";
 import FloatingHearts from "../components/FloatingHearts";
+
+const PENDING_INVITE_KEY = "togetherus-pending-invite";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -17,6 +19,18 @@ export default function Login() {
   const setAuth = useAuthStore((s) => s.setAuth);
   const navigate = useNavigate();
   const location = useLocation();
+
+  async function finishLogin() {
+    const pendingInviteCode = sessionStorage.getItem(PENDING_INVITE_KEY);
+    if (pendingInviteCode) {
+      await joinCouple(pendingInviteCode);
+      sessionStorage.removeItem(PENDING_INVITE_KEY);
+      navigate("/home");
+      return;
+    }
+    const from = location.state?.from || "/home";
+    navigate(from);
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -33,8 +47,7 @@ export default function Login() {
       );
       const { token, ...user } = data;
       setAuth(user, token);
-      const from = location.state?.from || "/home";
-      navigate(from);
+      await finishLogin();
     } catch (e) {
       console.error("[login] failed:", e.message);
       setError(e.message || "Login failed");
@@ -77,8 +90,7 @@ export default function Login() {
       );
       const { token, ...user } = data;
       setAuth(user, token);
-      const from = location.state?.from || "/home";
-      navigate(from);
+      await finishLogin();
     } catch (e) {
       console.error("[login] Google login failed:", e.code, e.message);
       setError(e.message || "Google login failed");
