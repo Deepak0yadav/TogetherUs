@@ -1,7 +1,7 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { query } from '../../db/client.js';
 import { createHash } from 'crypto';
-import { getRedis, chatE2EEKeysKey } from '../../db/redis.js';
+import { getRedis, chatE2EEKeysKey, chatHistoryVisibleSinceKey } from '../../db/redis.js';
 
 const fallbackChatHistory = new Map();
 const roomE2EEPublicKeys = new Map(); // fallback when Redis unavailable
@@ -37,6 +37,23 @@ export async function fetchE2EEKeysForRoom(roomId, currentUserId) {
     }
   }
   return keys;
+}
+
+export async function getChatHistoryVisibleSince(roomId, userId) {
+  if (!roomId || !userId) return null;
+  try {
+    const redis = getRedis();
+    const raw = await redis.hget(chatHistoryVisibleSinceKey(roomId), String(userId));
+    const ts = Number.parseInt(String(raw || ''), 10);
+    return Number.isFinite(ts) && ts > 0 ? ts : null;
+  } catch (error) {
+    console.warn('[chat] failed to load visible-since marker', {
+      roomId,
+      userId,
+      message: error.message,
+    });
+    return null;
+  }
 }
 
 function getRedisSafe() {
@@ -317,8 +334,10 @@ async function persistChatMessage(roomId, msg) {
   );
 }
 
-export async function loadRecentChatHistory(roomId, limit = 50) {
+export async function loadRecentChatHistory(roomId, limit = 50, options = {}) {
   const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+  const sinceTs = Number.parseInt(String(options?.sinceTs || ''), 10);
+  const hasSinceTs = Number.isFinite(sinceTs) && sinceTs > 0;
   const { rows } = await query(
     `
       SELECT
@@ -341,10 +360,11 @@ export async function loadRecentChatHistory(roomId, limit = 50) {
         created_at
       FROM chat_messages
       WHERE room_id = $1
+        AND ($3::timestamptz IS NULL OR created_at >= to_timestamp($3::double precision / 1000.0))
       ORDER BY created_at DESC
       LIMIT $2
     `,
-    [roomId, safeLimit]
+    [roomId, safeLimit, hasSinceTs ? sinceTs : null]
   );
 
   return rows.reverse().map(toSocketMessage);
@@ -464,32 +484,7 @@ export function registerChatHandlers(io, socket) {
 
   socket.on('chat:history', async (payload, cb) => {
     if (typeof cb !== 'function') return;
-    const safePayload = payload && typeof payload === 'object' ? payload : {};
-    const { roomId: clientRoomId } = safePayload;
-    const roomId = resolveRoom(clientRoomId);
-    if (!roomId) {
-      cb([]);
-      return;
-    }
-
-    try {
-      const history = await loadRecentChatHistory(roomId, 50);
-      if (history.length === 0) {
-        const fallback = fallbackChatHistory.get(roomId) || [];
-        cb(fallback.slice(-50));
-        return;
-      }
-      cb(history);
-    } catch (error) {
-      console.error('[chat] failed to load history', {
-        roomId,
-        userId: socket.user?.id,
-        error: error.message,
-        stack: error.stack?.slice(0, 300),
-      });
-      const fallback = fallbackChatHistory.get(roomId) || [];
-      cb(fallback.slice(-50));
-    }
+    cb([]);
   });
 
   socket.on('chat:reaction', (payload) => {

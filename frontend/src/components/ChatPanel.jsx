@@ -4,7 +4,6 @@ import {
   uploadChatMedia,
   getChatE2EEKeys,
   sendChatMessage,
-  getChatHistory,
 } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 
@@ -603,6 +602,7 @@ function renderMessageMedia(media) {
 export default function ChatPanel({
   socket,
   roomId,
+  peerUserId = null,
   socketConnected = false,
   roomJoined = false,
   open,
@@ -648,6 +648,8 @@ export default function ChatPanel({
   const peerPublicKeysRef = useRef(new Map());
   const sharedKeysRef = useRef(new Map());
   const prevRoomIdRef = useRef(roomId);
+  const prevPeerUserIdRef = useRef(peerUserId);
+  const prevPresenceUsersRef = useRef(null);
 
   // Clear stale encryption state when the user switches rooms so messages
   // are encrypted for the NEW partner, not the old one.
@@ -659,6 +661,43 @@ export default function ChatPanel({
     setMessages([]);
     setE2eeStatus("initializing");
   }, [roomId]);
+
+  useEffect(() => {
+    const currentPeerId = String(peerUserId || "");
+    const previousPeerId = String(prevPeerUserIdRef.current || "");
+    if (currentPeerId === previousPeerId) return;
+
+    prevPeerUserIdRef.current = peerUserId;
+    peerPublicKeysRef.current.clear();
+    sharedKeysRef.current.clear();
+    setComposerError("");
+    setE2eeStatus(currentPeerId ? "initializing" : "waiting");
+  }, [peerUserId]);
+
+  useEffect(() => {
+    if (socketConnected && roomJoined) return;
+    setMessages([]);
+    setText("");
+    setAttachment(null);
+    setSelectedMedia(null);
+    setComposerError("");
+    setEmojiOpen(false);
+    setMediaPickerOpen(false);
+    prevPresenceUsersRef.current = null;
+  }, [socketConnected, roomJoined, roomId]);
+
+  function appendSystemMessage(text) {
+    if (!text) return;
+    setMessages((prev) => [
+      ...prev.slice(-99),
+      {
+        id: `system-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        kind: "system",
+        text,
+        ts: Date.now(),
+      },
+    ]);
+  }
 
   async function processKeys(keys) {
     const list = Array.isArray(keys) ? keys : [];
@@ -878,6 +917,28 @@ export default function ChatPanel({
     return sharedKey;
   }
 
+  async function importPeerPublicKey(peerUserId, publicKey) {
+    const peerId = String(peerUserId || "");
+    const normalizedKey =
+      typeof publicKey === "string" ? publicKey.trim() : "";
+    if (!peerId || !normalizedKey || peerId === String(selfUserId)) {
+      return null;
+    }
+
+    const imported = await window.crypto.subtle.importKey(
+      "raw",
+      base64ToArrayBuffer(normalizedKey),
+      { name: "ECDH", namedCurve: "P-256" },
+      false,
+      [],
+    );
+
+    peerPublicKeysRef.current.set(peerId, imported);
+    saveStoredPeerKey(selfUserId, roomId, peerId, normalizedKey);
+    sharedKeysRef.current.delete(peerId);
+    return imported;
+  }
+
   async function encryptChatPayload(payload, peerUserId) {
     const sharedKey = await getSharedKeyWith(peerUserId);
     if (!sharedKey) return null;
@@ -934,22 +995,7 @@ export default function ChatPanel({
       senderId !== String(selfUserId)
     ) {
       try {
-        const keyBuffer = base64ToArrayBuffer(encrypted.senderPublicKey);
-        const imported = await window.crypto.subtle.importKey(
-          "raw",
-          keyBuffer,
-          { name: "ECDH", namedCurve: "P-256" },
-          false,
-          [],
-        );
-        peerPublicKeysRef.current.set(senderId, imported);
-        saveStoredPeerKey(
-          selfUserId,
-          roomId,
-          senderId,
-          encrypted.senderPublicKey,
-        );
-        sharedKeysRef.current.delete(senderId);
+        await importPeerPublicKey(senderId, encrypted.senderPublicKey);
         sharedKey = await getSharedKeyWith(senderId);
         console.log(
           "[chat] decryption: imported sender public key from message",
@@ -1000,15 +1046,47 @@ export default function ChatPanel({
         media: decoded?.media || null,
       };
     } catch (err) {
-      console.error(
-        "[chat] AES-GCM decryption failed - possible key mismatch",
-        {
-          messageId: message.id,
-          peerId: peerId.slice(0, 8),
-          error: err.message,
-          e2eeStatus,
-        },
-      );
+      if (senderId && senderId !== String(selfUserId) && encrypted?.senderPublicKey) {
+        try {
+          await importPeerPublicKey(senderId, encrypted.senderPublicKey);
+          const refreshedKey = await getSharedKeyWith(senderId);
+          if (refreshedKey) {
+            const iv = new Uint8Array(base64ToArrayBuffer(encrypted.iv));
+            const encryptedData = base64ToArrayBuffer(encrypted.data);
+            const retriedBuffer = await window.crypto.subtle.decrypt(
+              { name: "AES-GCM", iv },
+              refreshedKey,
+              encryptedData,
+            );
+            const retriedDecoded = JSON.parse(
+              new TextDecoder().decode(retriedBuffer),
+            );
+            setE2eeStatus("ready");
+            return {
+              ...message,
+              text:
+                typeof retriedDecoded?.text === "string"
+                  ? retriedDecoded.text
+                  : "",
+              attachment: retriedDecoded?.attachment || null,
+              media: retriedDecoded?.media || null,
+            };
+          }
+        } catch (retryErr) {
+          console.error("[chat] decryption retry with fresh sender key failed", {
+            messageId: message.id,
+            senderId: senderId.slice(0, 8),
+            error: retryErr.message,
+          });
+        }
+      }
+
+      console.error("[chat] AES-GCM decryption failed - possible key mismatch", {
+        messageId: message.id,
+        peerId: peerId.slice(0, 8),
+        error: err.message,
+        e2eeStatus,
+      });
       return {
         ...message,
         text: "[Encrypted message - decryption failed]",
@@ -1020,36 +1098,12 @@ export default function ChatPanel({
 
   /* ── Socket listeners: run even when chat is closed so we receive keys and messages ── */
   useEffect(() => {
-    if (!socket) return;
+    if (!socket || !socketConnected || !roomJoined || !roomId) return;
 
     let active = true;
-
-    const fetchHistory = () => {
-      socket.emit("chat:history", { roomId }, (history) => {
-        if (!Array.isArray(history) || !active) return;
-        Promise.all(
-          history.map((item) => decryptChatPayload(item).catch(() => item)),
-        )
-          .then((resolved) => {
-            if (active) setMessages(resolved);
-          })
-          .catch(() => {
-            if (active) setMessages(history);
-          });
-      });
-    };
-
     ensureE2EEKeys()
-      .then(() => {
-        if (active) fetchHistory();
-      })
+      .then(() => {})
       .catch(() => setE2eeStatus("unsupported"));
-
-    // Retry once after a short delay — covers the case where keys arrive
-    // slightly after the first fetch (partner joining, reconnection, etc.)
-    const retryId = setTimeout(() => {
-      if (active) fetchHistory();
-    }, 800);
 
     const onConnect = () => {
       ensureE2EEKeys().catch(() => setE2eeStatus("unsupported"));
@@ -1064,16 +1118,7 @@ export default function ChatPanel({
       if (!userId || !publicKey || String(userId) === String(selfUserId))
         return;
       try {
-        const imported = await window.crypto.subtle.importKey(
-          "raw",
-          base64ToArrayBuffer(publicKey),
-          { name: "ECDH", namedCurve: "P-256" },
-          false,
-          [],
-        );
-        peerPublicKeysRef.current.set(String(userId), imported);
-        saveStoredPeerKey(selfUserId, roomId, userId, publicKey);
-        sharedKeysRef.current.delete(String(userId));
+        await importPeerPublicKey(userId, publicKey);
         setE2eeStatus("ready");
         console.log("[chat/e2ee] imported key from event, status=ready", {
           peerUserId: userId,
@@ -1132,13 +1177,12 @@ export default function ChatPanel({
     socket.on("chat:error", onChatError);
     return () => {
       active = false;
-      clearTimeout(retryId);
       socket.off("connect", onConnect);
       socket.off("chat:e2ee:key", onE2EEKey);
       socket.off("chat:message", handler);
       socket.off("chat:error", onChatError);
     };
-  }, [socket, roomId, open, selfUserId]);
+  }, [socket, socketConnected, roomJoined, roomId, open, selfUserId, peerUserId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -1148,38 +1192,45 @@ export default function ChatPanel({
     if (open) inputRef.current?.focus();
   }, [open]);
 
-  // Refetch history when chat opens (in case messages arrived while closed or socket was disconnected)
   useEffect(() => {
-    if (!open || !socket) return;
-    let active = true;
-    const refetch = async () => {
-      try {
-        const history = await getChatHistory();
-        if (!Array.isArray(history) || !active) return;
-        const resolved = await Promise.all(
-          history.map((item) => decryptChatPayload(item).catch(() => item)),
-        );
-        if (active) setMessages(resolved);
-      } catch {
-        if (socket?.connected) {
-          socket.emit("chat:history", { roomId }, (history) => {
-            if (!Array.isArray(history) || !active) return;
-            Promise.all(
-              history.map((item) => decryptChatPayload(item).catch(() => item)),
-            )
-              .then((resolved) => {
-                if (active) setMessages(resolved);
-              })
-              .catch(() => {});
-          });
-        }
+    if (!socket || !socketConnected || !roomJoined || !roomId) return;
+
+    const handlePresence = (data = {}) => {
+      const users = Array.isArray(data?.users) ? data.users : [];
+      const currentUsers = new Map(
+        users
+          .filter((user) => user?.userId != null)
+          .map((user) => [String(user.userId), user]),
+      );
+      const previousUsers = prevPresenceUsersRef.current;
+
+      if (!previousUsers) {
+        prevPresenceUsersRef.current = currentUsers;
+        return;
       }
+
+      currentUsers.forEach((user, userId) => {
+        if (userId === String(selfUserId)) return;
+        if (!previousUsers.has(userId)) {
+          appendSystemMessage(`${user.name || "User"} has joined`);
+        }
+      });
+
+      previousUsers.forEach((user, userId) => {
+        if (userId === String(selfUserId)) return;
+        if (!currentUsers.has(userId)) {
+          appendSystemMessage(`${user.name || "User"} has left`);
+        }
+      });
+
+      prevPresenceUsersRef.current = currentUsers;
     };
-    refetch();
+
+    socket.on("room:presence", handlePresence);
     return () => {
-      active = false;
+      socket.off("room:presence", handlePresence);
     };
-  }, [open]);
+  }, [socket, socketConnected, roomJoined, roomId, selfUserId]);
 
   // Retry key exchange when socket connects and room is joined (roomJoined set in room:join callback)
   // Small delay after roomJoined so server has socket.roomId ready before chat:e2ee:keys
@@ -1381,8 +1432,11 @@ export default function ChatPanel({
 
     const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
+    const activePeerId = String(peerUserId || "");
     const peerIds = Array.from(peerPublicKeysRef.current.keys()).filter(
-      (id) => String(id) !== String(selfUserId),
+      (id) =>
+        String(id) !== String(selfUserId) &&
+        (!activePeerId || String(id) === activePeerId),
     );
 
     if (!hasCryptoSupport()) {
@@ -1423,7 +1477,8 @@ export default function ChatPanel({
       media: selectedMedia,
     };
 
-    const encrypted = await encryptChatPayload(plainPayload, peerIds[0]);
+    const targetPeerId = activePeerId || peerIds[0];
+    const encrypted = await encryptChatPayload(plainPayload, targetPeerId);
     if (!encrypted) {
       setComposerError("Could not encrypt message. Try again.");
       return;
@@ -1444,8 +1499,6 @@ export default function ChatPanel({
       ts: Date.now(),
       _optimistic: true,
     };
-
-    socket.emit("chat:message", payload);
 
     setMessages((prev) => [...prev.slice(-99), optimisticMsg]);
     setText("");
@@ -1577,54 +1630,73 @@ export default function ChatPanel({
           </div>
         )}
 
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            style={{
-              alignSelf: "stretch",
-              background: "rgba(255,255,255,0.03)",
-              border: "1px solid rgba(255,255,255,0.05)",
-              borderRadius: 14,
-              padding: "12px 14px",
-            }}>
+        {messages.map((m) =>
+          m.kind === "system" ? (
             <div
+              key={m.id}
               style={{
-                display: "flex",
-                gap: 8,
-                alignItems: "baseline",
-                marginBottom: 4,
+                alignSelf: "center",
+                maxWidth: "80%",
+                background: "rgba(255,255,255,0.04)",
+                border: "1px solid rgba(255,255,255,0.06)",
+                borderRadius: 999,
+                padding: "8px 14px",
+                color: "#aeb7d4",
+                fontSize: 12,
+                lineHeight: 1.4,
+                textAlign: "center",
               }}>
-              <span style={{ color: "#ffffff", fontWeight: 600, fontSize: 13 }}>
-                {m.userName}
-              </span>
-              <span style={{ color: "#7c859f", fontSize: 11 }}>
-                {new Date(m.ts).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </span>
+              {m.text}
             </div>
-            {m.text ? (
+          ) : (
+            <div
+              key={m.id}
+              style={{
+                alignSelf: "stretch",
+                background: "rgba(255,255,255,0.03)",
+                border: "1px solid rgba(255,255,255,0.05)",
+                borderRadius: 14,
+                padding: "12px 14px",
+              }}>
               <div
                 style={{
-                  color: "#dde3f1",
-                  fontSize: 14,
-                  lineHeight: 1.55,
-                  marginBottom: m.attachment || m.media ? 10 : 0,
-                  wordBreak: "break-word",
-                  whiteSpace: "pre-wrap",
+                  display: "flex",
+                  gap: 8,
+                  alignItems: "baseline",
+                  marginBottom: 4,
                 }}>
-                {m.text}
+                <span style={{ color: "#ffffff", fontWeight: 600, fontSize: 13 }}>
+                  {m.userName}
+                </span>
+                <span style={{ color: "#7c859f", fontSize: 11 }}>
+                  {new Date(m.ts).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
               </div>
-            ) : null}
-            {m.media ? (
-              <div style={{ marginBottom: m.attachment ? 10 : 0 }}>
-                {renderMessageMedia(m.media)}
-              </div>
-            ) : null}
-            {m.attachment ? renderAttachmentPreview(m.attachment) : null}
-          </div>
-        ))}
+              {m.text ? (
+                <div
+                  style={{
+                    color: "#dde3f1",
+                    fontSize: 14,
+                    lineHeight: 1.55,
+                    marginBottom: m.attachment || m.media ? 10 : 0,
+                    wordBreak: "break-word",
+                    whiteSpace: "pre-wrap",
+                  }}>
+                  {m.text}
+                </div>
+              ) : null}
+              {m.media ? (
+                <div style={{ marginBottom: m.attachment ? 10 : 0 }}>
+                  {renderMessageMedia(m.media)}
+                </div>
+              ) : null}
+              {m.attachment ? renderAttachmentPreview(m.attachment) : null}
+            </div>
+          ),
+        )}
         <div ref={bottomRef} />
       </div>
 
@@ -2115,3 +2187,4 @@ export default function ChatPanel({
     </div>
   );
 }
+

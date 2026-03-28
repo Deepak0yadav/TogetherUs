@@ -1,5 +1,5 @@
 import { getRoomById } from '../room/service.js';
-import { getRedis, roomPositionsKey, focusStateKey } from '../../db/redis.js';
+import { getRedis, roomPositionsKey, focusStateKey, chatHistoryVisibleSinceKey } from '../../db/redis.js';
 import { getSharedPdfState } from './feature-handlers.js';
 
 const ROOM_POSITION_TTL_SECONDS = 300;
@@ -121,6 +121,25 @@ export function registerRoomHandlers(io, socket) {
     io.to(roomId).emit('room:presence', { users });
   }
 
+  async function leaveCurrentRoom() {
+    const roomId = socket.roomId;
+    if (!roomId) return;
+
+    const redis = getRedis();
+    await redis.hdel(roomPositionsKey(roomId), socket.id);
+
+    socket.leave(roomId);
+    socket.to(roomId).emit('avatar:left', {
+      socketId: socket.id,
+      userId: socket.user.id,
+    });
+
+    const positions = (await redis.hgetall(roomPositionsKey(roomId))) || {};
+    io.to(roomId).emit('room:positions', positions);
+    await broadcastPresence(roomId);
+    socket.roomId = null;
+  }
+
   socket.on('room:join', async (payload, cb) => {
     let roomId = '';
     try {
@@ -139,7 +158,6 @@ export function registerRoomHandlers(io, socket) {
 
       const existingRoomSockets = await io.in(roomId).fetchSockets();
       const activeUserIds = getActiveUserIds(existingRoomSockets);
-
       // Couple room safety guard: max two active users.
       if (activeUserIds.size >= 2 && !activeUserIds.has(socket.user.id)) {
         console.warn('[room:join] denied because room already has two active users', {
@@ -173,6 +191,14 @@ export function registerRoomHandlers(io, socket) {
 
       await socket.join(roomId);
       socket.roomId = roomId;
+
+      if (socket.user?.id) {
+        await redis.hset(
+          chatHistoryVisibleSinceKey(roomId),
+          String(socket.user.id),
+          String(Date.now())
+        );
+      }
 
       // Sweep stale positions (socket IDs that are no longer connected in this room).
       const raw = (await redis.hgetall(key)) || {};
@@ -255,26 +281,32 @@ export function registerRoomHandlers(io, socket) {
     }
   });
 
+  socket.on('room:leave', async () => {
+    try {
+      await leaveCurrentRoom();
+      console.log('[room:leave] success', {
+        socketId: socket.id,
+        userId: socket.user?.id,
+      });
+    } catch (error) {
+      console.error('[room:leave] error', {
+        socketId: socket.id,
+        userId: socket.user?.id,
+        roomId: socket.roomId,
+        message: error.message,
+      });
+    }
+  });
+
   socket.on('disconnect', async () => {
     if (!socket.roomId) return;
-
-    const redis = getRedis();
-    await redis.hdel(roomPositionsKey(socket.roomId), socket.id);
+    const roomId = socket.roomId;
+    await leaveCurrentRoom();
     console.log('[room:disconnect] removed position', {
       socketId: socket.id,
       userId: socket.user?.id,
-      roomId: socket.roomId,
+      roomId,
     });
-
-    // Tell remaining users to remove this avatar immediately.
-    socket.to(socket.roomId).emit('avatar:left', { socketId: socket.id, userId: socket.user.id });
-
-    // Broadcast updated clean positions to the room.
-    const key = roomPositionsKey(socket.roomId);
-    const positions = (await getRedis().hgetall(key)) || {};
-    io.to(socket.roomId).emit('room:positions', positions);
-    // Broadcast updated online presence after disconnect
-    await broadcastPresence(socket.roomId);
   });
 
   socket.on('room:positions', async (_payload, cb) => {
