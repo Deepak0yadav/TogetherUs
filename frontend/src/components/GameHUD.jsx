@@ -12,6 +12,7 @@ import {
   Video,
   MessageSquare,
   GripHorizontal,
+  Share2,
 } from "lucide-react";
 
 function HudButton({ icon, label, active, danger, onClick, id, badge }) {
@@ -122,7 +123,9 @@ export default function GameHUD({
   partner,
   partnerOnline,
   onCopyInvite,
+  onShareInviteLink,
   onChangeSpace,
+  onLeaveRoom,
   micOn,
   onToggleMic,
   onOpenSettings,
@@ -246,6 +249,24 @@ export default function GameHUD({
                 gap: 6,
               }}>
               <Copy size={14} /> Copy Code
+            </button>
+            <button
+              onClick={onShareInviteLink}
+              style={{
+                background: "rgba(255,255,255,0.1)",
+                color: "#fff",
+                border: "1px solid rgba(255,255,255,0.15)",
+                borderRadius: 8,
+                padding: "5px 14px",
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+              }}>
+              <Share2 size={14} /> Share via link
             </button>
             <div
               style={{
@@ -437,8 +458,8 @@ export default function GameHUD({
           </button>
 
           <button
-            onClick={() => useAuthStore.getState().logout()}
-            title="Leave & logout"
+            onClick={onLeaveRoom}
+            title="Leave room"
             style={{
               background: "rgba(239,68,68,0.12)",
               border: "1px solid rgba(239,68,68,0.25)",

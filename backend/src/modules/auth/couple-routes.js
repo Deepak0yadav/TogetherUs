@@ -9,6 +9,21 @@ import pkg from 'jsonwebtoken';
 const { verify } = pkg;
 
 const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'togetheros-secret';
+const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
+
+function resolveFrontendUrl(req) {
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (origin && !/localhost|127\.0\.0\.1/i.test(origin)) {
+    return origin.replace(/\/$/, '');
+  }
+  const envFrontendUrl = typeof process.env.FRONTEND_URL === 'string'
+    ? process.env.FRONTEND_URL.trim()
+    : '';
+  if (envFrontendUrl) {
+    return envFrontendUrl.replace(/\/$/, '');
+  }
+  return DEFAULT_FRONTEND_URL;
+}
 
 function requireAuth(req, res, next) {
   async function ensureUserExistsAndContinue() {
@@ -59,7 +74,7 @@ router.post('/create', async (req, res) => {
       return res.status(200).json({
         couple_id: id,
         invite_code: invite_code,
-        invite_link: `${req.headers.origin || process.env.FRONTEND_URL || 'http://localhost:5173'}/invite/${invite_code}`,
+        invite_link: `${resolveFrontendUrl(req)}/invite/${invite_code}`,
         room_id: room_id,
       });
     }
@@ -86,7 +101,7 @@ router.post('/create', async (req, res) => {
     res.status(201).json({
       couple_id: coupleId,
       invite_code: inviteCode,
-      invite_link: `${req.headers.origin || process.env.FRONTEND_URL || 'http://localhost:5173'}/invite/${inviteCode}`,
+      invite_link: `${resolveFrontendUrl(req)}/invite/${inviteCode}`,
       room_id: roomId,
     });
   } catch (e) {
@@ -147,6 +162,45 @@ router.post('/join', async (req, res) => {
     res.json({ couple_id: coupleId, room_id: room.id });
   } catch (e) {
     res.status(500).json({ error: e.message });
+  }
+});
+
+router.delete('/leave', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const userId = req.user.id;
+    await client.query('BEGIN');
+
+    const { rows: memberships } = await client.query(
+      'SELECT couple_id FROM couple_members WHERE user_id = $1 LIMIT 1',
+      [userId]
+    );
+
+    if (!memberships.length) {
+      await client.query('COMMIT');
+      return res.json({ ok: true, left: false });
+    }
+
+    const coupleId = memberships[0].couple_id;
+
+    await client.query('DELETE FROM couple_members WHERE user_id = $1', [userId]);
+
+    const { rows: remainingMembers } = await client.query(
+      'SELECT user_id FROM couple_members WHERE couple_id = $1',
+      [coupleId]
+    );
+
+    if (remainingMembers.length === 0) {
+      await client.query('DELETE FROM couples WHERE id = $1', [coupleId]);
+    }
+
+    await client.query('COMMIT');
+    return res.json({ ok: true, left: true });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    return res.status(500).json({ error: e.message });
+  } finally {
+    client.release();
   }
 });
 

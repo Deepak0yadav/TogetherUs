@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useScroll, useMotionValueEvent, useTransform, useMotionValue, useSpring } from 'framer-motion';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
-import { getMyCouple } from '../api/client';
 import ScrollIndicator from './ScrollIndicator';
 
 const FRAME_COUNT = 192; // Number of frames extracted
@@ -15,17 +14,6 @@ export default function SkyDescentScroll() {
     const imagesRef = useRef([]);
 
     const user = useAuthStore((s) => s.user);
-    const navigate = useNavigate();
-
-    // If user is already logged in and linked to a couple, redirect to /home.
-    // Wait, the prompt says "landing page". Let's handle auth redirect smoothly.
-    useEffect(() => {
-        if (!user) return;
-        getMyCouple()
-            .then((data) => { if (data.couple) navigate('/home'); })
-            .catch(() => { });
-    }, [user, navigate]);
-
     // Preload Images
     useEffect(() => {
         let loadedCount = 0;

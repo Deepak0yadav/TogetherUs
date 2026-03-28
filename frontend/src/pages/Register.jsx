@@ -3,10 +3,12 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { signInWithPopup } from 'firebase/auth';
 import { useAuthStore } from '../store/authStore';
-import { register, loginWithFirebase } from '../api/client';
+import { register, loginWithFirebase, joinCouple } from '../api/client';
 import { auth, googleProvider, isFirebaseConfigured } from '../lib/firebase';
 import PixelScene from '../components/PixelScene';
 import FloatingHearts from '../components/FloatingHearts';
+
+const PENDING_INVITE_KEY = 'togetherus-pending-invite';
 
 export default function Register() {
   const [email, setEmail] = useState('');
@@ -19,6 +21,18 @@ export default function Register() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  async function finishRegistration() {
+    const pendingInviteCode = sessionStorage.getItem(PENDING_INVITE_KEY);
+    if (pendingInviteCode) {
+      await joinCouple(pendingInviteCode);
+      sessionStorage.removeItem(PENDING_INVITE_KEY);
+      navigate('/home');
+      return;
+    }
+    const from = location.state?.from || '/home';
+    navigate(from);
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
@@ -27,8 +41,7 @@ export default function Register() {
       const data = await register(email, password, name);
       const { token, ...user } = data;
       setAuth(user, token);
-      const from = location.state?.from || '/home';
-      navigate(from);
+      await finishRegistration();
     } catch (e) {
       setError(e.message || 'Registration failed');
     } finally {
@@ -50,8 +63,7 @@ export default function Register() {
       const data = await loginWithFirebase(idToken);
       const { token, ...user } = data;
       setAuth(user, token);
-      const from = location.state?.from || '/home';
-      navigate(from);
+      await finishRegistration();
     } catch (e) {
       setError(e.message || 'Google login failed');
     } finally {
