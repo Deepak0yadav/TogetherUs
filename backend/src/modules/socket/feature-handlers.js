@@ -1,3 +1,5 @@
+import { getRoomIdForUser } from '../room/service.js';
+
 const sharedPdfStateByRoom = new Map();
 
 export function getSharedPdfState(roomId) {
@@ -19,16 +21,61 @@ function normalizePage(value) {
   return Math.max(1, Math.floor(parsed));
 }
 
+async function resolveAuthorizedRoom(socket, clientRoomId) {
+  const joinedRoomId = normalizeRoomId(socket.roomId);
+  if (joinedRoomId) return joinedRoomId;
+
+  const requestedRoomId = normalizeRoomId(clientRoomId);
+  if (!requestedRoomId || !socket.user?.id) return '';
+
+  try {
+    const authorizedRoomId = normalizeRoomId(
+      await getRoomIdForUser(socket.user.id),
+    );
+
+    if (!authorizedRoomId) {
+      console.warn('[feature-sync] dropped event: user has no authorized room', {
+        socketId: socket.id,
+        userId: socket.user?.id,
+        requestedRoomId,
+      });
+      return '';
+    }
+
+    if (authorizedRoomId !== requestedRoomId) {
+      console.warn('[feature-sync] dropped event: unauthorized roomId', {
+        socketId: socket.id,
+        userId: socket.user?.id,
+        requestedRoomId,
+        authorizedRoomId,
+      });
+      return '';
+    }
+
+    return authorizedRoomId;
+  } catch (error) {
+    console.error('[feature-sync] failed to resolve authorized room', {
+      socketId: socket.id,
+      userId: socket.user?.id,
+      requestedRoomId,
+      message: error?.message || error,
+    });
+    return '';
+  }
+}
+
 // Relay feature open/close events between room partners
 export function registerFeatureHandlers(_io, socket) {
-  socket.on('feature:open', (payload) => {
-    if (!socket.roomId) return;
-    socket.to(socket.roomId).emit('feature:open', payload || {});
+  socket.on('feature:open', async (payload = {}) => {
+    const roomId = await resolveAuthorizedRoom(socket, payload?.roomId);
+    if (!roomId) return;
+    socket.to(roomId).emit('feature:open', payload);
   });
 
-  socket.on('feature:close', (payload) => {
-    if (!socket.roomId) return;
-    socket.to(socket.roomId).emit('feature:close', payload || {});
+  socket.on('feature:close', async (payload = {}) => {
+    const roomId = await resolveAuthorizedRoom(socket, payload?.roomId);
+    if (!roomId) return;
+    socket.to(roomId).emit('feature:close', payload);
   });
 
   socket.on('pdf-uploaded', (payload = {}) => {

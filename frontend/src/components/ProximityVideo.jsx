@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import useWebRTC, { WEBRTC_EVENTS } from '../hooks/useWebRTC';
 
 const overlayStyle = {
@@ -45,10 +45,26 @@ function ProximityVideo({
     onStreamReady,
     onMicStateChange,
     onCamStateChange,
+    debugLabel: 'proximity-call',
+    restartOnRemoteHangup: false,
   });
 
-  useEffect(() => { setMicEnabled(micOn); }, [micOn, setMicEnabled]);
-  useEffect(() => { setCamEnabled(camOn); }, [camOn, setCamEnabled]);
+  const didMountRef = useRef(false);
+
+  useEffect(() => {
+    if (!didMountRef.current) return;
+    setMicEnabled(micOn);
+  }, [micOn, setMicEnabled]);
+
+  useEffect(() => {
+    if (!didMountRef.current) return;
+    setCamEnabled(camOn);
+  }, [camOn, setCamEnabled]);
+
+  useEffect(() => {
+    didMountRef.current = true;
+  }, []);
+
   useEffect(() => {
     onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });
     return () => onControlsReady?.(null);

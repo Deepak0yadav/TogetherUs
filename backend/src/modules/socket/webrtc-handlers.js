@@ -154,6 +154,38 @@ export function registerWebRTCHandlers(io, socket) {
     });
   });
 
+  socket.on('pip:camera-request', async (payload = {}) => {
+    const { requestId, requesterName, roomId: clientRoomId } = payload;
+    const roomId = await resolveAuthorizedRoom(clientRoomId);
+    if (!roomId || !requestId) return;
+
+    socket.to(roomId).emit('pip:camera-request', {
+      requestId,
+      requesterName,
+      from: socket.user?.id || socket.id,
+      fromSocketId: socket.id,
+    });
+  });
+
+  socket.on('pip:camera-request-response', async (payload = {}) => {
+    const {
+      requestId,
+      accepted,
+      responderName,
+      roomId: clientRoomId,
+    } = payload;
+    const roomId = await resolveAuthorizedRoom(clientRoomId);
+    if (!roomId || !requestId) return;
+
+    socket.to(roomId).emit('pip:camera-request-response', {
+      requestId,
+      accepted: Boolean(accepted),
+      responderName,
+      from: socket.user?.id || socket.id,
+      fromSocketId: socket.id,
+    });
+  });
+
   socket.on('garden:media-state', async (data = {}) => {
     const roomId = await resolveAuthorizedRoom(data?.roomId);
     if (!roomId) return;
