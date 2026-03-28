@@ -72,8 +72,11 @@ export default function useWebRTC({
   const pendingIceRef = useRef([]);
   const senderRefs = useRef({ audio: null, video: null });
   const makingOfferRef = useRef(false);
-  const negotiationDoneRef = useRef(false);
+  const ignoreOfferRef = useRef(false);
+  const isSettingRemoteAnswerPendingRef = useRef(false);
   const suppressCleanupHangupRef = useRef(false);
+  const iceRestartTimeoutRef = useRef(null);
+  const iceRestartRequestedRef = useRef(false);
 
   const [connected, setConnected] = useState(false);
   const [micOn, setMicOn] = useState(initialMicOn);
@@ -212,13 +215,20 @@ export default function useWebRTC({
   }, []);
 
   const cleanup = useCallback(() => {
+    if (iceRestartTimeoutRef.current) {
+      clearTimeout(iceRestartTimeoutRef.current);
+      iceRestartTimeoutRef.current = null;
+    }
+
     pcRef.current?.close();
     pcRef.current = null;
     pendingOfferRef.current = null;
     pendingIceRef.current = [];
     senderRefs.current = { audio: null, video: null };
     makingOfferRef.current = false;
-    negotiationDoneRef.current = false;
+    ignoreOfferRef.current = false;
+    isSettingRemoteAnswerPendingRef.current = false;
+    iceRestartRequestedRef.current = false;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
 
@@ -239,33 +249,58 @@ export default function useWebRTC({
     const initMic = initialMicRef.current;
     const initCam = initialCamRef.current;
 
-    const acceptOffer = async (offer, fromSocketId) => {
+    const scheduleIceRestart = (pc) => {
+      if (!pc || pc.signalingState === 'closed' || iceRestartRequestedRef.current) {
+        return;
+      }
+
+      iceRestartRequestedRef.current = true;
+      try {
+        pc.restartIce();
+      } catch (restartError) {
+        console.error('[useWebRTC] restartIce error', restartError);
+        iceRestartRequestedRef.current = false;
+      }
+    };
+
+    const acceptDescription = async (description, fromSocketId) => {
       const pc = pcRef.current;
       if (!pc) {
-        pendingOfferRef.current = { offer, fromSocketId };
+        pendingOfferRef.current = { offer: description, fromSocketId };
         return;
       }
       if (pc.signalingState === 'closed') return;
 
-      const collision = makingOfferRef.current || pc.signalingState !== 'stable';
-      if (collision) {
-        const polite = !fromSocketId || socket.id > fromSocketId;
-        if (!polite) return;
-        try {
-          await pc.setLocalDescription({ type: 'rollback' });
-        } catch (_) {
-          return;
-        }
+      const readyForOffer =
+        !makingOfferRef.current &&
+        (pc.signalingState === 'stable' ||
+          isSettingRemoteAnswerPendingRef.current);
+      const offerCollision =
+        description?.type === 'offer' && !readyForOffer;
+      const polite =
+        !fromSocketId || String(socket.id).localeCompare(String(fromSocketId)) > 0;
+
+      ignoreOfferRef.current = !polite && offerCollision;
+      if (ignoreOfferRef.current) {
+        return;
       }
 
-      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      isSettingRemoteAnswerPendingRef.current = description?.type === 'answer';
+      try {
+        await pc.setRemoteDescription(new RTCSessionDescription(description));
+      } finally {
+        isSettingRemoteAnswerPendingRef.current = false;
+      }
+
       await flushPendingIceCandidates();
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      socket.emit(ev.answer, {
-        answer: pc.localDescription,
-        roomId: roomIdRef.current,
-      });
+
+      if (description?.type === 'offer') {
+        await pc.setLocalDescription();
+        socket.emit(ev.answer, {
+          answer: pc.localDescription,
+          roomId: roomIdRef.current,
+        });
+      }
     };
 
     async function initCall() {
@@ -325,23 +360,6 @@ export default function useWebRTC({
 
         const pc = new RTCPeerConnection({ iceServers: WEBRTC_ICE_SERVERS });
         pcRef.current = pc;
-
-        if (audioTrack) {
-          senderRefs.current.audio = pc.addTrack(audioTrack, stream);
-        } else {
-          senderRefs.current.audio = pc.addTransceiver('audio', {
-            direction: 'sendrecv',
-          }).sender;
-        }
-
-        if (videoTrack) {
-          senderRefs.current.video = pc.addTrack(videoTrack, stream);
-        } else {
-          senderRefs.current.video = pc.addTransceiver('video', {
-            direction: 'sendrecv',
-          }).sender;
-        }
-
         setError(acquireFailures[0] || null);
 
         pc.onicecandidate = (event) => {
@@ -372,9 +390,15 @@ export default function useWebRTC({
         };
 
         pc.onconnectionstatechange = () => {
+          if (iceRestartTimeoutRef.current) {
+            clearTimeout(iceRestartTimeoutRef.current);
+            iceRestartTimeoutRef.current = null;
+          }
+
           if (pc.connectionState === 'connected') {
-            negotiationDoneRef.current = true;
+            iceRestartRequestedRef.current = false;
             setConnected(true);
+            setError(null);
             socket.emit(ev.mediaState, {
               micOn: micOnRef.current,
               camOn: camOnRef.current,
@@ -382,19 +406,37 @@ export default function useWebRTC({
             });
           }
 
-          if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
+          if (pc.connectionState === 'disconnected') {
+            setConnected(false);
+            iceRestartTimeoutRef.current = setTimeout(() => {
+              if (pcRef.current === pc && pc.connectionState === 'disconnected') {
+                scheduleIceRestart(pc);
+              }
+            }, 3000);
+          }
+
+          if (pc.connectionState === 'failed') {
+            setConnected(false);
+            scheduleIceRestart(pc);
+          }
+
+          if (pc.connectionState === 'closed') {
             setConnected(false);
           }
         };
 
+        pc.oniceconnectionstatechange = () => {
+          if (pc.iceConnectionState === 'failed') {
+            scheduleIceRestart(pc);
+          }
+        };
+
         pc.onnegotiationneeded = async () => {
-          if (!negotiationDoneRef.current) return;
           try {
             makingOfferRef.current = true;
-            const offer = await pc.createOffer();
             if (pc.signalingState === 'closed') return;
             if (pc.signalingState === 'stable') {
-              await pc.setLocalDescription(offer);
+              await pc.setLocalDescription();
               socket.emit(ev.offer, {
                 offer: pc.localDescription,
                 roomId: roomIdRef.current,
@@ -407,25 +449,26 @@ export default function useWebRTC({
           }
         };
 
+        if (audioTrack) {
+          senderRefs.current.audio = pc.addTrack(audioTrack, stream);
+        } else {
+          senderRefs.current.audio = pc.addTransceiver('audio', {
+            direction: 'sendrecv',
+          }).sender;
+        }
+
+        if (videoTrack) {
+          senderRefs.current.video = pc.addTrack(videoTrack, stream);
+        } else {
+          senderRefs.current.video = pc.addTransceiver('video', {
+            direction: 'sendrecv',
+          }).sender;
+        }
+
         if (pendingOfferRef.current) {
           const { offer: queuedOffer, fromSocketId } = pendingOfferRef.current;
           pendingOfferRef.current = null;
-          await acceptOffer(queuedOffer, fromSocketId);
-          return;
-        }
-
-        makingOfferRef.current = true;
-        try {
-          await new Promise((resolve) => requestAnimationFrame(resolve));
-          if (!mounted || !pcRef.current || pc.signalingState === 'closed') return;
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          socket.emit(ev.offer, {
-            offer: pc.localDescription,
-            roomId: roomIdRef.current,
-          });
-        } finally {
-          makingOfferRef.current = false;
+          await acceptDescription(queuedOffer, fromSocketId);
         }
       } catch (initError) {
         console.error('[useWebRTC] init error', initError);
@@ -437,7 +480,7 @@ export default function useWebRTC({
 
     const onOffer = async ({ offer, fromSocketId }) => {
       try {
-        await acceptOffer(offer, fromSocketId);
+        await acceptDescription(offer, fromSocketId);
       } catch (offerError) {
         console.error('[useWebRTC] offer handler error', offerError);
       }
@@ -446,12 +489,11 @@ export default function useWebRTC({
     const onAnswer = async ({ answer }) => {
       try {
         const pc = pcRef.current;
-        if (!pc || pc.signalingState === 'closed' || pc.signalingState !== 'have-local-offer') {
+        if (!pc || pc.signalingState === 'closed') {
           return;
         }
 
-        await pc.setRemoteDescription(new RTCSessionDescription(answer));
-        await flushPendingIceCandidates();
+        await acceptDescription(answer);
       } catch (answerError) {
         console.error('[useWebRTC] answer handler error', answerError);
       }
@@ -461,18 +503,24 @@ export default function useWebRTC({
       try {
         const pc = pcRef.current;
         if (!candidate) return;
-        if (!pc || pc.signalingState === 'closed') return;
+        if (!pc || pc.signalingState === 'closed') {
+          pendingIceRef.current.push(candidate);
+          return;
+        }
         if (!pc.remoteDescription) {
           pendingIceRef.current.push(candidate);
           return;
         }
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
       } catch (iceError) {
-        console.error('[useWebRTC] ice handler error', iceError);
+        if (!ignoreOfferRef.current) {
+          console.error('[useWebRTC] ice handler error', iceError);
+        }
       }
     };
 
     const onHangup = () => {
+      cleanup();
       setRemoteMicOn(true);
       setRemoteCamOn(true);
       setError(null);
