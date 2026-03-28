@@ -106,7 +106,7 @@ function GardenVideoCall({
           />
         </div>
 
-        <div style={styles.videoGrid}>
+        <div style={styles.stage}>
           <VideoCard
             videoRef={remoteVideoRef}
             label={partnerName}
@@ -115,17 +115,21 @@ function GardenVideoCall({
             muted={!remoteMicOn}
             waitingText={`Waiting for ${partnerName} to join...`}
             accent='rgba(74, 222, 128, 0.35)'
+            cardStyle={styles.heroCard}
           />
-          <VideoCard
-            videoRef={localVideoRef}
-            label={`${myName} (you)`}
-            cameraOn={camOn}
-            muted={!micOn}
-            waiting={false}
-            waitingText='Start your camera to preview yourself here.'
-            accent='rgba(56, 189, 248, 0.35)'
-            mutedVideo
-          />
+          <div style={styles.localPreviewWrap}>
+            <VideoCard
+              videoRef={localVideoRef}
+              label={`${myName} (you)`}
+              cameraOn={camOn}
+              muted={!micOn}
+              waiting={false}
+              waitingText='Start your camera to preview yourself here.'
+              accent='rgba(56, 189, 248, 0.45)'
+              mutedVideo
+              cardStyle={styles.localPreviewCard}
+            />
+          </div>
         </div>
 
         <div style={styles.controls}>
@@ -153,11 +157,12 @@ function VideoCard({
   waitingText,
   accent,
   mutedVideo = false,
+  cardStyle,
 }) {
   const initial = (label || '?').trim()[0]?.toUpperCase() || '?';
 
   return (
-    <div style={{ ...styles.videoCard, borderColor: accent }}>
+    <div style={{ ...styles.videoCard, ...cardStyle, borderColor: accent }}>
       <video
         ref={videoRef}
         autoPlay
@@ -322,19 +327,48 @@ const styles = {
     borderRadius: '50%',
     flexShrink: 0,
   },
-  videoGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-    gap: 16,
+  stage: {
+    position: 'relative',
+    minHeight: 'min(72vh, 720px)',
+    borderRadius: 28,
+    overflow: 'hidden',
+    border: '1px solid rgba(148, 163, 184, 0.16)',
+    background:
+      'radial-gradient(circle at top, rgba(30, 41, 59, 0.5), rgba(2, 6, 23, 0.96) 70%)',
+    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.04)',
+  },
+  localPreviewWrap: {
+    position: 'absolute',
+    right: 20,
+    bottom: 20,
+    width: 'min(28vw, 280px)',
+    minWidth: 180,
+    maxWidth: '42%',
+    zIndex: 2,
   },
   videoCard: {
     position: 'relative',
-    aspectRatio: '16 / 10',
+    width: '100%',
+    height: '100%',
     overflow: 'hidden',
     borderRadius: 20,
     border: '1px solid',
     background: '#020617',
     boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.04)',
+  },
+  heroCard: {
+    position: 'absolute',
+    inset: 0,
+    borderRadius: 0,
+    border: 'none',
+  },
+  localPreviewCard: {
+    aspectRatio: '16 / 10',
+    minHeight: 140,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    boxShadow:
+      '0 18px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
   },
   video: {
     width: '100%',
