@@ -18,6 +18,14 @@ export const PIP_EVENTS = {
   mediaState: 'pip:media-state',
 };
 
+export const GARDEN_EVENTS = {
+  offer: 'garden:offer',
+  answer: 'garden:answer',
+  ice: 'garden:ice',
+  hangup: 'garden:hangup',
+  mediaState: 'garden:media-state',
+};
+
 function getMediaErrorMessage(kind, error) {
   const label = kind === 'video' ? 'Camera' : 'Microphone';
   const name = error?.name || 'UnknownError';
