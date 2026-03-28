@@ -14,6 +14,8 @@ function GardenVideoCall({
   myName = 'You',
   partnerName = 'Partner',
 }) {
+  const previousGlobalMicRef = useRef(globalMicOn);
+  const previousGlobalCamRef = useRef(globalCamOn);
   const {
     localVideoRef,
     remoteVideoRef,
@@ -43,17 +45,23 @@ function GardenVideoCall({
 
   useEffect(() => {
     if (!didMountRef.current) return;
+    if (previousGlobalMicRef.current === globalMicOn) return;
+    previousGlobalMicRef.current = globalMicOn;
     setMicEnabled(globalMicOn);
   }, [globalMicOn, setMicEnabled]);
 
   useEffect(() => {
     if (!didMountRef.current) return;
+    if (previousGlobalCamRef.current === globalCamOn) return;
+    previousGlobalCamRef.current = globalCamOn;
     setCamEnabled(globalCamOn);
   }, [globalCamOn, setCamEnabled]);
 
   useEffect(() => {
+    previousGlobalMicRef.current = globalMicOn;
+    previousGlobalCamRef.current = globalCamOn;
     didMountRef.current = true;
-  }, []);
+  }, [globalCamOn, globalMicOn]);
 
   useEffect(() => {
     onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });

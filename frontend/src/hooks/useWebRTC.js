@@ -69,6 +69,7 @@ export default function useWebRTC({
 }) {
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
+  const remoteAudioRef = useRef(null);
   const pcRef = useRef(null);
   const streamRef = useRef(null);
   const remoteStreamRef = useRef(null);
@@ -130,6 +131,9 @@ export default function useWebRTC({
     if (remoteVideoRef.current) {
       remoteVideoRef.current.srcObject = null;
     }
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = null;
+    }
   }, []);
 
   const ensureRemoteStream = useCallback(() => {
@@ -159,9 +163,8 @@ export default function useWebRTC({
     }
   }, []);
 
-  const attachRemoteStream = useCallback((stream) => {
-    const el = remoteVideoRef.current;
-    if (!el || !stream) return;
+  const attachMediaElement = useCallback((element, stream, kind) => {
+    if (!element || !stream) return;
 
     let retryBound = false;
     const retryEvents = ['pointerdown', 'touchstart', 'keydown'];
@@ -173,15 +176,15 @@ export default function useWebRTC({
       retryBound = false;
     };
     const tryPlayAfterInteraction = () => {
-      const playAttempt = el.play?.();
+      const playAttempt = element.play?.();
       if (playAttempt?.catch) {
         playAttempt
           .then(() => {
             detachRetryListeners();
-            debugLog('info', 'remote media playback resumed after user interaction');
+            debugLog('info', `${kind} playback resumed after user interaction`);
           })
           .catch((playError) => {
-            debugLog('warn', 'remote media playback still blocked after interaction', {
+            debugLog('warn', `${kind} playback still blocked after interaction`, {
               message: playError?.message || playError,
             });
           });
@@ -190,10 +193,10 @@ export default function useWebRTC({
       detachRetryListeners();
     };
     const tryPlay = () => {
-      const playAttempt = el.play?.();
+      const playAttempt = element.play?.();
       if (playAttempt?.catch) {
         playAttempt.catch((playError) => {
-          debugLog('warn', 'remote media playback was blocked, waiting for user interaction', {
+          debugLog('warn', `${kind} playback was blocked, waiting for user interaction`, {
             message: playError?.message || playError,
           });
           if (retryBound) return;
@@ -205,9 +208,10 @@ export default function useWebRTC({
       }
     };
 
-    el.muted = false;
-    el.onloadedmetadata = tryPlay;
-    el.oncanplay = tryPlay;
+    element.muted = false;
+    element.autoplay = true;
+    element.onloadedmetadata = tryPlay;
+    element.oncanplay = tryPlay;
 
     const attachedTracks = new Set();
     stream.getTracks().forEach((track) => {
@@ -217,15 +221,32 @@ export default function useWebRTC({
       }
     });
 
-    el.srcObject = stream;
+    element.srcObject = stream;
     requestAnimationFrame(tryPlay);
   }, [debugLog]);
 
+  const attachRemoteStream = useCallback((stream) => {
+    if (!stream) return;
+
+    attachMediaElement(remoteVideoRef.current, stream, 'remote video');
+    attachMediaElement(remoteAudioRef.current, stream, 'remote audio');
+  }, [attachMediaElement]);
+
   useEffect(() => {
+    if (!remoteAudioRef.current && typeof Audio !== 'undefined') {
+      const audioElement = new Audio();
+      audioElement.autoplay = true;
+      audioElement.muted = false;
+      remoteAudioRef.current = audioElement;
+    }
+
     if (localVideoRef.current && streamRef.current) {
       localVideoRef.current.srcObject = streamRef.current;
     }
     if (remoteVideoRef.current && remoteStreamRef.current) {
+      attachRemoteStream(remoteStreamRef.current);
+    }
+    if (remoteAudioRef.current && remoteStreamRef.current) {
       attachRemoteStream(remoteStreamRef.current);
     }
   }, [attachRemoteStream]);
@@ -827,6 +848,7 @@ export default function useWebRTC({
   return {
     localVideoRef,
     remoteVideoRef,
+    remoteAudioRef,
     remoteStreamRef,
     streamRef,
     pcRef,
