@@ -34,7 +34,7 @@ function GardenVideoCall({
     socket,
     roomId,
     events: GARDEN_EVENTS,
-    initialMicOn: globalMicOn,
+    initialMicOn: true,
     initialCamOn: globalCamOn,
     onStreamReady,
     onMicStateChange,

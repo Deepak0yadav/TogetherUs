@@ -302,6 +302,19 @@ export default function useWebRTC({
     return track || null;
   }, []);
 
+  const acquireInitialMedia = useCallback(async ({ audio, video }) => {
+    if (!audio && !video) {
+      return { stream: null, audioTrack: null, videoTrack: null };
+    }
+
+    const mediaStream = await navigator.mediaDevices.getUserMedia({ audio, video });
+    return {
+      stream: mediaStream,
+      audioTrack: mediaStream.getAudioTracks?.()[0] || null,
+      videoTrack: mediaStream.getVideoTracks?.()[0] || null,
+    };
+  }, []);
+
   const cleanup = useCallback(() => {
     if (iceRestartTimeoutRef.current) {
       clearTimeout(iceRestartTimeoutRef.current);
@@ -422,36 +435,53 @@ export default function useWebRTC({
         let audioTrack = null;
         let videoTrack = null;
 
-        if (initMic) {
-          try {
-            audioTrack = await acquireTrack('audio');
-            if (!mounted) {
-              audioTrack?.stop();
-              return;
-            }
-            if (audioTrack) {
-              audioTrack.enabled = true;
-              await attachLocalTrack('audio', audioTrack);
-            }
-          } catch (acquireError) {
-            console.error('[useWebRTC] audio init error', acquireError);
+        try {
+          const initialMedia = await acquireInitialMedia({
+            audio: initMic,
+            video: initCam,
+          });
+
+          if (!mounted) {
+            initialMedia.audioTrack?.stop();
+            initialMedia.videoTrack?.stop();
+            initialMedia.stream?.getTracks?.().forEach((track) => track.stop());
+            return;
+          }
+
+          audioTrack = initialMedia.audioTrack;
+          videoTrack = initialMedia.videoTrack;
+
+          if (audioTrack) {
+            audioTrack.enabled = true;
+            await attachLocalTrack('audio', audioTrack);
+            debugLog('info', 'local audio track acquired for init', {
+              trackId: audioTrack.id,
+              readyState: audioTrack.readyState,
+              enabled: audioTrack.enabled,
+              muted: audioTrack.muted,
+            });
+          } else if (initMic) {
+            acquireFailures.push('Microphone could not be started.');
+          }
+
+          if (videoTrack) {
+            videoTrack.enabled = true;
+            await attachLocalTrack('video', videoTrack);
+            debugLog('info', 'local video track acquired for init', {
+              trackId: videoTrack.id,
+              readyState: videoTrack.readyState,
+              enabled: videoTrack.enabled,
+              muted: videoTrack.muted,
+            });
+          } else if (initCam) {
+            acquireFailures.push('Camera could not be started.');
+          }
+        } catch (acquireError) {
+          console.error('[useWebRTC] initial media init error', acquireError);
+          if (initMic) {
             acquireFailures.push(getMediaErrorMessage('audio', acquireError));
           }
-        }
-
-        if (initCam) {
-          try {
-            videoTrack = await acquireTrack('video');
-            if (!mounted) {
-              videoTrack?.stop();
-              return;
-            }
-            if (videoTrack) {
-              videoTrack.enabled = true;
-              await attachLocalTrack('video', videoTrack);
-            }
-          } catch (acquireError) {
-            console.error('[useWebRTC] video init error', acquireError);
+          if (initCam) {
             acquireFailures.push(getMediaErrorMessage('video', acquireError));
           }
         }
@@ -605,10 +635,16 @@ export default function useWebRTC({
 
         if (audioTrack) {
           senderRefs.current.audio = pc.addTrack(audioTrack, stream);
+          debugLog('info', 'attached local audio sender', {
+            trackId: audioTrack.id,
+            readyState: audioTrack.readyState,
+            enabled: audioTrack.enabled,
+          });
         } else {
           senderRefs.current.audio = pc.addTransceiver('audio', {
             direction: 'sendrecv',
           }).sender;
+          debugLog('warn', 'audio sender created without local track');
         }
 
         if (videoTrack) {
@@ -737,6 +773,7 @@ export default function useWebRTC({
     flushPendingIceCandidates,
     debugLog,
     sessionNonce,
+    acquireInitialMedia,
   ]);
 
   const setMicEnabled = useCallback(async (enabled) => {

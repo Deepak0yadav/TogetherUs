@@ -24,6 +24,8 @@ function ProximityVideo({
   onCamStateChange,
   onControlsReady,
 }) {
+  const previousMicRef = useRef(micOn);
+  const previousCamRef = useRef(camOn);
   const {
     localVideoRef,
     remoteVideoRef,
@@ -40,7 +42,7 @@ function ProximityVideo({
     socket,
     roomId,
     events: WEBRTC_EVENTS,
-    initialMicOn: micOn,
+    initialMicOn: true,
     initialCamOn: camOn,
     onStreamReady,
     onMicStateChange,
@@ -53,17 +55,23 @@ function ProximityVideo({
 
   useEffect(() => {
     if (!didMountRef.current) return;
+    if (previousMicRef.current === micOn) return;
+    previousMicRef.current = micOn;
     setMicEnabled(micOn);
   }, [micOn, setMicEnabled]);
 
   useEffect(() => {
     if (!didMountRef.current) return;
+    if (previousCamRef.current === camOn) return;
+    previousCamRef.current = camOn;
     setCamEnabled(camOn);
   }, [camOn, setCamEnabled]);
 
   useEffect(() => {
+    previousMicRef.current = micOn;
+    previousCamRef.current = camOn;
     didMountRef.current = true;
-  }, []);
+  }, [camOn, micOn]);
 
   useEffect(() => {
     onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });

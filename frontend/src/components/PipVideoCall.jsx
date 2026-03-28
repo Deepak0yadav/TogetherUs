@@ -86,6 +86,7 @@ export default function PipVideoCall({
   onCamStateChange,
   onControlsReady,
 }) {
+  const previousGlobalMicRef = useRef(globalMicOn);
   const {
     localVideoRef,
     remoteVideoRef,
@@ -102,7 +103,7 @@ export default function PipVideoCall({
     socket,
     roomId,
     events: PIP_EVENTS,
-    initialMicOn: globalMicOn,
+    initialMicOn: true,
     // Mini-screen calls should never auto-activate camera from stale app state.
     initialCamOn: false,
     onMicStateChange,
@@ -132,12 +133,15 @@ export default function PipVideoCall({
 
   useEffect(() => {
     if (!didMountRef.current) return;
+    if (previousGlobalMicRef.current === globalMicOn) return;
+    previousGlobalMicRef.current = globalMicOn;
     setMicEnabled(globalMicOn);
   }, [globalMicOn, setMicEnabled]);
 
   useEffect(() => {
+    previousGlobalMicRef.current = globalMicOn;
     didMountRef.current = true;
-  }, []);
+  }, [globalMicOn]);
 
   const effectiveMicOn = mediaPlaying ? false : micOn;
 
