@@ -4,7 +4,7 @@ import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { query } from '../../db/client.js';
 import { getRoomIdForUser } from '../room/service.js';
-import { fetchE2EEKeysForRoom, processPersistAndBroadcastMessage, loadRecentChatHistory } from '../socket/chat-handlers.js';
+import { fetchE2EEKeysForRoom, processPersistAndBroadcastMessage, loadRecentChatHistory, getChatHistoryVisibleSince } from '../socket/chat-handlers.js';
 import { findUserById } from '../auth/service.js';
 import { getIO } from '../../socket.js';
 
@@ -120,7 +120,8 @@ router.get('/history', requireAuth, async (req, res) => {
     const roomId = await getRoomIdForUser(userId);
     if (!roomId) return res.json([]);
 
-    const history = await loadRecentChatHistory(roomId, 50);
+    const sinceTs = await getChatHistoryVisibleSince(roomId, userId);
+    const history = await loadRecentChatHistory(roomId, 50, { sinceTs });
     return res.json(history);
   } catch (err) {
     console.error('[chat/history] error', err?.message);
