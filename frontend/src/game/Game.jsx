@@ -12,7 +12,7 @@ const config = {
   parent: "phaser-container",
   pixelArt: true,
   roundPixels: true,
-  backgroundColor: "#1a1d28",
+  backgroundColor: "#8ED9C5",
   render: {
     antialias: false,
     antialiasGL: false,
@@ -40,6 +40,7 @@ function GameComponent({
 }) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
+  const wheelCleanupRef = useRef(null);
   const pendingPositionsRef = useRef(null);
   const user = useAuthStore((s) => s.user);
 
@@ -242,10 +243,33 @@ function GameComponent({
           fallbackId = setTimeout(() => {
             if (!started) startScene({});
           }, 2500);
+          const attachWheelZoomFallback = () => {
+            const container = containerRef.current;
+            if (!container) return;
+
+            const onWheel = (e) => {
+              e.preventDefault();
+              const roomScene = gameInstance.scene.getScene("RoomScene");
+              if (!roomScene || !roomScene.scene?.isActive?.()) return;
+              roomScene.adjustCameraZoomFromWheel?.(e.deltaY);
+            };
+
+            container.addEventListener("wheel", onWheel, { passive: false });
+            wheelCleanupRef.current = () => {
+              container.removeEventListener("wheel", onWheel);
+              wheelCleanupRef.current = null;
+            };
+          };
+
+          attachWheelZoomFallback();
+
           gameInstance.events.once("destroy", () => {
             if (fallbackId) clearTimeout(fallbackId);
             if (socket) {
               socket.off("connect", joinRoom);
+            }
+            if (wheelCleanupRef.current) {
+              wheelCleanupRef.current();
             }
           });
         },
@@ -256,6 +280,9 @@ function GameComponent({
     return () => {
       console.log("[Game] destroy", { roomId, userId: user?.id });
       pendingPositionsRef.current = null;
+      if (wheelCleanupRef.current) {
+        wheelCleanupRef.current();
+      }
       game.destroy(true);
       gameRef.current = null;
       window.__phaserGame = null;
@@ -266,11 +293,11 @@ function GameComponent({
     <div
       id="phaser-container"
       ref={containerRef}
+      className="pixelated game-animated-bg"
       style={{
         width: "100%",
         height: "100%",
         minHeight: 300,
-        background: "#1a1d28",
         position: "absolute",
         inset: 0,
       }}

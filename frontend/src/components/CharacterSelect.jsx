@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { PixelButton, PixelInput, PixelLabel, PixelPanel } from './PixelUIComponents';
 
 export default function CharacterSelect({ onSelect }) {
   const [gender, setGender] = useState('male');
@@ -10,14 +11,14 @@ export default function CharacterSelect({ onSelect }) {
   }
 
   return (
-    <div className="relative min-h-[100dvh] overflow-y-auto overflow-x-hidden md:h-screen md:overflow-hidden bg-[#1b112c] font-['Press_Start_2P','VT323',monospace] text-white flex flex-col items-center select-none">
+    <div className="relative min-h-[100dvh] overflow-y-auto overflow-x-hidden md:h-screen md:overflow-hidden bg-sky font-pixel text-ink flex flex-col items-center select-none">
       
-      {/* ── Twinkling Stars Background ── */}
+      {/* ── Pixel Dot Background ── */}
       <div 
-        className="absolute inset-0 z-0 opacity-40 pointer-events-none"
+        className="absolute inset-0 z-0 opacity-20 pointer-events-none"
         style={{
-          backgroundImage: 'radial-gradient(rgba(255,255,255,0.6) 1px, transparent 1px)',
-          backgroundSize: '80px 80px',
+          backgroundImage: 'radial-gradient(rgba(0,0,0,0.4) 1px, transparent 1px)',
+          backgroundSize: '32px 32px',
         }}
       />
 
@@ -31,7 +32,7 @@ export default function CharacterSelect({ onSelect }) {
           <img 
             src="/final_island.png" 
             alt="Floating Island"
-            className="w-full h-full object-cover object-bottom md:object-cover drop-shadow-[0_20px_40px_rgba(0,0,0,0.8)] [image-rendering:pixelated]" 
+            className="w-full h-full object-cover object-bottom md:object-cover pixelated drop-shadow-[0_20px_40px_rgba(0,0,0,0.5)]" 
             style={{ opacity: 0.85 }}
           />
 
@@ -55,16 +56,14 @@ export default function CharacterSelect({ onSelect }) {
                     style={{
                       filter: `drop-shadow(0 0 20px ${gender === 'male' ? 'rgba(59,130,246,0.8)' : 'rgba(236,72,153,0.8)'})`
                     }}
-                    className="w-auto h-full [image-rendering:pixelated] origin-bottom scale-110"
+                    className="w-auto h-full pixelated origin-bottom scale-110"
                   />
                 </AnimatePresence>
               </div>
-              <motion.div 
-                className={`mt-4 px-2 py-1 text-[8px] md:text-[10px] bg-black/80 shadow-[inset_0_0_0_2px_#fff] whitespace-nowrap uppercase
-                  ${gender === 'male' ? 'text-blue-400 font-bold' : 'text-pink-400 font-bold'}`}
-              >
+              {/* Name tag — pixel RPG style */}
+              <div className="mt-4 px-3 py-1 bg-ink text-sunny border-2 border-cloud font-pixel text-[8px] md:text-[10px] whitespace-nowrap uppercase shadow-neo-sm">
                 {name.trim() || 'ADVENTURER'}
-              </motion.div>
+              </div>
             </div>
           </div>
         </div>
@@ -73,51 +72,51 @@ export default function CharacterSelect({ onSelect }) {
       {/* ── Foreground UI Layer ── */}
       <div className="relative z-30 w-full h-full max-w-4xl mx-auto flex flex-col px-4 md:px-8 py-6 pointer-events-none">
         
-        {/* TOP HEADING: Wooden Banner Style */}
+        {/* TOP HEADING: Pixel Banner */}
         <div className="w-full flex justify-center mb-6 pointer-events-auto">
-          <div className="px-4 py-2 md:px-8 md:py-3 bg-[#5c4033] shadow-[inset_0_0_0_4px_#3e2723,0_8px_0_#271c19] border-4 border-[#8d6e63]">
-            <h1 className="text-sm md:text-xl text-[#ffecb3] tracking-widest drop-shadow-[2px_2px_0_#000]">
+          <PixelPanel className="px-4 py-2 md:px-8 md:py-3 bg-sunny">
+            <h1 className="font-pixel text-sm md:text-xl text-ink tracking-widest">
               CHARACTER SELECTION
             </h1>
-          </div>
+          </PixelPanel>
         </div>
 
         {/* MIDDLE SECTION: Left Panel */}
         <div className="flex-1 w-full flex flex-col justify-end md:justify-start items-center md:items-start mt-2 md:mt-8 pointer-events-auto">
           
           {/* LEFT PANEL: UI Card */}
-          <div className="w-full max-w-sm md:max-w-none md:w-[260px] bg-black/80 shadow-[inset_0_0_0_4px_#ffffff,0_12px_0_rgba(0,0,0,0.6)] p-5 md:p-6 backdrop-blur-md mb-6 md:mb-0">
+          <PixelPanel className="w-full max-w-sm md:max-w-none md:w-[260px] p-5 md:p-6 mb-6 md:mb-0">
             
             <div className="mb-6">
-              <label className="block text-[10px] md:text-xs text-gray-300 mb-2 tracking-widest drop-shadow-md">DISPLAY NAME</label>
-              <input 
+              <PixelLabel>Display Name</PixelLabel>
+              <PixelInput
                 type="text" 
                 placeholder="Adventurer" 
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full bg-[#111] border-2 border-[#555] text-white p-2 md:p-3 text-[10px] md:text-xs text-center outline-none focus:border-white shadow-[inset_0_4px_0_rgba(0,0,0,0.6)] font-inherit transition-colors placeholder:text-gray-600"
+                className="text-center"
               />
             </div>
 
             <div>
-              <label className="block text-[10px] md:text-xs text-gray-300 mb-2 tracking-widest drop-shadow-md">GENDER</label>
+              <PixelLabel>Gender</PixelLabel>
               <div className="flex flex-col gap-3">
                 <button 
                   onClick={() => setGender('male')}
-                  className={`py-2 md:py-3 text-[10px] tracking-widest transition-all uppercase font-bold
+                  className={`py-2 md:py-3 font-pixel text-[10px] tracking-widest uppercase font-bold border-4 cursor-pointer transition-none
                     ${gender === 'male' 
-                      ? 'bg-blue-600 text-white shadow-[inset_0_0_0_2px_#fff,0_0_15px_#2563eb]' 
-                      : 'bg-[#222] text-gray-500 shadow-[inset_0_0_0_2px_#444] hover:bg-[#333] hover:text-gray-300'
+                      ? 'bg-action text-cloud border-ink shadow-neo-sm' 
+                      : 'bg-cloud text-ink/40 border-ink/30 hover:bg-sky/30 hover:text-ink'
                     }`}
                 >
                   GUY
                 </button>
                 <button 
                   onClick={() => setGender('female')}
-                  className={`py-2 md:py-3 text-[10px] tracking-widest transition-all uppercase font-bold
+                  className={`py-2 md:py-3 font-pixel text-[10px] tracking-widest uppercase font-bold border-4 cursor-pointer transition-none
                     ${gender === 'female' 
-                      ? 'bg-pink-600 text-white shadow-[inset_0_0_0_2px_#fff,0_0_15px_#db2777]' 
-                      : 'bg-[#222] text-gray-500 shadow-[inset_0_0_0_2px_#444] hover:bg-[#333] hover:text-gray-300'
+                      ? 'bg-alert text-cloud border-ink shadow-neo-sm' 
+                      : 'bg-cloud text-ink/40 border-ink/30 hover:bg-sky/30 hover:text-ink'
                     }`}
                 >
                   GIRL
@@ -125,18 +124,19 @@ export default function CharacterSelect({ onSelect }) {
               </div>
             </div>
 
-          </div>
+          </PixelPanel>
 
         </div>
 
         {/* BOTTOM CENTER: Enter CTA Button */}
         <div className="w-full flex justify-center mt-auto pb-4 pointer-events-auto">
-          <button 
+          <PixelButton 
             onClick={handleConfirm}
-            className="group relative px-6 py-3 md:px-8 md:py-4 bg-amber-500 hover:bg-amber-400 text-black text-[10px] md:text-sm font-extrabold tracking-widest uppercase shadow-[inset_0_0_0_4px_#fff,0_12px_0_#92400e] active:translate-y-[8px] active:shadow-[inset_0_0_0_4px_#fff,0_4px_0_#92400e] transition-all"
+            variant="primary"
+            className="px-6 py-3 md:px-8 md:py-4 text-[10px] md:text-sm"
           >
-            <span className="group-hover:drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]">ENTER APARTMENT</span>
-          </button>
+            ENTER APARTMENT
+          </PixelButton>
         </div>
 
       </div>

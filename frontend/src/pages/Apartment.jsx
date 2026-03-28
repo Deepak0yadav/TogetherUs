@@ -133,31 +133,20 @@ class OverlayErrorBoundary extends React.Component {
     if (this.state.hasError) {
       return (
         <div
+          className="bg-cloud border-4 border-ink shadow-neo p-5"
           style={{
             position: "fixed",
             bottom: 100,
             right: 20,
             zIndex: 500,
-            background: "#16162a",
-            borderRadius: 16,
-            padding: 20,
-            border: "1px solid rgba(239,68,68,0.3)",
-            color: "#f87171",
-            fontSize: 13,
           }}>
-          Overlay crashed.{" "}
+          <span className="font-pixel text-[10px] text-alert">Overlay crashed.</span>{" "}
           <button
             onClick={() => {
               this.setState({ hasError: false });
               this.props.onClose?.();
             }}
-            style={{
-              background: "none",
-              border: "none",
-              color: "#a78bfa",
-              cursor: "pointer",
-              textDecoration: "underline",
-            }}>
+            className="font-pixel text-[8px] text-action cursor-pointer bg-transparent border-none underline">
             Close
           </button>
         </div>
@@ -190,6 +179,9 @@ export default function Apartment() {
   const [socketConnected, setSocketConnected] = useState(false);
   const [roomJoined, setRoomJoined] = useState(false);
   const [roomPresence, setRoomPresence] = useState([]);
+  const [isFullscreenActive, setIsFullscreenActive] = useState(
+    Boolean(document.fullscreenElement),
+  );
   const socketRef = useRef(null);
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null);
@@ -241,6 +233,16 @@ export default function Apartment() {
   useEffect(() => {
     socketRef.current = socket;
   }, [socket]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreenActive(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+    };
+  }, []);
 
   function openSyncedZoneFeature(
     featureZone,
@@ -936,30 +938,9 @@ export default function Apartment() {
   // ── Loading screen ─────────────────────────────────────────
   if (loading) {
     return (
-      <div
-        style={{
-          width: "100vw",
-          height: "100vh",
-          background: "#0f0f1a",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 20,
-        }}>
-        <div
-          style={{
-            width: 48,
-            height: 48,
-            border: "3px solid rgba(124,58,237,0.3)",
-            borderTopColor: "#7c3aed",
-            borderRadius: "50%",
-            animation: "spin 0.9s linear infinite",
-          }}
-        />
-        <span
-          className="pixel-font"
-          style={{ fontSize: 8, color: "#6b7280", letterSpacing: "2px" }}>
+      <div className="w-screen h-screen bg-sky flex flex-col items-center justify-center gap-5">
+        <div className="w-8 h-8 border-4 border-ink/20 border-t-ink" style={{ animation: 'spin 0.9s linear infinite' }} />
+        <span className="font-pixel text-[8px] text-ink/40 tracking-widest">
           Loading space…
         </span>
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -970,160 +951,69 @@ export default function Apartment() {
   // ── No couple yet: onboarding screen ───────────────────────
   if (!room) {
     return (
-      <div
-        style={{
-          width: "100vw",
-          height: "100vh",
-          background:
-            "radial-gradient(ellipse at 50% 30%, #1a0b3b 0%, #0f0f1a 60%)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 24,
-        }}>
-        {/* Grid overlay */}
+      <div className="w-screen h-screen bg-sky flex items-center justify-center p-6">
+        {/* Pixel dot overlay */}
         <div
+          className="fixed inset-0 opacity-10 pointer-events-none"
           style={{
-            position: "fixed",
-            inset: 0,
-            backgroundImage:
-              "linear-gradient(rgba(124,58,237,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(124,58,237,0.04) 1px, transparent 1px)",
-            backgroundSize: "32px 32px",
-            pointerEvents: "none",
+            backgroundImage: 'radial-gradient(rgba(0,0,0,0.5) 1px, transparent 1px)',
+            backgroundSize: '32px 32px',
           }}
         />
         <div
-          className="glass-card purple-glow"
-          style={{
-            maxWidth: 440,
-            width: "100%",
-            padding: "48px 40px",
-            textAlign: "center",
-            position: "relative",
-            zIndex: 1,
-          }}>
+          className="bg-cloud border-4 border-ink shadow-neo-lg relative z-[1]"
+          style={{ maxWidth: 440, width: '100%', padding: '48px 40px', textAlign: 'center' }}>
           <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
-          <h2
-            className="pixel-font"
-            style={{
-              fontSize: 11,
-              background: "linear-gradient(135deg, #a78bfa, #14b8a6)",
-              WebkitBackgroundClip: "text",
-              WebkitTextFillColor: "transparent",
-              marginBottom: 16,
-              lineHeight: 2,
-            }}>
+          <h2 className="font-pixel text-sm text-ink mb-4 leading-relaxed">
             Join or Create a Space
           </h2>
-          <p
-            style={{
-              color: "#9ca3af",
-              fontSize: 14,
-              lineHeight: 1.7,
-              marginBottom: 32,
-            }}>
+          <p className="font-sans text-ink/50 text-sm leading-relaxed mb-8">
             Create a new shared world, or enter your partner's Space Code to
             join theirs.
           </p>
           {error && (
-            <div
-              style={{
-                background: "rgba(239,68,68,0.12)",
-                border: "1px solid rgba(239,68,68,0.3)",
-                color: "#f87171",
-                borderRadius: 8,
-                padding: "10px 14px",
-                fontSize: 13,
-                marginBottom: 16,
-              }}>
+            <div className="bg-alert/10 border-4 border-alert text-alert font-sans text-sm mb-4 px-4 py-3">
               {error}
             </div>
           )}
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+          <div className="flex flex-col gap-6">
             <button
               onClick={handleCreateCouple}
               disabled={creating || joining}
               id="create-couple-btn"
-              style={{
-                background: creating
-                  ? "rgba(124,58,237,0.4)"
-                  : "linear-gradient(135deg, #7c3aed, #6d28d9)",
-                color: "#fff",
-                border: "none",
-                borderRadius: 12,
-                padding: "14px 32px",
-                fontSize: 15,
-                fontWeight: 700,
-                cursor: creating || joining ? "not-allowed" : "pointer",
-                boxShadow: "0 6px 24px rgba(124,58,237,0.4)",
-                transition: "all 0.2s",
-                width: "100%",
-              }}>
-              {creating ? "✨ Creating…" : "✨ Create new space"}
+              className={`font-pixel text-[10px] uppercase border-4 border-ink w-full py-4 transition-none ${
+                creating || joining
+                  ? 'bg-ink/20 text-ink/30 cursor-not-allowed'
+                  : 'bg-action text-cloud cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none'
+              }`}>
+              {creating ? '✨ Creating…' : '✨ Create new space'}
             </button>
 
-            <div style={{ position: "relative", textAlign: "center" }}>
-              <div
-                style={{
-                  height: 1,
-                  background: "rgba(255,255,255,0.1)",
-                  position: "absolute",
-                  top: "50%",
-                  left: 0,
-                  right: 0,
-                  zIndex: 0,
-                }}
-              />
-              <span
-                style={{
-                  position: "relative",
-                  zIndex: 1,
-                  background: "var(--gather-surface)",
-                  padding: "0 12px",
-                  color: "#6b7280",
-                  fontSize: 12,
-                }}>
+            <div className="relative text-center">
+              <div className="h-[3px] bg-ink/10 absolute top-1/2 left-0 right-0 z-0" />
+              <span className="relative z-[1] bg-cloud px-3 font-pixel text-[8px] text-ink/30">
                 OR
               </span>
             </div>
 
-            <div style={{ display: "flex", gap: 10 }}>
+            <div className="flex gap-3">
               <input
                 type="text"
                 placeholder="Enter Space Code..."
                 value={joinCodeInput}
                 onChange={(e) => setJoinCodeInput(e.target.value)}
-                style={{
-                  flex: 1,
-                  background: "rgba(255,255,255,0.06)",
-                  border: "1px solid rgba(255,255,255,0.12)",
-                  borderRadius: 12,
-                  padding: "0 16px",
-                  color: "#e8e8f0",
-                  fontSize: 14,
-                  outline: "none",
-                  fontFamily: "Inter, monospace",
-                }}
+                className="flex-1 border-4 border-ink bg-cloud text-ink px-4 py-3 text-sm font-sans outline-none placeholder:text-ink/30"
               />
               <button
                 onClick={handleJoinSpace}
                 disabled={joining || creating || !joinCodeInput.trim()}
-                style={{
-                  background: "rgba(255,255,255,0.1)",
-                  color: "#fff",
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  borderRadius: 12,
-                  padding: "12px 24px",
-                  fontSize: 14,
-                  fontWeight: 600,
-                  cursor:
-                    joining || creating || !joinCodeInput.trim()
-                      ? "not-allowed"
-                      : "pointer",
-                  transition: "all 0.2s",
-                }}>
-                {joining ? "Joining…" : "Join"}
+                className={`font-pixel text-[10px] uppercase border-4 border-ink px-5 py-3 transition-none ${
+                  joining || creating || !joinCodeInput.trim()
+                    ? 'bg-cloud text-ink/30 cursor-not-allowed'
+                    : 'bg-sunny text-ink cursor-pointer shadow-neo-sm hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none'
+                }`}>
+                {joining ? 'Joining…' : 'Join'}
               </button>
             </div>
           </div>
@@ -1157,13 +1047,10 @@ export default function Apartment() {
   // ── Main game view ──────────────────────────────────────────
   return (
     <div
-      style={{
-        width: "100vw",
-        height: "100vh",
-        background: "#0a0a12",
-        position: "relative",
-        overflow: "hidden",
-      }}>
+      className={`w-screen h-screen relative overflow-hidden ${
+        isFullscreenActive ? "bg-ink" : "bg-sky"
+      }`}
+    >
       {/* Gather-style HUD (top bar + bottom toolbar) */}
       <GameHUD
         spaceCode={spaceCode}
@@ -1185,19 +1072,12 @@ export default function Apartment() {
       {/* Copy feedback toast */}
       {copied && (
         <div
+          className="bg-grass/20 border-4 border-ink text-grass font-pixel text-[10px] px-4 py-3 shadow-neo"
           style={{
-            position: "fixed",
+            position: 'fixed',
             top: 64,
             right: 20,
-            background: "rgba(34,197,94,0.15)",
-            border: "1px solid rgba(34,197,94,0.4)",
-            color: "#4ade80",
-            borderRadius: 10,
-            padding: "10px 18px",
-            fontSize: 13,
-            fontWeight: 500,
             zIndex: 200,
-            animation: "float-up 0.3s ease",
           }}>
           ✓ Space Code copied!
         </div>
@@ -1205,14 +1085,15 @@ export default function Apartment() {
 
       {/* Full-screen Phaser canvas (padded for top/bottom HUD) */}
       <div
+        className={isFullscreenActive ? "fixed inset-0 z-40 bg-ink" : ""}
         style={{
-          position: "absolute",
-          top: 48,
+          position: isFullscreenActive ? "fixed" : "absolute",
+          top: isFullscreenActive ? 0 : 40,
           left: 0,
           right: 0,
-          bottom: 88,
+          bottom: isFullscreenActive ? 0 : 88,
           minHeight: 200,
-          zIndex: 1,
+          zIndex: isFullscreenActive ? 40 : 1,
         }}>
         {socket && (
           <Game
@@ -1254,90 +1135,32 @@ export default function Apartment() {
             !studyTool &&
             !isDismissedActiveZone && (
               <div
-                style={{
-                  position: "fixed",
-                  top: 48,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  zIndex: 510,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  background: "rgba(0,0,0,0.74)",
-                  backdropFilter: "blur(6px)",
-                }}
+                className="fixed inset-0 z-[510] flex items-center justify-center"
+                style={{ top: 40, background: 'rgba(0,0,0,0.74)', backdropFilter: 'blur(6px)' }}
                 onClick={(e) =>
                   e.target === e.currentTarget && closeStudyRoom()
                 }>
-                <div
-                  style={{
-                    width: "90%",
-                    maxWidth: 440,
-                    background: "#16162a",
-                    border: "1px solid rgba(124,58,237,0.25)",
-                    borderRadius: 16,
-                    padding: 24,
-                    boxShadow: "0 12px 60px rgba(0,0,0,0.7)",
-                  }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      marginBottom: 8,
-                    }}>
-                    <h3
-                      style={{
-                        color: "#e8e8f0",
-                        margin: 0,
-                        fontSize: 20,
-                      }}>
+                <div className="bg-cloud border-4 border-ink shadow-neo-lg p-6 w-[90%] max-w-[440px]">
+                  <div className="flex justify-between items-center mb-2">
+                    <h3 className="font-pixel text-sm text-ink m-0">
                       Study Room
                     </h3>
                     <button
                       onClick={closeStudyRoom}
-                      style={{
-                        background: "rgba(255,255,255,0.06)",
-                        border: "1px solid rgba(255,255,255,0.1)",
-                        color: "#9ca3af",
-                        cursor: "pointer",
-                        fontSize: 16,
-                        width: 30,
-                        height: 30,
-                        borderRadius: 8,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}>
+                      className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
                       ✕
                     </button>
                   </div>
-                  <p
-                    style={{
-                      color: "#9ca3af",
-                      margin: 0,
-                      marginBottom: 18,
-                      fontSize: 14,
-                    }}>
+                  <p className="font-sans text-ink/50 text-sm mb-4 m-0">
                     Choose how you want to collaborate.
                   </p>
-                  <div style={{ display: "grid", gap: 10 }}>
+                  <div className="grid gap-3">
                     <button
                       onClick={() => {
                         setStudyTool("focus");
                         socket?.emit("focus:open");
                       }}
-                      style={{
-                        borderRadius: 10,
-                        border: "1px solid rgba(20,184,166,0.45)",
-                        background: "rgba(20,184,166,0.16)",
-                        color: "#5eead4",
-                        padding: "12px 14px",
-                        textAlign: "left",
-                        cursor: "pointer",
-                        fontWeight: 700,
-                      }}>
+                      className="border-4 border-ink bg-action/10 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-action hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
                       Pomodoro Timer
                     </button>
                     <button
@@ -1345,30 +1168,12 @@ export default function Apartment() {
                         setStudyTool("whiteboard");
                         socket?.emit("whiteboard:open");
                       }}
-                      style={{
-                        borderRadius: 10,
-                        border: "1px solid rgba(124,58,237,0.45)",
-                        background: "rgba(124,58,237,0.16)",
-                        color: "#c4b5fd",
-                        padding: "12px 14px",
-                        textAlign: "left",
-                        cursor: "pointer",
-                        fontWeight: 700,
-                      }}>
+                      className="border-4 border-ink bg-sunny/20 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
                       Whiteboard
                     </button>
                     <button
                       onClick={() => setStudyTool("pdf")}
-                      style={{
-                        borderRadius: 10,
-                        border: "1px solid rgba(56,189,248,0.45)",
-                        background: "rgba(14,116,144,0.16)",
-                        color: "#67e8f9",
-                        padding: "12px 14px",
-                        textAlign: "left",
-                        cursor: "pointer",
-                        fontWeight: 700,
-                      }}>
+                      className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sky transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
                       PDF Study Viewer
                     </button>
                   </div>

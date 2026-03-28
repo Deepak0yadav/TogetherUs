@@ -4,13 +4,22 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Poppins', 'system-ui', 'sans-serif'],
+        pixel: ['"Press Start 2P"', 'monospace'],
+        sans: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
       },
       colors: {
-        rose: { DEFAULT: '#FF4D6D', light: '#FF8FA3', dark: '#C9184A' },
-        blush: '#FFC2D1',
-        petal: '#FFE5EC',
-        night: { DEFAULT: '#1a0f1f', deep: '#120a16', surface: '#2a1536' },
+        sky: '#4CA8FF',
+        sunny: '#FFD12B',
+        action: '#3B82F6',
+        alert: '#EF4444',
+        cloud: '#FFFFFF',
+        ink: '#000000',
+        grass: '#4ADE80',
+      },
+      boxShadow: {
+        'neo': '4px 4px 0px 0px rgba(0,0,0,1)',
+        'neo-sm': '2px 2px 0px 0px rgba(0,0,0,1)',
+        'neo-lg': '6px 6px 0px 0px rgba(0,0,0,1)',
       },
     },
   },

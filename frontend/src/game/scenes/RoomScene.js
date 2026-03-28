@@ -331,15 +331,7 @@ class RoomScene extends Phaser.Scene {
 
   setupCameraZoom() {
     this.handleCameraWheel = (_pointer, _gameObjects, _deltaX, deltaY) => {
-      const camera = this.cameras.main;
-      const nextZoom = Phaser.Math.Clamp(
-        camera.zoom + (deltaY > 0 ? -CAMERA_ZOOM_STEP : CAMERA_ZOOM_STEP),
-        CAMERA_ZOOM_MIN,
-        CAMERA_ZOOM_MAX
-      );
-      if (nextZoom !== camera.zoom) {
-        camera.setZoom(nextZoom);
-      }
+      this.adjustCameraZoomFromWheel(deltaY);
     };
 
     this.input.on('wheel', this.handleCameraWheel);
@@ -358,6 +350,19 @@ class RoomScene extends Phaser.Scene {
         this.handlePointerUp = null;
       }
     });
+  }
+
+  adjustCameraZoomFromWheel(deltaY) {
+    const camera = this.cameras.main;
+    if (!camera || !Number.isFinite(deltaY)) return;
+    const nextZoom = Phaser.Math.Clamp(
+      camera.zoom + (deltaY > 0 ? -CAMERA_ZOOM_STEP : CAMERA_ZOOM_STEP),
+      CAMERA_ZOOM_MIN,
+      CAMERA_ZOOM_MAX
+    );
+    if (nextZoom !== camera.zoom) {
+      camera.setZoom(nextZoom);
+    }
   }
 
   setupCameraDrag() {

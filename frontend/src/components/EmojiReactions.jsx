@@ -53,34 +53,33 @@ export default function EmojiReactions({ socket, open, onClose }) {
         <FloatingEmoji key={f.id} emoji={f.emoji} onDone={() => removeFloat(f.id)} />
       ))}
 
-      {/* Picker popup */}
+      {/* Picker popup — 8-bit pixel art style */}
       {open && (
-        <div style={{
-          position: 'fixed', bottom: 80, left: '50%', transform: 'translateX(-50%)',
-          background: 'rgba(10,10,22,0.94)', backdropFilter: 'blur(16px)',
-          border: '1px solid rgba(255,255,255,0.12)', borderRadius: 16,
-          padding: '12px 16px', display: 'flex', gap: 6, zIndex: 250,
-          boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
-        }}>
+        <div
+          className="bg-cloud border-4 border-ink shadow-neo"
+          style={{
+            position: 'fixed', bottom: 80, left: '50%', transform: 'translateX(-50%)',
+            padding: '10px 14px', display: 'flex', gap: 4, zIndex: 250,
+          }}>
           {REACTIONS.map((e) => (
-            <button key={e} onClick={() => sendReaction(e)} style={{
-              background: 'none', border: 'none', fontSize: 28, cursor: 'pointer',
-              padding: '4px 6px', borderRadius: 8, transition: 'all 0.15s',
-            }}
-            onMouseOver={(ev) => { ev.currentTarget.style.background = 'rgba(255,255,255,0.1)'; ev.currentTarget.style.transform = 'scale(1.2)'; }}
-            onMouseOut={(ev) => { ev.currentTarget.style.background = 'none'; ev.currentTarget.style.transform = 'scale(1)'; }}
+            <button
+              key={e}
+              onClick={() => sendReaction(e)}
+              className="bg-transparent border-2 border-transparent text-2xl cursor-pointer p-1 hover:bg-sunny hover:border-ink transition-none"
             >
               {e}
             </button>
           ))}
-          <button onClick={onClose} style={{
-            background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer',
-            fontSize: 14, padding: '4px 8px',
-          }}>x</button>
+          <button
+            onClick={onClose}
+            className="bg-cloud border-2 border-ink text-ink cursor-pointer text-xs w-7 h-7 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none ml-1"
+          >
+            ✕
+          </button>
         </div>
       )}
 
-      {/* CSS animation */}
+      {/* CSS animation (kept in index.css but preserved here as fallback) */}
       <style>{`
         @keyframes emoji-float {
           0% { opacity: 1; transform: translateY(0) scale(1); }

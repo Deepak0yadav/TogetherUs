@@ -1490,193 +1490,108 @@ export default function ChatPanel({
   return (
     <div
       aria-hidden={!open}
+      className="bg-cloud border-l-4 border-ink shadow-neo flex flex-col"
       style={{
         position: "fixed",
         top: DRAWER_TOP,
         right: 0,
         bottom: DRAWER_BOTTOM,
         width: "min(380px, calc(100vw - 24px))",
-        background: "rgba(25, 27, 48, 0.97)",
-        backdropFilter: "blur(18px)",
-        WebkitBackdropFilter: "blur(18px)",
-        borderLeft: "1px solid rgba(255,255,255,0.08)",
-        display: "flex",
-        flexDirection: "column",
         zIndex: 900,
-        boxShadow: "-20px 0 40px rgba(0,0,0,0.28)",
         transform: open ? "translateX(0)" : "translateX(100%)",
         opacity: open ? 1 : 0,
         pointerEvents: open ? "auto" : "none",
         transition:
           "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease",
       }}>
-      <div
-        style={{
-          padding: "22px 24px 18px",
-          borderBottom: "1px solid rgba(255,255,255,0.07)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}>
-        <span
-          style={{
-            color: "#ffffff",
-            fontWeight: 700,
-            fontSize: 18,
-            letterSpacing: "0.01em",
-          }}>
+      {/* Header */}
+      <div className="px-5 py-4 border-b-4 border-ink flex items-center justify-between bg-sunny">
+        <span className="font-pixel text-sm text-ink">
           Chat
         </span>
         <span
-          style={{
-            color: e2eeStatus === "ready" ? "#4ade80" : "#fbbf24",
-            fontSize: 11,
-            marginLeft: 8,
-          }}>
+          className={`font-pixel text-[8px] px-2 py-1 border-2 border-ink ${
+            e2eeStatus === "ready"
+              ? "bg-grass text-ink"
+              : "bg-cloud text-ink"
+          }`}>
           {e2eeStatus === "ready"
-            ? "🔒 End-to-end encrypted"
+            ? "🔒 E2EE"
             : e2eeStatus === "unsupported"
-              ? "⚠️ Secure chat unavailable"
-              : "🔐 Securing chat..."}
+              ? "⚠️ NO E2EE"
+              : "🔐 SYNCING..."}
         </span>
         <button
           onClick={onClose}
-          style={{
-            background: "transparent",
-            border: "none",
-            color: "#cbd5e1",
-            cursor: "pointer",
-            fontSize: 18,
-            width: 32,
-            height: 32,
-            borderRadius: 8,
-          }}>
-          x
+          className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
+          ✕
         </button>
       </div>
 
-      <div
-        style={{
-          flex: 1,
-          overflowY: "auto",
-          padding: "18px 18px 24px",
-          display: "flex",
-          flexDirection: "column",
-          gap: 12,
-        }}>
+      {/* Messages area */}
+      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 bg-sky/20">
         {messages.length === 0 && (
-          <div
-            style={{
-              margin: "auto 12px",
-              textAlign: "center",
-              color: "#7c859f",
-              fontSize: 14,
-              lineHeight: 1.6,
-            }}>
+          <div className="m-auto text-center font-pixel text-[10px] text-ink/50 leading-relaxed px-4">
             No messages yet. Say hi!
           </div>
         )}
 
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            style={{
-              alignSelf: "stretch",
-              background: "rgba(255,255,255,0.03)",
-              border: "1px solid rgba(255,255,255,0.05)",
-              borderRadius: 14,
-              padding: "12px 14px",
-            }}>
+        {messages.map((m) => {
+          const isSelf = String(m.userId) === String(selfUserId);
+          return (
             <div
-              style={{
-                display: "flex",
-                gap: 8,
-                alignItems: "baseline",
-                marginBottom: 4,
-              }}>
-              <span style={{ color: "#ffffff", fontWeight: 600, fontSize: 13 }}>
-                {m.userName}
-              </span>
-              <span style={{ color: "#7c859f", fontSize: 11 }}>
-                {new Date(m.ts).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </span>
+              key={m.id}
+              className={`border-4 border-ink shadow-neo-sm px-4 py-3 max-w-[85%] ${
+                isSelf
+                  ? "bg-sunny self-end"
+                  : "bg-cloud self-start"
+              }`}>
+              <div className="flex gap-2 items-baseline mb-1">
+                <span className="font-pixel text-[9px] text-ink">
+                  {m.userName}
+                </span>
+                <span className="font-pixel text-[8px] text-ink/40">
+                  {new Date(m.ts).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </div>
+              {m.text ? (
+                <div className="font-sans text-ink text-sm leading-relaxed break-words whitespace-pre-wrap"
+                  style={{ marginBottom: m.attachment || m.media ? 10 : 0 }}>
+                  {m.text}
+                </div>
+              ) : null}
+              {m.media ? (
+                <div style={{ marginBottom: m.attachment ? 10 : 0 }}>
+                  {renderMessageMedia(m.media)}
+                </div>
+              ) : null}
+              {m.attachment ? renderAttachmentPreview(m.attachment) : null}
             </div>
-            {m.text ? (
-              <div
-                style={{
-                  color: "#dde3f1",
-                  fontSize: 14,
-                  lineHeight: 1.55,
-                  marginBottom: m.attachment || m.media ? 10 : 0,
-                  wordBreak: "break-word",
-                  whiteSpace: "pre-wrap",
-                }}>
-                {m.text}
-              </div>
-            ) : null}
-            {m.media ? (
-              <div style={{ marginBottom: m.attachment ? 10 : 0 }}>
-                {renderMessageMedia(m.media)}
-              </div>
-            ) : null}
-            {m.attachment ? renderAttachmentPreview(m.attachment) : null}
-          </div>
-        ))}
+          );
+        })}
         <div ref={bottomRef} />
       </div>
 
-      <div
-        style={{
-          padding: "16px",
-          borderTop: "1px solid rgba(255,255,255,0.07)",
-          background:
-            "linear-gradient(180deg, rgba(25,27,48,0) 0%, rgba(25,27,48,0.92) 18%)",
-        }}>
+      {/* Composer area */}
+      <div className="p-4 border-t-4 border-ink bg-cloud">
         {attachment ? (
-          <div
-            style={{
-              marginBottom: 12,
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(255,255,255,0.08)",
-              borderRadius: 14,
-              padding: 12,
-            }}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                marginBottom: 10,
-              }}>
-              <div style={{ minWidth: 0 }}>
-                <div
-                  style={{
-                    color: "#fff",
-                    fontSize: 13,
-                    fontWeight: 600,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}>
+          <div className="mb-3 bg-sky/10 border-4 border-ink p-3">
+            <div className="flex items-center justify-between gap-3 mb-2">
+              <div className="min-w-0">
+                <div className="text-ink text-sm font-bold font-sans overflow-hidden text-ellipsis">
                   {attachment.name}
                 </div>
-                <div style={{ color: "#98a3c7", fontSize: 12 }}>
+                <div className="text-ink/50 text-xs font-sans">
                   {formatFileSize(attachment.size)}
                 </div>
               </div>
               <button
                 onClick={() => setAttachment(null)}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "#94a3b8",
-                  cursor: "pointer",
-                  fontSize: 16,
-                }}>
-                x
+                className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-6 h-6 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none">
+                ✕
               </button>
             </div>
             {renderAttachmentPreview(attachment)}
@@ -1684,35 +1599,15 @@ export default function ChatPanel({
         ) : null}
 
         {selectedMedia ? (
-          <div
-            style={{
-              marginBottom: 12,
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(255,255,255,0.08)",
-              borderRadius: 14,
-              padding: 12,
-            }}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                marginBottom: 10,
-              }}>
-              <div style={{ color: "#fff", fontSize: 13, fontWeight: 600 }}>
+          <div className="mb-3 bg-sky/10 border-4 border-ink p-3">
+            <div className="flex items-center justify-between gap-3 mb-2">
+              <div className="text-ink text-sm font-bold font-sans">
                 {selectedMedia.kind === "gif" ? "GIF" : "Sticker"} selected
               </div>
               <button
                 onClick={() => setSelectedMedia(null)}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "#94a3b8",
-                  cursor: "pointer",
-                  fontSize: 16,
-                }}>
-                x
+                className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-6 h-6 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none">
+                ✕
               </button>
             </div>
             {renderMessageMedia(selectedMedia)}
@@ -1720,19 +1615,13 @@ export default function ChatPanel({
         ) : null}
 
         {composerError ? (
-          <div style={{ color: "#fca5a5", fontSize: 12, marginBottom: 10 }}>
+          <div className="bg-alert/15 border-2 border-alert text-alert font-sans text-xs mb-2 px-3 py-2">
             {composerError}
           </div>
         ) : null}
 
         <div style={{ position: "relative" }}>
-          <div
-            style={{
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              borderRadius: 18,
-              padding: 12,
-            }}>
+          <div className="border-4 border-ink bg-cloud p-3">
             <textarea
               ref={inputRef}
               value={text}
@@ -1745,28 +1634,11 @@ export default function ChatPanel({
               onKeyPress={(e) => e.stopPropagation()}
               placeholder="Type a message..."
               rows={2}
-              style={{
-                width: "100%",
-                background: "transparent",
-                border: "none",
-                color: "#e8e8f0",
-                fontSize: 15,
-                lineHeight: 1.5,
-                outline: "none",
-                resize: "none",
-                fontFamily: "Inter, system-ui, sans-serif",
-              }}
+              className="w-full bg-transparent border-none text-ink text-sm leading-relaxed outline-none resize-none font-sans placeholder:text-ink/30"
             />
 
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                marginTop: 6,
-              }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div className="flex items-center justify-between gap-3 mt-1">
+              <div className="flex items-center gap-2">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1776,16 +1648,7 @@ export default function ChatPanel({
                 />
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 12,
-                    border: "1px solid rgba(255,255,255,0.1)",
-                    background: "rgba(255,255,255,0.05)",
-                    color: "#fff",
-                    cursor: "pointer",
-                    fontSize: 18,
-                  }}
+                  className="w-9 h-9 border-2 border-ink bg-cloud text-ink cursor-pointer text-lg hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
                   title="Attach file">
                   +
                 </button>
@@ -1797,50 +1660,18 @@ export default function ChatPanel({
                       setEmojiOpen((prev) => !prev);
                       setMediaPickerOpen(false);
                     }}
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 12,
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      background: "rgba(255,255,255,0.05)",
-                      color: "#fff",
-                      cursor: "pointer",
-                      fontSize: 18,
-                    }}
+                    className="w-9 h-9 border-2 border-ink bg-cloud text-ink cursor-pointer text-lg hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
                     title="Add emoji">
                     🙂
                   </button>
 
                   {emojiOpen ? (
-                    <div
-                      style={{
-                        position: "absolute",
-                        left: 0,
-                        bottom: 46,
-                        width: 250,
-                        maxHeight: 220,
-                        overflowY: "auto",
-                        background: "rgba(18, 20, 36, 0.98)",
-                        border: "1px solid rgba(255,255,255,0.08)",
-                        borderRadius: 16,
-                        padding: 12,
-                        display: "grid",
-                        gridTemplateColumns: "repeat(7, 1fr)",
-                        gap: 8,
-                        boxShadow: "0 16px 32px rgba(0,0,0,0.35)",
-                      }}>
+                    <div className="absolute left-0 bottom-11 w-[250px] max-h-[220px] overflow-y-auto bg-cloud border-4 border-ink shadow-neo p-3 grid grid-cols-7 gap-2 z-50">
                       {EMOJI_OPTIONS.map((emoji) => (
                         <button
                           key={emoji}
                           onClick={() => insertEmoji(emoji)}
-                          style={{
-                            width: 28,
-                            height: 28,
-                            border: "none",
-                            background: "transparent",
-                            cursor: "pointer",
-                            fontSize: 20,
-                          }}>
+                          className="w-7 h-7 border-none bg-transparent cursor-pointer text-xl hover:bg-sunny transition-none">
                           {emoji}
                         </button>
                       ))}
@@ -1856,22 +1687,14 @@ export default function ChatPanel({
                       setMediaPickerOpen((prev) => !prev);
                       setEmojiOpen(false);
                     }}
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 12,
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      background: "rgba(255,255,255,0.05)",
-                      color: "#fff",
-                      cursor: "pointer",
-                      fontSize: 16,
-                    }}
+                    className="w-9 h-9 border-2 border-ink bg-cloud text-ink cursor-pointer text-base hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
                     title="Add sticker or GIF">
                     ✨
                   </button>
 
                   {mediaPickerOpen ? (
                     <div
+                      className="bg-cloud border-4 border-ink shadow-neo overflow-hidden z-50"
                       style={{
                         position: "fixed",
                         right: 10,
@@ -1879,67 +1702,27 @@ export default function ChatPanel({
                         width: 280,
                         maxWidth: "calc(100vw - 20px)",
                         maxHeight: 300,
-                        overflow: "hidden",
-                        background: "rgba(18, 20, 36, 0.98)",
-                        border: "1px solid rgba(255,255,255,0.08)",
-                        borderRadius: 16,
-                        boxShadow: "0 16px 32px rgba(0,0,0,0.35)",
                       }}>
-                      <div style={{ display: "flex", padding: 8, gap: 8 }}>
-                        <button
-                          onClick={() => setMediaTab("love")}
-                          style={{
-                            flex: 1,
-                            border: "1px solid rgba(255,255,255,0.12)",
-                            background:
-                              mediaTab === "love"
-                                ? "rgba(124,58,237,0.35)"
-                                : "rgba(255,255,255,0.04)",
-                            color: "#fff",
-                            borderRadius: 10,
-                            padding: "6px 8px",
-                            fontSize: 12,
-                            cursor: "pointer",
-                          }}>
-                          Love GIFs
-                        </button>
-                        <button
-                          onClick={() => setMediaTab("sticker")}
-                          style={{
-                            flex: 1,
-                            border: "1px solid rgba(255,255,255,0.12)",
-                            background:
-                              mediaTab === "sticker"
-                                ? "rgba(124,58,237,0.35)"
-                                : "rgba(255,255,255,0.04)",
-                            color: "#fff",
-                            borderRadius: 10,
-                            padding: "6px 8px",
-                            fontSize: 11,
-                            cursor: "pointer",
-                          }}>
-                          Stickers
-                        </button>
-                        <button
-                          onClick={() => setMediaTab("gif")}
-                          style={{
-                            flex: 1,
-                            border: "1px solid rgba(255,255,255,0.12)",
-                            background:
-                              mediaTab === "gif"
-                                ? "rgba(124,58,237,0.35)"
-                                : "rgba(255,255,255,0.04)",
-                            color: "#fff",
-                            borderRadius: 10,
-                            padding: "6px 8px",
-                            fontSize: 11,
-                            cursor: "pointer",
-                          }}>
-                          GIFs
-                        </button>
+                      <div className="flex p-2 gap-2">
+                        {[
+                          ["love", "Love GIFs"],
+                          ["sticker", "Stickers"],
+                          ["gif", "GIFs"],
+                        ].map(([tab, label]) => (
+                          <button
+                            key={tab}
+                            onClick={() => setMediaTab(tab)}
+                            className={`flex-1 border-2 border-ink py-1 px-2 font-pixel text-[8px] uppercase cursor-pointer transition-none ${
+                              mediaTab === tab
+                                ? "bg-sunny text-ink shadow-neo-sm"
+                                : "bg-cloud text-ink/60 hover:bg-sky/20"
+                            }`}>
+                            {label}
+                          </button>
+                        ))}
                       </div>
 
-                      <div style={{ padding: "0 8px 8px" }}>
+                      <div className="px-2 pb-2">
                         <input
                           value={mediaSearch}
                           onChange={(e) => setMediaSearch(e.target.value)}
@@ -1950,63 +1733,25 @@ export default function ChatPanel({
                                 ? "Search love GIFs"
                                 : "Search GIFs"
                           }
-                          style={{
-                            width: "100%",
-                            border: "1px solid rgba(255,255,255,0.12)",
-                            background: "rgba(255,255,255,0.04)",
-                            color: "#fff",
-                            borderRadius: 10,
-                            padding: "8px 10px",
-                            fontSize: 12,
-                            outline: "none",
-                          }}
+                          className="w-full border-2 border-ink bg-cloud text-ink px-2 py-1 text-xs outline-none font-sans placeholder:text-ink/30"
                         />
                       </div>
 
-                      <div
-                        style={{
-                          padding: 8,
-                          display: "grid",
-                          gridTemplateColumns: "repeat(3, 1fr)",
-                          gap: 8,
-                          maxHeight: 240,
-                          overflowY: "auto",
-                        }}>
+                      <div className="p-2 grid grid-cols-3 gap-2 max-h-[240px] overflow-y-auto">
                         {mediaLoading ? (
-                          <div
-                            style={{
-                              gridColumn: "1 / -1",
-                              color: "#9aa4c3",
-                              fontSize: 12,
-                              textAlign: "center",
-                              padding: "12px 0",
-                            }}>
+                          <div className="col-span-full text-ink/50 font-pixel text-[8px] text-center py-3">
                             Loading from Giphy...
                           </div>
                         ) : null}
 
                         {!mediaLoading && mediaError ? (
-                          <div
-                            style={{
-                              gridColumn: "1 / -1",
-                              color: "#fca5a5",
-                              fontSize: 12,
-                              textAlign: "center",
-                              paddingBottom: 8,
-                            }}>
+                          <div className="col-span-full text-alert font-sans text-xs text-center pb-2">
                             {mediaError}
                           </div>
                         ) : null}
 
                         {!mediaLoading && mediaItems.length === 0 ? (
-                          <div
-                            style={{
-                              gridColumn: "1 / -1",
-                              color: "#9aa4c3",
-                              fontSize: 12,
-                              textAlign: "center",
-                              padding: "12px 0",
-                            }}>
+                          <div className="col-span-full text-ink/50 font-pixel text-[8px] text-center py-3">
                             No results found.
                           </div>
                         ) : null}
@@ -2022,13 +1767,7 @@ export default function ChatPanel({
                                 )
                               }
                               title={item.label}
-                              style={{
-                                border: "1px solid rgba(255,255,255,0.1)",
-                                borderRadius: 10,
-                                background: "rgba(255,255,255,0.03)",
-                                cursor: "pointer",
-                                padding: 4,
-                              }}>
+                              className="border-2 border-ink bg-cloud cursor-pointer p-1 hover:bg-sunny transition-none">
                               <img
                                 src={item.url}
                                 alt={item.label}
@@ -2037,7 +1776,6 @@ export default function ChatPanel({
                                   width: "100%",
                                   height: mediaTab === "sticker" ? 68 : 56,
                                   objectFit: "contain",
-                                  borderRadius: 8,
                                   display: "block",
                                 }}
                               />
@@ -2045,7 +1783,7 @@ export default function ChatPanel({
                           ))}
                       </div>
 
-                      <div style={{ padding: "0 8px 8px" }}>
+                      <div className="px-2 pb-2">
                         <button
                           onClick={loadMoreMedia}
                           disabled={
@@ -2053,27 +1791,13 @@ export default function ChatPanel({
                             loadingMoreMedia ||
                             !mediaHasMoreByTab[mediaTab]
                           }
-                          style={{
-                            width: "100%",
-                            border: "1px solid rgba(255,255,255,0.12)",
-                            background: "rgba(255,255,255,0.06)",
-                            color: "#fff",
-                            borderRadius: 10,
-                            padding: "8px 10px",
-                            fontSize: 12,
-                            cursor:
-                              mediaLoading ||
-                              loadingMoreMedia ||
-                              !mediaHasMoreByTab[mediaTab]
-                                ? "not-allowed"
-                                : "pointer",
-                            opacity:
-                              mediaLoading ||
-                              loadingMoreMedia ||
-                              !mediaHasMoreByTab[mediaTab]
-                                ? 0.6
-                                : 1,
-                          }}>
+                          className={`w-full border-2 border-ink py-2 px-2 font-pixel text-[8px] uppercase transition-none ${
+                            mediaLoading ||
+                            loadingMoreMedia ||
+                            !mediaHasMoreByTab[mediaTab]
+                              ? "bg-cloud text-ink/30 cursor-not-allowed"
+                              : "bg-action text-cloud cursor-pointer hover:-translate-y-0.5 shadow-neo-sm active:shadow-none active:translate-y-0.5"
+                          }`}>
                           {loadingMoreMedia
                             ? "Loading more..."
                             : mediaHasMoreByTab[mediaTab]
@@ -2089,23 +1813,11 @@ export default function ChatPanel({
               <button
                 onClick={send}
                 disabled={!text.trim() && !attachment && !selectedMedia}
-                style={{
-                  background:
-                    !text.trim() && !attachment && !selectedMedia
-                      ? "rgba(124,58,237,0.35)"
-                      : "linear-gradient(135deg, #7c3aed, #6d28d9)",
-                  border: "none",
-                  borderRadius: 14,
-                  padding: "12px 18px",
-                  color: "#fff",
-                  fontWeight: 700,
-                  cursor:
-                    !text.trim() && !attachment && !selectedMedia
-                      ? "not-allowed"
-                      : "pointer",
-                  fontSize: 14,
-                  minWidth: 82,
-                }}>
+                className={`font-pixel text-[10px] uppercase border-4 border-ink px-4 py-3 min-w-[80px] transition-none ${
+                  !text.trim() && !attachment && !selectedMedia
+                    ? "bg-ink/20 text-ink/30 cursor-not-allowed"
+                    : "bg-action text-cloud cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none"
+                }`}>
                 Send
               </button>
             </div>

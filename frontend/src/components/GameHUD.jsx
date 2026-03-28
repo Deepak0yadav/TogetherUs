@@ -13,6 +13,12 @@ import {
   MessageSquare,
   GripHorizontal,
 } from "lucide-react";
+import {
+  PixelButton,
+  PixelInput,
+  PixelPanel,
+  PixelBadge,
+} from "./PixelUIComponents";
 
 function HudButton({ icon, label, active, danger, onClick, id, badge }) {
   return (
@@ -26,24 +32,7 @@ function HudButton({ icon, label, active, danger, onClick, id, badge }) {
       <span className="tooltip">{label}</span>
       <span style={{ fontSize: 20, lineHeight: 1 }}>{icon}</span>
       {Number.isInteger(badge) && badge > 0 && (
-        <div
-          style={{
-            position: "absolute",
-            top: -4,
-            right: -4,
-            background: "linear-gradient(135deg, #ef4444, #dc2626)",
-            color: "#fff",
-            borderRadius: "50%",
-            width: 20,
-            height: 20,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 11,
-            fontWeight: 700,
-            boxShadow: "0 0 10px rgba(239, 68, 68, 0.6)",
-            border: "2px solid #0a0a14",
-          }}>
+        <div className="absolute -top-1 -right-1 bg-alert text-cloud border-2 border-ink w-5 h-5 flex items-center justify-center text-[10px] font-bold font-pixel shadow-neo-sm">
           {badge > 99 ? "99+" : badge}
         </div>
       )}
@@ -148,6 +137,17 @@ export default function GameHUD({
     }
   }
 
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    onFullscreenChange();
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+    };
+  }, []);
+
   function handleSwitchSubmit() {
     if (joinCodeInput.trim() && onChangeSpace) {
       onChangeSpace(joinCodeInput.trim());
@@ -161,249 +161,91 @@ export default function GameHUD({
   return (
     <>
       {/* ── Top bar ─────────────────────────────────────────── */}
-      <div
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 48,
-          background: "rgba(10, 10, 20, 0.82)",
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
-          borderBottom: "1px solid rgba(255,255,255,0.07)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0 20px",
-          zIndex: 1001,
-          pointerEvents: "auto",
-        }}>
+      {!isFullscreen && (
+        <div className="fixed top-0 left-0 right-0 h-10 bg-cloud border-b-4 border-ink flex items-center justify-between px-3 md:px-4 z-[1001] pointer-events-auto box-border">
         {/* Left: room name */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            minWidth: 120,
-          }}>
-          <span
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: "50%",
-              background: "#22c55e",
-              boxShadow: "0 0 6px #22c55e",
-              flexShrink: 0,
-            }}
-          />
-          <span
-            className="pixel-font"
-            style={{ fontSize: 8, color: "#c4c4d4", letterSpacing: "1px" }}>
+        <div className="flex items-center gap-1.5 min-w-[96px]">
+          <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
+          <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide">
             {roomName || "Your Space"}
           </span>
         </div>
 
         {/* Center: space code controls */}
         {spaceCode && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ color: "#6b7280", fontSize: 11, fontWeight: 500 }}>
+          <div className="flex items-center gap-1.5 md:gap-2">
+            <span className="font-pixel text-[9px] md:text-[10px] text-ink/70">
               Space Code:
             </span>
             <input
               readOnly
               value={spaceCode}
-              style={{
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.1)",
-                borderRadius: 8,
-                color: "#e8e8f0",
-                fontSize: 12,
-                fontWeight: 600,
-                padding: "5px 12px",
-                width: 140,
-                textAlign: "center",
-                outline: "none",
-                fontFamily: "Inter, monospace",
-                letterSpacing: "1px",
-              }}
+              className="h-8 bg-sky/20 border-2 border-ink text-ink text-[9px] md:text-[10px] font-bold px-2 py-1 w-[110px] md:w-[130px] text-center outline-none font-pixel tracking-wider"
             />
-            <button
+            <PixelButton
               onClick={onCopyInvite}
               id="copy-invite-btn"
-              style={{
-                background: "linear-gradient(135deg, #7c3aed, #6d28d9)",
-                color: "#fff",
-                border: "none",
-                borderRadius: 8,
-                padding: "5px 14px",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}>
-              <Copy size={14} /> Copy Code
-            </button>
-            <div
-              style={{
-                width: 1,
-                height: 20,
-                background: "rgba(255,255,255,0.1)",
-                margin: "0 4px",
-              }}
-            />
-            <button
+              variant="action"
+              className="h-8 text-[9px] md:text-[10px] px-2 md:px-3 py-1 shadow-neo-sm"
+            >
+              <Copy size={12} /> Copy
+            </PixelButton>
+            <div className="w-[2px] h-4 bg-ink mx-1" />
+            <PixelButton
               onClick={() => setShowSwitchModal(true)}
-              style={{
-                background: "rgba(255,255,255,0.1)",
-                color: "#fff",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: 8,
-                padding: "5px 14px",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-                transition: "all 0.2s",
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}>
-              <ArrowRightLeft size={14} /> Switch Space
-            </button>
+              variant="secondary"
+              className="h-8 text-[9px] md:text-[10px] px-2 md:px-3 py-1 shadow-neo-sm"
+            >
+              <ArrowRightLeft size={12} /> Switch
+            </PixelButton>
           </div>
         )}
 
         {/* Right: Settings + Profile */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-            minWidth: 120,
-            justifyContent: "flex-end",
-          }}>
+        <div className="flex items-center gap-2 min-w-[96px] justify-end">
           {/* Two-User Profile Pill */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              background: "rgba(20, 20, 30, 0.7)",
-              border: "1px solid rgba(255,255,255,0.08)",
-              borderRadius: 24,
-              padding: "4px 8px",
-              gap: 12,
-              boxShadow: "inset 0 1px 4px rgba(0,0,0,0.5)",
-              cursor: "default",
-            }}>
+          <div className="hidden md:flex items-center bg-sky/20 border-2 border-ink px-2 py-1 gap-2 cursor-default">
             {/* User 1 (Local) */}
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <div style={{ position: "relative" }}>
-                <div
-                  style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: "50%",
-                    background: "linear-gradient(135deg, #7c3aed, #14b8a6)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: "#fff",
-                    flexShrink: 0,
-                  }}>
+            <div className="flex items-center gap-1">
+              <div className="relative">
+                <div className="w-6 h-6 bg-action border-2 border-ink flex items-center justify-center text-[10px] font-bold text-cloud flex-shrink-0 font-pixel">
                   {displayName[0]?.toUpperCase()}
                 </div>
                 {/* Status Dot (Local always online) */}
-                <div
-                  style={{
-                    position: "absolute",
-                    bottom: -2,
-                    right: -2,
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    background: "#22c55e",
-                    border: "2px solid #14141e",
-                  }}
-                />
+                <div className="absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-grass border border-ink" />
               </div>
-              <span
-                style={{
-                  color: "#fff",
-                  fontSize: 12,
-                  fontWeight: 500,
-                  maxWidth: 70,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}>
+              <span className="text-ink text-xs font-bold max-w-[70px] overflow-hidden text-ellipsis whitespace-nowrap font-sans">
                 {displayName}
               </span>
             </div>
 
             {/* Divider */}
-            <div
-              style={{
-                width: 1,
-                height: 16,
-                background: "rgba(255,255,255,0.15)",
-              }}
-            />
+            <div className="w-[2px] h-4 bg-ink" />
 
             {/* User 2 (Partner) */}
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <div style={{ position: "relative" }}>
+            <div className="flex items-center gap-1">
+              <div className="relative">
                 <div
-                  style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: "50%",
-                    background: partner
-                      ? "linear-gradient(135deg, #ec4899, #f43f5e)"
-                      : "rgba(255,255,255,0.1)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: "#fff",
-                    flexShrink: 0,
-                  }}>
+                  className={`w-6 h-6 border-2 border-ink flex items-center justify-center text-[10px] font-bold text-cloud flex-shrink-0 font-pixel ${
+                    partner ? "bg-alert" : "bg-ink/20"
+                  }`}
+                >
                   {partner
                     ? (partner.name || partner.email)?.[0]?.toUpperCase()
                     : "?"}
                 </div>
                 {/* Status Dot (Partner) */}
                 <div
-                  style={{
-                    position: "absolute",
-                    bottom: -2,
-                    right: -2,
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    background: partnerOnline
-                      ? "#22c55e"
-                      : "rgba(255,255,255,0.45)",
-                    border: "2px solid #14141e",
-                  }}
+                  className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 border border-ink ${
+                    partnerOnline ? "bg-grass" : "bg-ink/30"
+                  }`}
                 />
               </div>
               <span
-                style={{
-                  color: partner ? "#fff" : "rgba(255,255,255,0.4)",
-                  fontSize: 12,
-                  fontWeight: 500,
-                  maxWidth: 70,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}>
+                className={`text-xs font-bold max-w-[70px] overflow-hidden text-ellipsis whitespace-nowrap font-sans ${
+                  partner ? "text-ink" : "text-ink/40"
+                }`}
+              >
                 {partner
                   ? partner.name || partner.email?.split("@")[0] || "Partner"
                   : "Waiting"}
@@ -414,84 +256,33 @@ export default function GameHUD({
           <button
             onClick={onOpenSettings}
             title="Settings"
-            style={{
-              background: "rgba(255,255,255,0.08)",
-              border: "1px solid rgba(255,255,255,0.12)",
-              borderRadius: 8,
-              color: "#c4c4d4",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 32,
-              height: 32,
-              cursor: "pointer",
-              transition: "background 0.2s",
-            }}
-            onMouseEnter={(e) =>
-              (e.currentTarget.style.background = "rgba(124,58,237,0.3)")
-            }
-            onMouseLeave={(e) =>
-              (e.currentTarget.style.background = "rgba(255,255,255,0.08)")
-            }>
+            className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-7 h-7 md:w-8 md:h-8 cursor-pointer hover:bg-sunny active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none"
+          >
             <Settings size={15} />
           </button>
 
           <button
             onClick={() => useAuthStore.getState().logout()}
             title="Leave & logout"
-            style={{
-              background: "rgba(239,68,68,0.12)",
-              border: "1px solid rgba(239,68,68,0.25)",
-              borderRadius: 8,
-              color: "#f87171",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 32,
-              height: 32,
-              cursor: "pointer",
-              transition: "background 0.2s",
-            }}
-            onMouseEnter={(e) =>
-              (e.currentTarget.style.background = "rgba(239,68,68,0.3)")
-            }
-            onMouseLeave={(e) =>
-              (e.currentTarget.style.background = "rgba(239,68,68,0.12)")
-            }>
+            className="bg-alert/20 border-2 border-alert text-alert flex items-center justify-center w-7 h-7 md:w-8 md:h-8 cursor-pointer hover:bg-alert hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none"
+          >
             <LogOut size={15} />
           </button>
         </div>
-      </div>
+        </div>
+      )}
 
       {/* ── Switch Space Modal ───────────────────────────────── */}
       {showSwitchModal && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 1050,
-            background: "rgba(0,0,0,0.6)",
-            backdropFilter: "blur(4px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}>
-          <div
-            className="glass-card purple-glow"
-            style={{ width: 380, padding: 30, textAlign: "center" }}>
-            <h3
-              style={{
-                color: "#fff",
-                fontSize: 18,
-                marginBottom: 10,
-                fontWeight: 600,
-              }}>
+        <div className="fixed inset-0 z-[1050] bg-ink/60 flex items-center justify-center">
+          <PixelPanel className="w-[380px] p-8 text-center">
+            <h3 className="font-pixel text-sm text-ink mb-3">
               Switch Space
             </h3>
-            <p style={{ color: "#9ca3af", fontSize: 13, marginBottom: 20 }}>
+            <p className="font-sans text-ink/60 text-sm mb-5">
               Enter the Space Code for the room you want to join.
             </p>
-            <input
+            <PixelInput
               autoFocus
               type="text"
               placeholder="e.g. 74424b7f7d37"
@@ -511,97 +302,63 @@ export default function GameHUD({
                 const s = g?.scene?.getScene?.("RoomScene");
                 if (s?.input?.keyboard) s.input.keyboard.enabled = true;
               }}
-              style={{
-                width: "100%",
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.12)",
-                borderRadius: 10,
-                padding: "12px 16px",
-                color: "#e8e8f0",
-                fontSize: 14,
-                outline: "none",
-                fontFamily: "Inter, monospace",
-                textAlign: "center",
-                marginBottom: 20,
-              }}
+              className="text-center mb-5"
             />
-            <div style={{ display: "flex", gap: 10 }}>
-              <button
+            <div className="flex gap-3">
+              <PixelButton
                 onClick={() => setShowSwitchModal(false)}
-                style={{
-                  flex: 1,
-                  background: "transparent",
-                  color: "#9ca3af",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderRadius: 10,
-                  padding: "10px 0",
-                  cursor: "pointer",
-                  fontWeight: 500,
-                }}>
+                variant="ghost"
+                className="flex-1"
+              >
                 Cancel
-              </button>
-              <button
+              </PixelButton>
+              <PixelButton
                 onClick={handleSwitchSubmit}
                 disabled={!joinCodeInput.trim()}
-                style={{
-                  flex: 1,
-                  background: joinCodeInput.trim()
-                    ? "#7c3aed"
-                    : "rgba(124,58,237,0.4)",
-                  color: "#fff",
-                  border: "none",
-                  borderRadius: 10,
-                  padding: "10px 0",
-                  cursor: joinCodeInput.trim() ? "pointer" : "not-allowed",
-                  fontWeight: 600,
-                }}>
+                variant="action"
+                className="flex-1"
+              >
                 Join
-              </button>
+              </PixelButton>
             </div>
-          </div>
+          </PixelPanel>
         </div>
       )}
 
       {/* ── Bottom HUD — draggable: Mic · Video · Chat · Fullscreen ── */}
       <div
         ref={barRef}
+        className="bg-cloud border-4 border-ink shadow-neo"
         style={{
           position: "fixed",
-          ...posStyle,
-          zIndex: 1001,
+          ...(isFullscreen
+            ? {
+                bottom: 24,
+                left: "50%",
+                transform: "translateX(-50%)",
+              }
+            : posStyle),
+          zIndex: isFullscreen ? 1051 : 1001,
           pointerEvents: "auto",
           display: "flex",
           alignItems: "center",
           gap: 6,
-          background: "rgba(10, 10, 22, 0.88)",
-          backdropFilter: "blur(20px)",
-          WebkitBackdropFilter: "blur(20px)",
-          border: "1px solid rgba(255,255,255,0.1)",
-          borderRadius: 16,
-          padding: "10px 10px 10px 6px",
-          boxShadow:
-            "0 8px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(124,58,237,0.15)",
+          padding: "8px 8px 8px 4px",
           userSelect: "none",
         }}>
         {/* Drag grip */}
-        <div
-          onMouseDown={onGripDown}
-          onTouchStart={onGripDown}
-          title="Drag to move"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            width: 24,
-            height: 36,
-            cursor: dragging ? "grabbing" : "grab",
-            color: "rgba(255,255,255,0.25)",
-            flexShrink: 0,
-            borderRight: "1px solid rgba(255,255,255,0.08)",
-            marginRight: 2,
-          }}>
-          <GripHorizontal size={16} />
-        </div>
+        {!isFullscreen && (
+          <div
+            onMouseDown={onGripDown}
+            onTouchStart={onGripDown}
+            title="Drag to move"
+            className="flex items-center justify-center w-6 h-9 flex-shrink-0 border-r-2 border-ink mr-0.5 text-ink/30"
+            style={{
+              cursor: dragging ? "grabbing" : "grab",
+            }}>
+            <GripHorizontal size={16} />
+          </div>
+        )}
 
         <HudButton
           id="hud-mic"
@@ -626,14 +383,7 @@ export default function GameHUD({
           onClick={onToggleChat}
           badge={unreadCount}
         />
-        <div
-          style={{
-            width: 1,
-            height: 32,
-            background: "rgba(255,255,255,0.1)",
-            margin: "0 2px",
-          }}
-        />
+        <div className="w-[3px] h-8 bg-ink mx-0.5" />
         <HudButton
           id="hud-fullscreen"
           icon={isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
