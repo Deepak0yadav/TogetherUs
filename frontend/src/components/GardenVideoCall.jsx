@@ -17,8 +17,7 @@ function GardenVideoCall({
   onCamStateChange,
   micOn: globalMicOn = true,
   camOn: globalCamOn = true,
-  onToggleMic,
-  onToggleCam,
+  onControlsReady,
   myName = 'You',
   partnerName = 'Partner',
 }) {
@@ -30,6 +29,8 @@ function GardenVideoCall({
     remoteMicOn,
     remoteCamOn,
     error,
+    toggleMic,
+    toggleCam,
     setMicEnabled,
     setCamEnabled,
     hangup,
@@ -68,8 +69,15 @@ function GardenVideoCall({
   useEffect(() => {
     if (autoEnableCamRef.current || globalCamOn) return;
     autoEnableCamRef.current = true;
-    onToggleCam?.();
-  }, [globalCamOn, onToggleCam]);
+    setCamEnabled(true).catch((error) => {
+      console.error('[GardenVideoCall] auto-enable cam failed', error);
+    });
+  }, [globalCamOn, setCamEnabled]);
+
+  useEffect(() => {
+    onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });
+    return () => onControlsReady?.(null);
+  }, [onControlsReady, toggleMic, toggleCam, setMicEnabled, setCamEnabled]);
 
   const showControls = useCallback(() => {
     setControlsVis(true);
@@ -100,10 +108,10 @@ function GardenVideoCall({
 
   const renderActionButtons = () => (
     <>
-      <CtrlBtn active={globalMicOn} onClick={onToggleMic}>
+      <CtrlBtn active={globalMicOn} onClick={toggleMic}>
         {globalMicOn ? 'Mic On' : 'Mic Off'}
       </CtrlBtn>
-      <CtrlBtn active={camOn} onClick={onToggleCam}>
+      <CtrlBtn active={camOn} onClick={toggleCam}>
         {camOn ? 'Cam On' : 'Cam Off'}
       </CtrlBtn>
     </>

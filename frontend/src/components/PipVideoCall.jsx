@@ -69,11 +69,15 @@ export default function PipVideoCall({
   myName = 'You',
   partnerName = 'Partner',
   mediaPlaying = false,
+  micOn: globalMicOn = true,
+  camOn: globalCamOn = true,
+  onMicStateChange,
+  onCamStateChange,
+  onControlsReady,
 }) {
   const {
     localVideoRef,
     remoteVideoRef,
-    streamRef,
     connected,
     micOn,
     camOn,
@@ -81,29 +85,73 @@ export default function PipVideoCall({
     remoteCamOn,
     toggleMic,
     toggleCam,
+    setMicEnabled,
+    setCamEnabled,
     hangup,
   } = useWebRTC({
     socket,
     roomId,
     events: PIP_EVENTS,
+    initialMicOn: globalMicOn,
+    initialCamOn: globalCamOn,
+    onMicStateChange,
+    onCamStateChange,
   });
 
   const [minimized, setMinimized] = useState(false);
   const [posLeft, onDragLeft] = useDraggable(false);
   const [posRight, onDragRight] = useDraggable(true);
+  const didMountRef = useRef(false);
+  const micRestoreAfterMediaRef = useRef(null);
+
+  useEffect(() => {
+    if (!didMountRef.current) return;
+    setMicEnabled(globalMicOn);
+  }, [globalMicOn, setMicEnabled]);
+
+  useEffect(() => {
+    if (!didMountRef.current) return;
+    setCamEnabled(globalCamOn);
+  }, [globalCamOn, setCamEnabled]);
+
+  useEffect(() => { didMountRef.current = true; }, []);
+
+  useEffect(() => {
+    onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });
+    return () => onControlsReady?.(null);
+  }, [onControlsReady, toggleMic, toggleCam, setMicEnabled, setCamEnabled]);
 
   // Auto-mute mic when media (movie/music/game) is playing
   const effectiveMicOn = mediaPlaying ? false : micOn;
   useEffect(() => {
-    const t = streamRef.current?.getAudioTracks()[0];
-    if (t) t.enabled = effectiveMicOn;
-  }, [effectiveMicOn, streamRef]);
+    if (!didMountRef.current) return;
+
+    if (mediaPlaying) {
+      if (micRestoreAfterMediaRef.current === null) {
+        micRestoreAfterMediaRef.current = micOn;
+      }
+      if (micOn) {
+        setMicEnabled(false).catch((error) => {
+          console.error('[PipVideoCall] auto-mute failed', error);
+        });
+      }
+      return;
+    }
+
+    const shouldRestore = micRestoreAfterMediaRef.current;
+    micRestoreAfterMediaRef.current = null;
+    if (shouldRestore) {
+      setMicEnabled(true).catch((error) => {
+        console.error('[PipVideoCall] mic restore failed', error);
+      });
+    }
+  }, [mediaPlaying, micOn, setMicEnabled]);
 
   // Lower remote volume while media is playing
   useEffect(() => {
     const el = remoteVideoRef.current;
     if (el) el.volume = mediaPlaying ? 0.35 : 1;
-  });
+  }, [mediaPlaying, remoteVideoRef]);
 
   function handleClose() {
     hangup();

@@ -1,107 +1,156 @@
-export function registerWebRTCHandlers(io, socket) {
-  // Prefer socket.roomId (set after room:join), fall back to client-provided
-  // roomId. This covers the race where WebRTC events arrive before room:join
-  // completes on the backend (same pattern as arcade-handlers).
-  const resolveRoom = (clientRoomId) =>
-    socket.roomId || (typeof clientRoomId === 'string' ? clientRoomId : null);
+import { getRoomIdForUser } from '../room/service.js';
 
-  socket.on('webrtc:offer', ({ offer, roomId: clientRoomId }) => {
-    const roomId = resolveRoom(clientRoomId);
-    if (!roomId) {
-      console.warn('[webrtc][relay] offer dropped: no roomId', {
-        from: socket.user?.id,
+function normalizeRoomId(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+export function registerWebRTCHandlers(io, socket) {
+  const resolveAuthorizedRoom = async (clientRoomId) => {
+    const joinedRoomId = normalizeRoomId(socket.roomId);
+    if (joinedRoomId) return joinedRoomId;
+
+    const requestedRoomId = normalizeRoomId(clientRoomId);
+    if (!requestedRoomId || !socket.user?.id) return null;
+
+    try {
+      const authorizedRoomId = normalizeRoomId(
+        await getRoomIdForUser(socket.user.id),
+      );
+
+      if (!authorizedRoomId) {
+        console.warn('[webrtc][relay] dropped event: user has no authorized room', {
+          socketId: socket.id,
+          userId: socket.user?.id,
+          requestedRoomId,
+        });
+        return null;
+      }
+
+      if (authorizedRoomId !== requestedRoomId) {
+        console.warn('[webrtc][relay] dropped event: unauthorized roomId', {
+          socketId: socket.id,
+          userId: socket.user?.id,
+          requestedRoomId,
+          authorizedRoomId,
+        });
+        return null;
+      }
+
+      return authorizedRoomId;
+    } catch (error) {
+      console.error('[webrtc][relay] failed to resolve authorized room', {
         socketId: socket.id,
+        userId: socket.user?.id,
+        requestedRoomId,
+        message: error?.message || error,
       });
-      return;
+      return null;
     }
+  };
+
+  socket.on('webrtc:offer', async (payload = {}) => {
+    const { offer, roomId: clientRoomId } = payload;
+    const roomId = await resolveAuthorizedRoom(clientRoomId);
+    if (!roomId || !offer) return;
+
     socket.to(roomId).emit('webrtc:offer', {
       offer,
-      from: socket.user.id,
+      from: socket.user?.id || socket.id,
       fromSocketId: socket.id,
     });
   });
 
-  socket.on('webrtc:answer', ({ answer, roomId: clientRoomId }) => {
-    const roomId = resolveRoom(clientRoomId);
-    if (!roomId) {
-      console.warn('[webrtc][relay] answer dropped: no roomId', {
-        from: socket.user?.id,
-        socketId: socket.id,
-      });
-      return;
-    }
+  socket.on('webrtc:answer', async (payload = {}) => {
+    const { answer, roomId: clientRoomId } = payload;
+    const roomId = await resolveAuthorizedRoom(clientRoomId);
+    if (!roomId || !answer) return;
+
     socket.to(roomId).emit('webrtc:answer', {
       answer,
-      from: socket.user.id,
+      from: socket.user?.id || socket.id,
     });
   });
 
-  socket.on('webrtc:ice-candidate', ({ candidate, roomId: clientRoomId }) => {
-    const roomId = resolveRoom(clientRoomId);
-    if (!roomId) return;
+  socket.on('webrtc:ice-candidate', async (payload = {}) => {
+    const { candidate, roomId: clientRoomId } = payload;
+    const roomId = await resolveAuthorizedRoom(clientRoomId);
+    if (!roomId || !candidate) return;
+
     socket.to(roomId).emit('webrtc:ice-candidate', {
       candidate,
-      from: socket.user.id,
+      from: socket.user?.id || socket.id,
     });
   });
 
-  socket.on('webrtc:hangup', (payload) => {
-    const roomId = resolveRoom(payload?.roomId);
+  socket.on('webrtc:hangup', async (payload = {}) => {
+    const roomId = await resolveAuthorizedRoom(payload?.roomId);
     if (!roomId) return;
-    socket.to(roomId).emit('webrtc:hangup', { from: socket.user.id });
+
+    socket.to(roomId).emit('webrtc:hangup', {
+      from: socket.user?.id || socket.id,
+    });
   });
 
-  // ── Media state broadcast (mic/cam toggle → partner UI update) ──
-  socket.on('media:state', (data) => {
-    const roomId = resolveRoom(data?.roomId);
+  socket.on('media:state', async (data = {}) => {
+    const roomId = await resolveAuthorizedRoom(data?.roomId);
     if (!roomId) return;
+
     socket.to(roomId).emit('media:state', {
       ...data,
       from: socket.user?.id || socket.id,
     });
   });
 
-  socket.on('pip:media-state', (data) => {
-    const roomId = resolveRoom(data?.roomId);
+  socket.on('pip:media-state', async (data = {}) => {
+    const roomId = await resolveAuthorizedRoom(data?.roomId);
     if (!roomId) return;
+
     socket.to(roomId).emit('pip:media-state', {
       ...data,
       from: socket.user?.id || socket.id,
     });
   });
 
-  // ── PiP video call handlers (separate namespace from garden call) ──
-  socket.on('pip:offer', ({ offer, roomId: clientRoomId }) => {
-    const roomId = resolveRoom(clientRoomId);
-    if (!roomId) return;
+  socket.on('pip:offer', async (payload = {}) => {
+    const { offer, roomId: clientRoomId } = payload;
+    const roomId = await resolveAuthorizedRoom(clientRoomId);
+    if (!roomId || !offer) return;
+
     socket.to(roomId).emit('pip:offer', {
       offer,
-      from: socket.user.id,
+      from: socket.user?.id || socket.id,
       fromSocketId: socket.id,
     });
   });
 
-  socket.on('pip:answer', ({ answer, roomId: clientRoomId }) => {
-    const roomId = resolveRoom(clientRoomId);
-    if (!roomId) return;
+  socket.on('pip:answer', async (payload = {}) => {
+    const { answer, roomId: clientRoomId } = payload;
+    const roomId = await resolveAuthorizedRoom(clientRoomId);
+    if (!roomId || !answer) return;
+
     socket.to(roomId).emit('pip:answer', {
       answer,
-      from: socket.user.id,
+      from: socket.user?.id || socket.id,
     });
   });
 
-  socket.on('pip:ice', ({ candidate, roomId: clientRoomId }) => {
-    const roomId = resolveRoom(clientRoomId);
-    if (!roomId) return;
+  socket.on('pip:ice', async (payload = {}) => {
+    const { candidate, roomId: clientRoomId } = payload;
+    const roomId = await resolveAuthorizedRoom(clientRoomId);
+    if (!roomId || !candidate) return;
+
     socket.to(roomId).emit('pip:ice', {
       candidate,
-      from: socket.user.id,
+      from: socket.user?.id || socket.id,
     });
   });
 
-  socket.on('pip:hangup', (payload) => {
-    const roomId = resolveRoom(payload?.roomId);
+  socket.on('pip:hangup', async (payload = {}) => {
+    const roomId = await resolveAuthorizedRoom(payload?.roomId);
     if (!roomId) return;
-    socket.to(roomId).emit('pip:hangup', { from: socket.user.id });
+
+    socket.to(roomId).emit('pip:hangup', {
+      from: socket.user?.id || socket.id,
+    });
   });
 }

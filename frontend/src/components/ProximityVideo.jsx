@@ -20,10 +20,9 @@ function ProximityVideo({
   onStreamReady,
   micOn,
   camOn,
-  onToggleMic,
-  onToggleCam,
   onMicStateChange,
   onCamStateChange,
+  onControlsReady,
 }) {
   const {
     localVideoRef,
@@ -32,6 +31,8 @@ function ProximityVideo({
     remoteMicOn,
     remoteCamOn,
     error,
+    toggleMic,
+    toggleCam,
     setMicEnabled,
     setCamEnabled,
     hangup,
@@ -46,9 +47,12 @@ function ProximityVideo({
     onCamStateChange,
   });
 
-  // Sync parent mic/cam state → hook
   useEffect(() => { setMicEnabled(micOn); }, [micOn, setMicEnabled]);
   useEffect(() => { setCamEnabled(camOn); }, [camOn, setCamEnabled]);
+  useEffect(() => {
+    onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });
+    return () => onControlsReady?.(null);
+  }, [onControlsReady, toggleMic, toggleCam, setMicEnabled, setCamEnabled]);
 
   function handleClose() {
     hangup();
@@ -84,7 +88,6 @@ function ProximityVideo({
 
       <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden' }}>
         <video ref={remoteVideoRef} autoPlay playsInline style={{ ...videoStyle, height: 170 }} />
-        {/* Partner cam off */}
         {connected && !remoteCamOn && (
           <div style={{
             position: 'absolute', inset: 0, background: '#0a0a18',
@@ -100,31 +103,31 @@ function ProximityVideo({
             <span style={{ color: '#6b7280', fontSize: 10 }}>Camera off</span>
           </div>
         )}
-        {/* Partner mic off */}
         {connected && !remoteMicOn && (
           <div style={{
             position: 'absolute', top: 6, left: 8,
             background: 'rgba(239,68,68,0.85)', color: '#fff',
             fontSize: 9, fontWeight: 600, padding: '2px 6px', borderRadius: 6,
-          }}>🔇 Muted</div>
+          }}>Muted</div>
         )}
       </div>
+
       <video ref={localVideoRef} autoPlay playsInline muted style={{ ...videoStyle, height: 90, opacity: 0.85 }} />
 
       <div style={{ display: 'flex', gap: 6, justifyContent: 'center', marginTop: 4 }}>
-        <button onClick={onToggleMic} style={{
+        <button onClick={toggleMic} style={{
           ...smallBtn,
           background: micOn ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.2)',
           color: micOn ? '#e8e8f0' : '#f87171',
-        }}>{micOn ? '🎤' : '🔇'}</button>
-        <button onClick={onToggleCam} style={{
+        }}>{micOn ? 'Mic' : 'Mute'}</button>
+        <button onClick={toggleCam} style={{
           ...smallBtn,
           background: camOn ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.2)',
           color: camOn ? '#e8e8f0' : '#f87171',
-        }}>{camOn ? '📷' : '🚫'}</button>
+        }}>{camOn ? 'Cam' : 'Off'}</button>
         <button onClick={handleClose} style={{
           ...smallBtn, background: 'rgba(239,68,68,0.2)', color: '#f87171',
-        }}>✕</button>
+        }}>End</button>
       </div>
     </div>
   );

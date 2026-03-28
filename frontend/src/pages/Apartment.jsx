@@ -191,10 +191,10 @@ export default function Apartment() {
   const [roomJoined, setRoomJoined] = useState(false);
   const [roomPresence, setRoomPresence] = useState([]);
   const socketRef = useRef(null);
+  const activeCallControlsRef = useRef(null);
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null);
   const localZoneRef = useRef(null);
-  const mediaStreamRef = useRef(null);
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
   const dismissedZoneFeatureRef = useRef(null);
 
@@ -241,6 +241,10 @@ export default function Apartment() {
   useEffect(() => {
     socketRef.current = socket;
   }, [socket]);
+
+  const registerCallControls = useCallback((controls) => {
+    activeCallControlsRef.current = controls || null;
+  }, []);
 
   function openSyncedZoneFeature(
     featureZone,
@@ -745,138 +749,21 @@ export default function Apartment() {
     }
   }, [chatOpen]);
 
-  const setMediaStream = useCallback((stream) => {
-    mediaStreamRef.current = stream;
-    console.log("[mic-debug][hud] media stream ref updated", {
-      hasStream: Boolean(stream),
-      audioTracks:
-        stream?.getAudioTracks?.().map((t) => ({
-          id: t.id,
-          enabled: t.enabled,
-          readyState: t.readyState,
-        })) || [],
-      videoTracks:
-        stream?.getVideoTracks?.().map((t) => ({
-          id: t.id,
-          enabled: t.enabled,
-          readyState: t.readyState,
-        })) || [],
-    });
-  }, []);
-
   const toggleMic = useCallback(async () => {
-    const nextEnabled = !micOn;
-    console.log("[mic-debug][hud] toggle requested", {
-      nextEnabled,
-      hasStream: Boolean(mediaStreamRef.current),
-      audioTracks: mediaStreamRef.current?.getAudioTracks?.().length || 0,
-      activeFeature: activeFeature?.feature || null,
-      socketConnected: Boolean(socket?.connected),
-    });
-
-    if (mediaStreamRef.current) {
-      const audioTracks = mediaStreamRef.current.getAudioTracks();
-      if (audioTracks.length > 0) {
-        audioTracks.forEach((track) => {
-          track.enabled = nextEnabled;
-        });
-        console.log("[mic-debug][hud] existing tracks toggled", {
-          count: audioTracks.length,
-          tracks: audioTracks.map((track) => ({
-            trackEnabled: track.enabled,
-            trackId: track.id,
-            readyState: track.readyState,
-          })),
-        });
-        setMicOn(nextEnabled);
-        return;
-      }
-
-      if (!nextEnabled) {
-        setMicOn(false);
-        return;
-      }
-
-      try {
-        const audioOnly = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-        });
-        const newAudioTrack = audioOnly.getAudioTracks()[0];
-        if (newAudioTrack) {
-          newAudioTrack.enabled = true;
-          mediaStreamRef.current.addTrack(newAudioTrack);
-          console.log("[mic-debug][hud] audio track added to existing stream", {
-            trackId: newAudioTrack.id,
-            readyState: newAudioTrack.readyState,
-          });
-          setMicOn(true);
-          return;
-        }
-      } catch {
-        console.warn(
-          "[mic-debug][hud] failed to acquire audio track for existing stream",
-        );
-        setMicOn(false);
-        return;
-      }
-    }
-
-    if (!nextEnabled) {
-      setMicOn(false);
+    if (activeCallControlsRef.current?.toggleMic) {
+      await activeCallControlsRef.current.toggleMic();
       return;
     }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-      console.log("[mic-debug][hud] created new audio stream", {
-        audioTracks: stream.getAudioTracks().map((t) => ({
-          id: t.id,
-          enabled: t.enabled,
-          readyState: t.readyState,
-        })),
-      });
-      setMicOn(true);
-    } catch {
-      console.warn("[mic-debug][hud] failed to create new audio stream");
-      setMicOn(false);
-    }
-  }, [micOn]);
+    setMicOn((value) => !value);
+  }, [setMicOn]);
 
   const toggleCam = useCallback(async () => {
-    const nextEnabled = !camOn;
-
-    if (mediaStreamRef.current) {
-      const track = mediaStreamRef.current.getVideoTracks()[0];
-      if (track) {
-        track.enabled = nextEnabled;
-        setCamOn(track.enabled);
-        return;
-      }
-
-      if (!nextEnabled) {
-        setCamOn(false);
-        return;
-      }
-    }
-
-    if (!nextEnabled) {
-      setCamOn(false);
+    if (activeCallControlsRef.current?.toggleCam) {
+      await activeCallControlsRef.current.toggleCam();
       return;
     }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      if (mediaStreamRef.current) {
-        stream.getTracks().forEach((t) => mediaStreamRef.current.addTrack(t));
-      } else {
-        mediaStreamRef.current = stream;
-      }
-      setCamOn(true);
-    } catch {
-      setCamOn(false);
-    }
-  }, [camOn]);
+    setCamOn((value) => !value);
+  }, [setCamOn]);
 
   async function loadSpaceData() {
     setLoading(true);
@@ -1427,13 +1314,11 @@ export default function Apartment() {
               socket={socket}
               roomId={String(room.id)}
               onClose={closeOverlay}
-              onStreamReady={setMediaStream}
               onMicStateChange={setMicOn}
               onCamStateChange={setCamOn}
+              onControlsReady={registerCallControls}
               micOn={micOn}
               camOn={camOn}
-              onToggleMic={toggleMic}
-              onToggleCam={toggleCam}
             />
           )}
           {activeFeature?.feature === "garden-call" && (
@@ -1442,13 +1327,26 @@ export default function Apartment() {
               roomId={String(room.id)}
               onClose={closeGardenRoom}
               onStreamReady={setMediaStream}
+              onClose={() => {
+                const gardenZone =
+                  activeFeature?.zone ||
+                  activeFeature?.backendZone ||
+                  localZoneRef.current ||
+                  "garden";
+                socket?.emit("feature:close", {
+                  feature: "garden-call",
+                  zone: gardenZone,
+                  backendZone: gardenZone,
+                });
+                closeOverlay();
+              }}
               onMicStateChange={setMicOn}
               onCamStateChange={setCamOn}
+              onControlsReady={registerCallControls}
               micOn={micOn}
               camOn={camOn}
-              onToggleMic={toggleMic}
-              onToggleCam={toggleCam}
               myName={user?.name || user?.email || "You"}
+              partnerName={hudPartner?.name || "Partner"}
             />
           )}
         </Suspense>
@@ -1512,7 +1410,12 @@ export default function Apartment() {
           roomId={String(room.id)}
           onClose={() => setPipOpen(false)}
           myName={user?.name || user?.email?.split("@")[0] || "You"}
-          partnerName="Partner"
+          partnerName={hudPartner?.name || "Partner"}
+          micOn={micOn}
+          camOn={camOn}
+          onMicStateChange={setMicOn}
+          onCamStateChange={setCamOn}
+          onControlsReady={registerCallControls}
           mediaPlaying={
             !!(
               activeFeature?.feature === "watch" ||
