@@ -132,6 +132,13 @@ export default function useWebRTC({
     }
   }, []);
 
+  const ensureRemoteStream = useCallback(() => {
+    if (!remoteStreamRef.current) {
+      remoteStreamRef.current = new MediaStream();
+    }
+    return remoteStreamRef.current;
+  }, []);
+
   const ensureLocalStream = useCallback(() => {
     if (!streamRef.current) {
       streamRef.current = new MediaStream();
@@ -418,14 +425,43 @@ export default function useWebRTC({
         };
 
         pc.ontrack = (event) => {
+          const remoteStream = ensureRemoteStream();
+
           if (event.streams?.[0]) {
-            remoteStreamRef.current = event.streams[0];
-          } else {
-            if (!remoteStreamRef.current) {
-              remoteStreamRef.current = new MediaStream();
-            }
-            remoteStreamRef.current.addTrack(event.track);
+            event.streams[0].getTracks().forEach((incomingTrack) => {
+              const alreadyAttached = remoteStream
+                .getTracks()
+                .some((existingTrack) => existingTrack.id === incomingTrack.id);
+
+              if (!alreadyAttached) {
+                remoteStream.addTrack(incomingTrack);
+              }
+            });
           }
+
+          const hasTrack = remoteStream
+            .getTracks()
+            .some((existingTrack) => existingTrack.id === event.track.id);
+          if (!hasTrack) {
+            remoteStream.addTrack(event.track);
+          }
+
+          debugLog('info', 'received remote track', {
+            kind: event.track?.kind || 'unknown',
+            trackId: event.track?.id || null,
+            remoteTrackKinds: remoteStream.getTracks().map((track) => ({
+              id: track.id,
+              kind: track.kind,
+              readyState: track.readyState,
+            })),
+          });
+
+          event.track.onended = () => {
+            debugLog('info', 'remote track ended', {
+              kind: event.track?.kind || 'unknown',
+              trackId: event.track?.id || null,
+            });
+          };
 
           requestAnimationFrame(() => {
             if (remoteStreamRef.current) {
@@ -634,6 +670,7 @@ export default function useWebRTC({
     cleanup,
     attachRemoteStream,
     clearRemoteStream,
+    ensureRemoteStream,
     flushPendingIceCandidates,
     debugLog,
     sessionNonce,
