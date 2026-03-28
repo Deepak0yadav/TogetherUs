@@ -163,7 +163,49 @@ export default function useWebRTC({
     const el = remoteVideoRef.current;
     if (!el || !stream) return;
 
-    const tryPlay = () => { el.play?.().catch(() => {}); };
+    let retryBound = false;
+    const retryEvents = ['pointerdown', 'touchstart', 'keydown'];
+    const detachRetryListeners = () => {
+      if (!retryBound) return;
+      retryEvents.forEach((eventName) => {
+        window.removeEventListener(eventName, tryPlayAfterInteraction, true);
+      });
+      retryBound = false;
+    };
+    const tryPlayAfterInteraction = () => {
+      const playAttempt = el.play?.();
+      if (playAttempt?.catch) {
+        playAttempt
+          .then(() => {
+            detachRetryListeners();
+            debugLog('info', 'remote media playback resumed after user interaction');
+          })
+          .catch((playError) => {
+            debugLog('warn', 'remote media playback still blocked after interaction', {
+              message: playError?.message || playError,
+            });
+          });
+        return;
+      }
+      detachRetryListeners();
+    };
+    const tryPlay = () => {
+      const playAttempt = el.play?.();
+      if (playAttempt?.catch) {
+        playAttempt.catch((playError) => {
+          debugLog('warn', 'remote media playback was blocked, waiting for user interaction', {
+            message: playError?.message || playError,
+          });
+          if (retryBound) return;
+          retryBound = true;
+          retryEvents.forEach((eventName) => {
+            window.addEventListener(eventName, tryPlayAfterInteraction, true);
+          });
+        });
+      }
+    };
+
+    el.muted = false;
     el.onloadedmetadata = tryPlay;
     el.oncanplay = tryPlay;
 
@@ -177,7 +219,7 @@ export default function useWebRTC({
 
     el.srcObject = stream;
     requestAnimationFrame(tryPlay);
-  }, []);
+  }, [debugLog]);
 
   useEffect(() => {
     if (localVideoRef.current && streamRef.current) {
