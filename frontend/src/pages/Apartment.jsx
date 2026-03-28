@@ -192,6 +192,7 @@ export default function Apartment() {
   const [roomPresence, setRoomPresence] = useState([]);
   const socketRef = useRef(null);
   const activeCallControlsRef = useRef(null);
+  const mediaStreamRef = useRef(null);
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null);
   const localZoneRef = useRef(null);
@@ -1346,19 +1347,6 @@ export default function Apartment() {
               roomId={String(room.id)}
               onClose={closeGardenRoom}
               onStreamReady={setMediaStream}
-              onClose={() => {
-                const gardenZone =
-                  activeFeature?.zone ||
-                  activeFeature?.backendZone ||
-                  localZoneRef.current ||
-                  "garden";
-                socket?.emit("feature:close", {
-                  feature: "garden-call",
-                  zone: gardenZone,
-                  backendZone: gardenZone,
-                });
-                closeOverlay();
-              }}
               onMicStateChange={setMicOn}
               onCamStateChange={setCamOn}
               onControlsReady={registerCallControls}
