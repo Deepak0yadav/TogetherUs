@@ -33,9 +33,9 @@ export default function SkyDescentScroll() {
 
         for (let i = 1; i <= FRAME_COUNT; i++) {
             const img = new Image();
-            // Expecting /frames2/00001.jpg
+            // Expecting /frames3/00001.jpg
             const frameStr = String(i).padStart(5, '0');
-            img.src = `/frames2/${frameStr}.jpg`;
+            img.src = `/frames3/${frameStr}.jpg`;
 
             // Attach handlers synchronously FIRST to strictly catch all events
             img.onload = () => {
@@ -64,9 +64,9 @@ export default function SkyDescentScroll() {
 
     // 2. Add useSpring for buttery-smooth gliding deceleration that feels like a premium web app
     const smoothProgress = useSpring(scrollYProgress, {
-        stiffness: 100,
-        damping: 30,
-        restDelta: 0.001
+        stiffness: 60,
+        damping: 20,
+        restDelta: 0.0005
     });
 
     // Sync `.page-scroll` to our manual MotionValue
@@ -117,10 +117,9 @@ export default function SkyDescentScroll() {
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         
-        ctx.imageSmoothingEnabled = false;
-        ctx.mozImageSmoothingEnabled = false;
-        ctx.webkitImageSmoothingEnabled = false;
-        ctx.msImageSmoothingEnabled = false;
+        // Enable smooth rendering for the detailed frames3 illustrations
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         
         ctx.drawImage(img, x, y, renderW, renderH);
     };
@@ -174,21 +173,75 @@ export default function SkyDescentScroll() {
         setEndPointer(v > 0.85 ? 'auto' : 'none');
     });
 
+    // Scroll progress for the progress dots
+    const progressBarWidth = useTransform(smoothProgress, [0, 1], ['0%', '100%']);
+
     return (
         <div ref={containerRef} className="relative w-full h-[600vh] bg-ink">
 
+            {/* Hide scrollbar for immersive experience */}
+            <style>{`
+                .page-scroll::-webkit-scrollbar { width: 0px; background: transparent; }
+                .page-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+            `}</style>
+
             {/* Subtle Navigation handled by Layout */}
 
-            {/* Loading Overlay */}
+            {/* Loading Overlay — Premium animated loader */}
             {!fullyLoaded && (
-                <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-ink">
-                    <div className="text-center">
-                        <div className="text-5xl animate-pulse text-sunny mb-6 drop-shadow-[0_0_10px_rgba(255,209,43,0.6)]">❤</div>
-                        <p className="font-pixel text-[10px] text-cloud drop-shadow-[2px_2px_0_#000]">
-                            Loading World... {loadedPercent}%
+                <motion.div
+                    className="fixed inset-0 z-[100] flex flex-col items-center justify-center"
+                    style={{ background: 'linear-gradient(180deg, #0a0a1a 0%, #1a1a2e 50%, #16213e 100%)' }}
+                >
+                    <div className="text-center flex flex-col items-center gap-6">
+                        {/* Floating heart with glow */}
+                        <motion.div
+                            animate={{ y: [0, -12, 0], scale: [1, 1.1, 1] }}
+                            transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+                            className="text-5xl mb-2"
+                            style={{
+                                filter: 'drop-shadow(0 0 20px rgba(255, 100, 150, 0.6)) drop-shadow(0 0 40px rgba(255, 100, 150, 0.3))',
+                            }}
+                        >
+                            💖
+                        </motion.div>
+
+                        {/* Title */}
+                        <p className="font-pixel text-[12px] text-white/90 tracking-widest uppercase">
+                            TogetherUs
                         </p>
+
+                        {/* Progress bar container */}
+                        <div className="w-56 md:w-72">
+                            <div className="relative w-full h-3 bg-white/10 border-2 border-white/20 overflow-hidden"
+                                 style={{ boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.3)' }}>
+                                <motion.div
+                                    className="absolute inset-y-0 left-0"
+                                    style={{
+                                        width: `${loadedPercent}%`,
+                                        background: 'linear-gradient(90deg, #FFD12B 0%, #FF9E43 50%, #FF6B8A 100%)',
+                                        boxShadow: '0 0 12px rgba(255, 209, 43, 0.4)',
+                                    }}
+                                    transition={{ duration: 0.3, ease: "easeOut" }}
+                                />
+                                {/* Shimmer effect */}
+                                <div className="absolute inset-0 overflow-hidden">
+                                    <motion.div
+                                        className="absolute inset-y-0 w-20"
+                                        style={{
+                                            background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent)',
+                                        }}
+                                        animate={{ x: ['-80px', '320px'] }}
+                                        transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}
+                                    />
+                                </div>
+                            </div>
+                            <p className="font-pixel text-[8px] text-white/50 mt-3 text-center tracking-wider">
+                                Loading World... {loadedPercent}%
+                            </p>
+                        </div>
                     </div>
-                </div>
+                </motion.div>
             )}
 
             {/* Sticky Canvas Container */}
@@ -197,14 +250,32 @@ export default function SkyDescentScroll() {
                 {/* The Frame Renderer */}
                 <canvas ref={canvasRef} className="block" />
 
+                {/* Cinematic vignette overlay for depth */}
+                <div
+                    className="absolute inset-0 pointer-events-none"
+                    style={{
+                        background: 'radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.3) 100%)',
+                    }}
+                />
+
+                {/* Subtle top gradient for navbar readability */}
+                <div
+                    className="absolute top-0 left-0 right-0 h-28 pointer-events-none"
+                    style={{
+                        background: 'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, transparent 100%)',
+                    }}
+                />
+
                 {/* --- SCROLLYTELLING TEXT OVERLAYS --- */}
 
                 {/* Beat 1: Centered, Top (0%) */}
-                <motion.div style={{ opacity: o1, y: y1 }} className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-4 bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.4)_0%,transparent_50%)]">
-                    <h1 className="font-pixel text-cloud text-2xl md:text-4xl drop-shadow-[0_5px_8px_rgba(0,0,0,0.9)] mb-4 md:mb-6 text-center leading-normal">
+                <motion.div style={{ opacity: o1, y: y1 }} className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-4">
+                    <h1 className="font-pixel text-cloud text-2xl md:text-4xl mb-4 md:mb-6 text-center leading-normal"
+                        style={{ textShadow: '0 0 20px rgba(0,0,0,0.8), 0 4px 12px rgba(0,0,0,0.9), 0 0 60px rgba(0,0,0,0.5)' }}>
                         TogetherUs
                     </h1>
-                    <p className="font-retro text-sunny text-xl md:text-3xl text-center font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
+                    <p className="font-pixel text-sunny text-xl md:text-3xl text-center font-bold tracking-wide"
+                       style={{ textShadow: '0 0 15px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.4)' }}>
                         A private universe for two
                     </p>
                 </motion.div>
@@ -216,11 +287,13 @@ export default function SkyDescentScroll() {
 
                 {/* Beat 2: Left Aligned (25%) */}
                 <motion.div style={{ opacity: o2, y: y2 }} className="absolute inset-x-0 top-[40%] px-6 md:px-16 flex flex-col items-start pointer-events-none">
-                    <div className="bg-[radial-gradient(ellipse_at_left,rgba(0,0,0,0.5)_0%,transparent_70%)] p-6 -ml-6">
-                        <h2 className="font-pixel text-cloud text-lg md:text-xl drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)] mb-3 md:mb-4 leading-normal">
+                    <div className="p-6">
+                        <h2 className="font-pixel text-cloud text-lg md:text-xl mb-3 md:mb-4 leading-normal"
+                            style={{ textShadow: '0 0 20px rgba(0,0,0,0.8), 0 4px 12px rgba(0,0,0,0.9), 0 0 60px rgba(0,0,0,0.5)' }}>
                             Dive in together.
                         </h2>
-                        <p className="font-retro text-sunny text-lg md:text-2xl font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
+                        <p className="font-pixel text-sunny text-lg md:text-2xl font-bold tracking-wide"
+                           style={{ textShadow: '0 0 15px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.4)' }}>
                             Leave the noise behind.
                         </p>
                     </div>
@@ -228,11 +301,13 @@ export default function SkyDescentScroll() {
 
                 {/* Beat 3: Right Aligned (60%) */}
                 <motion.div style={{ opacity: o3, y: y3 }} className="absolute inset-x-0 top-[40%] px-6 md:px-16 flex flex-col items-end pointer-events-none">
-                    <div className="bg-[radial-gradient(ellipse_at_right,rgba(0,0,0,0.5)_0%,transparent_70%)] p-6 -mr-6">
-                        <h2 className="font-pixel text-cloud text-lg md:text-xl drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)] mb-3 md:mb-4 text-right leading-normal">
+                    <div className="p-6">
+                        <h2 className="font-pixel text-cloud text-lg md:text-xl mb-3 md:mb-4 text-right leading-normal"
+                            style={{ textShadow: '0 0 20px rgba(0,0,0,0.8), 0 4px 12px rgba(0,0,0,0.9), 0 0 60px rgba(0,0,0,0.5)' }}>
                             Your cozy space awaits.
                         </h2>
-                        <p className="font-retro text-sunny text-lg md:text-2xl text-right font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
+                        <p className="font-pixel text-sunny text-lg md:text-2xl text-right font-bold tracking-wide"
+                           style={{ textShadow: '0 0 15px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.4)' }}>
                             Watch, listen, study, and talk.
                         </p>
                     </div>
@@ -265,6 +340,16 @@ export default function SkyDescentScroll() {
                         </div>
                     </div>
                 </motion.div>
+
+                {/* Scroll progress indicator — thin bar at bottom */}
+                <motion.div
+                    className="absolute bottom-0 left-0 h-[3px] z-50"
+                    style={{
+                        width: progressBarWidth,
+                        background: 'linear-gradient(90deg, #FFD12B, #FF6B8A, #3B82F6)',
+                        boxShadow: '0 0 8px rgba(255, 209, 43, 0.5)',
+                    }}
+                />
 
             </div>
         </div>

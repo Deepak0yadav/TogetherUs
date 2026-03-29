@@ -27,9 +27,12 @@ export default function Layout() {
       <header
         className={`fixed top-0 left-0 right-0 px-6 py-3 flex items-center justify-between z-50 box-border ${
           isHome
-            ? "bg-transparent"
+            ? ""
             : "bg-cloud border-b-4 border-ink"
         }`}
+        style={isHome ? {
+          background: 'transparent',
+        } : undefined}
       >
         <Link
           to="/"
@@ -40,7 +43,8 @@ export default function Layout() {
             alt="TogetherUs Logo"
             className="w-7 h-7 pixelated"
           />
-          <span className="font-pixel text-sm text-ink">
+          <span className={`font-pixel text-sm ${isHome ? 'text-cloud' : 'text-ink'}`}
+                style={isHome ? { textShadow: '0 2px 8px rgba(0,0,0,0.7)' } : undefined}>
             TogetherUs
           </span>
         </Link>
