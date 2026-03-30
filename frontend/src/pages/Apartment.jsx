@@ -158,6 +158,15 @@ class OverlayErrorBoundary extends React.Component {
   static getDerivedStateFromError() {
     return { hasError: true };
   }
+  componentDidUpdate(prevProps) {
+    // Auto-recover when the active overlay changes so a past crash doesn't poison future overlays.
+    if (
+      this.state.hasError &&
+      prevProps.resetKey !== this.props.resetKey
+    ) {
+      this.setState({ hasError: false });
+    }
+  }
   componentDidCatch(err) {
     console.error("[overlay crash]", err);
   }
@@ -906,6 +915,13 @@ export default function Apartment() {
     activeFeature?.zone || activeFeature?.backendZone || null;
   const isDismissedActiveZone =
     Boolean(activeFeatureZone) && dismissedZoneFeature === activeFeatureZone;
+  const overlayResetKey = [
+    activeFeature?.feature || "none",
+    activeFeatureZone || "none",
+    studyTool || "none",
+    musicOpen ? "music" : "nomusic",
+    screenShareOpen ? "share" : "noshare",
+  ].join(":");
 
   useEffect(() => {
     if (activeFeature?.feature !== "study") {
@@ -1278,8 +1294,8 @@ export default function Apartment() {
         )}
       </div>
 
-      <OverlayErrorBoundary onClose={closeOverlay}>
-        <Suspense fallback={null}>
+      <OverlayErrorBoundary onClose={closeOverlay} resetKey={overlayResetKey}>
+        <Suspense key={overlayResetKey} fallback={null}>
           {activeFeature?.feature === "watch" && !isDismissedActiveZone && (
             <WatchMode
               socket={socket}
