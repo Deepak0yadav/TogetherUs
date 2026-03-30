@@ -633,7 +633,20 @@ export default function Apartment() {
     };
 
     sock.on("music:open", () => setMusicOpen(true));
-    sock.on("whiteboard:open", () => setWhiteboardOpen(true));
+    sock.on("whiteboard:open", () => {
+      setActiveFeature((current) => {
+        if (current?.feature === "study") return current;
+        return {
+          id: "study",
+          feature: "study",
+          name: "Study",
+          source: "socket",
+          zone: "office",
+        };
+      });
+      setWhiteboardOpen(false);
+      setStudyTool("whiteboard");
+    });
     sock.on("whiteboard:close", () => {
       setWhiteboardOpen(false);
       setStudyTool((current) => (current === "whiteboard" ? null : current));
@@ -1488,28 +1501,6 @@ export default function Apartment() {
       )}
 
       <GameInvitePopup />
-
-      <TutorialOverlay
-        open={tutorialOpen}
-        onComplete={completeTutorial}
-        onSkip={skipTutorial}
-      />
-
-      {/* Shared whiteboard */}
-      {whiteboardOpen && (
-        <Suspense fallback={null}>
-          <Whiteboard
-            socket={socket}
-            roomId={room.id}
-            boardKey="whiteboard"
-            title="Shared Whiteboard"
-            onClose={() => {
-              socket?.emit("whiteboard:close");
-              setWhiteboardOpen(false);
-            }}
-          />
-        </Suspense>
-      )}
 
       {/* Settings */}
       <SettingsPanel
