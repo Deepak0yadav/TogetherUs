@@ -1,8 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuthStore } from "../store/authStore";
 import {
-  Mic,
-  MicOff,
   Maximize,
   Minimize,
   X,
@@ -117,8 +115,6 @@ export default function GameHUD({
   onChangeSpace,
   onLeaveRoom,
   onLogout,
-  micOn,
-  onToggleMic,
   onOpenSettings,
   pipOpen,
   onTogglePip,
@@ -168,7 +164,7 @@ export default function GameHUD({
     <>
       {/* ── Top bar ─────────────────────────────────────────── */}
       {!isFullscreen && (
-        <div className="fixed top-0 left-0 right-0 h-10 bg-cloud border-b-4 border-ink flex items-center justify-between px-3 md:px-4 z-[1001] pointer-events-auto box-border">
+        <div className="fixed top-0 left-0 right-0 h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-3 md:px-4 z-[1001] pointer-events-auto box-border">
         {/* Left: room name */}
         <div className="flex items-center gap-1.5 min-w-[96px]">
           <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
@@ -349,11 +345,11 @@ export default function GameHUD({
         </div>
       )}
 
-      {!isFullscreen && !hideBottomToolbar && (
+      {!isFullscreen && (
         <div className="fixed left-0 right-0 bottom-0 h-[88px] bg-white border-t-4 border-black z-[1000] pointer-events-none" />
       )}
 
-      {/* ── Bottom HUD — draggable: Mic · Video · Chat · Fullscreen ── */}
+      {/* ── Bottom HUD — draggable: Video · Chat · Fullscreen ── */}
       {!hideBottomToolbar && (
       <div
         ref={barRef}
@@ -389,14 +385,6 @@ export default function GameHUD({
           </div>
         )}
 
-        <HudButton
-          id="hud-mic"
-          icon={micOn ? <Mic size={20} /> : <MicOff size={20} />}
-          label={micOn ? "Mute mic" : "Unmute mic"}
-          active={micOn}
-          danger={!micOn}
-          onClick={onToggleMic}
-        />
         <HudButton
           id="hud-video"
           icon={pipOpen ? <X size={20} /> : <Video size={20} />}
