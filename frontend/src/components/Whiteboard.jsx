@@ -156,13 +156,19 @@ export default function Whiteboard({
       const currentFiles = api.getFiles();
       const localElements = api.getSceneElementsIncludingDeleted();
 
-      const nextElements = merge
-        ? reconcileElements(
-            localElements,
-            nextScene.elements || [],
-            currentAppState,
-          )
-        : nextScene.elements || [];
+      let nextElements;
+      try {
+        nextElements = merge
+          ? reconcileElements(
+              localElements,
+              nextScene.elements || [],
+              currentAppState,
+            )
+          : nextScene.elements || [];
+      } catch (err) {
+        console.error("[whiteboard] reconcileElements failed:", err);
+        nextElements = nextScene.elements || [];
+      }
 
       const nextFiles = merge
         ? { ...currentFiles, ...(nextScene.files || {}) }
@@ -180,22 +186,29 @@ export default function Whiteboard({
         clearTimeout(releaseRemoteLockRef.current);
       }
 
-      applyingRemoteSceneRef.current = true;
-      api.updateScene({
-        elements: nextElements,
-        files: nextFiles,
-        appState: nextAppState,
-      });
+      try {
+        applyingRemoteSceneRef.current = true;
+        api.updateScene({
+          elements: nextElements,
+          files: nextFiles,
+          appState: nextAppState,
+        });
 
-      if (resetHistory) {
-        api.history.clear();
+        if (resetHistory) {
+          api.history.clear();
+        }
+
+        lastSceneSignatureRef.current = createSceneSignature({
+          elements: nextElements,
+          files: nextFiles,
+          appState: nextAppState,
+        });
+      } catch (err) {
+        console.error("[whiteboard] updateScene failed:", err);
+        applyingRemoteSceneRef.current = false;
+        releaseRemoteLockRef.current = null;
+        return;
       }
-
-      lastSceneSignatureRef.current = createSceneSignature({
-        elements: nextElements,
-        files: nextFiles,
-        appState: nextAppState,
-      });
 
       releaseRemoteLockRef.current = setTimeout(() => {
         applyingRemoteSceneRef.current = false;
@@ -228,10 +241,14 @@ export default function Whiteboard({
         return;
       }
 
-      applyScene(payload.scene || EMPTY_SCENE, {
-        merge: false,
-        resetHistory: true,
-      });
+      try {
+        applyScene(payload.scene || EMPTY_SCENE, {
+          merge: false,
+          resetHistory: true,
+        });
+      } catch (err) {
+        console.error("[whiteboard] failed to load board:", err);
+      }
     };
 
     const onBoardScene = (payload = {}) => {
@@ -241,7 +258,11 @@ export default function Whiteboard({
         !payload.scene
       )
         return;
-      applyScene(payload.scene, { merge: true });
+      try {
+        applyScene(payload.scene, { merge: true });
+      } catch (err) {
+        console.error("[whiteboard] failed to apply remote scene:", err);
+      }
     };
 
     const onBoardCleared = (payload = {}) => {
@@ -252,16 +273,20 @@ export default function Whiteboard({
         return;
       }
 
-      applyScene(
-        {
-          ...EMPTY_SCENE,
-          appState: {
-            ...EMPTY_SCENE.appState,
-            name: title,
+      try {
+        applyScene(
+          {
+            ...EMPTY_SCENE,
+            appState: {
+              ...EMPTY_SCENE.appState,
+              name: title,
+            },
           },
-        },
-        { merge: false, resetHistory: true },
-      );
+          { merge: false, resetHistory: true },
+        );
+      } catch (err) {
+        console.error("[whiteboard] failed to clear board:", err);
+      }
     };
 
     socket.on("load-board", onBoardLoaded);
@@ -334,11 +359,16 @@ export default function Whiteboard({
         style={{
           ...boardShellStyle,
           height: isFullscreen ? "calc(100vh - 24px)" : "calc(100vh - 96px)",
-        }}
-      >
+        }}>
         <div style={toolbarStyle}>
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <strong className="font-pixel" style={{ color: "#000", fontSize: 12, textTransform: "uppercase" }}>
+            <strong
+              className="font-pixel"
+              style={{
+                color: "#000",
+                fontSize: 12,
+                textTransform: "uppercase",
+              }}>
               {title}
             </strong>
             <span style={{ color: "rgba(0,0,0,0.55)", fontSize: 12 }}>
@@ -396,7 +426,14 @@ export default function Whiteboard({
               if (api && pendingSceneRef.current) {
                 const pending = pendingSceneRef.current;
                 pendingSceneRef.current = null;
-                applyScene(pending.scene, pending.options);
+                try {
+                  applyScene(pending.scene, pending.options);
+                } catch (err) {
+                  console.error(
+                    "[whiteboard] failed to apply pending scene:",
+                    err,
+                  );
+                }
               }
             }}
             onChange={handleChange}
