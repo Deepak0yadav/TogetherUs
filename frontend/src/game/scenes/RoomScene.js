@@ -237,6 +237,7 @@ class RoomScene extends Phaser.Scene {
         player: this.myAvatar,
         canWalk: () => this.stateMachine.canWalk(),
         canMoveTo: (gx, gy) => this.canMoveTo(gx, gy),
+        canOccupyWorldPosition: (x, y) => this.canOccupyWorldPosition(x, y),
         speed: PLAYER_MOVE_SPEED,
         onDirectionChange: (direction, isWalking) => this.updatePlayerVisual(direction, isWalking),
       });
@@ -933,6 +934,34 @@ class RoomScene extends Phaser.Scene {
     return !(this.blocked[gy]?.[gx]);
   }
 
+  getAvatarCollisionRadius() {
+    return Math.max(10, Math.floor(this.tileSize * 0.42));
+  }
+
+  canOccupyWorldPosition(worldX, worldY) {
+    if (!Number.isFinite(worldX) || !Number.isFinite(worldY)) return false;
+    if (!this.remoteAvatars || this.remoteAvatars.size === 0) return true;
+
+    const bodyCollisionRadius = this.getAvatarCollisionRadius();
+    const bodyCollisionRadiusSq = bodyCollisionRadius * bodyCollisionRadius;
+
+    for (const avatar of this.remoteAvatars.values()) {
+      if (!avatar) continue;
+
+      const avatarX = Number.isFinite(avatar.targetX) ? avatar.targetX : avatar.x;
+      const avatarY = Number.isFinite(avatar.targetY) ? avatar.targetY : avatar.y;
+      if (!Number.isFinite(avatarX) || !Number.isFinite(avatarY)) continue;
+
+      const dx = worldX - avatarX;
+      const dy = worldY - avatarY;
+      if (dx * dx + dy * dy < bodyCollisionRadiusSq) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   getZoneAt(gx, gy) {
     for (const featureZone of this.featureZones || []) {
       if (!featureZone?.backendZone || !featureZone.tileBounds) continue;
@@ -1144,6 +1173,9 @@ class RoomScene extends Phaser.Scene {
 
     const deltaMs = delta || 16.67;
     const alpha = 1 - Math.exp(-deltaMs / this.remoteLerpTimeMs);
+    const myAvatar = this.myAvatar;
+    const bodyCollisionRadius = this.getAvatarCollisionRadius();
+    const bodyCollisionRadiusSq = bodyCollisionRadius * bodyCollisionRadius;
     this.remoteAvatars.forEach((avatar) => {
       if (typeof avatar.targetX !== 'number' || typeof avatar.targetY !== 'number') return;
 
@@ -1151,6 +1183,16 @@ class RoomScene extends Phaser.Scene {
       const prevY = avatar.y;
       avatar.x += (avatar.targetX - avatar.x) * alpha;
       avatar.y += (avatar.targetY - avatar.y) * alpha;
+
+      if (myAvatar) {
+        const dx = avatar.x - myAvatar.x;
+        const dy = avatar.y - myAvatar.y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < bodyCollisionRadiusSq) {
+          avatar.x = prevX;
+          avatar.y = prevY;
+        }
+      }
 
       const movedDistance = Phaser.Math.Distance.Between(prevX, prevY, avatar.x, avatar.y);
       const remainingDistance = Phaser.Math.Distance.Between(avatar.x, avatar.y, avatar.targetX, avatar.targetY);
@@ -1214,8 +1256,15 @@ class RoomScene extends Phaser.Scene {
     let targetX = payload.x;
     let targetY = payload.y;
     if (this.myAvatar) {
-      const overlap = Math.abs(targetX - this.myAvatar.x) < 1 && Math.abs(targetY - this.myAvatar.y) < 1;
-      if (overlap) {
+      const dx = targetX - this.myAvatar.x;
+      const dy = targetY - this.myAvatar.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const minDistance = this.getAvatarCollisionRadius();
+      if (dist > 0.0001 && dist < minDistance) {
+        const scale = minDistance / dist;
+        targetX = this.myAvatar.x + dx * scale;
+        targetY = this.myAvatar.y + dy * scale;
+      } else if (dist <= 0.0001) {
         const offset = this.getRemoteOverlapOffset(avatarId);
         targetX += offset.x;
         targetY += offset.y;

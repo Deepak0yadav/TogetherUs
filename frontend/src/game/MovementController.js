@@ -14,15 +14,17 @@ const DIRECTIONS = ['left', 'right', 'up', 'down'];
  * @param {Phaser.GameObjects.Container} options.player
  * @param {() => boolean} options.canWalk
  * @param {(gx: number, gy: number) => boolean} options.canMoveTo
+ * @param {(x: number, y: number) => boolean} [options.canOccupyWorldPosition]
  * @param {number} [options.speed=120]
  * @param {(direction: string, isWalking: boolean) => void} [options.onDirectionChange]
  */
 export class MovementController {
-  constructor(scene, { player, canWalk, canMoveTo, speed = 120, onDirectionChange = null }) {
+  constructor(scene, { player, canWalk, canMoveTo, canOccupyWorldPosition = null, speed = 120, onDirectionChange = null }) {
     this.scene = scene;
     this.player = player;
     this.canWalk = canWalk;
     this.canMoveTo = canMoveTo;
+    this.canOccupyWorldPosition = canOccupyWorldPosition;
     this.speed = speed;
     this.onDirectionChange = onDirectionChange;
 
@@ -134,9 +136,15 @@ export class MovementController {
       return this.canMoveTo(gx, gy) && gx >= 0 && gx < mapWidth && gy >= 0 && gy < mapHeight;
     };
 
+    const worldPassable = (px, py) => {
+      if (!this.canOccupyWorldPosition) return true;
+      return this.canOccupyWorldPosition(px, py);
+    };
+
     const targetOk =
       tilePassable(newX - hw, newY) &&
-      tilePassable(newX + hw, newY);
+      tilePassable(newX + hw, newY) &&
+      worldPassable(newX, newY);
 
     let outX = x;
     let outY = y;
@@ -146,10 +154,12 @@ export class MovementController {
     } else {
       const slideXOk =
         tilePassable(newX - hw, y) &&
-        tilePassable(newX + hw, y);
+        tilePassable(newX + hw, y) &&
+        worldPassable(newX, y);
       const slideYOk =
         tilePassable(x - hw, newY) &&
-        tilePassable(x + hw, newY);
+        tilePassable(x + hw, newY) &&
+        worldPassable(x, newY);
       if (slideXOk) outX = Phaser.Math.Clamp(newX, 0, mapWidth * tileSize - 1);
       if (slideYOk) outY = Phaser.Math.Clamp(newY, 0, mapHeight * tileSize - 1);
     }
