@@ -28,10 +28,16 @@ export default function Login() {
   const location = useLocation();
 
   async function finishLogin() {
-    const pendingInviteCode = sessionStorage.getItem(PENDING_INVITE_KEY);
+    let pendingInviteCode = null;
+    try {
+      pendingInviteCode = sessionStorage.getItem(PENDING_INVITE_KEY);
+    } catch {}
+
     if (pendingInviteCode) {
       await joinCouple(pendingInviteCode);
-      sessionStorage.removeItem(PENDING_INVITE_KEY);
+      try {
+        sessionStorage.removeItem(PENDING_INVITE_KEY);
+      } catch {}
       navigate("/home");
       return;
     }

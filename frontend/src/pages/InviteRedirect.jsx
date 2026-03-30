@@ -9,6 +9,7 @@ export default function InviteRedirect() {
   const { inviteCode } = useParams();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -17,11 +18,14 @@ export default function InviteRedirect() {
       return;
     }
 
-    if (!user) {
+    if (!user || !token) {
       try {
         sessionStorage.setItem(PENDING_INVITE_KEY, inviteCode);
       } catch {}
-      navigate("/login", { replace: true, state: { from: "/home" } });
+      navigate("/login", {
+        replace: true,
+        state: { from: `/invite/${inviteCode}` },
+      });
       return;
     }
 
@@ -46,7 +50,7 @@ export default function InviteRedirect() {
     return () => {
       cancelled = true;
     };
-  }, [inviteCode, navigate, user]);
+  }, [inviteCode, navigate, token, user]);
 
   return (
     <div
