@@ -1,5 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
-import useWebRTC, { GARDEN_EVENTS } from '../hooks/useWebRTC';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  X,
+  Minimize2,
+  Maximize2,
+  Move,
+} from 'lucide-react';
+import useWebRTC, { WEBRTC_EVENTS } from '../hooks/useWebRTC';
+
+const PIP_POSITIONS = [
+  { bottom: 90, right: 20 },
+  { bottom: 90, left: 20 },
+  { top: 80, right: 20 },
+  { top: 80, left: 20 },
+];
 
 function GardenVideoCall({
   socket,
@@ -37,7 +54,7 @@ function GardenVideoCall({
   } = useWebRTC({
     socket,
     roomId,
-    events: GARDEN_EVENTS,
+    events: WEBRTC_EVENTS,
     initialMicOn: true,
     initialCamOn: globalCamOn,
     onStreamReady,
@@ -56,7 +73,7 @@ function GardenVideoCall({
     if (callStartTime === null) {
       setCallStartTime(Date.now());
     }
-  }, [connected, callStartTime]);
+  }, [connected]);
 
   useEffect(() => {
     if (!callStartTime) return;
@@ -122,9 +139,63 @@ function GardenVideoCall({
     return () => onControlsReady?.(null);
   }, [onControlsReady, setCamEnabled, setMicEnabled, toggleCam, toggleMic]);
 
+  const [fullscreen, setFullscreen] = useState(false);
+  const [pipPos, setPipPos] = useState(0);
+  const [showControls, setShowControls] = useState(true);
+  const [controlsVis, setControlsVis] = useState(true);
+
   function handleClose() {
     hangup();
     onClose?.();
+  }
+
+  const cyclePipPos = useCallback(() => {
+    setPipPos((current) => (current + 1) % PIP_POSITIONS.length);
+  }, []);
+
+  const renderActionButtons = () => (
+    <>
+      <ActionButton active={globalMicOn} onClick={toggleMic}>
+        {globalMicOn ? <Mic size={14} /> : <MicOff size={14} />}
+        {globalMicOn ? 'Mic On' : 'Mic Off'}
+      </ActionButton>
+      <ActionButton active={camOn} onClick={toggleCam}>
+        {camOn ? <Video size={14} /> : <VideoOff size={14} />}
+        {camOn ? 'Cam On' : 'Cam Off'}
+      </ActionButton>
+    </>
+  );
+
+  const pip = PIP_POSITIONS[pipPos];
+
+  if (fullscreen) {
+    return (
+      <div style={{ position: 'fixed', inset: 0, background: '#020617', zIndex: 999 }}>
+        <video ref={remoteVideoRef} autoPlay playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+
+        {!connected && (
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.5)' }}>
+            <span style={{ color: '#9ca3af', fontSize: 16 }}>
+              Waiting for {partnerName}...
+            </span>
+          </div>
+        )}
+
+        {connected && !remoteCamOn && (
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.5)' }}>
+            <span style={{ color: '#9ca3af', fontSize: 14 }}>Camera off</span>
+          </div>
+        )}
+
+        {connected && !remoteMicOn && (
+          <div style={{ position: 'absolute', top: 14, left: 14, background: 'rgba(239, 68, 68, 0.9)', color: '#fff', padding: '6px 10px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>Muted</div>
+        )}
+
+        <button onClick={() => setFullscreen(false)} style={{ position: 'absolute', top: 16, right: 16, background: 'rgba(0,0,0,0.7)', border: '1px solid rgba(248, 113, 113, 0.6)', color: '#fda4af', borderRadius: 999, padding: '8px 12px', fontSize: 20, cursor: 'pointer', zIndex: 10 }} title="Exit fullscreen">
+          <X size={20} />
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -134,65 +205,9 @@ function GardenVideoCall({
             0% { opacity: 0; transform: translateY(20px) scale(0.985); }
             100% { opacity: 1; transform: translateY(0) scale(1); }
           }
-          @keyframes gardenOrbDrift {
-            0%, 100% { transform: translateY(0) scale(1); }
-            50% { transform: translateY(-18px) scale(1.06); }
-          }
-          @keyframes gardenRingPulse {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.16); }
-            50% { box-shadow: 0 0 0 9px rgba(34, 197, 94, 0.02); }
-          }
-          @keyframes gardenTimerDot {
-            0%, 100% { opacity: 0.8; transform: scale(1); }
-            50% { opacity: 1; transform: scale(1.2); }
-          }
-          @keyframes gardenControlSlideIn {
-            0% { opacity: 0; transform: translateY(12px); }
-            100% { opacity: 1; transform: translateY(0); }
-          }
-          @keyframes gardenHeaderGlow {
-            0%, 100% { text-shadow: 0 0 18px rgba(34, 197, 94, 0.14); }
-            50% { text-shadow: 0 0 28px rgba(34, 197, 94, 0.24); }
-          }
-          @keyframes keyboardHintFade {
-            0% { opacity: 0; transform: translateX(-50%) translateY(4px); }
-            100% { opacity: 1; transform: translateX(-50%) translateY(0); }
-          }
-          @keyframes videoPulseGlow {
-            0%, 100% { box-shadow: 0 10px 26px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
-            50% { box-shadow: 0 10px 40px rgba(34, 197, 94, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
-          }
-          @keyframes shimmer {
-            0% { background-position: -1000px 0; }
-            100% { background-position: 1000px 0; }
-          }
           @keyframes fadeInScale {
             0% { opacity: 0; transform: scale(0.92); }
             100% { opacity: 1; transform: scale(1); }
-          }
-          @keyframes cardFloat {
-            0%, 100% { transform: translateY(0px); }
-            50% { transform: translateY(-2px); }
-          }
-          @keyframes buttonBounce {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(0.98); }
-          }
-          kbd {
-            background: linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(34, 197, 94, 0.1));
-            border: 1px solid rgba(34, 197, 94, 0.4);
-            border-radius: 4px;
-            padding: 2px 6px;
-            font-family: monospace;
-            font-size: 10px;
-            color: #86efac;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-          }
-          @media (max-width: 768px) {
-            @keyframes gardenCallPanelIn {
-              0% { opacity: 0; transform: translateY(10px) scale(0.95); }
-              100% { opacity: 1; transform: translateY(0) scale(1); }
-            }
           }`}
       </style>
       <div style={styles.overlay}>
@@ -200,168 +215,68 @@ function GardenVideoCall({
         <div style={styles.ambientOrbRight} />
         <div style={styles.grainLayer} />
         <div style={{...styles.panel, ...(partnerFocusMode ? styles.panelFullscreen : {})}} role="dialog" aria-label="Video call" aria-modal="true">
-        <div style={{...styles.header, ...(partnerFocusMode ? {display: 'none'} : {})}}>
-          <div style={styles.headerContent}>
-            <div style={styles.eyebrow}>🌿 Garden area</div>
-            <h2 style={styles.title}>Video call</h2>
-            <p style={styles.subtitle}>Dedicated channel for private video moments</p>
-          </div>
-          <div style={styles.headerRight}>
-            <div style={styles.headerRightTop}>
-              <StatusChip
-                active={connected}
-                label={connected ? '● Connected' : '⏳ Waiting for partner to connect...'}
-              />
-              <button 
-                onClick={handleClose} 
-                style={styles.closeButton}
-                aria-label="Close video call (ESC)"
-                title="Close video call (ESC)"
-              >
-                ✕
-              </button>
+          <div style={{...styles.header, ...(partnerFocusMode ? {display: 'none'} : {})}}>
+            <div style={styles.headerContent}>
+              <div style={styles.eyebrow}>🌿 Garden area</div>
+              <h2 style={styles.title}>Video call</h2>
+              <p style={styles.subtitle}>Dedicated channel for private video moments</p>
             </div>
-            {connected && (
-              <div style={styles.callTimer}>
-                <span style={styles.timerDot} />
-                <span style={{fontSize: 12, fontWeight: 600, letterSpacing: 0.3}}>Duration</span>
-                <span style={{fontWeight: 700, letterSpacing: 0.5}}>{callDuration}</span>
+            <div style={styles.headerRight}>
+              <div style={styles.headerRightTop}>
+                <StatusChip
+                  active={connected}
+                  label={connected ? '● Connected' : '⏳ Waiting for partner to connect...'}
+                />
+                <button 
+                  onClick={handleClose} 
+                  style={styles.closeButton}
+                  aria-label="Close video call (ESC)"
+                  title="Close video call (ESC)"
+                >
+                  ✕
+                </button>
               </div>
-            )}
-          </div>
-        </div>
-
-        {error && <div style={{...styles.errorBanner, ...(partnerFocusMode ? {display: 'none'} : {})}} role="alert">{error}</div>}
-
-        {showKeyboardHints && !partnerFocusMode && (
-          <div style={styles.keyboardHints}>
-            <div style={styles.hintsTitle}>Keyboard Shortcuts</div>
-            <div style={styles.hintsList}>
-              <div style={styles.hint}><kbd>Ctrl + M</kbd> Toggle Microphone</div>
-              <div style={styles.hint}><kbd>Ctrl + C</kbd> Toggle Camera</div>
-              <div style={styles.hint}><kbd>ESC</kbd> Close Call</div>
-              <div style={styles.hint}><kbd>Ctrl + ?</kbd> Toggle Help</div>
             </div>
           </div>
-        )}
 
-        {partnerFocusMode ? (
-          <div style={{...styles.stage, ...styles.stageFullscreen}}>
-            <div style={styles.stageGlow} />
-            <button
-              onClick={() => setPartnerFocusMode(false)}
-              style={styles.fullscreenCloseButton}
-              aria-label="Exit fullscreen"
-              title="Exit fullscreen (ESC)"
-            >
-              ✕
-            </button>
-            <VideoCard
-              videoRef={remoteVideoRef}
-              label={partnerName}
-              waiting={!connected}
-              cameraOn={remoteCamOn}
-              muted={!remoteMicOn}
-              waitingText={`Waiting for ${partnerName} to join...`}
-              accent='rgba(74, 222, 128, 0.35)'
-              cardStyle={styles.heroCard}
-              onExpand={() => setPartnerFocusMode(false)}
-              ariaLabel={`${partnerName}'s video feed`}
-            />
-            <div style={styles.localPreviewWrap}>
-              <VideoCard
-                videoRef={localVideoRef}
-                label={`${myName} (you)`}
-                cameraOn={camOn}
-                muted={!micOn}
-                waiting={false}
-                waitingText='Start your camera to preview yourself here.'
-                accent='rgba(56, 189, 248, 0.45)'
-                mutedVideo
-                cardStyle={styles.localPreviewCard}
-                compact
-                onExpand={() => setPartnerFocusMode(false)}
-                ariaLabel="Your video feed"
-              />
+          {!connected && (
+            <div style={styles.placeholder}>
+              <span style={{ fontSize: 24 }}>Connecting...</span>
+              <span style={styles.placeholderText}>Waiting for {partnerName}...</span>
             </div>
-            <div style={styles.focusPill} aria-live="polite">
-              {partnerName}'s view
-            </div>
-          </div>
-        ) : (
-          <div style={styles.videoGrid}>
-            <div style={styles.videoGridItem}>
+          )}
+
+          {connected && (
+            <div style={styles.videoGrid}>
               <VideoCard
                 videoRef={remoteVideoRef}
                 label={partnerName}
                 waiting={!connected}
                 cameraOn={remoteCamOn}
                 muted={!remoteMicOn}
-                waitingText={`Waiting for ${partnerName} to join...`}
-                accent='rgba(74, 222, 128, 0.35)'
+                waitingText={`Waiting for ${partnerName}...`}
+                accent="rgba(34, 197, 94, 0.4)"
                 onExpand={() => setPartnerFocusMode(true)}
-                ariaLabel={`${partnerName}'s video feed`}
+                ariaLabel={`${partnerName}'s video`}
               />
-            </div>
-            <div style={styles.videoGridItem}>
               <VideoCard
                 videoRef={localVideoRef}
                 label={`${myName} (you)`}
-                cameraOn={camOn}
-                muted={!micOn}
                 waiting={false}
-                waitingText='Start your camera to preview yourself here.'
-                accent='rgba(56, 189, 248, 0.35)'
-                mutedVideo
-                ariaLabel="Your video feed"
+                cameraOn={camOn}
+                muted={false}
+                waitingText="Camera is off"
+                accent="rgba(56, 189, 248, 0.4)"
+                mutedVideo={true}
+                cardStyle={styles.localPreviewCard}
               />
             </div>
-          </div>
-        )}
+          )}
 
-        <div style={{...styles.controlsDivider, ...(partnerFocusMode ? {display: 'none'} : {})}} />
-        <div style={{...styles.controlsContainer, ...(partnerFocusMode ? {position: 'fixed', bottom: 28, left: '50%', transform: 'translateX(-50%)', background: 'rgba(5, 18, 29, 0.92)', backdropFilter: 'blur(16px)', padding: '12px 20px', borderRadius: 999, zIndex: 10, maxHeight: 'none', paddingBottom: 12, display: 'flex'} : {})}}>
-          <div style={styles.controlsCenter}>
-            <ActionButton 
-              active={micOn} 
-              onClick={toggleMic} 
-              title={micOn ? 'Mute (Ctrl+M)' : 'Unmute (Ctrl+M)'} 
-              size='large'
-              aria-label={micOn ? 'Mute microphone (Ctrl+M)' : 'Unmute microphone (Ctrl+M)'}
-              keyboardHint="Ctrl+M"
-            >
-              {micOn ? '🎤' : '🔇'}
-            </ActionButton>
-            <ActionButton 
-              active={camOn} 
-              onClick={toggleCam} 
-              title={camOn ? 'Turn Off Camera (Ctrl+C)' : 'Turn On Camera (Ctrl+C)'} 
-              size='large'
-              aria-label={camOn ? 'Turn off camera (Ctrl+C)' : 'Turn on camera (Ctrl+C)'}
-              keyboardHint="Ctrl+C"
-            >
-              {camOn ? '📹' : '🚫'}
-            </ActionButton>
-            <ActionButton 
-              danger 
-              onClick={handleClose} 
-              title='End Call (ESC)' 
-              size='large'
-              aria-label="End call (ESC)"
-              keyboardHint="ESC"
-            >
-              ☎️
-            </ActionButton>
-            <button
-              onClick={() => setShowKeyboardHints(!showKeyboardHints)}
-              style={styles.helpButton}
-              title="Show keyboard shortcuts (Ctrl+?)"
-              aria-label="Show keyboard shortcuts"
-            >
-              ?
-            </button>
+          <div style={styles.controls}>
+            {renderActionButtons()}
+            <ActionButton danger onClick={handleClose}><X size={14} /></ActionButton>
           </div>
-        </div>
         </div>
       </div>
     </>

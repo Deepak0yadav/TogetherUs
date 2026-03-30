@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
+import { Mic, MicOff, Video, VideoOff, X } from 'lucide-react';
 import useWebRTC, { WEBRTC_EVENTS } from '../hooks/useWebRTC';
 
 const overlayStyle = {
@@ -143,15 +144,21 @@ function ProximityVideo({
           ...smallBtn,
           background: micOn ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.2)',
           color: micOn ? '#e8e8f0' : '#f87171',
-        }}>{micOn ? 'Mic' : 'Mute'}</button>
-        <button onClick={toggleCam} style={{
+        }} title={micOn ? 'Mute mic' : 'Unmute mic'}>
+          {micOn ? <Mic size={16} /> : <MicOff size={16} />}
+        </button>
+        <button onClick={onToggleCam} style={{
           ...smallBtn,
           background: camOn ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.2)',
           color: camOn ? '#e8e8f0' : '#f87171',
-        }}>{camOn ? 'Cam' : 'Off'}</button>
+        }} title={camOn ? 'Turn camera off' : 'Turn camera on'}>
+          {camOn ? <Video size={16} /> : <VideoOff size={16} />}
+        </button>
         <button onClick={handleClose} style={{
           ...smallBtn, background: 'rgba(239,68,68,0.2)', color: '#f87171',
-        }}>End</button>
+        }} title="End call">
+          <X size={16} />
+        </button>
       </div>
     </div>
   );

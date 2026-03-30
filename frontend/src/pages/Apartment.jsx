@@ -1094,9 +1094,37 @@ export default function Apartment() {
   return (
     <div
       className={`w-screen h-screen relative overflow-hidden ${
-        isFullscreenActive ? "bg-ink" : "bg-sky"
+        isFullscreenActive ? "bg-ink" : "bg-[#5cb8ff]"
       }`}
     >
+      {!isFullscreenActive && (
+        <>
+          <div
+            className="absolute inset-0 pointer-events-none opacity-60 animate-cloud-drift"
+            style={{
+              zIndex: 0,
+              backgroundSize: "520px 260px",
+              backgroundRepeat: "repeat",
+              imageRendering: "pixelated",
+              backgroundImage:
+                "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='128' shape-rendering='crispEdges'%3E%3Cg fill='%23ffffff'%3E%3Crect x='18' y='26' width='12' height='6'/%3E%3Crect x='12' y='32' width='24' height='6'/%3E%3Crect x='6' y='38' width='36' height='6'/%3E%3Crect x='0' y='44' width='48' height='6'/%3E%3Crect x='6' y='50' width='36' height='6'/%3E%3Crect x='12' y='56' width='24' height='6'/%3E%3Crect x='18' y='62' width='12' height='6'/%3E%3Crect x='106' y='14' width='12' height='6'/%3E%3Crect x='100' y='20' width='24' height='6'/%3E%3Crect x='94' y='26' width='36' height='6'/%3E%3Crect x='88' y='32' width='48' height='6'/%3E%3Crect x='94' y='38' width='36' height='6'/%3E%3Crect x='100' y='44' width='24' height='6'/%3E%3Crect x='106' y='50' width='12' height='6'/%3E%3Crect x='188' y='44' width='12' height='6'/%3E%3Crect x='182' y='50' width='24' height='6'/%3E%3Crect x='176' y='56' width='36' height='6'/%3E%3Crect x='170' y='62' width='48' height='6'/%3E%3Crect x='176' y='68' width='36' height='6'/%3E%3Crect x='182' y='74' width='24' height='6'/%3E%3Crect x='188' y='80' width='12' height='6'/%3E%3C/g%3E%3C/svg%3E\")",
+            }}
+          />
+          <div
+            className="absolute inset-0 pointer-events-none opacity-45 animate-cloud-drift-reverse"
+            style={{
+              zIndex: 0,
+              backgroundSize: "620px 310px",
+              backgroundRepeat: "repeat",
+              backgroundPosition: "0 18px",
+              imageRendering: "pixelated",
+              backgroundImage:
+                "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='160' shape-rendering='crispEdges'%3E%3Cg fill='%23dff0ff'%3E%3Crect x='26' y='84' width='14' height='7'/%3E%3Crect x='19' y='91' width='28' height='7'/%3E%3Crect x='12' y='98' width='42' height='7'/%3E%3Crect x='5' y='105' width='56' height='7'/%3E%3Crect x='12' y='112' width='42' height='7'/%3E%3Crect x='19' y='119' width='28' height='7'/%3E%3Crect x='26' y='126' width='14' height='7'/%3E%3Crect x='148' y='28' width='14' height='7'/%3E%3Crect x='141' y='35' width='28' height='7'/%3E%3Crect x='134' y='42' width='42' height='7'/%3E%3Crect x='127' y='49' width='56' height='7'/%3E%3Crect x='134' y='56' width='42' height='7'/%3E%3Crect x='141' y='63' width='28' height='7'/%3E%3Crect x='148' y='70' width='14' height='7'/%3E%3Crect x='248' y='102' width='14' height='7'/%3E%3Crect x='241' y='109' width='28' height='7'/%3E%3Crect x='234' y='116' width='42' height='7'/%3E%3Crect x='227' y='123' width='56' height='7'/%3E%3Crect x='234' y='130' width='42' height='7'/%3E%3Crect x='241' y='137' width='28' height='7'/%3E%3Crect x='248' y='144' width='14' height='7'/%3E%3C/g%3E%3C/svg%3E\")",
+            }}
+          />
+        </>
+      )}
+
       {/* Gather-style HUD (top bar + bottom toolbar) */}
       <GameHUD
         spaceCode={spaceCode}
@@ -1115,6 +1143,7 @@ export default function Apartment() {
         chatOpen={chatOpen}
         onToggleChat={toggleChat}
         unreadCount={unreadCount}
+        hideBottomToolbar={activeFeature?.feature === "garden-call"}
       />
 
       {/* Copy feedback toast */}
