@@ -1,11 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
-import pkg from 'jsonwebtoken';
-
-const { verify } = pkg;
-
-const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'togetheros-secret';
+import { requireAuth } from '../auth/auth-middleware.js';
 
 const router = Router();
 
@@ -28,24 +24,6 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
   secure: true,
 });
-
-function requireAuth(req, res, next) {
-  if (req.user) return next();
-
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Not authenticated' });
-  }
-
-  const token = authHeader.split(' ')[1];
-  try {
-    const decoded = verify(token, JWT_SECRET);
-    req.user = { id: decoded.userId };
-    next();
-  } catch (_err) {
-    return res.status(401).json({ error: 'Invalid token' });
-  }
-}
 
 router.post('/upload-pdf', requireAuth, upload.single('file'), async (req, res) => {
   try {

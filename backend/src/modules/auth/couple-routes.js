@@ -2,13 +2,9 @@ import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { query, pool } from '../../db/client.js';
 import { getIO } from '../../socket.js';
+import { requireAuth } from './auth-middleware.js';
 
 const router = Router();
-
-import pkg from 'jsonwebtoken';
-const { verify } = pkg;
-
-const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'togetheros-secret';
 const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
 
 function resolveFrontendUrl(req) {
@@ -23,38 +19,6 @@ function resolveFrontendUrl(req) {
     return envFrontendUrl.replace(/\/$/, '');
   }
   return DEFAULT_FRONTEND_URL;
-}
-
-function requireAuth(req, res, next) {
-  async function ensureUserExistsAndContinue() {
-    try {
-      const { rows } = await query('SELECT id FROM users WHERE id = $1', [req.user.id]);
-      if (!rows.length) {
-        return res.status(401).json({ error: 'User session is stale. Please log in again.' });
-      }
-      return next();
-    } catch (e) {
-      return res.status(500).json({ error: 'Failed to validate user session' });
-    }
-  }
-
-  if (req.user) {
-    return ensureUserExistsAndContinue();
-  }
-
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Not authenticated' });
-  }
-
-  const token = authHeader.split(' ')[1];
-  try {
-    const decoded = verify(token, JWT_SECRET);
-    req.user = { id: decoded.userId };
-    return ensureUserExistsAndContinue();
-  } catch (e) {
-    return res.status(401).json({ error: 'Invalid token' });
-  }
 }
 
 router.use(requireAuth);

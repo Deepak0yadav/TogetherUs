@@ -1,17 +1,53 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { changePassword, leaveCouple, logoutAllDevices } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import { PixelButton, PixelPanel } from './PixelUIComponents';
 
 export default function SettingsPanel({ open, onClose, character, onCharacterChange }) {
   const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
+  const setAuth = useAuthStore((s) => s.setAuth);
+  const updateUser = useAuthStore((s) => s.updateUser);
   const logout = useAuthStore((s) => s.logout);
+  const [username, setUsername] = useState(user?.name || user?.email?.split('@')[0] || '');
   const [gender, setGender] = useState(character?.gender || 'male');
   const [saved, setSaved] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [securityMessage, setSecurityMessage] = useState('');
+  const [securityError, setSecurityError] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+
+  useEffect(() => {
+    setUsername(user?.name || user?.email?.split('@')[0] || '');
+  }, [user?.name, user?.email]);
+
+  useEffect(() => {
+    setGender(character?.gender || 'male');
+  }, [character?.gender]);
+
+  useEffect(() => {
+    if (!open) {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setSecurityMessage('');
+      setSecurityError('');
+      setChangingPassword(false);
+      setLoggingOutAll(false);
+    }
+  }, [open]);
 
   function handleSave() {
+    const trimmedName = username.trim() || user?.email?.split('@')[0] || 'Adventurer';
     const c = { gender, palette: character?.palette || 'amber' };
+
+    updateUser({ name: trimmedName });
     localStorage.setItem('togetheros-character', JSON.stringify(c));
     onCharacterChange?.(c);
+    setUsername(trimmedName);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -24,6 +60,49 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
       console.warn('[auth] leave room on sign out failed', error?.message || error);
     } finally {
       logout();
+    }
+  }
+
+  async function handleChangePassword() {
+    setSecurityError('');
+    setSecurityMessage('');
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setSecurityError('Fill in all password fields.');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setSecurityError('New passwords do not match.');
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      const data = await changePassword(currentPassword, newPassword);
+      setAuth(data.user, data.token || token);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setSecurityMessage('Password updated.');
+    } catch (error) {
+      setSecurityError(error?.message || 'Failed to change password.');
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  async function handleLogoutAllDevices() {
+    setSecurityError('');
+    setSecurityMessage('');
+    setLoggingOutAll(true);
+    try {
+      await logoutAllDevices();
+      onClose?.();
+      logout();
+    } catch (error) {
+      setSecurityError(error?.message || 'Failed to log out all devices.');
+      setLoggingOutAll(false);
     }
   }
 
@@ -66,11 +145,46 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
           </div>
         </div>
 
-        {/* Character */}
+        {/* Profile Settings */}
         <div className="mb-5">
-          <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">Character</label>
+          <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">Profile Settings</label>
           <div className="bg-sky/10 border-4 border-ink p-4">
-            <div className="flex gap-3 mb-3">
+            <div className="mb-4">
+              <label className="font-pixel text-[8px] text-action block mb-2">Username</label>
+              <input
+                type="text"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="Adventurer"
+                maxLength={24}
+                className="w-full border-4 border-ink bg-cloud px-3 py-3 text-sm font-sans text-ink focus:outline-none"
+              />
+            </div>
+
+            <div className="mb-4 border-4 border-ink bg-cloud p-4">
+              <div className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest mb-3">Avatar Preview</div>
+              <div className="flex items-center gap-4">
+                <div
+                  className="w-20 h-20 border-4 border-ink bg-cloud flex items-center justify-center shrink-0"
+                >
+                  <img
+                    src={gender === 'male' ? '/boy_character.png' : '/girl_character.png'}
+                    alt="Avatar preview"
+                    className="max-w-[56px] max-h-[56px] object-contain pixelated"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-pixel text-[10px] text-ink uppercase mb-2 truncate">
+                    {username.trim() || 'ADVENTURER'}
+                  </div>
+                  <div className="font-sans text-xs text-ink/60 mb-2">
+                    {gender === 'male' ? 'Guy avatar' : 'Girl avatar'} synced with your room character
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-3 mb-4">
               {[['male', 'Guy'], ['female', 'Girl']].map(([g, label]) => (
                 <button
                   key={g}
@@ -85,32 +199,74 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
                 </button>
               ))}
             </div>
+
             <PixelButton
               onClick={handleSave}
               variant={saved ? 'action' : 'primary'}
               className="w-full text-[10px]"
             >
-              {saved ? 'Saved! Reload to apply' : 'Save Character'}
+              {saved ? 'Profile Updated!' : 'Update Profile'}
             </PixelButton>
           </div>
         </div>
 
-        {/* How to Use */}
+        {/* Security */}
         <div className="mb-5">
-          <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">How to Use</label>
+          <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">Security</label>
           <div className="bg-sky/10 border-4 border-ink p-4">
-            {[
-              ['Movie Zone', 'Walk to the sofa area to watch NetMirror / JioHotstar / YouTube together.'],
-              ['Music Zone', 'Step into the music corner to play and sync songs with your partner.'],
-              ['Study Zone', 'Enter the study desk for Pomodoro timer, whiteboard, or PDF viewer.'],
-              ['Game Zone', 'Head to the arcade area to play mini-games together.'],
-              ['Video Call', 'Use the bottom video button or sit in the garden for a face-to-face call.'],
-            ].map(([title, desc]) => (
-              <div key={title} className="mb-3">
-                <div className="font-pixel text-[8px] text-action mb-1">{title}</div>
-                <div className="font-sans text-ink/60 text-xs leading-relaxed">{desc}</div>
+            <div className="font-pixel text-[8px] text-action block mb-2">Change Password</div>
+            <div className="grid gap-3 mb-4">
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                placeholder="Current password"
+                className="w-full border-4 border-ink bg-cloud px-3 py-3 text-sm font-sans text-ink focus:outline-none"
+              />
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                placeholder="New password"
+                className="w-full border-4 border-ink bg-cloud px-3 py-3 text-sm font-sans text-ink focus:outline-none"
+              />
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                placeholder="Confirm new password"
+                className="w-full border-4 border-ink bg-cloud px-3 py-3 text-sm font-sans text-ink focus:outline-none"
+              />
+            </div>
+
+            {(securityMessage || securityError) && (
+              <div
+                className={`mb-4 border-4 border-ink px-3 py-3 font-pixel text-[8px] uppercase ${
+                  securityError ? 'bg-alert/15 text-alert' : 'bg-grass/20 text-ink'
+                }`}
+              >
+                {securityError || securityMessage}
               </div>
-            ))}
+            )}
+
+            <div className="grid gap-3">
+              <PixelButton
+                onClick={handleChangePassword}
+                variant="primary"
+                className="w-full text-[10px]"
+                disabled={changingPassword}
+              >
+                {changingPassword ? 'Updating...' : 'Change Password'}
+              </PixelButton>
+              <PixelButton
+                onClick={handleLogoutAllDevices}
+                variant="danger"
+                className="w-full text-[10px]"
+                disabled={loggingOutAll}
+              >
+                {loggingOutAll ? 'Logging Out...' : 'Log Out All Devices'}
+              </PixelButton>
+            </div>
           </div>
         </div>
 
@@ -119,7 +275,7 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
           <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">Shortcuts</label>
           <div className="bg-sky/10 border-4 border-ink p-4">
             {[
-              ['Move', 'Arrow keys / WASD'],
+              ['Move', 'Arrow keys'],
               ['Chat', 'Enter'],
               ['Fullscreen', 'F11'],
             ].map(([action, key], i, arr) => (

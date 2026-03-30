@@ -36,6 +36,7 @@ function GameComponent({
   layoutJson,
   socket,
   character,
+  controlsLocked,
   onFeatureZoneChange,
 }) {
   const gameRef = useRef(null);
@@ -74,6 +75,7 @@ function GameComponent({
           };
           // Store character in registry so the scene can always read it, even if init(data) fires before postBoot
           gameInstance.registry.set("character", sceneData.character);
+          gameInstance.registry.set("controlsLocked", sceneData.controlsLocked);
           gameInstance.scene.add("RoomScene", RoomScene, false);
           let started = false;
           const startScene = (positions = {}) => {
@@ -292,6 +294,24 @@ function GameComponent({
     };
   }, [roomId, user?.id, socket, character, onFeatureZoneChange]);
 
+  useEffect(() => {
+    const game = gameRef.current;
+    if (!game) return;
+
+    game.registry.set("controlsLocked", Boolean(controlsLocked));
+
+    let roomScene = null;
+    try {
+      roomScene = game.scene.getScene("RoomScene");
+    } catch {
+      roomScene = null;
+    }
+
+    if (roomScene?.scene?.isActive?.()) {
+      roomScene.events.emit("controls:lock-changed", Boolean(controlsLocked));
+    }
+  }, [controlsLocked]);
+
   return (
     <>
       <div
@@ -334,6 +354,7 @@ const Game = React.memo(GameComponent, (prevProps, nextProps) => {
     prevProps.socket === nextProps.socket &&
     prevProps.character?.gender === nextProps.character?.gender &&
     prevProps.character?.palette === nextProps.character?.palette &&
+    prevProps.controlsLocked === nextProps.controlsLocked &&
     prevProps.layoutJson === nextProps.layoutJson
   );
 });

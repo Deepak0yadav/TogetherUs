@@ -1,31 +1,8 @@
 import { Router } from 'express';
 import * as roomService from './service.js';
+import { requireAuth } from '../auth/auth-middleware.js';
 
 const router = Router();
-
-import pkg from 'jsonwebtoken';
-const { verify } = pkg;
-
-const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'togetheros-secret';
-
-function requireAuth(req, res, next) {
-  // If session has it (e.g. from Google OAuth) it's valid too
-  if (req.user) return next();
-
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Not authenticated' });
-  }
-
-  const token = authHeader.split(' ')[1];
-  try {
-    const decoded = verify(token, JWT_SECRET);
-    req.user = { id: decoded.userId };
-    next();
-  } catch (e) {
-    return res.status(401).json({ error: 'Invalid token' });
-  }
-}
 
 router.use(requireAuth);
 

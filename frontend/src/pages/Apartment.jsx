@@ -232,7 +232,7 @@ export default function Apartment() {
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
   const dismissedZoneFeatureRef = useRef(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
-  const [leaveRoomNotice, setLeaveRoomNotice] = useState(null);
+  const [roomPresenceNotice, setRoomPresenceNotice] = useState(null);
   const previousLivePartnerRef = useRef(null);
 
   // UI state from context (prevents Game re-renders when UI toggles)
@@ -277,6 +277,27 @@ export default function Apartment() {
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
   const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
+  const controlsLocked =
+    tutorialOpen ||
+    chatOpen ||
+    emojiOpen ||
+    screenShareOpen ||
+    whiteboardOpen ||
+    aiOpen ||
+    musicOpen ||
+    settingsOpen ||
+    pipOpen ||
+    Boolean(studyTool) ||
+    isArcadeOpen ||
+    Boolean(
+      activeFeature?.feature === "watch" ||
+        activeFeature?.feature === "music" ||
+        activeFeature?.feature === "focus" ||
+        activeFeature?.feature === "study" ||
+        activeFeature?.feature === "video" ||
+        activeFeature?.feature === "garden-call" ||
+        activeFeature?.feature === "games"
+    );
 
   useEffect(() => {
     if (!user || !room || !character) {
@@ -806,20 +827,45 @@ export default function Apartment() {
     const previousLivePartner = previousLivePartnerRef.current;
 
     if (
+      !previousLivePartner &&
+      liveRoomPartner &&
+      socketConnected &&
+      room?.id
+    ) {
+      const partnerName = liveRoomPartner.name || "Your partner";
+      const noticeId = `${Date.now()}-${partnerName}-joined`;
+      setRoomPresenceNotice({
+        id: noticeId,
+        message: `${partnerName} joined the room.`,
+        tone: "joined",
+      });
+
+      const timeoutId = setTimeout(() => {
+        setRoomPresenceNotice((current) =>
+          current?.id === noticeId ? null : current,
+        );
+      }, 4000);
+
+      previousLivePartnerRef.current = liveRoomPartner;
+      return () => clearTimeout(timeoutId);
+    }
+
+    if (
       previousLivePartner &&
       !liveRoomPartner &&
       socketConnected &&
       room?.id
     ) {
       const partnerName = previousLivePartner.name || "Your partner";
-      const noticeId = `${Date.now()}-${partnerName}`;
-      setLeaveRoomNotice({
+      const noticeId = `${Date.now()}-${partnerName}-left`;
+      setRoomPresenceNotice({
         id: noticeId,
         message: `${partnerName} left the room.`,
+        tone: "left",
       });
 
       const timeoutId = setTimeout(() => {
-        setLeaveRoomNotice((current) =>
+        setRoomPresenceNotice((current) =>
           current?.id === noticeId ? null : current,
         );
       }, 4000);
@@ -1271,9 +1317,11 @@ export default function Apartment() {
         </div>
       )}
 
-      {leaveRoomNotice && (
+      {roomPresenceNotice && (
         <div
-          className="bg-alert border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo"
+          className={`border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo ${
+            roomPresenceNotice.tone === "joined" ? "bg-grass" : "bg-alert"
+          }`}
           style={{
             position: "fixed",
             top: 56,
@@ -1282,7 +1330,7 @@ export default function Apartment() {
             maxWidth: 260,
           }}
         >
-          {leaveRoomNotice.message}
+          {roomPresenceNotice.message}
         </div>
       )}
 
@@ -1304,6 +1352,7 @@ export default function Apartment() {
             layoutJson={room.layout_json}
             socket={socket}
             character={character}
+            controlsLocked={controlsLocked}
             onFeatureZoneChange={openSyncedZoneFeature}
           />
         )}

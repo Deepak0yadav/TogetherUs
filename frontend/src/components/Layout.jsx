@@ -59,6 +59,15 @@ export default function Layout() {
         </Link>
 
         <nav className="flex items-center gap-3">
+          <Link
+            to="/aboutUs"
+            className={`font-pixel text-[10px] no-underline px-3 py-2 uppercase ${
+              isHome ? "text-cloud" : "text-ink"
+            }`}
+            style={isHome ? { textShadow: "0 2px 8px rgba(0,0,0,0.7)" } : undefined}
+          >
+            About Us
+          </Link>
           {user ? (
             <>
               <Link
