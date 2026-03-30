@@ -34,6 +34,12 @@ export class MovementController {
   /** Call from scene create() after player exists. */
   setup() {
     this.cursors = this.scene.input.keyboard.createCursorKeys();
+    this.wasdKeys = this.scene.input.keyboard.addKeys({
+      up: Phaser.Input.Keyboard.KeyCodes.W,
+      down: Phaser.Input.Keyboard.KeyCodes.S,
+      left: Phaser.Input.Keyboard.KeyCodes.A,
+      right: Phaser.Input.Keyboard.KeyCodes.D,
+    });
     if (this.onDirectionChange) {
       this.onDirectionChange('down', false);
     }
@@ -80,10 +86,15 @@ export class MovementController {
   getInputVelocity(dt) {
     let vx = 0;
     let vy = 0;
-    if (this.cursors.left.isDown) vx -= 1;
-    if (this.cursors.right.isDown) vx += 1;
-    if (this.cursors.up.isDown) vy -= 1;
-    if (this.cursors.down.isDown) vy += 1;
+    const leftPressed = this.cursors.left.isDown || this.wasdKeys?.left?.isDown;
+    const rightPressed = this.cursors.right.isDown || this.wasdKeys?.right?.isDown;
+    const upPressed = this.cursors.up.isDown || this.wasdKeys?.up?.isDown;
+    const downPressed = this.cursors.down.isDown || this.wasdKeys?.down?.isDown;
+
+    if (leftPressed) vx -= 1;
+    if (rightPressed) vx += 1;
+    if (upPressed) vy -= 1;
+    if (downPressed) vy += 1;
 
     let direction = this.lastDirection;
     if (vx !== 0 || vy !== 0) {
@@ -194,6 +205,8 @@ export class MovementController {
   getIsWalking() {
     if (!this.cursors) return false;
     return this.cursors.left.isDown || this.cursors.right.isDown ||
-      this.cursors.up.isDown || this.cursors.down.isDown;
+      this.cursors.up.isDown || this.cursors.down.isDown ||
+      this.wasdKeys?.left?.isDown || this.wasdKeys?.right?.isDown ||
+      this.wasdKeys?.up?.isDown || this.wasdKeys?.down?.isDown;
   }
 }

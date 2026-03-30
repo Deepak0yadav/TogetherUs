@@ -22,6 +22,7 @@ const CAMERA_ZOOM_MIN = 0.8;
 const CAMERA_ZOOM_MAX = 2.5;
 const CAMERA_ZOOM_STEP = 0.12;
 const CAMERA_FOLLOW_LERP = 0.12;
+const CAMERA_DRAG_START_THRESHOLD = 6;
 const PLAYER_MOVE_SPEED = 160;
 const REMOTE_WALK_FRAME_PERIOD_MS = 200;
 const MOVE_EMIT_INTERVAL_MS = 50;
@@ -370,6 +371,8 @@ class RoomScene extends Phaser.Scene {
     this.isCameraDragging = false;
     this.isCameraPinned = false;
     this.lastDragPosition = null;
+    this.dragStartPosition = null;
+    this.dragPointerId = null;
   }
 
   startCameraFollow() {

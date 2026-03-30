@@ -11,10 +11,10 @@ const tutorialSlides = [
     category: "movement",
     title: "Move Around Your Space",
     description:
-      "Use the arrow keys to walk around your shared world. Walk near activity spots and press X when you see a prompt.",
+      "Use W or Up Arrow to go up, S or Down Arrow to go down, A or Left Arrow to go left, and D or Right Arrow to go right. Walk near activity spots and press X when you see a prompt.",
     accentClass: "bg-sky/25",
     imageSrc: null,
-    fallbackLabel: "Arrow keys + X",
+    fallbackLabel: "WASD or arrow keys + X",
   },
   {
     id: "garden-call",
@@ -78,6 +78,14 @@ const blockedKeys = new Set([
   "ArrowDown",
   "ArrowLeft",
   "ArrowRight",
+  "w",
+  "W",
+  "a",
+  "A",
+  "s",
+  "S",
+  "d",
+  "D",
   "x",
   "X",
 ]);
@@ -108,7 +116,7 @@ function TutorialPreview({ slide }) {
         <div className="h-full flex flex-col justify-center gap-5">
           <div className="flex justify-center">
             <PixelBadge variant="action" className="text-[9px] px-3 py-2">
-              WALK WITH ARROW KEYS
+              WALK WITH WASD OR ARROW KEYS
             </PixelBadge>
           </div>
           <div className="mx-auto grid grid-cols-3 gap-3 w-fit">
@@ -122,6 +130,14 @@ function TutorialPreview({ slide }) {
             <p className="m-0 font-sans text-sm text-ink/70 leading-relaxed">
               Press <span className="font-semibold text-ink">X</span> when you
               see an in-room action prompt.
+            </p>
+          </div>
+          <div className="border-4 border-ink bg-cloud/90 p-4 shadow-neo-sm">
+            <div className="font-pixel text-[9px] text-ink uppercase mb-2">
+              Also works with WASD
+            </div>
+            <p className="m-0 font-sans text-sm text-ink/70 leading-relaxed">
+              W or Up Arrow = up, A or Left Arrow = left, S or Down Arrow = down, and D or Right Arrow = right.
             </p>
           </div>
         </div>
