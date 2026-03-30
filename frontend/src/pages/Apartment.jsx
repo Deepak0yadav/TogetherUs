@@ -1127,6 +1127,13 @@ export default function Apartment() {
         onToggleChat={toggleChat}
         unreadCount={unreadCount}
         hideBottomToolbar={activeFeature?.feature === "garden-call"}
+        hideBottomStrip={
+          activeFeature?.feature === "focus" ||
+          (activeFeature?.feature === "study" &&
+            (studyTool === "focus" ||
+              studyTool === "whiteboard" ||
+              studyTool === "pdf"))
+        }
       />
 
       {/* Copy feedback toast */}
@@ -1172,12 +1179,14 @@ export default function Apartment() {
             <WatchMode
               socket={socket}
               roomId={room.id}
+              isFullscreen={isFullscreenActive}
               onClose={closeWatchRoom}
             />
           )}
           {(musicOpen || activeFeature?.feature === "music") && (
             <MusicPlayer
               socket={socket}
+              isFullscreen={isFullscreenActive}
               onClose={() => {
                 setMusicOpen(false);
                 closeOverlay();
@@ -1188,6 +1197,7 @@ export default function Apartment() {
             <FocusMode
               socket={socket}
               roomId={room.id}
+              isFullscreen={isFullscreenActive}
               onClose={closeOverlay}
             />
           )}
@@ -1196,7 +1206,7 @@ export default function Apartment() {
             !isDismissedActiveZone && (
               <div
                 className="fixed inset-0 z-[510] flex items-center justify-center"
-                style={{ top: 48, background: 'rgba(0,0,0,0.74)', backdropFilter: 'blur(6px)' }}
+                style={{ top: isFullscreenActive ? 0 : 48, background: 'rgba(0,0,0,0.74)', backdropFilter: 'blur(6px)' }}
                 onClick={(e) =>
                   e.target === e.currentTarget && closeStudyRoom()
                 }>
@@ -1246,6 +1256,7 @@ export default function Apartment() {
               <FocusMode
                 socket={socket}
                 roomId={room.id}
+                isFullscreen={isFullscreenActive}
                 onClose={closeStudyRoom}
               />
             )}
@@ -1257,6 +1268,7 @@ export default function Apartment() {
                 roomId={room.id}
                 boardKey="whiteboard"
                 title="Shared Whiteboard"
+                isFullscreen={isFullscreenActive}
                 onClose={() => {
                   socket?.emit("whiteboard:close");
                   closeStudyRoom();
@@ -1270,6 +1282,7 @@ export default function Apartment() {
                 socket={socket}
                 roomId={room.id}
                 initialSharedPdf={incomingSharedPdf}
+                isFullscreen={isFullscreenActive}
                 onClose={closeStudyRoom}
               />
             )}

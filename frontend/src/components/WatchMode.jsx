@@ -1301,7 +1301,15 @@ function getNetMirrorWindowFeatures() {
   ].join(",");
 }
 
-export default function WatchMode({ socket, roomId, onClose }) {
+export default function WatchMode({ socket, roomId, onClose, isFullscreen = false }) {
+  const topOffset = isFullscreen ? 0 : 48;
+  const resolvedOverlayStyle = { ...overlayStyle, top: topOffset };
+  const resolvedPanelStyle = {
+    ...panelStyle,
+    height: `calc(100vh - ${topOffset}px - 24px)`,
+    maxHeight: `calc(100vh - ${topOffset}px - 24px)`,
+  };
+
   const watchRoomId = `netmirror:${roomId}`;
   const mountedRef = useRef(false);
   const sessionStartedAt = useRef(Date.now());
@@ -1982,11 +1990,11 @@ export default function WatchMode({ socket, roomId, onClose }) {
 
   return (
     <div
-      style={overlayStyle}
+      style={resolvedOverlayStyle}
       onClick={(event) =>
         event.target === event.currentTarget && handleClose()
       }>
-      <div style={panelStyle}>
+      <div style={resolvedPanelStyle}>
         {/* ── Cinematic header ─────────────────────────────────── */}
         <div
           style={{

@@ -122,6 +122,7 @@ export default function GameHUD({
   onToggleChat,
   unreadCount = 0,
   hideBottomToolbar = false,
+  hideBottomStrip = false,
 }) {
   const user = useAuthStore((s) => s.user);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -345,7 +346,7 @@ export default function GameHUD({
         </div>
       )}
 
-      {!isFullscreen && (
+      {!isFullscreen && !hideBottomStrip && (
         <div className="fixed left-0 right-0 bottom-0 h-[88px] bg-white border-t-4 border-black z-[1000] pointer-events-none" />
       )}
 

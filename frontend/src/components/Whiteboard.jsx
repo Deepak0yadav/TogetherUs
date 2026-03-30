@@ -128,6 +128,7 @@ export default function Whiteboard({
   onClose,
   boardKey = "whiteboard",
   title = "Shared Whiteboard",
+  isFullscreen = false,
 }) {
   const excalidrawApiRef = useRef(null);
   const pendingSceneRef = useRef(null);
@@ -328,7 +329,7 @@ export default function Whiteboard({
 
   return (
     <div
-      style={panelStyle}
+      style={{ ...panelStyle, top: isFullscreen ? 0 : 48 }}
       onClick={(event) => event.target === event.currentTarget && onClose?.()}>
       <div style={boardShellStyle}>
         <div style={toolbarStyle}>

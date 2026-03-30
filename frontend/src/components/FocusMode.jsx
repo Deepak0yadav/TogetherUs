@@ -17,7 +17,10 @@ const overlayStyle = {
 };
 
 const panelStyle = {
-  width: 380, textAlign: 'center',
+  width: 'min(380px, calc(100vw - 24px))',
+  textAlign: 'center',
+  maxHeight: 'calc(100vh - 160px)',
+  overflowY: 'auto',
 };
 
 function formatTime(s) {
@@ -58,7 +61,7 @@ function TimerRing({ remaining, total }) {
   );
 }
 
-export default function FocusMode({ socket, roomId, onClose }) {
+export default function FocusMode({ socket, roomId, onClose, isFullscreen = false }) {
   const [remaining, setRemaining] = useState(DEFAULT_DURATION);
   const [total, setTotal] = useState(DEFAULT_DURATION);
   const [running, setRunning] = useState(false);
@@ -281,8 +284,8 @@ export default function FocusMode({ socket, roomId, onClose }) {
   };
 
   return (
-    <div style={overlayStyle} onClick={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className="bg-cloud border-4 border-ink shadow-neo-lg p-8" style={panelStyle}>
+    <div style={{ ...overlayStyle, top: isFullscreen ? 0 : 48 }} onClick={(e) => e.target === e.currentTarget && onClose?.()}>
+      <div className="bg-cloud border-4 border-ink shadow-neo-lg px-6 pt-4 pb-6" style={panelStyle}>
         <div className="flex justify-between items-center mb-2">
           <h3 className="font-pixel text-sm text-ink m-0">
             Focus Together
