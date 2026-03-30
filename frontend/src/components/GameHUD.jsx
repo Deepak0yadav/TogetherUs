@@ -203,7 +203,7 @@ export default function GameHUD({
                 gap: 6,
               }}>
               <Copy size={14} /> Copy Code
-            </button>
+            </PixelButton>
             <button
               onClick={onShareInviteLink}
               style={{
@@ -236,7 +236,7 @@ export default function GameHUD({
               className="h-8 text-[9px] md:text-[10px] px-2 md:px-3 py-1 shadow-neo-sm"
             >
               <ArrowRightLeft size={12} /> Switch
-            </PixelButton>
+            </button>
           </div>
         )}
 
