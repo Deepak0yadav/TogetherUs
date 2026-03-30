@@ -32,6 +32,15 @@ import ChatNotification from "../components/ChatNotification";
 import { getTogetherMapData } from "../game/tiledMapData";
 import { useOverlay } from "../context/OverlayContext";
 import { SOCKET_ORIGIN } from "../lib/runtimeConfig";
+import { motion } from "framer-motion";
+import FloatingHearts from "../components/FloatingHearts";
+import PixelNavBar from "../components/PixelNavBar";
+import {
+  PixelButton,
+  PixelInput,
+  PixelPanel,
+  PixelDivider,
+} from "../components/PixelUIComponents";
 
 const WatchMode = lazy(() => import("../components/WatchMode"));
 const FocusMode = lazy(() => import("../components/FocusMode"));
@@ -199,6 +208,8 @@ export default function Apartment() {
   const localZoneRef = useRef(null);
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
   const dismissedZoneFeatureRef = useRef(null);
+  const [watchMediaPlaying, setWatchMediaPlaying] = useState(false);
+  const [musicMediaPlaying, setMusicMediaPlaying] = useState(false);
 
   // UI state from context (prevents Game re-renders when UI toggles)
   const {
@@ -246,6 +257,56 @@ export default function Apartment() {
   useEffect(() => {
     socketRef.current = socket;
   }, [socket]);
+
+  useEffect(() => {
+    if (!socket?.on) return;
+
+    const onWatchPlay = () => setWatchMediaPlaying(true);
+    const onWatchPause = () => setWatchMediaPlaying(false);
+    const onWatchLoad = () => setWatchMediaPlaying(false);
+    const onMusicPlay = () => setMusicMediaPlaying(true);
+    const onMusicPause = () => setMusicMediaPlaying(false);
+    const onMusicLoad = () => setMusicMediaPlaying(false);
+
+    socket.on("watch:play", onWatchPlay);
+    socket.on("watch:pause", onWatchPause);
+    socket.on("watch:load", onWatchLoad);
+    socket.on("music:play", onMusicPlay);
+    socket.on("music:pause", onMusicPause);
+    socket.on("music:load", onMusicLoad);
+
+    return () => {
+      socket.off("watch:play", onWatchPlay);
+      socket.off("watch:pause", onWatchPause);
+      socket.off("watch:load", onWatchLoad);
+      socket.off("music:play", onMusicPlay);
+      socket.off("music:pause", onMusicPause);
+      socket.off("music:load", onMusicLoad);
+    };
+  }, [socket]);
+
+  useEffect(() => {
+    const onWatchMediaState = (event) => {
+      setWatchMediaPlaying(Boolean(event?.detail?.playing));
+    };
+    const onMusicMediaState = (event) => {
+      setMusicMediaPlaying(Boolean(event?.detail?.playing));
+    };
+
+    window.addEventListener("together:watch-media-state", onWatchMediaState);
+    window.addEventListener("together:music-media-state", onMusicMediaState);
+
+    return () => {
+      window.removeEventListener(
+        "together:watch-media-state",
+        onWatchMediaState,
+      );
+      window.removeEventListener(
+        "together:music-media-state",
+        onMusicMediaState,
+      );
+    };
+  }, []);
 
   const registerCallControls = useCallback((controls) => {
     activeCallControlsRef.current = controls || null;
@@ -740,6 +801,26 @@ export default function Apartment() {
     ? { id: liveRoomPartner.userId, name: liveRoomPartner.name }
     : partner;
   const hudPartnerOnline = Boolean(liveRoomPartner);
+  const isWatchOverlayOpen = activeFeature?.feature === "watch";
+  const isMusicOverlayOpen =
+    activeFeature?.feature === "music" || Boolean(musicOpen);
+  const mediaPlayingInPip = Boolean(
+    (isWatchOverlayOpen && watchMediaPlaying) ||
+      (isMusicOverlayOpen && musicMediaPlaying) ||
+      isArcadeOpen,
+  );
+
+  useEffect(() => {
+    if (!isWatchOverlayOpen) {
+      setWatchMediaPlaying(false);
+    }
+  }, [isWatchOverlayOpen]);
+
+  useEffect(() => {
+    if (!isMusicOverlayOpen) {
+      setMusicMediaPlaying(false);
+    }
+  }, [isMusicOverlayOpen]);
 
   useEffect(() => {
     if (!socket?.on || !room?.id) return;
@@ -1022,73 +1103,64 @@ export default function Apartment() {
   // ── No couple yet: onboarding screen ───────────────────────
   if (!room) {
     return (
-      <div className="w-screen h-screen bg-sky flex items-center justify-center p-6">
-        {/* Pixel dot overlay */}
-        <div
-          className="fixed inset-0 opacity-10 pointer-events-none"
-          style={{
-            backgroundImage: 'radial-gradient(rgba(0,0,0,0.5) 1px, transparent 1px)',
-            backgroundSize: '32px 32px',
-          }}
-        />
-        <div
-          className="bg-cloud border-4 border-ink shadow-neo-lg relative z-[1]"
-          style={{ maxWidth: 440, width: '100%', padding: '48px 40px', textAlign: 'center' }}>
-          <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
-          <h2 className="font-pixel text-sm text-ink mb-4 leading-relaxed">
-            Join or Create a Space
-          </h2>
-          <p className="font-sans text-ink/50 text-sm leading-relaxed mb-8">
-            Create a new shared world, or enter your partner's Space Code to
-            join theirs.
-          </p>
-          {error && (
-            <div className="bg-alert/10 border-4 border-alert text-alert font-sans text-sm mb-4 px-4 py-3">
-              {error}
-            </div>
-          )}
+      <div className="min-h-screen flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky page-scroll">
+        <PixelNavBar />
+        <FloatingHearts count={12} />
 
-          <div className="flex flex-col gap-6">
-            <button
-              onClick={handleCreateCouple}
-              disabled={creating || joining}
-              id="create-couple-btn"
-              className={`font-pixel text-[10px] uppercase border-4 border-ink w-full py-4 transition-none ${
-                creating || joining
-                  ? 'bg-ink/20 text-ink/30 cursor-not-allowed'
-                  : 'bg-action text-cloud cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none'
-              }`}>
-              {creating ? '✨ Creating…' : '✨ Create new space'}
-            </button>
+        <motion.div
+          initial={{ opacity: 0, y: 40 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6 }}
+          className="w-full max-w-lg z-10"
+        >
+          <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center">
+            <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
+            <h2 className="font-pixel text-base text-ink mb-4 leading-relaxed my-3">
+              Join or Create a Space
+            </h2>
+            <p className="font-sans text-ink/70 text-sm leading-relaxed mb-8">
+              Create a new shared world, or enter your partner's Space Code to
+              join theirs.
+            </p>
+            {error && (
+              <div className="bg-alert/15 border-4 border-alert text-alert px-4 py-3 text-sm mb-4 font-sans text-left">
+                {error}
+              </div>
+            )}
 
-            <div className="relative text-center">
-              <div className="h-[3px] bg-ink/10 absolute top-1/2 left-0 right-0 z-0" />
-              <span className="relative z-[1] bg-cloud px-3 font-pixel text-[8px] text-ink/30">
-                OR
-              </span>
-            </div>
+            <div className="flex flex-col gap-6">
+              <PixelButton
+                onClick={handleCreateCouple}
+                disabled={creating || joining}
+                id="create-couple-btn"
+                variant="action"
+                className="w-full py-4 text-[10px]"
+              >
+                {creating ? '✨ CREATING…' : '✨ CREATE NEW SPACE'}
+              </PixelButton>
 
-            <div className="flex gap-3">
-              <input
-                type="text"
-                placeholder="Enter Space Code..."
-                value={joinCodeInput}
-                onChange={(e) => setJoinCodeInput(e.target.value)}
-                className="flex-1 border-4 border-ink bg-cloud text-ink px-4 py-3 text-sm font-sans outline-none placeholder:text-ink/30"
-              />
-              <button
-                onClick={handleJoinSpace}
-                disabled={joining || creating || !joinCodeInput.trim()}
-                className={`font-pixel text-[10px] uppercase border-4 border-ink px-5 py-3 transition-none ${
-                  joining || creating || !joinCodeInput.trim()
-                    ? 'bg-cloud text-ink/30 cursor-not-allowed'
-                    : 'bg-sunny text-ink cursor-pointer shadow-neo-sm hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none'
-                }`}>
-                {joining ? 'Joining…' : 'Join'}
-              </button>
+              <PixelDivider label="OR" />
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <PixelInput
+                  type="text"
+                  placeholder="Enter Space Code..."
+                  value={joinCodeInput}
+                  onChange={(e) => setJoinCodeInput(e.target.value)}
+                  className="flex-1"
+                />
+                <PixelButton
+                  onClick={handleJoinSpace}
+                  disabled={joining || creating || !joinCodeInput.trim()}
+                  variant="primary"
+                  className="w-full sm:w-auto px-6 text-[10px]"
+                >
+                  {joining ? 'JOINING…' : 'JOIN'}
+                </PixelButton>
+              </div>
             </div>
-          </div>
-        </div>
+          </PixelPanel>
+        </motion.div>
       </div>
     );
   }
@@ -1396,14 +1468,7 @@ export default function Apartment() {
           onMicStateChange={setMicOn}
           onCamStateChange={setCamOn}
           onControlsReady={registerCallControls}
-          mediaPlaying={
-            !!(
-              activeFeature?.feature === "watch" ||
-              activeFeature?.feature === "music" ||
-              isArcadeOpen ||
-              musicOpen
-            )
-          }
+          mediaPlaying={mediaPlayingInPip}
         />
       )}
 
