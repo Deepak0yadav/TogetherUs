@@ -1,4 +1,12 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  Video,
+  VideoOff,
+  Mic,
+  MicOff,
+  X,
+  Minus,
+} from 'lucide-react';
 import useWebRTC, { PIP_EVENTS } from '../hooks/useWebRTC';
 
 // Top: 56px = below the HUD top bar (48px) + 8px gap
@@ -128,7 +136,7 @@ export default function PipVideoCall({
             boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
           }}
         >
-          <span style={{ fontSize: 13 }}>📷</span>
+          <Video size={13} />
           <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>{myName}</span>
         </div>
 
@@ -205,7 +213,7 @@ export default function PipVideoCall({
             <div style={{
               position: 'absolute', inset: 0, background: '#0a0a18',
               display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22,
-            }}>🚫</div>
+            }}><VideoOff size={22} /></div>
           )}
           {/* Name tag */}
           <div style={styles.nameTag}>{myName} <span style={{ opacity: 0.6, fontSize: 9 }}>(you)</span></div>
@@ -230,14 +238,14 @@ export default function PipVideoCall({
               ...(mediaPlaying ? { opacity: 0.6, cursor: 'not-allowed' } : {}),
             }}
           >
-            {effectiveMicOn ? '🎤' : '🔇'}
+            {effectiveMicOn ? <Mic size={14} /> : <MicOff size={14} />}
           </button>
           <button onClick={toggleCam} title={camOn ? 'Cam off' : 'Cam on'} style={styles.ctrlBtn(camOn)}>
-            {camOn ? '📷' : '🚫'}
+            {camOn ? <Video size={14} /> : <VideoOff size={14} />}
           </button>
           <div style={{ flex: 1 }} />
-          <button onClick={() => setMinimized(true)} title="Minimize" style={styles.iconBtn}>─</button>
-          <button onClick={handleClose} title="End call" style={{ ...styles.iconBtn, color: '#f87171' }}>✕</button>
+          <button onClick={() => setMinimized(true)} title="Minimize" style={styles.iconBtn}><Minus size={14} /></button>
+          <button onClick={handleClose} title="End call" style={{ ...styles.iconBtn, color: '#f87171' }}><X size={14} /></button>
         </div>
       </div>
 

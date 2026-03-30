@@ -5,6 +5,7 @@ import {
   MicOff,
   Maximize,
   Minimize,
+  X,
   Settings,
   LogOut,
   Copy,
@@ -41,7 +42,7 @@ function HudButton({ icon, label, active, danger, onClick, id, badge }) {
 }
 
 function useDraggableBar() {
-  const [pos, setPos] = useState({ bottom: 20, left: null, right: null });
+  const [pos, setPos] = useState({ bottom: 18, left: null, right: null });
   const [dragging, setDragging] = useState(false);
   const startRef = useRef({ x: 0, y: 0, elX: 0, elY: 0 });
   const barRef = useRef(null);
@@ -120,6 +121,7 @@ export default function GameHUD({
   chatOpen,
   onToggleChat,
   unreadCount = 0,
+  hideBottomToolbar = false,
 }) {
   const user = useAuthStore((s) => s.user);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -173,28 +175,28 @@ export default function GameHUD({
 
         {/* Center: space code controls */}
         {spaceCode && (
-          <div className="flex items-center gap-1.5 md:gap-2">
+          <div className="flex items-center gap-1 md:gap-1.5">
             <span className="font-pixel text-[9px] md:text-[10px] text-ink/70">
               Space Code:
             </span>
             <input
               readOnly
               value={spaceCode}
-              className="h-8 bg-sky/20 border-2 border-ink text-ink text-[9px] md:text-[10px] font-bold px-2 py-1 w-[110px] md:w-[130px] text-center outline-none font-pixel tracking-wider"
+              className="h-7 bg-sky/20 border-2 border-ink text-ink text-[8px] md:text-[9px] font-bold px-1.5 py-0.5 w-auto min-w-fit text-center outline-none font-pixel tracking-wider"
             />
             <PixelButton
               onClick={onCopyInvite}
               id="copy-invite-btn"
               variant="action"
-              className="h-8 text-[9px] md:text-[10px] px-2 md:px-3 py-1 shadow-neo-sm"
+              className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm"
             >
               <Copy size={12} /> Copy
             </PixelButton>
-            <div className="w-[2px] h-4 bg-ink mx-1" />
+            <div className="w-[2px] h-4 bg-ink mx-0.5" />
             <PixelButton
               onClick={() => setShowSwitchModal(true)}
               variant="secondary"
-              className="h-8 text-[9px] md:text-[10px] px-2 md:px-3 py-1 shadow-neo-sm"
+              className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm"
             >
               <ArrowRightLeft size={12} /> Switch
             </PixelButton>
@@ -256,17 +258,17 @@ export default function GameHUD({
           <button
             onClick={onOpenSettings}
             title="Settings"
-            className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-7 h-7 md:w-8 md:h-8 cursor-pointer hover:bg-sunny active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none"
+            className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-6 h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none"
           >
-            <Settings size={15} />
+            <Settings size={13} />
           </button>
 
           <button
             onClick={() => useAuthStore.getState().logout()}
             title="Leave & logout"
-            className="bg-alert/20 border-2 border-alert text-alert flex items-center justify-center w-7 h-7 md:w-8 md:h-8 cursor-pointer hover:bg-alert hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none"
+            className="bg-alert/20 border-2 border-alert text-alert flex items-center justify-center w-6 h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-alert hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none"
           >
-            <LogOut size={15} />
+            <LogOut size={13} />
           </button>
         </div>
         </div>
@@ -325,7 +327,12 @@ export default function GameHUD({
         </div>
       )}
 
+      {!isFullscreen && !hideBottomToolbar && (
+        <div className="fixed left-0 right-0 bottom-0 h-[88px] bg-white border-t-4 border-black z-[1000] pointer-events-none" />
+      )}
+
       {/* ── Bottom HUD — draggable: Mic · Video · Chat · Fullscreen ── */}
+      {!hideBottomToolbar && (
       <div
         ref={barRef}
         className="bg-cloud border-4 border-ink shadow-neo"
@@ -370,7 +377,7 @@ export default function GameHUD({
         />
         <HudButton
           id="hud-video"
-          icon={<Video size={20} />}
+          icon={pipOpen ? <X size={20} /> : <Video size={20} />}
           label={pipOpen ? "Stop video call" : "Start video call"}
           active={pipOpen}
           onClick={onTogglePip}
@@ -391,6 +398,7 @@ export default function GameHUD({
           onClick={toggleFullscreen}
         />
       </div>
+      )}
     </>
   );
 }

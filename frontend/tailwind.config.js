@@ -21,6 +21,20 @@ export default {
         'neo-sm': '2px 2px 0px 0px rgba(0,0,0,1)',
         'neo-lg': '6px 6px 0px 0px rgba(0,0,0,1)',
       },
+      keyframes: {
+        cloudDrift: {
+          '0%': { backgroundPosition: '0 0' },
+          '100%': { backgroundPosition: '512px 0' },
+        },
+        cloudDriftReverse: {
+          '0%': { backgroundPosition: '0 0' },
+          '100%': { backgroundPosition: '-512px 0' },
+        },
+      },
+      animation: {
+        'cloud-drift': 'cloudDrift 110s linear infinite',
+        'cloud-drift-reverse': 'cloudDriftReverse 150s linear infinite',
+      },
     },
   },
   plugins: [],

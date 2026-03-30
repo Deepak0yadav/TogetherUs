@@ -1,4 +1,14 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  X,
+  Minimize2,
+  Maximize2,
+  Move,
+} from 'lucide-react';
 import useWebRTC, { WEBRTC_EVENTS } from '../hooks/useWebRTC';
 
 const PIP_POSITIONS = [
@@ -101,9 +111,11 @@ function GardenVideoCall({
   const renderActionButtons = () => (
     <>
       <CtrlBtn active={globalMicOn} onClick={onToggleMic}>
+        {globalMicOn ? <Mic size={14} /> : <MicOff size={14} />}
         {globalMicOn ? 'Mic On' : 'Mic Off'}
       </CtrlBtn>
       <CtrlBtn active={camOn} onClick={onToggleCam}>
+        {camOn ? <Video size={14} /> : <VideoOff size={14} />}
         {camOn ? 'Cam On' : 'Cam Off'}
       </CtrlBtn>
     </>
@@ -140,7 +152,7 @@ function GardenVideoCall({
 
         <div style={{ ...fs.pip, ...pip }}>
           <button onClick={cyclePipPos} style={fs.pipMoveBtn} title="Move to next corner">
-            []
+            <Move size={14} />
           </button>
           <video ref={localVideoRef} autoPlay playsInline muted style={fs.pipVideo} />
           {!camOn && <div style={fs.pipCamOff}>Camera off</div>}
@@ -148,7 +160,7 @@ function GardenVideoCall({
             {myName} <span style={{ opacity: 0.6, fontSize: 9 }}>(you)</span>
           </div>
           <button onClick={() => setFullscreen(false)} style={fs.pipExpandBtn} title="Exit fullscreen">
-            Back
+            <Minimize2 size={14} />
           </button>
         </div>
 
@@ -157,8 +169,8 @@ function GardenVideoCall({
           <span style={fs.statusText}>{connected ? 'Connected' : 'Waiting...'}</span>
           <div style={fs.divider} />
           {renderActionButtons()}
-          <CtrlBtn onClick={() => setFullscreen(false)}>Normal</CtrlBtn>
-          <CtrlBtn red onClick={handleClose}>End</CtrlBtn>
+          <CtrlBtn onClick={() => setFullscreen(false)}><Minimize2 size={14} />Normal</CtrlBtn>
+          <CtrlBtn red onClick={handleClose}><X size={14} /></CtrlBtn>
         </div>
       </div>
     );
@@ -207,7 +219,7 @@ function GardenVideoCall({
           {connected && !remoteMicOn && <div style={mutedBadge}>Muted</div>}
           <div style={s.nameTag}>{partnerName}</div>
           <button onClick={() => setFullscreen(true)} style={s.expandBtn} title="Fullscreen partner video">
-            Full
+            <Maximize2 size={14} />
           </button>
         </div>
 
@@ -227,7 +239,7 @@ function GardenVideoCall({
 
       <div style={s.controls}>
         {renderActionButtons()}
-        <CtrlBtn red onClick={handleClose}>End Call</CtrlBtn>
+        <CtrlBtn red onClick={handleClose}><X size={14} /></CtrlBtn>
       </div>
     </div>
   );

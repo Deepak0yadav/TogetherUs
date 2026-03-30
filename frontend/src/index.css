@@ -69,13 +69,13 @@ body {
 }
 
 #phaser-container.game-animated-bg {
-  background-color: var(--game-bg-fallback);
+  background-color: #5cb8ff;
   background-image:
-    radial-gradient(circle at 20% 18%, rgba(255, 240, 178, 0.42), transparent 42%),
-    radial-gradient(circle at 78% 24%, rgba(255, 255, 255, 0.28), transparent 38%),
-    linear-gradient(125deg, #7ec5ff 0%, #9fe2ff 38%, #9de7d1 68%, #ffe0a0 100%);
-  background-size: 180% 180%;
-  animation: game-sky-shift 16s ease-in-out infinite alternate;
+    radial-gradient(circle, rgba(255, 255, 255, 0.28) 1px, transparent 1px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.16) 1px, transparent 1px);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+  animation: none;
 }
 
 #phaser-container canvas {
