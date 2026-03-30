@@ -247,7 +247,11 @@ function YouTubeWatchPlayer({ socket }) {
           setTimeout(() => {
             suppressRef.current = false;
           }, SUPPRESS_MS);
-          ytRef.current?.seekTo?.(roomTime, true);
+          try {
+            ytRef.current?.seekTo?.(roomTime, true);
+          } catch (err) {
+            console.error("[watch] seekTo failed:", err);
+          }
         }
       });
     }, HEARTBEAT_INTERVAL_MS);
@@ -269,8 +273,12 @@ function YouTubeWatchPlayer({ socket }) {
       setTimeout(() => {
         suppressRef.current = false;
       }, SUPPRESS_MS);
-      ytRef.current?.seekTo?.(time, true);
-      ytRef.current?.playVideo?.();
+      try {
+        ytRef.current?.seekTo?.(time, true);
+        ytRef.current?.playVideo?.();
+      } catch (err) {
+        console.error("[watch] play failed:", err);
+      }
     };
     const onPause = ({ time }) => {
       if (suppressRef.current) return;
@@ -278,8 +286,12 @@ function YouTubeWatchPlayer({ socket }) {
       setTimeout(() => {
         suppressRef.current = false;
       }, SUPPRESS_MS);
-      ytRef.current?.seekTo?.(time, true);
-      ytRef.current?.pauseVideo?.();
+      try {
+        ytRef.current?.seekTo?.(time, true);
+        ytRef.current?.pauseVideo?.();
+      } catch (err) {
+        console.error("[watch] pause failed:", err);
+      }
     };
     const onSeek = ({ time }) => {
       if (suppressRef.current) return;
@@ -287,7 +299,11 @@ function YouTubeWatchPlayer({ socket }) {
       setTimeout(() => {
         suppressRef.current = false;
       }, SUPPRESS_MS);
-      ytRef.current?.seekTo?.(time, true);
+      try {
+        ytRef.current?.seekTo?.(time, true);
+      } catch (err) {
+        console.error("[watch] seek failed:", err);
+      }
     };
     const onSpeed = ({ rate }) => {
       if (typeof rate !== "number" || rate < 0.25 || rate > 2) return;
@@ -1449,7 +1465,12 @@ function getNetMirrorWindowFeatures() {
   ].join(",");
 }
 
-export default function WatchMode({ socket, roomId, onClose, isFullscreen = false }) {
+export default function WatchMode({
+  socket,
+  roomId,
+  onClose,
+  isFullscreen = false,
+}) {
   const topOffset = isFullscreen ? 0 : 48;
   const panelBottomOffset = 0;
   const resolvedOverlayStyle = {

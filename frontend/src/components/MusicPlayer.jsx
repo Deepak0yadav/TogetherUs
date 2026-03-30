@@ -101,37 +101,42 @@ export default function MusicPlayer({ socket, onClose }) {
     setTab("playing");
 
     loadYouTubeAPI(() => {
-      playerRef.current?.destroy();
-      playerRef.current = null;
+      try {
+        playerRef.current?.destroy();
+        playerRef.current = null;
 
-      playerRef.current = new window.YT.Player("music-yt-hidden", {
-        videoId,
-        height: "270",
-        width: "480",
-        playerVars: { autoplay: 0, controls: 0, playsinline: 1 },
-        events: {
-          onReady(e) {
-            setPlayerReady(true);
-            // getDuration() may return 0 until video metadata loads; poll briefly
-            const tryDuration = () => {
-              const d = e.target.getDuration();
-              if (d > 0) {
-                setDuration(d * 1000);
-              } else {
-                setTimeout(tryDuration, 300);
-              }
-            };
-            tryDuration();
+        playerRef.current = new window.YT.Player("music-yt-hidden", {
+          videoId,
+          height: "270",
+          width: "480",
+          playerVars: { autoplay: 0, controls: 0, playsinline: 1 },
+          events: {
+            onReady(e) {
+              setPlayerReady(true);
+              // getDuration() may return 0 until video metadata loads; poll briefly
+              const tryDuration = () => {
+                const d = e.target.getDuration();
+                if (d > 0) {
+                  setDuration(d * 1000);
+                } else {
+                  setTimeout(tryDuration, 300);
+                }
+              };
+              tryDuration();
+            },
+            onStateChange(e) {
+              if (suppressRef.current) return;
+              const S = window.YT.PlayerState;
+              if (e.data === S.PLAYING) setIsPlaying(true);
+              else if (e.data === S.PAUSED || e.data === S.ENDED)
+                setIsPlaying(false);
+            },
           },
-          onStateChange(e) {
-            if (suppressRef.current) return;
-            const S = window.YT.PlayerState;
-            if (e.data === S.PLAYING) setIsPlaying(true);
-            else if (e.data === S.PAUSED || e.data === S.ENDED)
-              setIsPlaying(false);
-          },
-        },
-      });
+        });
+      } catch (err) {
+        console.error("[music] failed to create YouTube player:", err);
+        setPlayerReady(false);
+      }
     });
 
     return () => {
@@ -190,27 +195,43 @@ export default function MusicPlayer({ socket, onClose }) {
       if (payload.trackUri !== videoIdRef.current) {
         setVideoId(payload.trackUri);
       } else if (playerReady) {
-        playerRef.current?.seekTo(seekSec, true);
-        payload.isPlaying
-          ? playerRef.current?.playVideo()
-          : playerRef.current?.pauseVideo();
+        try {
+          playerRef.current?.seekTo(seekSec, true);
+          payload.isPlaying
+            ? playerRef.current?.playVideo()
+            : playerRef.current?.pauseVideo();
+        } catch (err) {
+          console.error("[music] sync playback failed:", err);
+        }
       }
     } else if (type === "play" && playerReady) {
-      const elapsed = Date.now() - (payload.updatedAt || Date.now());
-      playerRef.current?.seekTo(
-        Math.max(0, payload.position + elapsed) / 1000,
-        true,
-      );
-      playerRef.current?.playVideo();
-      setIsPlaying(true);
+      try {
+        const elapsed = Date.now() - (payload.updatedAt || Date.now());
+        playerRef.current?.seekTo(
+          Math.max(0, payload.position + elapsed) / 1000,
+          true,
+        );
+        playerRef.current?.playVideo();
+        setIsPlaying(true);
+      } catch (err) {
+        console.error("[music] play command failed:", err);
+      }
     } else if (type === "pause" && playerReady) {
-      playerRef.current?.pauseVideo();
-      playerRef.current?.seekTo(payload.position / 1000, true);
-      setIsPlaying(false);
-      setPosition(payload.position);
+      try {
+        playerRef.current?.pauseVideo();
+        playerRef.current?.seekTo(payload.position / 1000, true);
+        setIsPlaying(false);
+        setPosition(payload.position);
+      } catch (err) {
+        console.error("[music] pause command failed:", err);
+      }
     } else if (type === "seek" && playerReady) {
-      playerRef.current?.seekTo(payload.position / 1000, true);
-      setPosition(payload.position);
+      try {
+        playerRef.current?.seekTo(payload.position / 1000, true);
+        setPosition(payload.position);
+      } catch (err) {
+        console.error("[music] seek command failed:", err);
+      }
     }
     clearRemoteEvent();
   }, [remoteEvent, playerReady, clearRemoteEvent]);
