@@ -451,42 +451,42 @@ export default function Apartment() {
     };
   }, []);
 
-  function openSyncedZoneFeature(
-    featureZone,
-    targetSocket = socketRef.current,
-  ) {
-    if (!featureZone) {
-      setActiveFeature(null);
-      return;
-    }
+  const openSyncedZoneFeature = useCallback(
+    (featureZone, targetSocket = socketRef.current) => {
+      if (!featureZone) {
+        setActiveFeature(null);
+        return;
+      }
 
-    const zone = featureZone.backendZone || featureZone.zone || null;
-    if (zone && dismissedZoneFeatureRef.current === zone) {
-      dismissedZoneFeatureRef.current = null;
-      setDismissedZoneFeature(null);
-    }
+      const zone = featureZone.backendZone || featureZone.zone || null;
+      if (zone && dismissedZoneFeatureRef.current === zone) {
+        dismissedZoneFeatureRef.current = null;
+        setDismissedZoneFeature(null);
+      }
 
-    const payload = {
-      ...featureZone,
-      source: "zone",
-      zone,
-      backendZone: zone,
-    };
-
-    setActiveFeature(payload);
-
-    if (targetSocket && isSyncedZoneFeature(payload.feature)) {
-      targetSocket.emit("feature:open", {
-        id: payload.id,
-        feature: payload.feature,
-        name: payload.name,
-        roomId: String(room?.id || ""),
+      const payload = {
+        ...featureZone,
+        source: "zone",
         zone,
         backendZone: zone,
-        objectId: payload.objectId ?? null,
-      });
-    }
-  }
+      };
+
+      setActiveFeature(payload);
+
+      if (targetSocket && isSyncedZoneFeature(payload.feature)) {
+        targetSocket.emit("feature:open", {
+          id: payload.id,
+          feature: payload.feature,
+          name: payload.name,
+          roomId: String(room?.id || ""),
+          zone,
+          backendZone: zone,
+          objectId: payload.objectId ?? null,
+        });
+      }
+    },
+    [room?.id],
+  );
 
   useEffect(() => {
     if (!room?.id || !token) return;
@@ -1251,8 +1251,20 @@ export default function Apartment() {
           className="w-8 h-8 border-4 border-ink/20 border-t-ink"
           style={{ animation: "spin 0.9s linear infinite" }}
         />
-        <span className="font-pixel text-[8px] text-ink/40 tracking-widest">
-          Loading space…
+        <span
+          style={{
+            fontFamily: "Arial, sans-serif",
+            fontSize: "10px",
+            lineHeight: "10px",
+            letterSpacing: "0.08em",
+            display: "inline-block",
+            whiteSpace: "pre",
+            WebkitTextSizeAdjust: "100%",
+            textSizeAdjust: "100%",
+            fontVariantLigatures: "none",
+            color: "rgba(0, 0, 0, 0.65)",
+          }}>
+          Loading space...
         </span>
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>

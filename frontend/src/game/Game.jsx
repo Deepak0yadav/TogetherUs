@@ -4,7 +4,7 @@ import RoomScene from "./scenes/RoomScene";
 import { useAuthStore } from "../store/authStore";
 
 const GAME_W = 1216; // 38 tiles × 32px
-const GAME_H = 768;  // 24 tiles × 32px
+const GAME_H = 768; // 24 tiles × 32px
 const config = {
   // Use Canvas renderer — avoids WebGL sub-pixel UV precision issues that
   // cause 1px black seams between tiles when FIT scaling is non-integer.
@@ -132,12 +132,15 @@ function GameComponent({
               scene.avatarDirection = localPos.direction;
               scene.updatePlayerVisual?.(localPos.direction, false);
             }
-            console.log("[Game] applied localStorage position to active scene", {
-              roomId,
-              x: localPos.x,
-              y: localPos.y,
-              updatedAt: localPos.updatedAt,
-            });
+            console.log(
+              "[Game] applied localStorage position to active scene",
+              {
+                roomId,
+                x: localPos.x,
+                y: localPos.y,
+                updatedAt: localPos.updatedAt,
+              },
+            );
             return true;
           };
 
@@ -194,9 +197,12 @@ function GameComponent({
           if (hasInitialLocalPosition) {
             startScene({});
           } else {
-            console.log("[Game] waiting for room:join before first scene start (no local cached position)", {
-              roomId,
-            });
+            console.log(
+              "[Game] waiting for room:join before first scene start (no local cached position)",
+              {
+                roomId,
+              },
+            );
           }
           let fallbackId;
           const joinRoom = () => {
@@ -334,9 +340,15 @@ function GameComponent({
               "radial-gradient(circle, rgba(255, 255, 255, 0.28) 1px, transparent 1px), radial-gradient(circle, rgba(255, 255, 255, 0.16) 1px, transparent 1px)",
             backgroundSize: "16px 16px",
             backgroundPosition: "0 0, 8px 8px",
-          }}
-        >
-          <div className="font-pixel text-[10px] md:text-xs uppercase text-ink bg-cloud border-4 border-ink px-4 py-3 shadow-neo-sm">
+          }}>
+          <div
+            className="uppercase text-ink bg-cloud border-4 border-ink px-4 py-3 shadow-neo-sm"
+            style={{
+              fontFamily: "monospace",
+              fontSize: "10px",
+              lineHeight: "10px",
+              letterSpacing: "0.08em",
+            }}>
             Loading map...
           </div>
         </div>
