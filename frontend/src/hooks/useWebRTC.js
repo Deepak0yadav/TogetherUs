@@ -138,6 +138,13 @@ export default function useWebRTC({
     };
   }, []);
 
+  const isPayloadForRoom = useCallback((payload) => {
+    if (!payload || payload.roomId === undefined || payload.roomId === null) {
+      return true;
+    }
+    return String(payload.roomId) === String(roomIdRef.current ?? '');
+  }, []);
+
   const clearRemoteStream = useCallback(() => {
     remoteStreamRef.current = null;
     if (remoteVideoRef.current) {
@@ -263,6 +270,25 @@ export default function useWebRTC({
     }
   }, [attachRemoteStream]);
 
+  useEffect(() => {
+    if (localVideoRef.current && streamRef.current) {
+      if (localVideoRef.current.srcObject !== streamRef.current) {
+        localVideoRef.current.srcObject = streamRef.current;
+      }
+    }
+    if (remoteStreamRef.current) {
+      const remoteVideoEl = remoteVideoRef.current;
+      const remoteAudioEl = remoteAudioRef.current;
+
+      if (remoteVideoEl && remoteVideoEl.srcObject !== remoteStreamRef.current) {
+        attachRemoteStream(remoteStreamRef.current);
+      }
+      if (remoteAudioEl && remoteAudioEl.srcObject !== remoteStreamRef.current) {
+        attachRemoteStream(remoteStreamRef.current);
+      }
+    }
+  });
+
   const syncSenderTrack = useCallback(async (kind, track) => {
     const sender = senderRefs.current[kind];
     if (!sender) return;
@@ -292,6 +318,35 @@ export default function useWebRTC({
     if (!stream.getTracks().some((currentTrack) => currentTrack.id === track.id)) {
       stream.addTrack(track);
     }
+
+    track.onended = () => {
+      if (!streamRef.current) return;
+      const activeTrack =
+        kind === 'audio'
+          ? streamRef.current.getAudioTracks()[0]
+          : streamRef.current.getVideoTracks()[0];
+      if (!activeTrack || activeTrack.id !== track.id) return;
+
+      const nextMic = kind === 'audio' ? false : micOnRef.current;
+      const nextCam = kind === 'video' ? false : camOnRef.current;
+
+      if (kind === 'audio') {
+        setMicOn(false);
+        micOnRef.current = false;
+        cbRefs.current.onMicStateChange?.(false);
+      }
+      if (kind === 'video') {
+        setCamOn(false);
+        camOnRef.current = false;
+        cbRefs.current.onCamStateChange?.(false);
+      }
+
+      socketRef.current?.emit(eventsRef.current.mediaState, {
+        micOn: nextMic,
+        camOn: nextCam,
+        roomId: roomIdRef.current,
+      });
+    };
 
     await syncSenderTrack(kind, track);
     return track;
@@ -391,6 +446,13 @@ export default function useWebRTC({
     };
 
     const acceptDescription = async (description, fromSocketId) => {
+      if (!description?.type || !description?.sdp) {
+        debugLog('warn', 'dropping invalid session description', {
+          type: description?.type || null,
+          roomId: roomIdRef.current,
+        });
+        return;
+      }
       const pc = pcRef.current;
       if (!pc) {
         debugLog('info', 'queueing description until peer connection is ready', {
@@ -731,8 +793,11 @@ export default function useWebRTC({
       }
     }
 
-    const onOffer = async ({ offer, fromSocketId }) => {
+    const onOffer = async (payload = {}) => {
       try {
+        if (!isPayloadForRoom(payload)) return;
+        const { offer, fromSocketId } = payload;
+        if (!offer) return;
         debugLog('info', 'received offer', {
           fromSocketId: fromSocketId || null,
           signalingState: pcRef.current?.signalingState || 'no-pc',
@@ -744,8 +809,11 @@ export default function useWebRTC({
       }
     };
 
-    const onAnswer = async ({ answer }) => {
+    const onAnswer = async (payload = {}) => {
       try {
+        if (!isPayloadForRoom(payload)) return;
+        const { answer } = payload;
+        if (!answer) return;
         const pc = pcRef.current;
         if (!pc || pc.signalingState === 'closed') {
           debugLog('warn', 'dropping answer because peer connection is closed');
@@ -762,9 +830,11 @@ export default function useWebRTC({
       }
     };
 
-    const onIce = async ({ candidate }) => {
+    const onIce = async (payload = {}) => {
       try {
         const pc = pcRef.current;
+        if (!isPayloadForRoom(payload)) return;
+        const { candidate } = payload;
         if (!candidate) return;
         debugLog('info', 'received ICE candidate', {
           signalingState: pc?.signalingState || 'no-pc',
@@ -793,7 +863,8 @@ export default function useWebRTC({
       }
     };
 
-    const onHangup = () => {
+    const onHangup = (payload = {}) => {
+      if (!isPayloadForRoom(payload)) return;
       const shouldRestart = restartOnRemoteHangupRef.current;
       debugLog('info', 'received remote hangup', {
         restartOnRemoteHangup: shouldRestart,
@@ -809,9 +880,26 @@ export default function useWebRTC({
       }
     };
 
-    const onMediaState = ({ micOn: remoteMic, camOn: remoteCam }) => {
+    const onMediaState = (payload = {}) => {
+      if (!isPayloadForRoom(payload)) return;
+      const { micOn: remoteMic, camOn: remoteCam } = payload;
       if (typeof remoteMic === 'boolean') setRemoteMicOn(remoteMic);
       if (typeof remoteCam === 'boolean') setRemoteCamOn(remoteCam);
+    };
+
+    const onSocketConnect = () => {
+      if (!pcRef.current || pcRef.current.signalingState === 'closed') return;
+      socket.emit(ev.mediaState, {
+        micOn: micOnRef.current,
+        camOn: camOnRef.current,
+        roomId: roomIdRef.current,
+      });
+      if (streamRef.current && localVideoRef.current) {
+        localVideoRef.current.srcObject = streamRef.current;
+      }
+      if (remoteStreamRef.current) {
+        attachRemoteStream(remoteStreamRef.current);
+      }
     };
 
     socket.on(ev.offer, onOffer);
@@ -819,6 +907,7 @@ export default function useWebRTC({
     socket.on(ev.ice, onIce);
     socket.on(ev.hangup, onHangup);
     socket.on(ev.mediaState, onMediaState);
+    socket.on('connect', onSocketConnect);
     initCall();
 
     return () => {
@@ -831,6 +920,7 @@ export default function useWebRTC({
       socket.off(ev.ice, onIce);
       socket.off(ev.hangup, onHangup);
       socket.off(ev.mediaState, onMediaState);
+      socket.off('connect', onSocketConnect);
 
       const shouldEmitHangup = !suppressCleanupHangupRef.current;
       suppressCleanupHangupRef.current = false;
