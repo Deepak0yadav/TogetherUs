@@ -305,7 +305,7 @@ export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClos
             onClick={onClose}
             style={{
               border: '3px solid #000',
-              background: '#fff',
+              background: 'red',
               color: '#000',
               fontSize: 10,
               padding: '8px 10px',
