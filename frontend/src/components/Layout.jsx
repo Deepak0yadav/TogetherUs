@@ -2,7 +2,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { leaveCouple } from "../api/client";
+import { PixelButton } from "./PixelUIComponents";
 
 const GAME_ROUTES = ["/home"];
 
@@ -32,74 +32,45 @@ export default function Layout() {
 
   return (
     <div
-      className="page-scroll"
-      style={{
-        position: "relative",
-        background: "linear-gradient(160deg, #1a0f1f, #2a0f2f, #1a0f1f)",
-      }}>
-      {/* ── Glass Nav Bar ── */}
+      className="page-scroll relative bg-sky">
+      {/* ── Pixel Nav Bar ── */}
       <header
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          right: 0,
-          padding: "16px 36px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          zIndex: 50,
-          background: isHome ? "transparent" : "rgba(26, 15, 31, 0.7)",
-          backdropFilter: isHome ? "none" : "blur(16px)",
-          WebkitBackdropFilter: isHome ? "none" : "blur(16px)",
-          borderBottom: isHome ? "none" : "1px solid rgba(255,77,109,0.1)",
-        }}>
+        className={`fixed top-0 left-0 right-0 px-6 py-3 flex items-center justify-between z-50 box-border ${
+          isHome
+            ? "bg-transparent"
+            : "bg-cloud border-b-4 border-ink"
+        }`}
+      >
         <Link
           to="/"
-          style={{
-            textDecoration: "none",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}>
+          className="no-underline flex items-center gap-2"
+        >
           <img
             src="/logo.png"
             alt="TogetherUs Logo"
-            style={{ fontSize: 28, width: 28, height: 28 }}
+            className="w-7 h-7 pixelated"
           />
-          <span
-            style={{
-              fontSize: 18,
-              fontWeight: 700,
-              background: "pink",
-              WebkitBackgroundClip: "text",
-              WebkitTextFillColor: "transparent",
-              letterSpacing: "0.5px",
-            }}>
+          <span className="font-pixel text-sm text-ink">
             TogetherUs
           </span>
         </Link>
 
-        <nav style={{ display: "flex", alignItems: "center", gap: 16 }}>
+        <nav className="flex items-center gap-3">
           {user ? (
             <>
               <Link
                 to="/home"
-                style={{
-                  color: "#FFC2D1",
-                  fontSize: 14,
-                  textDecoration: "none",
-                  fontWeight: 500,
-                  transition: "color 0.2s",
-                }}>
+                className="font-pixel text-[10px] text-ink no-underline px-3 py-2 hover:bg-ink hover:text-cloud transition-none uppercase"
+              >
                 Your Space
               </Link>
-              <button
-                onClick={handleLogout}
-                className="btn-love-outline"
-                style={{ padding: "8px 18px", fontSize: 13, width: "auto" }}>
+              <PixelButton
+                onClick={() => useAuthStore.getState().logout()}
+                variant="ghost"
+                className="text-[10px] px-3 py-2"
+              >
                 Logout
-              </button>
+              </PixelButton>
             </>
           ) : null}
         </nav>

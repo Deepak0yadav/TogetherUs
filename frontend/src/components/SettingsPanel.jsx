@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuthStore } from '../store/authStore';
-import { leaveCouple } from '../api/client';
+import { PixelButton, PixelPanel } from './PixelUIComponents';
 
 export default function SettingsPanel({ open, onClose, character, onCharacterChange }) {
   const user = useAuthStore((s) => s.user);
@@ -29,107 +29,76 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
 
   if (!open) return null;
 
-  const sectionLabel = {
-    color: '#6b7280', fontSize: 11, fontWeight: 600,
-    letterSpacing: 1, display: 'block', marginBottom: 8, textTransform: 'uppercase',
-  };
-
-  const infoRow = {
-    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-    padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.06)',
-  };
-
-  const infoLabel = { color: '#9ca3af', fontSize: 13 };
-  const infoValue = { color: '#e8e8f0', fontSize: 13, fontWeight: 500 };
-
   return (
-    <div style={{
-      position: 'fixed', top: 48, left: 0, right: 0, bottom: 0, zIndex: 1050,
-      background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-    }}>
-      <div style={{
-        background: 'rgba(10,10,22,0.96)', border: '1px solid rgba(255,255,255,0.1)',
-        borderRadius: 20, width: 420, maxHeight: 'calc(100vh - 48px - 40px)',
-        padding: '28px 32px', overflowY: 'auto',
-        boxShadow: '0 16px 64px rgba(0,0,0,0.7)',
-      }}>
+    <div className="fixed top-12 left-0 right-0 bottom-0 z-[1050] bg-ink/60 flex items-center justify-center">
+      <PixelPanel className="w-[420px] max-h-[calc(100vh-48px-40px)] p-7 overflow-y-auto">
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-          <span style={{ color: '#e8e8f0', fontWeight: 700, fontSize: 18 }}>Settings</span>
-          <button onClick={onClose} style={{
-            background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)',
-            color: '#9ca3af', cursor: 'pointer', fontSize: 16, width: 30, height: 30,
-            borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>x</button>
+        <div className="flex justify-between items-center mb-6">
+          <span className="font-pixel text-sm text-ink">Settings</span>
+          <button
+            onClick={onClose}
+            className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
+          >
+            ✕
+          </button>
         </div>
 
         {/* Account */}
-        <div style={{ marginBottom: 20 }}>
-          <label style={sectionLabel}>Account</label>
-          <div style={{
-            background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: 12, padding: '16px',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-              <div style={{
-                width: 40, height: 40, borderRadius: '50%',
-                background: 'linear-gradient(135deg, #7c3aed, #14b8a6)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 16, fontWeight: 700, color: '#fff', flexShrink: 0,
-              }}>
+        <div className="mb-5">
+          <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">Account</label>
+          <div className="bg-sky/10 border-4 border-ink p-4">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 bg-action border-2 border-ink flex items-center justify-center text-base font-bold text-cloud flex-shrink-0 font-pixel">
                 {(user?.name || user?.email || 'U')[0].toUpperCase()}
               </div>
               <div>
-                <div style={{ color: '#e8e8f0', fontSize: 14, fontWeight: 600 }}>{user?.name || user?.email?.split('@')[0]}</div>
-                <div style={{ color: '#6b7280', fontSize: 12 }}>{user?.email}</div>
+                <div className="text-ink text-sm font-bold font-sans">{user?.name || user?.email?.split('@')[0]}</div>
+                <div className="text-ink/50 text-xs font-sans">{user?.email}</div>
               </div>
             </div>
-            <button onClick={handleLogout} style={{
-              width: '100%', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.25)',
-              borderRadius: 10, padding: '9px 0', color: '#f87171', cursor: 'pointer',
-              fontSize: 13, fontWeight: 600, transition: 'all 0.2s',
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(239,68,68,0.25)'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(239,68,68,0.12)'; }}
-            >Sign Out</button>
+            <PixelButton
+              onClick={handleLogout}
+              variant="danger"
+              className="w-full text-[10px]"
+            >
+              Sign Out
+            </PixelButton>
           </div>
         </div>
 
         {/* Character */}
-        <div style={{ marginBottom: 20 }}>
-          <label style={sectionLabel}>Character</label>
-          <div style={{
-            background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: 12, padding: '14px 16px',
-          }}>
-            <div style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
+        <div className="mb-5">
+          <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">Character</label>
+          <div className="bg-sky/10 border-4 border-ink p-4">
+            <div className="flex gap-3 mb-3">
               {[['male', 'Guy'], ['female', 'Girl']].map(([g, label]) => (
-                <button key={g} onClick={() => setGender(g)} style={{
-                  flex: 1, background: gender === g ? 'rgba(124,58,237,0.3)' : 'rgba(255,255,255,0.06)',
-                  border: `2px solid ${gender === g ? '#7c3aed' : 'rgba(255,255,255,0.1)'}`,
-                  borderRadius: 10, padding: '8px 0', color: gender === g ? '#e8e8f0' : '#9ca3af',
-                  fontWeight: 600, fontSize: 13, cursor: 'pointer', transition: 'all 0.2s',
-                }}>{label}</button>
+                <button
+                  key={g}
+                  onClick={() => setGender(g)}
+                  className={`flex-1 border-4 py-2 font-pixel text-[10px] uppercase cursor-pointer transition-none ${
+                    gender === g
+                      ? 'bg-sunny border-ink text-ink shadow-neo-sm'
+                      : 'bg-cloud border-ink/30 text-ink/50 hover:bg-sky/20'
+                  }`}
+                >
+                  {label}
+                </button>
               ))}
             </div>
-            <button onClick={handleSave} style={{
-              width: '100%', background: saved ? '#22c55e' : '#7c3aed',
-              border: 'none', borderRadius: 10, padding: '10px 0', color: '#fff',
-              fontWeight: 600, fontSize: 13, cursor: 'pointer', transition: 'all 0.2s',
-            }}>
+            <PixelButton
+              onClick={handleSave}
+              variant={saved ? 'action' : 'primary'}
+              className="w-full text-[10px]"
+            >
               {saved ? 'Saved! Reload to apply' : 'Save Character'}
-            </button>
+            </PixelButton>
           </div>
         </div>
 
         {/* How to Use */}
-        <div style={{ marginBottom: 20 }}>
-          <label style={sectionLabel}>How to Use</label>
-          <div style={{
-            background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: 12, padding: '14px 16px',
-          }}>
+        <div className="mb-5">
+          <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">How to Use</label>
+          <div className="bg-sky/10 border-4 border-ink p-4">
             {[
               ['Movie Zone', 'Walk to the sofa area to watch NetMirror / JioHotstar / YouTube together.'],
               ['Music Zone', 'Step into the music corner to play and sync songs with your partner.'],
@@ -137,54 +106,51 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
               ['Game Zone', 'Head to the arcade area to play mini-games together.'],
               ['Video Call', 'Use the bottom video button or sit in the garden for a face-to-face call.'],
             ].map(([title, desc]) => (
-              <div key={title} style={{ marginBottom: 10 }}>
-                <div style={{ color: '#a78bfa', fontSize: 12, fontWeight: 600, marginBottom: 2 }}>{title}</div>
-                <div style={{ color: '#9ca3af', fontSize: 12, lineHeight: 1.4 }}>{desc}</div>
+              <div key={title} className="mb-3">
+                <div className="font-pixel text-[8px] text-action mb-1">{title}</div>
+                <div className="font-sans text-ink/60 text-xs leading-relaxed">{desc}</div>
               </div>
             ))}
           </div>
         </div>
 
         {/* Keyboard Shortcuts */}
-        <div style={{ marginBottom: 20 }}>
-          <label style={sectionLabel}>Shortcuts</label>
-          <div style={{
-            background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: 12, padding: '12px 16px',
-          }}>
+        <div className="mb-5">
+          <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">Shortcuts</label>
+          <div className="bg-sky/10 border-4 border-ink p-4">
             {[
               ['Move', 'Arrow keys / WASD'],
               ['Chat', 'Enter'],
               ['Fullscreen', 'F11'],
             ].map(([action, key], i, arr) => (
-              <div key={action} style={{ ...infoRow, borderBottom: i === arr.length - 1 ? 'none' : infoRow.borderBottom }}>
-                <span style={infoLabel}>{action}</span>
-                <span style={{
-                  background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)',
-                  borderRadius: 6, padding: '2px 8px', color: '#c4c4d4', fontSize: 11, fontWeight: 500,
-                  fontFamily: 'monospace',
-                }}>{key}</span>
+              <div
+                key={action}
+                className={`flex justify-between items-center py-2 ${
+                  i !== arr.length - 1 ? 'border-b-2 border-ink/10' : ''
+                }`}
+              >
+                <span className="font-sans text-ink/60 text-sm">{action}</span>
+                <span className="bg-ink text-cloud font-pixel text-[8px] px-2 py-1">
+                  {key}
+                </span>
               </div>
             ))}
           </div>
         </div>
 
         {/* Troubleshooting */}
-        <div style={{ marginBottom: 20 }}>
-          <label style={sectionLabel}>Troubleshooting</label>
-          <div style={{
-            background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: 12, padding: '14px 16px',
-          }}>
+        <div className="mb-5">
+          <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">Troubleshooting</label>
+          <div className="bg-sunny/20 border-4 border-ink p-4">
             {[
               ['Screen share not working?', 'Allow pop-ups and screen capture permissions in your browser.'],
               ['Partner can\'t see your stream?', 'Stop sharing and re-share. Make sure both users are in the same room.'],
               ['Audio or video issues?', 'Check browser permissions for mic and camera access.'],
               ['Any visual glitches?', 'Refresh the page (F5) to reset the app state.'],
             ].map(([q, a]) => (
-              <div key={q} style={{ marginBottom: 10 }}>
-                <div style={{ color: '#f59e0b', fontSize: 12, fontWeight: 600, marginBottom: 2 }}>{q}</div>
-                <div style={{ color: '#9ca3af', fontSize: 12, lineHeight: 1.4 }}>{a}</div>
+              <div key={q} className="mb-3">
+                <div className="font-pixel text-[8px] text-sunny mb-1" style={{ color: '#B45309' }}>{q}</div>
+                <div className="font-sans text-ink/60 text-xs leading-relaxed">{a}</div>
               </div>
             ))}
           </div>
@@ -192,27 +158,24 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
 
         {/* About */}
         <div>
-          <label style={sectionLabel}>About</label>
-          <div style={{
-            background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: 12, padding: '12px 16px',
-          }}>
-            <div style={infoRow}>
-              <span style={infoLabel}>App</span>
-              <span style={infoValue}>TogetherUs</span>
-            </div>
-            <div style={infoRow}>
-              <span style={infoLabel}>Version</span>
-              <span style={infoValue}>1.0.0</span>
-            </div>
-            <div style={{ ...infoRow, borderBottom: 'none' }}>
-              <span style={infoLabel}>Features</span>
-              <span style={{ color: '#a78bfa', fontSize: 12, fontWeight: 500 }}>Video, Music, Study, Games</span>
+          <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">About</label>
+          <div className="bg-sky/10 border-4 border-ink p-4">
+            {[
+              ['App', 'TogetherUs'],
+              ['Version', '1.0.0'],
+            ].map(([label, value]) => (
+              <div key={label} className="flex justify-between items-center py-2 border-b-2 border-ink/10">
+                <span className="font-sans text-ink/60 text-sm">{label}</span>
+                <span className="font-sans text-ink text-sm font-bold">{value}</span>
+              </div>
+            ))}
+            <div className="flex justify-between items-center py-2">
+              <span className="font-sans text-ink/60 text-sm">Features</span>
+              <span className="font-pixel text-[8px] text-action">Video, Music, Study, Games</span>
             </div>
           </div>
         </div>
-      </div>
+      </PixelPanel>
     </div>
   );
 }
-

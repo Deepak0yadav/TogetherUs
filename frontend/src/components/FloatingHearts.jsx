@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 /**
  * <FloatingHearts count={20} />
  * Renders randomly positioned, rising heart particles as a background layer.
+ * Uses design system colors (alert red / sunny gold hearts).
  */
 export default function FloatingHearts({ count = 18 }) {
     const hearts = useMemo(() =>
@@ -13,6 +14,8 @@ export default function FloatingHearts({ count = 18 }) {
             delay: Math.random() * 8,
             duration: Math.random() * 6 + 5,
             opacity: Math.random() * 0.3 + 0.1,
+            // Alternate between alert (red) and sunny (gold) hearts
+            color: Math.random() > 0.5 ? '#FF3B3B' : '#FFD12B',
         })),
         [count]);
 
@@ -28,8 +31,7 @@ export default function FloatingHearts({ count = 18 }) {
                         fontSize: h.size,
                         opacity: 0,
                         animation: `float-heart ${h.duration}s ${h.delay}s ease-in infinite`,
-                        color: '#FF4D6D',
-                        filter: 'blur(0.5px)',
+                        color: h.color,
                     }}
                 >
                     ❤

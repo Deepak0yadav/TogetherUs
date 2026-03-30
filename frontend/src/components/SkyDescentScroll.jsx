@@ -163,16 +163,16 @@ export default function SkyDescentScroll() {
     });
 
     return (
-        <div ref={containerRef} className="relative w-full h-[600vh] bg-[#0F0C20]">
+        <div ref={containerRef} className="relative w-full h-[600vh] bg-ink">
 
             {/* Subtle Navigation handled by Layout */}
 
             {/* Loading Overlay */}
             {!fullyLoaded && (
-                <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0F0C20] transition-opacity duration-1000">
-                    <div className="text-white text-center">
-                        <div className="text-5xl animate-pulse text-[#FFD1DC] mb-6 filter drop-shadow-[0_0_10px_#FFD1DC]">❤</div>
-                        <p style={{ fontFamily: '"Press Start 2P", monospace' }} className="text-sm drop-shadow-[2px_2px_0_#000]">
+                <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-ink">
+                    <div className="text-center">
+                        <div className="text-5xl animate-pulse text-sunny mb-6 drop-shadow-[0_0_10px_rgba(255,209,43,0.6)]">❤</div>
+                        <p className="font-pixel text-[10px] text-cloud drop-shadow-[2px_2px_0_#000]">
                             Loading World... {loadedPercent}%
                         </p>
                     </div>
@@ -189,10 +189,10 @@ export default function SkyDescentScroll() {
 
                 {/* Beat 1: Centered, Top (0%) */}
                 <motion.div style={{ opacity: o1, y: y1 }} className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-4 bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.4)_0%,transparent_50%)]">
-                    <h1 style={{ fontFamily: '"Press Start 2P", monospace' }} className="text-white text-3xl md:text-5xl drop-shadow-[0_5px_8px_rgba(0,0,0,0.9)] mb-4 md:mb-6 text-center leading-normal">
+                    <h1 className="font-pixel text-cloud text-2xl md:text-4xl drop-shadow-[0_5px_8px_rgba(0,0,0,0.9)] mb-4 md:mb-6 text-center leading-normal">
                         TogetherUs
                     </h1>
-                    <p style={{ fontFamily: '"VT323", monospace' }} className="text-[#FFD1DC] text-xl md:text-3xl text-center font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
+                    <p className="font-retro text-sunny text-xl md:text-3xl text-center font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
                         A private universe for two
                     </p>
                 </motion.div>
@@ -205,10 +205,10 @@ export default function SkyDescentScroll() {
                 {/* Beat 2: Left Aligned (25%) */}
                 <motion.div style={{ opacity: o2, y: y2 }} className="absolute inset-x-0 top-[40%] px-6 md:px-16 flex flex-col items-start pointer-events-none">
                     <div className="bg-[radial-gradient(ellipse_at_left,rgba(0,0,0,0.5)_0%,transparent_70%)] p-6 -ml-6">
-                        <h2 style={{ fontFamily: '"Press Start 2P", monospace' }} className="text-white text-xl md:text-2xl drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)] mb-3 md:mb-4 leading-normal">
+                        <h2 className="font-pixel text-cloud text-lg md:text-xl drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)] mb-3 md:mb-4 leading-normal">
                             Dive in together.
                         </h2>
-                        <p style={{ fontFamily: '"VT323", monospace' }} className="text-[#FFD1DC] text-lg md:text-2xl font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
+                        <p className="font-retro text-sunny text-lg md:text-2xl font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
                             Leave the noise behind.
                         </p>
                     </div>
@@ -217,10 +217,10 @@ export default function SkyDescentScroll() {
                 {/* Beat 3: Right Aligned (60%) */}
                 <motion.div style={{ opacity: o3, y: y3 }} className="absolute inset-x-0 top-[40%] px-6 md:px-16 flex flex-col items-end pointer-events-none">
                     <div className="bg-[radial-gradient(ellipse_at_right,rgba(0,0,0,0.5)_0%,transparent_70%)] p-6 -mr-6">
-                        <h2 style={{ fontFamily: '"Press Start 2P", monospace' }} className="text-white text-xl md:text-2xl drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)] mb-3 md:mb-4 text-right leading-normal">
+                        <h2 className="font-pixel text-cloud text-lg md:text-xl drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)] mb-3 md:mb-4 text-right leading-normal">
                             Your cozy space awaits.
                         </h2>
-                        <p style={{ fontFamily: '"VT323", monospace' }} className="text-[#FFD1DC] text-lg md:text-2xl text-right font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
+                        <p className="font-retro text-sunny text-lg md:text-2xl text-right font-bold tracking-wide drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]">
                             Watch, listen, study, and talk.
                         </p>
                     </div>
@@ -232,55 +232,20 @@ export default function SkyDescentScroll() {
                     style={{ opacity: endOpacity, y: endY, pointerEvents: endPointer }}
                     className="absolute bottom-16 w-full flex justify-center px-4"
                 >
-                    {/* Custom style mapping for the chunky box shadow mimicking 16-bit physical borders */}
-                    <style>{`
-            .pixel-shadow-border {
-              box-shadow: 4px 0 0 0 white, -4px 0 0 0 white, 0 -4px 0 0 white, 0 4px 0 0 white, 8px 4px 0 0 white, -8px 4px 0 0 white, 4px 8px 0 0 white, -4px 8px 0 0 white, 0 0 0 4px rgba(0,0,0,0.8) inset;
-            }
-            .pixel-btn {
-              font-family: 'Press Start 2P', monospace;
-              text-transform: uppercase;
-              transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s;
-              cursor: pointer;
-            }
-            .pixel-btn:active {
-              transform: translateY(4px) scale(0.95);
-            }
-            .pixel-btn-primary {
-              background-color: #FFB3C6; /* Brighter Pastel Pink */
-              color: #24113A;
-              box-shadow: 4px 0 0 0 #FFB3C6, -4px 0 0 0 #FFB3C6, 0 -4px 0 0 #FFB3C6, 0 4px 0 0 #FFB3C6, 0 8px 0 0 rgba(0,0,0,0.7);
-            }
-            .pixel-btn-primary:hover {
-               background-color: #fff;
-               transform: scale(1.05) translateY(-2px);
-               box-shadow: 4px 0 0 0 #fff, -4px 0 0 0 #fff, 0 -4px 0 0 #fff, 0 4px 0 0 #fff, 0 10px 0 0 rgba(0,0,0,0.5), 0 0 20px 8px rgba(255, 179, 198, 0.6);
-            }
-            .pixel-btn-secondary {
-              background-color: #3B1C5A; /* Richer purple */
-              color: white;
-              box-shadow: 4px 0 0 0 #3B1C5A, -4px 0 0 0 #3B1C5A, 0 -4px 0 0 #3B1C5A, 0 4px 0 0 #3B1C5A, 0 8px 0 0 rgba(0,0,0,0.7);
-            }
-            .pixel-btn-secondary:hover {
-              background-color: #552782;
-              transform: scale(1.05) translateY(-2px);
-              box-shadow: 4px 0 0 0 #552782, -4px 0 0 0 #552782, 0 -4px 0 0 #552782, 0 4px 0 0 #552782, 0 10px 0 0 rgba(0,0,0,0.5), 0 0 20px 8px rgba(255, 179, 198, 0.3);
-            }
-          `}</style>
-
-                    <div className="w-full max-w-[450px] bg-black/70 p-[16px_12px] md:p-[20px_16px] pixel-shadow-border">
-                        <p style={{ fontFamily: '"Press Start 2P", monospace', lineHeight: '1.8' }} className="text-white text-[10px] md:text-xs mb-[12px] drop-shadow-[2px_2px_0_#000]">
+                    {/* RPG Dialog CTA Box — 8-bit design system */}
+                    <div className="w-full max-w-[450px] bg-ink/80 border-4 border-cloud shadow-neo p-4 md:p-5">
+                        <p className="font-pixel text-[8px] md:text-[10px] text-cloud mb-3 drop-shadow-[2px_2px_0_#000] leading-relaxed">
                             * You have arrived in a safe place. Our shared pixel world awaits.
                         </p>
                         <div className="flex flex-wrap gap-4 md:gap-6 justify-center items-center pb-2 mt-4">
-                            <Link to={user ? "/home" : "/register"} className="block" style={{ textDecoration: 'none' }}>
-                                <button className="pixel-btn pixel-btn-primary px-4 py-3 text-[8px] md:text-[10px] tracking-wider">
+                            <Link to={user ? "/home" : "/register"} className="block no-underline">
+                                <button className="font-pixel text-[8px] md:text-[10px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-4 py-3 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
                                     {user ? "Enter Your Space" : "Start our journey"}
                                 </button>
                             </Link>
                             {!user && (
-                                <Link to="/login" className="block" style={{ textDecoration: 'none' }}>
-                                    <button className="pixel-btn pixel-btn-secondary px-4 py-3 text-[8px] md:text-[10px] tracking-wider">
+                                <Link to="/login" className="block no-underline">
+                                    <button className="font-pixel text-[8px] md:text-[10px] uppercase tracking-wider bg-action text-cloud border-4 border-ink px-4 py-3 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
                                         Login
                                     </button>
                                 </Link>

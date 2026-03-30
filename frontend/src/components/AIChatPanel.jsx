@@ -134,77 +134,36 @@ export default function AIChatPanel({ socket, roomId, open, onClose }) {
   return (
     <div
       aria-hidden={!open}
+      className="bg-cloud border-l-4 border-ink shadow-neo flex flex-col"
       style={{
         position: "fixed",
         top: DRAWER_TOP,
         right: 0,
         bottom: DRAWER_BOTTOM,
         width: "min(380px, calc(100vw - 24px))",
-        background: "rgba(25, 27, 48, 0.97)",
-        backdropFilter: "blur(18px)",
-        WebkitBackdropFilter: "blur(18px)",
-        borderLeft: "1px solid rgba(255,255,255,0.08)",
-        display: "flex",
-        flexDirection: "column",
         zIndex: 180,
-        boxShadow: "-20px 0 40px rgba(0,0,0,0.28)",
         transform: open ? "translateX(0)" : "translateX(100%)",
         opacity: open ? 1 : 0,
         pointerEvents: open ? "auto" : "none",
         transition:
           "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease",
       }}>
-      <div
-        style={{
-          padding: "22px 24px 18px",
-          borderBottom: "1px solid rgba(255,255,255,0.07)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}>
-        <span
-          style={{
-            color: "#ffffff",
-            fontWeight: 700,
-            fontSize: 18,
-            letterSpacing: "0.01em",
-          }}>
+      {/* Header */}
+      <div className="px-5 py-4 border-b-4 border-ink flex items-center justify-between bg-action">
+        <span className="font-pixel text-sm text-cloud">
           AI Assistant
         </span>
         <button
           onClick={onClose}
-          style={{
-            background: "transparent",
-            border: "none",
-            color: "#cbd5e1",
-            cursor: "pointer",
-            fontSize: 18,
-            width: 32,
-            height: 32,
-            borderRadius: 8,
-          }}>
-          x
+          className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
+          ✕
         </button>
       </div>
 
-      <div
-        style={{
-          flex: 1,
-          overflowY: "auto",
-          padding: "18px 18px 24px",
-          display: "flex",
-          flexDirection: "column",
-          gap: 12,
-        }}>
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 bg-sky/20">
         {messages.length === 0 && (
-          <div
-            style={{
-              margin: "auto 12px",
-              textAlign: "center",
-              color: "#7c859f",
-              fontSize: 14,
-              lineHeight: 1.6,
-            }}>
+          <div className="m-auto text-center font-pixel text-[10px] text-ink/50 leading-relaxed px-4">
             Hello! I'm your AI assistant. How can I help?
           </div>
         )}
@@ -212,53 +171,28 @@ export default function AIChatPanel({ socket, roomId, open, onClose }) {
         {messages.map((m) => (
           <div
             key={m.id}
-            style={{
-              alignSelf: m.type === "user" ? "flex-end" : "flex-start",
-              maxWidth: "85%",
-              background:
-                m.type === "user"
-                  ? "rgba(168, 85, 247, 0.15)"
-                  : "rgba(100, 200, 255, 0.15)",
-              border:
-                m.type === "user"
-                  ? "1px solid rgba(168, 85, 247, 0.3)"
-                  : "1px solid rgba(100, 200, 255, 0.3)",
-              borderRadius: 14,
-              padding: "12px 14px",
-              wordBreak: "break-word",
-              color: "#e8e8f0",
-              fontSize: 14,
-              lineHeight: 1.5,
-            }}>
+            className={`border-4 border-ink shadow-neo-sm px-4 py-3 max-w-[85%] font-sans text-ink text-sm leading-relaxed break-words ${
+              m.type === "user"
+                ? "bg-sunny self-end"
+                : "bg-cloud self-start"
+            }`}>
             {m.text || m.content}
           </div>
         ))}
 
         {loading && (
-          <div
-            style={{
-              alignSelf: "flex-start",
-              background: "rgba(100, 200, 255, 0.15)",
-              border: "1px solid rgba(100, 200, 255, 0.3)",
-              borderRadius: 14,
-              padding: "12px 14px",
-              color: "#64c8ff",
-              fontSize: 14,
-            }}>
-            AI is thinking...
+          <div className="border-4 border-ink shadow-neo-sm px-4 py-3 bg-cloud self-start max-w-[85%]">
+            <span className="font-pixel text-[10px] text-action animate-pulse">
+              AI is thinking...
+            </span>
           </div>
         )}
 
         <div ref={bottomRef} />
       </div>
 
-      <div
-        style={{
-          padding: "12px 18px",
-          borderTop: "1px solid rgba(255,255,255,0.07)",
-          display: "flex",
-          gap: 8,
-        }}>
+      {/* Composer */}
+      <div className="p-3 border-t-4 border-ink bg-cloud flex gap-2">
         <textarea
           ref={inputRef}
           value={text}
@@ -266,35 +200,17 @@ export default function AIChatPanel({ socket, roomId, open, onClose }) {
           onKeyDown={handleKeyDown}
           placeholder="Ask me anything..."
           disabled={loading}
-          style={{
-            flex: 1,
-            background: "rgba(255,255,255,0.04)",
-            border: "1px solid rgba(255,255,255,0.08)",
-            borderRadius: 8,
-            color: "#e8e8f0",
-            padding: "10px 12px",
-            fontSize: 13,
-            fontFamily: "inherit",
-            resize: "none",
-            maxHeight: 100,
-            outline: "none",
-          }}
+          className="flex-1 border-4 border-ink bg-cloud text-ink px-3 py-2 text-sm font-sans resize-none outline-none placeholder:text-ink/30 max-h-[100px]"
           rows={1}
         />
         <button
           onClick={send}
           disabled={loading || !text.trim()}
-          style={{
-            background: "rgba(168, 85, 247, 0.2)",
-            border: "1px solid rgba(168, 85, 247, 0.3)",
-            borderRadius: 8,
-            color: "#e8e8f0",
-            cursor: loading || !text.trim() ? "not-allowed" : "pointer",
-            padding: "10px 14px",
-            fontSize: 13,
-            fontWeight: 600,
-            opacity: loading || !text.trim() ? 0.5 : 1,
-          }}>
+          className={`font-pixel text-[10px] uppercase border-4 border-ink px-4 py-2 transition-none ${
+            loading || !text.trim()
+              ? "bg-ink/20 text-ink/30 cursor-not-allowed"
+              : "bg-action text-cloud cursor-pointer shadow-neo-sm hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none"
+          }`}>
           Send
         </button>
       </div>
