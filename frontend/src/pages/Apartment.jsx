@@ -1187,7 +1187,7 @@ export default function Apartment() {
             position: 'fixed',
             top: 64,
             right: 20,
-            zIndex: 200,
+            zIndex: 12050,
           }}>
           ✓ {copiedMessage}
         </div>
@@ -1352,6 +1352,8 @@ export default function Apartment() {
               onControlsReady={registerCallControls}
               micOn={micOn}
               camOn={camOn}
+              chatOpen={chatOpen}
+              onToggleChat={toggleChat}
               myName={user?.name || user?.email || "You"}
               partnerName={hudPartner?.name || "Partner"}
             />
@@ -1386,6 +1388,7 @@ export default function Apartment() {
         roomJoined={roomJoined}
         open={chatOpen}
         onClose={() => setChatOpen(false)}
+        zIndex={activeFeature?.feature === "garden-call" ? 12000 : 900}
       />
 
       {/* Emoji reactions (always mounted for receiving; picker is toggled) */}

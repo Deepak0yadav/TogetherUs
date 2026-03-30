@@ -607,6 +607,7 @@ export default function ChatPanel({
   roomJoined = false,
   open,
   onClose,
+  zIndex = 900,
 }) {
   const selfUserId = useAuthStore((s) => s.user?.id);
   const selfUserName = useAuthStore(
@@ -1550,7 +1551,7 @@ export default function ChatPanel({
         right: 0,
         bottom: DRAWER_BOTTOM,
         width: "min(380px, calc(100vw - 24px))",
-        zIndex: 900,
+        zIndex,
         transform: open ? "translateX(0)" : "translateX(100%)",
         opacity: open ? 1 : 0,
         pointerEvents: open ? "auto" : "none",
