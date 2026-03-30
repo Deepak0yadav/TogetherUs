@@ -53,7 +53,13 @@ router.post('/register', async (req, res) => {
     const password_hash = await authService.hashPassword(password);
     const user = await authService.createUser({ email, name: name || email, password_hash });
     console.log('[auth] user created:', user.id, user.email);
-    res.status(201).json({ id: user.id, email: user.email, name: user.name, token: createToken(user.id) });
+    res.status(201).json({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      token: createToken(user.id),
+      isNewUser: true,
+    });
   } catch (e) {
     if (isUniqueViolation(e)) {
       return res.status(409).json({ error: 'Email already registered' });
@@ -74,7 +80,13 @@ router.post('/login', async (req, res) => {
     console.log('[auth] password match:', ok);
     if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
     console.log('[auth] login success:', user.email);
-    res.json({ id: user.id, email: user.email, name: user.name, token: createToken(user.id) });
+    res.json({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      token: createToken(user.id),
+      isNewUser: false,
+    });
   } catch (e) {
     console.error('[auth] login error:', e.message, e.stack);
     res.status(500).json({ error: e.message });
@@ -104,6 +116,7 @@ router.post('/firebase/google', async (req, res) => {
     }
 
     let user = await authService.findUserByGoogleId(firebaseUid);
+    let isNewUser = false;
     if (!user) {
       const existingByEmail = await authService.findUserByEmail(email);
       if (existingByEmail) {
@@ -116,11 +129,18 @@ router.post('/firebase/google', async (req, res) => {
           name: name || email,
           google_id: firebaseUid,
         });
+        isNewUser = true;
       }
     }
 
     console.log('[auth] firebase/google success — userId:', user.id, 'email:', user.email);
-    res.json({ id: user.id, email: user.email, name: user.name, token: createToken(user.id) });
+    res.json({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      token: createToken(user.id),
+      isNewUser,
+    });
   } catch (e) {
     console.error('[auth] firebase login error:', e);
     res.status(401).json({ error: 'Invalid Firebase token' });

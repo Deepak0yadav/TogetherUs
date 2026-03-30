@@ -46,7 +46,9 @@ export default function Login() {
         data.token ? "present" : "MISSING",
       );
       const { token, ...user } = data;
-      setAuth(user, token);
+      setAuth(user, token, {
+        pendingMovementTutorial: Boolean(data.isNewUser),
+      });
       await finishLogin();
     } catch (e) {
       console.error("[login] failed:", e.message);
@@ -89,7 +91,9 @@ export default function Login() {
         data.token ? "present" : "MISSING",
       );
       const { token, ...user } = data;
-      setAuth(user, token);
+      setAuth(user, token, {
+        pendingMovementTutorial: Boolean(data.isNewUser),
+      });
       await finishLogin();
     } catch (e) {
       console.error("[login] Google login failed:", e.code, e.message);

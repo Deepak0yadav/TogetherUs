@@ -40,7 +40,9 @@ export default function Register() {
     try {
       const data = await register(email, password, name);
       const { token, ...user } = data;
-      setAuth(user, token);
+      setAuth(user, token, {
+        pendingMovementTutorial: Boolean(data.isNewUser),
+      });
       await finishRegistration();
     } catch (e) {
       setError(e.message || 'Registration failed');
@@ -62,7 +64,9 @@ export default function Register() {
       const idToken = await credential.user.getIdToken();
       const data = await loginWithFirebase(idToken);
       const { token, ...user } = data;
-      setAuth(user, token);
+      setAuth(user, token, {
+        pendingMovementTutorial: Boolean(data.isNewUser),
+      });
       await finishRegistration();
     } catch (e) {
       setError(e.message || 'Google login failed');

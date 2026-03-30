@@ -8,17 +8,23 @@ export const useAuthStore = create(
     (set) => ({
       user: null,
       token: null,
-      setAuth: (user, token) => {
+      pendingMovementTutorial: false,
+      setAuth: (user, token, options = {}) => {
         try {
           localStorage.removeItem(AUTH_STORAGE_KEY);
         } catch {}
-        set({ user, token });
+        set({
+          user,
+          token,
+          pendingMovementTutorial: Boolean(options.pendingMovementTutorial),
+        });
       },
+      completeMovementTutorial: () => set({ pendingMovementTutorial: false }),
       logout: () => {
         try {
           localStorage.removeItem(AUTH_STORAGE_KEY);
         } catch {}
-        set({ user: null, token: null });
+        set({ user: null, token: null, pendingMovementTutorial: false });
       },
     }),
     {

@@ -31,6 +31,11 @@ import ChatNotification from "../components/ChatNotification";
 import { getTogetherMapData } from "../game/tiledMapData";
 import { useOverlay } from "../context/OverlayContext";
 import { SOCKET_ORIGIN } from "../lib/runtimeConfig";
+import gardenVideoCallScreenshot from "../../assets/tutorial/garden-video-call.png";
+import musicRoomScreenshot from "../../assets/tutorial/music-room.png";
+import gameRoomScreenshot from "../../assets/tutorial/game-room.png";
+import theatreRoomScreenshot from "../../assets/tutorial/theatre-room.png";
+import studyRoomScreenshot from "../../assets/tutorial/study-room.png";
 
 const WatchMode = lazy(() => import("../components/WatchMode"));
 const FocusMode = lazy(() => import("../components/FocusMode"));
@@ -96,6 +101,74 @@ const MAP_WIDE_VIDEO_FEATURE = {
   name: "Video Call",
   source: "shared",
 };
+
+const MOVEMENT_TUTORIAL_STEP = {
+  id: "movement",
+  kind: "movement",
+  title: "Learn the basics",
+  description:
+    "Watch the finger and follow the text. This quick intro is only shown for brand-new accounts.",
+};
+
+const FEATURE_TUTORIAL_STEPS = [
+  {
+    id: "garden-call",
+    kind: "feature",
+    title: "Garden video call",
+    zoneId: "garden",
+    screenshotSrc: gardenVideoCallScreenshot,
+    shortLabel: "Video Call",
+    zoneLabel: "Garden",
+    description:
+      "This garden area is where you can start the shared video call experience.",
+  },
+  {
+    id: "music-room",
+    kind: "feature",
+    title: "Music room",
+    zoneId: "music",
+    screenshotSrc: musicRoomScreenshot,
+    shortLabel: "Music",
+    zoneLabel: "Music Room",
+    description:
+      "This music room is where the shared music feature lives on the map.",
+  },
+  {
+    id: "game-room",
+    kind: "feature",
+    title: "Game room",
+    zoneId: "games",
+    screenshotSrc: gameRoomScreenshot,
+    shortLabel: "Games",
+    zoneLabel: "Game Room",
+    description:
+      "Use the game room when you want to play together in the shared gaming zone.",
+  },
+  {
+    id: "movie-night",
+    kind: "feature",
+    title: "Theatre room",
+    zoneId: "lounge",
+    screenshotSrc: theatreRoomScreenshot,
+    shortLabel: "Movies",
+    zoneLabel: "Theatre Room",
+    description:
+      "Head to the theatre room when you want to watch together with your partner.",
+  },
+  {
+    id: "study-room",
+    kind: "feature",
+    title: "Study room",
+    zoneId: "office",
+    screenshotSrc: studyRoomScreenshot,
+    shortLabel: "Study",
+    zoneLabel: "Study Room",
+    description:
+      "Use the study room for focus tools and other study features.",
+  },
+];
+
+const TUTORIAL_STEPS = [MOVEMENT_TUTORIAL_STEP, ...FEATURE_TUTORIAL_STEPS];
 
 function isSyncedZoneFeature(feature) {
   return (
@@ -202,6 +275,7 @@ export default function Apartment() {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth <= 768 : false,
   );
+  const [tutorialStepIndex, setTutorialStepIndex] = useState(0);
   const socketRef = useRef(null);
   const activeCallControlsRef = useRef(null);
   const mediaStreamRef = useRef(null);
@@ -247,6 +321,12 @@ export default function Apartment() {
 
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
+  const pendingMovementTutorial = useAuthStore(
+    (s) => s.pendingMovementTutorial,
+  );
+  const completeMovementTutorial = useAuthStore(
+    (s) => s.completeMovementTutorial,
+  );
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
@@ -829,6 +909,18 @@ export default function Apartment() {
     activeFeature?.zone || activeFeature?.backendZone || null;
   const isDismissedActiveZone =
     Boolean(activeFeatureZone) && dismissedZoneFeature === activeFeatureZone;
+  const showMovementTutorial =
+    Boolean(room) &&
+    Boolean(character) &&
+    isMobile &&
+    pendingMovementTutorial;
+  const tutorialStep = TUTORIAL_STEPS[tutorialStepIndex] || TUTORIAL_STEPS[0];
+
+  useEffect(() => {
+    if (!showMovementTutorial && tutorialStepIndex !== 0) {
+      setTutorialStepIndex(0);
+    }
+  }, [showMovementTutorial, tutorialStepIndex]);
 
   useEffect(() => {
     if (activeFeature?.feature !== "study") {
@@ -974,6 +1066,18 @@ export default function Apartment() {
       setError(null);
       setJoinCodeInput("");
     }
+  }
+
+  function handleTutorialNext() {
+    if (tutorialStepIndex >= TUTORIAL_STEPS.length - 1) {
+      completeMovementTutorial();
+      return;
+    }
+    setTutorialStepIndex((current) => current + 1);
+  }
+
+  function handleTutorialBack() {
+    setTutorialStepIndex((current) => Math.max(0, current - 1));
   }
 
   function copyInvite() {
@@ -1303,6 +1407,521 @@ export default function Apartment() {
           />
         )}
       </div>
+
+      {showMovementTutorial && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1015,
+            background: "rgba(4, 6, 18, 0.72)",
+            backdropFilter: "blur(10px)",
+            WebkitBackdropFilter: "blur(10px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}>
+          <style>{`
+            @keyframes tutorial-joystick-finger {
+              0%, 16% { transform: translate(0px, 0px) scale(1); opacity: 0; }
+              20%, 34% { transform: translate(0px, 0px) scale(1); opacity: 1; }
+              48%, 64% { transform: translate(34px, -28px) scale(0.96); opacity: 1; }
+              82%, 100% { transform: translate(0px, 0px) scale(1); opacity: 0; }
+            }
+            @keyframes tutorial-joystick-knob {
+              0%, 16% { transform: translate(0px, 0px); }
+              20%, 34% { transform: translate(0px, 0px); }
+              48%, 64% { transform: translate(26px, -22px); }
+              82%, 100% { transform: translate(0px, 0px); }
+            }
+            @keyframes tutorial-joystick-ripple {
+              0%, 18% { transform: scale(0.6); opacity: 0; }
+              28% { transform: scale(1); opacity: 0.55; }
+              50% { transform: scale(1.45); opacity: 0; }
+              100% { transform: scale(1.45); opacity: 0; }
+            }
+            @keyframes tutorial-doubletap-finger {
+              0%, 8% { transform: translate(0px, 0px) scale(1); opacity: 0; }
+              12%, 20% { transform: translate(0px, 0px) scale(0.94); opacity: 1; }
+              24%, 30% { transform: translate(0px, 0px) scale(1); opacity: 1; }
+              38%, 46% { transform: translate(0px, 0px) scale(0.94); opacity: 1; }
+              54%, 62% { transform: translate(0px, 0px) scale(1); opacity: 1; }
+              74%, 100% { transform: translate(42px, -18px) scale(1); opacity: 0; }
+            }
+            @keyframes tutorial-doubletap-ripple-one {
+              0%, 11% { transform: scale(0.55); opacity: 0; }
+              14%, 24% { transform: scale(1.2); opacity: 0.55; }
+              32%, 100% { transform: scale(1.7); opacity: 0; }
+            }
+            @keyframes tutorial-doubletap-ripple-two {
+              0%, 35% { transform: scale(0.55); opacity: 0; }
+              40%, 50% { transform: scale(1.2); opacity: 0.55; }
+              58%, 100% { transform: scale(1.7); opacity: 0; }
+            }
+            @keyframes tutorial-character-walk {
+              0%, 44% { transform: translate(0px, 0px); }
+              68%, 100% { transform: translate(72px, -26px); }
+            }
+            @keyframes tutorial-text-glow {
+              0%, 100% { opacity: 0.75; }
+              50% { opacity: 1; }
+            }
+            @keyframes tutorial-zone-pulse {
+              0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0.16), 0 0 0 1px rgba(255,255,255,0.08) inset; }
+              50% { box-shadow: 0 0 0 10px rgba(255,255,255,0), 0 0 0 2px rgba(255,255,255,0.3) inset; }
+            }
+          `}</style>
+          <div
+            style={{
+              width: "min(100%, 420px)",
+              borderRadius: 24,
+              border: "1px solid rgba(255,255,255,0.12)",
+              background:
+                "linear-gradient(180deg, rgba(20,24,42,0.96), rgba(11,14,27,0.98))",
+              boxShadow: "0 24px 80px rgba(0,0,0,0.45)",
+              padding: 20,
+              color: "#f8fafc",
+            }}>
+            <div
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                padding: "6px 10px",
+                borderRadius: 999,
+                background: "rgba(45, 212, 191, 0.14)",
+                color: "#99f6e4",
+                fontSize: 11,
+                fontWeight: 700,
+                letterSpacing: "0.08em",
+                textTransform: "uppercase",
+                marginBottom: 14,
+              }}>
+              Movement Tutorial
+            </div>
+            <h2
+              style={{
+                margin: 0,
+                marginBottom: 10,
+                fontSize: 22,
+                lineHeight: 1.2,
+              }}>
+              {tutorialStep.title}
+            </h2>
+            <p
+              style={{
+                margin: 0,
+                marginBottom: 18,
+                color: "rgba(226,232,240,0.82)",
+                fontSize: 14,
+                lineHeight: 1.6,
+              }}>
+              {tutorialStep.description}
+            </p>
+
+            {tutorialStep.kind === "movement" ? (
+              <div style={{ display: "grid", gap: 14, marginBottom: 20 }}>
+                <div
+                  style={{
+                    borderRadius: 18,
+                    background: "rgba(255,255,255,0.05)",
+                    border: "1px solid rgba(255,255,255,0.08)",
+                    padding: 14,
+                  }}>
+                  <div
+                    style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
+                    Joystick movement
+                  </div>
+                  <div
+                    style={{
+                      position: "relative",
+                      height: 140,
+                      borderRadius: 16,
+                      overflow: "hidden",
+                      marginBottom: 10,
+                      background:
+                        "linear-gradient(180deg, #1d4ed8 0%, #172554 24%, #0f172a 24%, #0f172a 100%)",
+                      border: "1px solid rgba(255,255,255,0.08)",
+                    }}>
+                    <div
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        backgroundImage:
+                          "linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px)",
+                        backgroundSize: "24px 24px",
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: 24,
+                        bottom: 22,
+                        width: 84,
+                        height: 84,
+                        borderRadius: "50%",
+                        background: "rgba(15,23,42,0.5)",
+                        border: "2px solid rgba(255,255,255,0.14)",
+                        boxShadow: "inset 0 0 28px rgba(255,255,255,0.08)",
+                      }}>
+                      <div
+                        style={{
+                          position: "absolute",
+                          inset: 0,
+                          borderRadius: "50%",
+                          border: "2px solid rgba(94,234,212,0.45)",
+                          animation:
+                            "tutorial-joystick-ripple 2.6s ease-in-out infinite",
+                        }}
+                      />
+                      <div
+                        style={{
+                          position: "absolute",
+                          left: "50%",
+                          top: "50%",
+                          width: 34,
+                          height: 34,
+                          marginLeft: -17,
+                          marginTop: -17,
+                          borderRadius: "50%",
+                          background:
+                            "linear-gradient(135deg, #5eead4, #14b8a6)",
+                          boxShadow: "0 6px 16px rgba(20,184,166,0.35)",
+                          animation:
+                            "tutorial-joystick-knob 2.6s ease-in-out infinite",
+                        }}
+                      />
+                    </div>
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: 52,
+                        bottom: 48,
+                        width: 28,
+                        height: 40,
+                        borderRadius: "18px 18px 14px 14px",
+                        background:
+                          "linear-gradient(180deg, #fde68a, #f59e0b)",
+                        boxShadow: "0 8px 24px rgba(0,0,0,0.28)",
+                        animation:
+                          "tutorial-joystick-finger 2.6s ease-in-out infinite",
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: 48,
+                        bottom: 44,
+                        width: 12,
+                        height: 12,
+                        borderRadius: "50%",
+                        background: "#fef3c7",
+                        animation:
+                          "tutorial-joystick-finger 2.6s ease-in-out infinite",
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        right: 20,
+                        top: 18,
+                        maxWidth: 142,
+                        padding: "8px 10px",
+                        borderRadius: 12,
+                        background: "rgba(15,23,42,0.76)",
+                        border: "1px solid rgba(94,234,212,0.24)",
+                        color: "#ccfbf1",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        lineHeight: 1.45,
+                        animation:
+                          "tutorial-text-glow 1.8s ease-in-out infinite",
+                      }}>
+                      Press and hold, then drag to steer.
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      color: "rgba(226,232,240,0.8)",
+                      fontSize: 13,
+                      lineHeight: 1.55,
+                    }}>
+                    A virtual joystick appears where your finger lands. Keep
+                    holding and drag it to move.
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    borderRadius: 18,
+                    background: "rgba(255,255,255,0.05)",
+                    border: "1px solid rgba(255,255,255,0.08)",
+                    padding: 14,
+                  }}>
+                  <div
+                    style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
+                    Double tap movement
+                  </div>
+                  <div
+                    style={{
+                      position: "relative",
+                      height: 140,
+                      borderRadius: 16,
+                      overflow: "hidden",
+                      marginBottom: 10,
+                      background:
+                        "linear-gradient(180deg, #2563eb 0%, #1e3a8a 22%, #14532d 22%, #166534 100%)",
+                      border: "1px solid rgba(255,255,255,0.08)",
+                    }}>
+                    <div
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        backgroundImage:
+                          "linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px)",
+                        backgroundSize: "24px 24px",
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: 28,
+                        bottom: 28,
+                        width: 18,
+                        height: 18,
+                        borderRadius: 6,
+                        background: "linear-gradient(135deg, #f9a8d4, #ec4899)",
+                        boxShadow: "0 5px 14px rgba(236,72,153,0.35)",
+                        animation:
+                          "tutorial-character-walk 2.8s ease-in-out infinite",
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        right: 54,
+                        top: 48,
+                        width: 18,
+                        height: 18,
+                        borderRadius: "50%",
+                        background: "rgba(255,255,255,0.16)",
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        right: 53,
+                        top: 47,
+                        width: 20,
+                        height: 20,
+                        borderRadius: "50%",
+                        border: "2px solid rgba(196,181,253,0.85)",
+                        animation:
+                          "tutorial-doubletap-ripple-one 2.8s ease-out infinite",
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        right: 53,
+                        top: 47,
+                        width: 20,
+                        height: 20,
+                        borderRadius: "50%",
+                        border: "2px solid rgba(196,181,253,0.85)",
+                        animation:
+                          "tutorial-doubletap-ripple-two 2.8s ease-out infinite",
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        right: 48,
+                        top: 22,
+                        width: 28,
+                        height: 40,
+                        borderRadius: "18px 18px 14px 14px",
+                        background:
+                          "linear-gradient(180deg, #fde68a, #f59e0b)",
+                        boxShadow: "0 8px 24px rgba(0,0,0,0.28)",
+                        animation:
+                          "tutorial-doubletap-finger 2.8s ease-in-out infinite",
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        right: 44,
+                        top: 18,
+                        width: 12,
+                        height: 12,
+                        borderRadius: "50%",
+                        background: "#fef3c7",
+                        animation:
+                          "tutorial-doubletap-finger 2.8s ease-in-out infinite",
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: 18,
+                        top: 16,
+                        maxWidth: 148,
+                        padding: "8px 10px",
+                        borderRadius: 12,
+                        background: "rgba(15,23,42,0.76)",
+                        border: "1px solid rgba(196,181,253,0.26)",
+                        color: "#e9d5ff",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        lineHeight: 1.45,
+                        animation:
+                          "tutorial-text-glow 1.8s ease-in-out infinite",
+                      }}>
+                      Double tap a spot and your character walks there.
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      color: "rgba(226,232,240,0.8)",
+                      fontSize: 13,
+                      lineHeight: 1.55,
+                    }}>
+                    Tap twice on any open tile on the map to send your character
+                    there automatically.
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: "grid", gap: 14, marginBottom: 20 }}>
+                <div
+                  style={{
+                    borderRadius: 18,
+                    background: "rgba(255,255,255,0.05)",
+                    border: "1px solid rgba(255,255,255,0.08)",
+                    padding: 14,
+                  }}>
+                  <div
+                    style={{
+                      fontSize: 15,
+                      fontWeight: 700,
+                      marginBottom: 10,
+                    }}>
+                    {tutorialStep.zoneLabel} screenshot
+                  </div>
+                  <div
+                    style={{
+                      position: "relative",
+                      height: 220,
+                      borderRadius: 16,
+                      overflow: "hidden",
+                      border: "1px solid rgba(255,255,255,0.08)",
+                      background: "#0f172a",
+                    }}>
+                    <img
+                      src={tutorialStep.screenshotSrc}
+                      alt={`${tutorialStep.zoneLabel} screenshot`}
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "contain",
+                        display: "block",
+                        background: "#000",
+                      }}
+                    />
+
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: 10,
+                        top: 10,
+                        borderRadius: 999,
+                        padding: "6px 10px",
+                        background: "rgba(15,23,42,0.84)",
+                        color: "#fff",
+                        fontSize: 11,
+                        fontWeight: 800,
+                      }}>
+                      {tutorialStep.shortLabel}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      borderRadius: 14,
+                      background: "rgba(255,255,255,0.04)",
+                      border: "1px solid rgba(255,255,255,0.06)",
+                      padding: 12,
+                    }}>
+                    <div
+                      style={{
+                        color: "#fff",
+                        fontSize: 13,
+                        fontWeight: 700,
+                        marginBottom: 4,
+                      }}>
+                      Showing screenshot: {tutorialStep.zoneLabel}
+                    </div>
+                    <div
+                      style={{
+                        color: "rgba(226,232,240,0.78)",
+                        fontSize: 12,
+                        lineHeight: 1.55,
+                      }}>
+                      Click next to move to the next room screenshot in the
+                      tutorial flow.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div
+              style={{
+                display: "flex",
+                gap: 10,
+                alignItems: "center",
+              }}>
+              {tutorialStepIndex > 0 && (
+                <button
+                  type="button"
+                  onClick={handleTutorialBack}
+                  style={{
+                    flex: "0 0 auto",
+                    border: "1px solid rgba(255,255,255,0.14)",
+                    borderRadius: 16,
+                    padding: "14px 16px",
+                    background: "rgba(255,255,255,0.06)",
+                    color: "#f8fafc",
+                    fontSize: 14,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}>
+                  Back
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleTutorialNext}
+                style={{
+                  flex: 1,
+                  border: "none",
+                  borderRadius: 16,
+                  padding: "14px 16px",
+                  background: "linear-gradient(135deg, #14b8a6, #0f766e)",
+                  color: "#f8fafc",
+                  fontSize: 14,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}>
+                {tutorialStepIndex >= TUTORIAL_STEPS.length - 1
+                  ? "Start exploring"
+                  : "Next"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {mobileInteractionPrompt && (
         <button
