@@ -130,10 +130,12 @@ class RoomScene extends Phaser.Scene {
 
   applyAvatarDepth(avatar) {
     if (!avatar || typeof avatar.y !== 'number') return;
-    // Main sort key is Y (lower on screen = higher depth), tie-break handles exact same Y.
-    const yDepth = Math.floor(avatar.y * 10);
+    // Keep avatar depth in the SAME world-unit scale as object sprite depths.
+    // Object sprites use tile/world Y directly (not x10), so avatar must do the same
+    // for correct behind/in-front occlusion around beds/tables.
+    const yDepth = avatar.y;
     const tie = this.getAvatarDepthTieBreaker(avatar._depthKey || avatar._userId || avatar._avatarId);
-    avatar.setDepth(yDepth + tie);
+    avatar.setDepth(yDepth + tie / 1000);
   }
 
   updateLocalVisualOverlapNudge() {
@@ -209,7 +211,7 @@ class RoomScene extends Phaser.Scene {
       const savedPosition = preloadedPosition || this.loadPositionFromLocalStorage();
       this.didRestoreFromLocalStorage = !!savedPosition;
       this.localRestoreUpdatedAt = savedPosition?.updatedAt || 0;
-      const initialPos = savedPosition || spawn;
+      const initialPos = this.resolveInitialPosition(savedPosition, spawn);
       this.myAvatar = this.createPlayer(initialPos.x, initialPos.y, data.character);
       this.myAvatar._depthKey = String(data.myUserId || 'local');
       this.avatarDirection = savedPosition?.direction || 'down';
@@ -235,6 +237,7 @@ class RoomScene extends Phaser.Scene {
         player: this.myAvatar,
         canWalk: () => this.stateMachine.canWalk(),
         canMoveTo: (gx, gy) => this.canMoveTo(gx, gy),
+        canOccupyWorldPosition: (x, y) => this.canOccupyWorldPosition(x, y),
         speed: PLAYER_MOVE_SPEED,
         onDirectionChange: (direction, isWalking) => this.updatePlayerVisual(direction, isWalking),
       });
@@ -735,13 +738,29 @@ class RoomScene extends Phaser.Scene {
       return ts?.name ?? null;
     };
 
+    // Tables should never be walkable on their top surface.
+    const isTableTile = (id) => {
+      const tsName = getTsName(id);
+      return typeof tsName === 'string' && /table/i.test(tsName);
+    };
+
+    // Legacy `open_tileset.old` furniture includes flat-top props (tables/desks)
+    // where bottom-row-only blocking lets avatars stand "on" top.
+    // Treat these as fully solid to avoid walk-over glitches.
+    const isLegacyOpenTilesetObject = (id) => getTsName(id) === 'open_tileset.old';
+
     // Pass 2 — block tiles.
     // Movie-room tiles: block every row (fully solid, no walk-through).
+    // Tables + legacy open_tileset.old furniture: fully solid as well.
     // All other objects: block only the BASE row (Y-sort style — allows walking behind).
     for (const key of solidSet) {
       const [x, y] = key.split(',').map(Number);
       const thisId = solidTileIds.get(key) ?? 0;
-      if (isMovieRoomTile(thisId)) {
+      if (
+        isMovieRoomTile(thisId) ||
+        isTableTile(thisId) ||
+        isLegacyOpenTilesetObject(thisId)
+      ) {
         blocked[y][x] = true;
         continue;
       }
@@ -835,9 +854,112 @@ class RoomScene extends Phaser.Scene {
     };
   }
 
+  toTilePoint(worldX, worldY) {
+    return {
+      gx: Math.floor(worldX / this.tileSize),
+      gy: Math.floor(worldY / this.tileSize),
+    };
+  }
+
+  findNearestWalkableTile(originGx, originGy, maxRadius = 8) {
+    if (this.canMoveTo(originGx, originGy)) {
+      return { gx: originGx, gy: originGy };
+    }
+
+    for (let radius = 1; radius <= maxRadius; radius++) {
+      for (let gy = originGy - radius; gy <= originGy + radius; gy++) {
+        for (let gx = originGx - radius; gx <= originGx + radius; gx++) {
+          const onRingEdge =
+            Math.abs(gx - originGx) === radius || Math.abs(gy - originGy) === radius;
+          if (!onRingEdge) continue;
+          if (this.canMoveTo(gx, gy)) {
+            return { gx, gy };
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  resolveInitialPosition(savedPosition, fallbackPosition) {
+    if (
+      savedPosition &&
+      Number.isFinite(savedPosition.x) &&
+      Number.isFinite(savedPosition.y)
+    ) {
+      const savedTile = this.toTilePoint(savedPosition.x, savedPosition.y);
+      if (this.canMoveTo(savedTile.gx, savedTile.gy)) {
+        return {
+          x: savedPosition.x,
+          y: savedPosition.y,
+        };
+      }
+
+      const nearestSavedWalkable = this.findNearestWalkableTile(
+        savedTile.gx,
+        savedTile.gy,
+        8,
+      );
+      if (nearestSavedWalkable) {
+        return this.toWorldPoint(nearestSavedWalkable.gx, nearestSavedWalkable.gy);
+      }
+    }
+
+    if (
+      fallbackPosition &&
+      Number.isFinite(fallbackPosition.x) &&
+      Number.isFinite(fallbackPosition.y)
+    ) {
+      const fallbackTile = this.toTilePoint(fallbackPosition.x, fallbackPosition.y);
+      if (this.canMoveTo(fallbackTile.gx, fallbackTile.gy)) {
+        return fallbackPosition;
+      }
+
+      const nearestFallbackWalkable = this.findNearestWalkableTile(
+        fallbackTile.gx,
+        fallbackTile.gy,
+        16,
+      );
+      if (nearestFallbackWalkable) {
+        return this.toWorldPoint(nearestFallbackWalkable.gx, nearestFallbackWalkable.gy);
+      }
+    }
+
+    return { x: this.tileSize / 2, y: this.tileSize / 2 };
+  }
+
   canMoveTo(gx, gy) {
     if (gx < 0 || gx >= this.mapWidth || gy < 0 || gy >= this.mapHeight) return false;
     return !(this.blocked[gy]?.[gx]);
+  }
+
+  getAvatarCollisionRadius() {
+    return Math.max(10, Math.floor(this.tileSize * 0.42));
+  }
+
+  canOccupyWorldPosition(worldX, worldY) {
+    if (!Number.isFinite(worldX) || !Number.isFinite(worldY)) return false;
+    if (!this.remoteAvatars || this.remoteAvatars.size === 0) return true;
+
+    const bodyCollisionRadius = this.getAvatarCollisionRadius();
+    const bodyCollisionRadiusSq = bodyCollisionRadius * bodyCollisionRadius;
+
+    for (const avatar of this.remoteAvatars.values()) {
+      if (!avatar) continue;
+
+      const avatarX = Number.isFinite(avatar.targetX) ? avatar.targetX : avatar.x;
+      const avatarY = Number.isFinite(avatar.targetY) ? avatar.targetY : avatar.y;
+      if (!Number.isFinite(avatarX) || !Number.isFinite(avatarY)) continue;
+
+      const dx = worldX - avatarX;
+      const dy = worldY - avatarY;
+      if (dx * dx + dy * dy < bodyCollisionRadiusSq) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   getZoneAt(gx, gy) {
@@ -1051,6 +1173,9 @@ class RoomScene extends Phaser.Scene {
 
     const deltaMs = delta || 16.67;
     const alpha = 1 - Math.exp(-deltaMs / this.remoteLerpTimeMs);
+    const myAvatar = this.myAvatar;
+    const bodyCollisionRadius = this.getAvatarCollisionRadius();
+    const bodyCollisionRadiusSq = bodyCollisionRadius * bodyCollisionRadius;
     this.remoteAvatars.forEach((avatar) => {
       if (typeof avatar.targetX !== 'number' || typeof avatar.targetY !== 'number') return;
 
@@ -1058,6 +1183,16 @@ class RoomScene extends Phaser.Scene {
       const prevY = avatar.y;
       avatar.x += (avatar.targetX - avatar.x) * alpha;
       avatar.y += (avatar.targetY - avatar.y) * alpha;
+
+      if (myAvatar) {
+        const dx = avatar.x - myAvatar.x;
+        const dy = avatar.y - myAvatar.y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < bodyCollisionRadiusSq) {
+          avatar.x = prevX;
+          avatar.y = prevY;
+        }
+      }
 
       const movedDistance = Phaser.Math.Distance.Between(prevX, prevY, avatar.x, avatar.y);
       const remainingDistance = Phaser.Math.Distance.Between(avatar.x, avatar.y, avatar.targetX, avatar.targetY);
@@ -1121,8 +1256,15 @@ class RoomScene extends Phaser.Scene {
     let targetX = payload.x;
     let targetY = payload.y;
     if (this.myAvatar) {
-      const overlap = Math.abs(targetX - this.myAvatar.x) < 1 && Math.abs(targetY - this.myAvatar.y) < 1;
-      if (overlap) {
+      const dx = targetX - this.myAvatar.x;
+      const dy = targetY - this.myAvatar.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const minDistance = this.getAvatarCollisionRadius();
+      if (dist > 0.0001 && dist < minDistance) {
+        const scale = minDistance / dist;
+        targetX = this.myAvatar.x + dx * scale;
+        targetY = this.myAvatar.y + dy * scale;
+      } else if (dist <= 0.0001) {
         const offset = this.getRemoteOverlapOffset(avatarId);
         targetX += offset.x;
         targetY += offset.y;

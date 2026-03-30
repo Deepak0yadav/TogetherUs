@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { Excalidraw, reconcileElements } from "@excalidraw/excalidraw";
+import { Excalidraw } from "@excalidraw/excalidraw";
 
 const panelStyle = {
   position: "fixed",
@@ -121,6 +121,77 @@ function buildSharedScene(elements, appState, files, title) {
   };
 }
 
+function numericOrZero(value) {
+  return Number.isFinite(value) ? value : 0;
+}
+
+function pickPreferredElement(currentElement, nextElement) {
+  if (!currentElement) return nextElement;
+  if (!nextElement) return currentElement;
+
+  const currentVersion = numericOrZero(currentElement.version);
+  const nextVersion = numericOrZero(nextElement.version);
+  if (nextVersion !== currentVersion) {
+    return nextVersion > currentVersion ? nextElement : currentElement;
+  }
+
+  const currentVersionNonce = numericOrZero(currentElement.versionNonce);
+  const nextVersionNonce = numericOrZero(nextElement.versionNonce);
+  if (nextVersionNonce !== currentVersionNonce) {
+    return nextVersionNonce > currentVersionNonce ? nextElement : currentElement;
+  }
+
+  const currentUpdated = numericOrZero(currentElement.updated);
+  const nextUpdated = numericOrZero(nextElement.updated);
+  if (nextUpdated !== currentUpdated) {
+    return nextUpdated > currentUpdated ? nextElement : currentElement;
+  }
+
+  return nextElement;
+}
+
+function mergeElementsByVersion(localElements = [], remoteElements = []) {
+  const mergedById = new Map();
+  const safeLocal = Array.isArray(localElements) ? localElements : [];
+  const safeRemote = Array.isArray(remoteElements) ? remoteElements : [];
+
+  for (const element of safeLocal) {
+    const id = element?.id;
+    if (!id) continue;
+    mergedById.set(id, element);
+  }
+
+  for (const element of safeRemote) {
+    const id = element?.id;
+    if (!id) continue;
+    const current = mergedById.get(id);
+    mergedById.set(id, pickPreferredElement(current, element));
+  }
+
+  const mergedElements = [];
+  const seen = new Set();
+
+  for (const element of safeRemote) {
+    const id = element?.id;
+    if (!id || seen.has(id)) continue;
+    const merged = mergedById.get(id);
+    if (!merged) continue;
+    mergedElements.push(merged);
+    seen.add(id);
+  }
+
+  for (const element of safeLocal) {
+    const id = element?.id;
+    if (!id || seen.has(id)) continue;
+    const merged = mergedById.get(id);
+    if (!merged) continue;
+    mergedElements.push(merged);
+    seen.add(id);
+  }
+
+  return mergedElements;
+}
+
 export default function Whiteboard({
   socket,
   roomId,
@@ -157,11 +228,7 @@ export default function Whiteboard({
       const localElements = api.getSceneElementsIncludingDeleted();
 
       const nextElements = merge
-        ? reconcileElements(
-            localElements,
-            nextScene.elements || [],
-            currentAppState,
-          )
+        ? mergeElementsByVersion(localElements, nextScene.elements || [])
         : nextScene.elements || [];
 
       const nextFiles = merge

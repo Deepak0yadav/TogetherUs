@@ -243,6 +243,7 @@ export default function Apartment() {
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [roomPresenceNotice, setRoomPresenceNotice] = useState(null);
   const previousLivePartnerRef = useRef(null);
+  const roomPresenceNoticeTimeoutRef = useRef(null);
   const [watchMediaPlaying, setWatchMediaPlaying] = useState(false);
   const [musicMediaPlaying, setMusicMediaPlaying] = useState(false);
 
@@ -904,60 +905,69 @@ export default function Apartment() {
     }
   }, [isMusicOverlayOpen]);
 
+  const showRoomPresenceNotice = useCallback((message, tone) => {
+    const noticeId = `${Date.now()}-${tone}`;
+    setRoomPresenceNotice({
+      id: noticeId,
+      message,
+      tone,
+    });
+
+    if (roomPresenceNoticeTimeoutRef.current) {
+      clearTimeout(roomPresenceNoticeTimeoutRef.current);
+    }
+
+    roomPresenceNoticeTimeoutRef.current = setTimeout(() => {
+      setRoomPresenceNotice((current) =>
+        current?.id === noticeId ? null : current,
+      );
+      roomPresenceNoticeTimeoutRef.current = null;
+    }, 5000);
+  }, []);
+
   useEffect(() => {
     const previousLivePartner = previousLivePartnerRef.current;
+    const previousPartnerId = String(previousLivePartner?.userId ?? "");
+    const currentPartnerId = String(liveRoomPartner?.userId ?? "");
 
     if (
-      !previousLivePartner &&
-      liveRoomPartner &&
+      !previousPartnerId &&
+      currentPartnerId &&
       socketConnected &&
       room?.id
     ) {
       const partnerName = liveRoomPartner.name || "Your partner";
-      const noticeId = `${Date.now()}-${partnerName}-joined`;
-      setRoomPresenceNotice({
-        id: noticeId,
-        message: `${partnerName} joined the room.`,
-        tone: "joined",
-      });
-
-      const timeoutId = setTimeout(() => {
-        setRoomPresenceNotice((current) =>
-          current?.id === noticeId ? null : current,
-        );
-      }, 4000);
-
-      previousLivePartnerRef.current = liveRoomPartner;
-      return () => clearTimeout(timeoutId);
+      showRoomPresenceNotice(`${partnerName} joined the room.`, "joined");
     }
 
     if (
-      previousLivePartner &&
-      !liveRoomPartner &&
+      previousPartnerId &&
+      !currentPartnerId &&
       socketConnected &&
       room?.id
     ) {
       const partnerName = previousLivePartner.name || "Your partner";
-      const noticeId = `${Date.now()}-${partnerName}-left`;
-      setRoomPresenceNotice({
-        id: noticeId,
-        message: `${partnerName} left the room.`,
-        tone: "left",
-      });
-
-      const timeoutId = setTimeout(() => {
-        setRoomPresenceNotice((current) =>
-          current?.id === noticeId ? null : current,
-        );
-      }, 4000);
-
-      previousLivePartnerRef.current = liveRoomPartner;
-      return () => clearTimeout(timeoutId);
+      showRoomPresenceNotice(`${partnerName} left the room.`, "left");
     }
 
     previousLivePartnerRef.current = liveRoomPartner;
-    return undefined;
-  }, [liveRoomPartner, room?.id, socketConnected]);
+  }, [
+    liveRoomPartner,
+    liveRoomPartner?.name,
+    liveRoomPartner?.userId,
+    room?.id,
+    showRoomPresenceNotice,
+    socketConnected,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (roomPresenceNoticeTimeoutRef.current) {
+        clearTimeout(roomPresenceNoticeTimeoutRef.current);
+        roomPresenceNoticeTimeoutRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!socket?.on || !room?.id) return;
