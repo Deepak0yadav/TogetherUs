@@ -10,6 +10,7 @@ import coupleRoutes from './modules/auth/couple-routes.js';
 import musicRoutes from './modules/music/routes.js';
 import pdfRoutes from './modules/pdf/routes.js';
 import chatRoutes from './modules/chat/routes.js';
+import feedbackRoutes from './modules/feedback/routes.js';
 
 const app = express();
 
@@ -72,6 +73,7 @@ app.use('/api/rooms', sessionRoutes);
 app.use('/api/music', musicRoutes);
 app.use('/api', pdfRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/feedback', feedbackRoutes);
 app.get('/api/health', (_, res) => res.json({ status: 'ok' }));
 
 export { app };

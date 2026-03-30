@@ -1,0 +1,133 @@
+import { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { MessageSquarePlus, X, Send, Loader2 } from 'lucide-react';
+import { sendFeedback } from '../api/client';
+import { PixelButton, PixelPanel, PixelTextarea } from './PixelUIComponents';
+
+export default function FeedbackWidget() {
+  const [isOpen, setIsOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [status, setStatus] = useState(null); // 'success' | 'error' | null
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (!text.trim()) return;
+
+    setIsSubmitting(true);
+    setStatus(null);
+
+    try {
+      await sendFeedback(text);
+      setStatus('success');
+      setTimeout(() => {
+        setIsOpen(false);
+        setText('');
+        setStatus(null);
+      }, 2000);
+    } catch (error) {
+      console.error('Failed to send feedback:', error);
+      setStatus('error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="fixed bottom-[18px] right-6 z-[1055]">
+        <button
+          id="hud-feedback"
+          onClick={() => setIsOpen(!isOpen)}
+          className={`hud-btn${isOpen ? " active" : ""}`}
+          title="Feedback"
+          style={{ position: "relative" }}
+        >
+          <span className="tooltip">Feedback</span>
+          <span style={{ fontSize: 20, lineHeight: 1 }}>
+            <MessageSquarePlus size={20} strokeWidth={2.5} color="currentColor" />
+          </span>
+        </button>
+      </div>
+
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 50, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.9 }}
+            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+            className="fixed bottom-28 right-6 z-[99999] w-[320px]"
+          >
+            <PixelPanel className="flex flex-col w-full !p-0 overflow-hidden">
+              <div className="bg-action text-cloud border-b-4 border-ink p-3 flex justify-between items-center">
+                <h3 className="font-pixel text-[12px] uppercase tracking-wide flex items-center gap-2 m-0 text-shadow-sm">
+                  <MessageSquarePlus size={16} strokeWidth={3} /> Feedback
+                </h3>
+                <button
+                  onClick={() => setIsOpen(false)}
+                  className="text-cloud hover:text-sunny transition-colors cursor-pointer"
+                >
+                  <X size={20} strokeWidth={3} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmit} className="p-4 bg-cloud">
+                {status === 'success' ? (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.8 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="py-6 text-center"
+                  >
+                    <div className="w-12 h-12 bg-grass border-4 border-ink text-ink flex items-center justify-center mx-auto mb-4 shadow-neo-sm">
+                      <Send size={24} strokeWidth={2.5} />
+                    </div>
+                    <p className="font-pixel text-[12px] text-ink uppercase mb-2">Thank you!</p>
+                    <p className="font-pixel text-[8px] text-gray-600 uppercase leading-relaxed">
+                      Your feedback helps<br/>build a better home.
+                    </p>
+                  </motion.div>
+                ) : (
+                  <>
+                    <p className="font-pixel text-[9px] text-ink uppercase mb-3 leading-relaxed">
+                      Report a bug or suggest a feature!
+                    </p>
+                    <PixelTextarea
+                      value={text}
+                      onChange={(e) => setText(e.target.value)}
+                      placeholder="Type here..."
+                      className="min-h-[100px] mb-3 !text-sm"
+                      required
+                    />
+                    {status === 'error' && (
+                      <p className="font-pixel text-[8px] text-alert uppercase mb-3 bg-red-100 p-2 border-2 border-alert">
+                        Failed to send. Try again!
+                      </p>
+                    )}
+                    <br />
+                    <PixelButton
+                      type="submit"
+                      disabled={isSubmitting || !text.trim()}
+                      className="w-full flex justify-center !py-3"
+                      variant="action"
+                    >
+                      {isSubmitting ? (
+                        <span className="flex items-center gap-2">
+                          <Loader2 size={16} className="animate-spin" /> SENDING...
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-2">
+                          <Send size={16} strokeWidth={3} /> SEND
+                        </span>
+                      )}
+                    </PixelButton>
+                  </>
+                )}
+              </form>
+            </PixelPanel>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}

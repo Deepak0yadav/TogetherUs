@@ -178,3 +178,7 @@ export async function uploadChatMedia(file) {
   if (!res.ok) throw new Error(data.error || res.statusText || 'Chat upload failed');
   return data;
 }
+
+export async function sendFeedback(text) {
+  return api.post('/feedback', { text });
+}
