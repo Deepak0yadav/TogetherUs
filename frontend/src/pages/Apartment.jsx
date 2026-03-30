@@ -450,42 +450,42 @@ export default function Apartment() {
     };
   }, []);
 
-  function openSyncedZoneFeature(
-    featureZone,
-    targetSocket = socketRef.current,
-  ) {
-    if (!featureZone) {
-      setActiveFeature(null);
-      return;
-    }
+  const openSyncedZoneFeature = useCallback(
+    (featureZone, targetSocket = socketRef.current) => {
+      if (!featureZone) {
+        setActiveFeature(null);
+        return;
+      }
 
-    const zone = featureZone.backendZone || featureZone.zone || null;
-    if (zone && dismissedZoneFeatureRef.current === zone) {
-      dismissedZoneFeatureRef.current = null;
-      setDismissedZoneFeature(null);
-    }
+      const zone = featureZone.backendZone || featureZone.zone || null;
+      if (zone && dismissedZoneFeatureRef.current === zone) {
+        dismissedZoneFeatureRef.current = null;
+        setDismissedZoneFeature(null);
+      }
 
-    const payload = {
-      ...featureZone,
-      source: "zone",
-      zone,
-      backendZone: zone,
-    };
-
-    setActiveFeature(payload);
-
-    if (targetSocket && isSyncedZoneFeature(payload.feature)) {
-      targetSocket.emit("feature:open", {
-        id: payload.id,
-        feature: payload.feature,
-        name: payload.name,
-        roomId: String(room?.id || ""),
+      const payload = {
+        ...featureZone,
+        source: "zone",
         zone,
         backendZone: zone,
-        objectId: payload.objectId ?? null,
-      });
-    }
-  }
+      };
+
+      setActiveFeature(payload);
+
+      if (targetSocket && isSyncedZoneFeature(payload.feature)) {
+        targetSocket.emit("feature:open", {
+          id: payload.id,
+          feature: payload.feature,
+          name: payload.name,
+          roomId: String(room?.id || ""),
+          zone,
+          backendZone: zone,
+          objectId: payload.objectId ?? null,
+        });
+      }
+    },
+    [room?.id],
+  );
 
   useEffect(() => {
     if (!room?.id || !token) return;
