@@ -27,6 +27,7 @@ import MusicPlayer from "../components/MusicPlayer";
 import GamePortal from "../components/GamePortal";
 import GameInvitePopup from "../components/GameInvitePopup";
 import PipVideoCall from "../components/PipVideoCall";
+import TutorialOverlay from "../components/TutorialOverlay";
 import { useArcadeStore } from "../store/arcadeStore";
 import ChatNotification from "../components/ChatNotification";
 import { getTogetherMapData } from "../game/tiledMapData";
@@ -97,6 +98,28 @@ const MAP_WIDE_VIDEO_FEATURE = {
   name: "Video Call",
   source: "shared",
 };
+
+const TUTORIAL_STORAGE_PREFIX = "togetherus-apartment-tutorial-complete:";
+
+function getTutorialStorageKey(user) {
+  const identity =
+    user?.id || user?._id || user?.email || user?.name || "guest-user";
+  return `${TUTORIAL_STORAGE_PREFIX}${identity}`;
+}
+
+function hasCompletedTutorial(user) {
+  try {
+    return localStorage.getItem(getTutorialStorageKey(user)) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function markTutorialCompleted(user) {
+  try {
+    localStorage.setItem(getTutorialStorageKey(user), "true");
+  } catch {}
+}
 
 function isSyncedZoneFeature(feature) {
   return (
@@ -199,6 +222,7 @@ export default function Apartment() {
   const localZoneRef = useRef(null);
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
   const dismissedZoneFeatureRef = useRef(null);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
 
   // UI state from context (prevents Game re-renders when UI toggles)
   const {
@@ -242,6 +266,25 @@ export default function Apartment() {
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
   const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
+
+  useEffect(() => {
+    if (!user || !room || !character) {
+      setTutorialOpen(false);
+      return;
+    }
+
+    setTutorialOpen(!hasCompletedTutorial(user));
+  }, [character, room, user]);
+
+  const completeTutorial = useCallback(() => {
+    markTutorialCompleted(user);
+    setTutorialOpen(false);
+  }, [user]);
+
+  const skipTutorial = useCallback(() => {
+    markTutorialCompleted(user);
+    setTutorialOpen(false);
+  }, [user]);
 
   useEffect(() => {
     socketRef.current = socket;
@@ -1393,6 +1436,12 @@ export default function Apartment() {
       )}
 
       <GameInvitePopup />
+
+      <TutorialOverlay
+        open={tutorialOpen}
+        onComplete={completeTutorial}
+        onSkip={skipTutorial}
+      />
 
       {/* Shared whiteboard */}
       {whiteboardOpen && (
