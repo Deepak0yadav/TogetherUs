@@ -178,7 +178,7 @@ export default function SkyDescentScroll() {
             {!fullyLoaded && (
                 <motion.div
                     className="fixed inset-0 z-[100] flex flex-col items-center justify-center"
-                    style={{ background: 'linear-gradient(180deg, #0a0a1a 0%, #1a1a2e 50%, #16213e 100%)' }}
+                    style={{ background: '#4ca8ff' }}
                 >
                     <div className="text-center flex flex-col items-center gap-6">
                         {/* Floating heart with glow */}
