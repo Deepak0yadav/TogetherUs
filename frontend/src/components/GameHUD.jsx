@@ -21,6 +21,7 @@ import {
   PixelPanel,
   PixelBadge,
 } from "./PixelUIComponents";
+import FeedbackWidget from "./FeedbackWidget";
 
 function HudButton({ icon, label, active, danger, onClick, id, badge }) {
   return (
@@ -424,6 +425,8 @@ export default function GameHUD({
         />
       </div>
       )}
+
+      <FeedbackWidget />
     </>
   );
 }
