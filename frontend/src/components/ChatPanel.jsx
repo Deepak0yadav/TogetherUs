@@ -1,3 +1,60 @@
+// Modal for image preview
+function ImagePreviewModal({ open, src, alt, onClose, downloadName }) {
+  if (!open) return null;
+  return (
+    <div style={{
+      position: "fixed",
+      top: 0,
+      left: 0,
+      width: "100vw",
+      height: "100vh",
+      background: "rgba(0,0,0,0.85)",
+      zIndex: 9999,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+    }} onClick={onClose}>
+      <div style={{ position: "relative", maxWidth: "90vw", maxHeight: "90vh" }} onClick={e => e.stopPropagation()}>
+        <img src={src} alt={alt} style={{ maxWidth: "90vw", maxHeight: "80vh", borderRadius: 16, boxShadow: "0 4px 32px #0008" }} />
+        <a href={src} download={downloadName} style={{
+          position: "absolute",
+          top: 12,
+          left: 12,
+          background: "#fff",
+          color: "#222",
+          borderRadius: 8,
+          padding: 8,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          boxShadow: "0 2px 8px #0004",
+          textDecoration: "none"
+        }} title="Download">
+          {/* Download icon (SVG) */}
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16" stroke="#222" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </a>
+        <button onClick={onClose} style={{
+          position: "absolute",
+          top: 12,
+          right: 12,
+          background: "#fff",
+          color: "#222",
+          border: "none",
+          borderRadius: 8,
+          padding: 8,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          cursor: "pointer",
+          boxShadow: "0 2px 8px #0004"
+        }} title="Close">
+          {/* Cross icon (SVG) */}
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6" stroke="#222" strokeWidth="2" strokeLinecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+  );
+}
 import { useEffect, useRef, useState } from "react";
 import EmojiPicker from "emoji-picker-react";
 import {
@@ -5,6 +62,7 @@ import {
   uploadChatMedia,
   getChatE2EEKeys,
   sendChatMessage,
+  getChatHistory,
 } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 
@@ -14,13 +72,35 @@ const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const ACCEPTED_FILE_TYPES = [
   "image/*",
   "video/*",
-  "audio/*",
-  ".pdf",
-  ".txt",
-  ".zip",
-  ".doc",
-  ".docx",
+  "audio/*"
 ].join(",");
+
+const RECEIPT_STATUS_RANK = {
+  sent: 0,
+  delivered: 1,
+  seen: 2,
+};
+const TYPING_IDLE_TIMEOUT_MS = 2200;
+const TYPING_EMIT_INTERVAL_MS = 600;
+
+function promoteReceiptStatus(currentStatus, nextStatus) {
+  const currentRank = RECEIPT_STATUS_RANK[currentStatus] ?? -1;
+  const nextRank = RECEIPT_STATUS_RANK[nextStatus] ?? -1;
+  return nextRank > currentRank ? nextStatus : currentStatus;
+}
+
+function normalizeReceiptMessageIds(value) {
+  const raw = Array.isArray(value) ? value : (value ? [value] : []);
+  const ids = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const id = typeof item === "string" ? item.trim() : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  return ids;
+}
 
 const STICKER_EMOJIS = [
   "😀",
@@ -296,21 +376,42 @@ async function saveStoredKeypair(userId, privateKey, publicKey) {
   }
 }
 
-function renderAttachmentPreview(attachment) {
+function renderAttachmentPreview(attachment, onImageClick) {
   if (!attachment) return null;
 
   if (attachment.kind === "image") {
     return (
-      <img
-        src={attachment.dataUrl}
-        alt={attachment.name}
-        style={{
-          maxWidth: "100%",
-          maxHeight: 220,
-          borderRadius: 12,
-          display: "block",
-        }}
-      />
+      <div style={{ position: "relative", display: "inline-block" }}>
+        <img
+          src={attachment.dataUrl}
+          alt={attachment.name}
+          style={{
+            maxWidth: "100%",
+            maxHeight: 220,
+            borderRadius: 12,
+            display: "block",
+            cursor: "pointer"
+          }}
+          onClick={() => onImageClick && onImageClick(attachment)}
+        />
+        <a
+          href={attachment.dataUrl}
+          download={attachment.name}
+          style={{
+            position: "absolute",
+            bottom: 8,
+            right: 8,
+            background: "#fff",
+            color: "#222",
+            borderRadius: 8,
+            padding: "2px 10px",
+            fontWeight: 600,
+            textDecoration: "none",
+            fontSize: 13,
+            boxShadow: "0 2px 8px #0004"
+          }}
+        >Download</a>
+      </div>
     );
   }
 
@@ -340,56 +441,93 @@ function renderAttachmentPreview(attachment) {
     );
   }
 
+  // PDF and other files
+  const isPDF = attachment.mimeType === "application/pdf" || attachment.name?.toLowerCase().endsWith(".pdf");
   return (
-    <a
-      href={attachment.dataUrl}
-      download={attachment.name}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        textDecoration: "none",
-        color: "#e8e8f0",
-        background: "rgba(255,255,255,0.04)",
-        border: "1px solid rgba(255,255,255,0.08)",
-        borderRadius: 12,
-        padding: "12px 14px",
-      }}>
-      <span style={{ fontSize: 20 }}>📎</span>
-      <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-        <span
-          style={{
-            fontWeight: 600,
-            fontSize: 13,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}>
-          {attachment.name}
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <a
+        href={attachment.dataUrl}
+        download={attachment.name}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          textDecoration: "none",
+          color: "#e8e8f0",
+          background: "rgba(255,255,255,0.04)",
+          border: "1px solid rgba(255,255,255,0.08)",
+          borderRadius: 12,
+          padding: "12px 14px",
+        }}
+        target={isPDF ? "_blank" : undefined}
+      >
+        <span style={{ fontSize: 20 }}>{isPDF ? "📄" : "📎"}</span>
+        <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+          <span
+            style={{
+              fontWeight: 600,
+              fontSize: 13,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}>
+            {attachment.name}
+          </span>
+          <span style={{ color: "#9aa4c3", fontSize: 12 }}>
+            {formatFileSize(attachment.size)}
+          </span>
         </span>
-        <span style={{ color: "#9aa4c3", fontSize: 12 }}>
-          {formatFileSize(attachment.size)}
-        </span>
-      </span>
-    </a>
+        <span style={{ marginLeft: 8, fontSize: 13, color: "#fff", background: "#2d7", borderRadius: 6, padding: "2px 8px", fontWeight: 600 }}>Download</span>
+      </a>
+      {isPDF && (
+        <a
+          href={attachment.dataUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ color: "#2af", fontSize: 13, textDecoration: "underline" }}
+        >View</a>
+      )}
+    </div>
   );
 }
 
-function renderMessageMedia(media) {
+function renderMessageMedia(media, onImageClick) {
   if (!media?.url) return null;
-  return (
-    <img
-      src={media.url}
-      alt={media.kind || "media"}
-      loading="lazy"
-      style={{
-        maxWidth: "100%",
-        maxHeight: media.kind === "sticker" ? 140 : 220,
-        borderRadius: 12,
-        display: "block",
-        background: "rgba(255,255,255,0.04)",
-      }}
-    />
-  );
+  if (media.kind === "gif" || media.kind === "sticker") {
+    return (
+      <img
+        src={media.url}
+        alt={media.kind || "media"}
+        loading="lazy"
+        style={{
+          maxWidth: "100%",
+          maxHeight: media.kind === "sticker" ? 140 : 220,
+          borderRadius: 12,
+          display: "block",
+          background: "rgba(255,255,255,0.04)",
+        }}
+      />
+    );
+  }
+  // If image, allow preview
+  if (media.kind === "image") {
+    return (
+      <img
+        src={media.url}
+        alt={media.kind || "media"}
+        loading="lazy"
+        style={{
+          maxWidth: "100%",
+          maxHeight: 220,
+          borderRadius: 12,
+          display: "block",
+          background: "rgba(255,255,255,0.04)",
+          cursor: "pointer"
+        }}
+        onClick={() => onImageClick && onImageClick(media)}
+      />
+    );
+  }
+  return null;
 }
 
 export default function ChatPanel({
@@ -406,6 +544,69 @@ export default function ChatPanel({
     (s) => s.user?.name || s.user?.email?.split("@")[0] || "You",
   );
   const [messages, setMessages] = useState([]);
+    // Load chat history from backend on mount (for persistence after refresh)
+    useEffect(() => {
+      let cancelled = false;
+      async function fetchHistory() {
+        try {
+          // Always try to restore E2EE keys before decrypting
+          if (selfUserId && hasCryptoSupport()) {
+            const restored = await loadStoredKeypair(selfUserId);
+            if (restored?.privateKey && restored?.publicKey) {
+              e2eePrivateKeyRef.current = restored.privateKey;
+              e2eePublicKeyRef.current = restored.publicKey;
+              console.log('[chat] (history) loaded keypair from storage');
+            } else {
+              console.warn('[chat] (history) could not restore keypair, decryption may fail');
+            }
+          }
+          const data = await getChatHistory(roomId);
+          console.log('[chat] getChatHistory response:', data);
+          // Support both array and object response for backward compatibility
+          const messages = Array.isArray(data) ? data : (Array.isArray(data?.messages) ? data.messages : []);
+          console.log('[chat] messages to decrypt:', messages);
+          // Decrypt all messages before setting state
+          const decrypted = await Promise.all(messages.map(async (m, i) => {
+            try {
+              // Only try to decrypt if message has encrypted payload
+              if (m?.encrypted) {
+                const dec = await decryptChatPayload(m);
+                const hasFailureMarker =
+                  typeof dec?.text === "string" &&
+                  dec.text.startsWith("[Encrypted message");
+                if (!hasFailureMarker) return dec;
+                // If decryption failed, show fallback
+                return { ...m, text: '[Message could not be decrypted]', attachment: null, media: null };
+              }
+              // System/plaintext messages
+              return m;
+            } catch (err) {
+              console.warn(`[chat] Failed to decrypt message #${i}:`, err, m);
+              return { ...m, text: '[Message could not be decrypted]', attachment: null, media: null };
+            }
+          }));
+          if (!cancelled) {
+            setMessages(decrypted);
+            acknowledgeIncomingMessages(decrypted, { markSeen: false });
+            console.log('[chat] setMessages with decrypted:', decrypted);
+            // Show user-facing error if all messages failed to decrypt
+            if (decrypted.length > 0 && decrypted.every(msg => msg.text && msg.text.startsWith('[Message could not be decrypted]'))) {
+              setComposerError('Could not decrypt any chat messages. Please check your secure key or try reloading.');
+            }
+          }
+        } catch (err) {
+          setComposerError('Failed to load chat history: ' + (err.message || 'Unknown error'));
+          console.warn("[chat] Failed to load chat history:", err.message);
+        }
+      }
+      if (socketConnected && roomJoined && roomId) {
+        fetchHistory();
+      }
+      return () => {
+        cancelled = true;
+      };
+    }, [socketConnected, roomJoined, roomId, selfUserId]);
+  const [imagePreview, setImagePreview] = useState({ open: false, src: '', alt: '', downloadName: '' });
   const [sendingFile, setSendingFile] = useState(false);
   const [text, setText] = useState("");
   const [attachment, setAttachment] = useState(null);
@@ -432,6 +633,9 @@ export default function ChatPanel({
     gif: true,
   });
   const [e2eeStatus, setE2eeStatus] = useState("initializing");
+  const [receiptByMessageId, setReceiptByMessageId] = useState({});
+  const [typingPeersById, setTypingPeersById] = useState({});
+  const [typingDotCount, setTypingDotCount] = useState(1);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -441,6 +645,10 @@ export default function ChatPanel({
   const e2eePublicKeyRef = useRef(null);
   const peerPublicKeysRef = useRef(new Map());
   const sharedKeysRef = useRef(new Map());
+  const deliveredReceiptIdsRef = useRef(new Set());
+  const seenReceiptIdsRef = useRef(new Set());
+  const typingPeerTimeoutsRef = useRef(new Map());
+  const localTypingRef = useRef({ isTyping: false, lastEmitTs: 0 });
   const prevRoomIdRef = useRef(roomId);
   const prevPeerUserIdRef = useRef(peerUserId);
   const prevPresenceUsersRef = useRef(null);
@@ -452,6 +660,12 @@ export default function ChatPanel({
     prevRoomIdRef.current = roomId;
     peerPublicKeysRef.current.clear();
     sharedKeysRef.current.clear();
+    deliveredReceiptIdsRef.current.clear();
+    seenReceiptIdsRef.current.clear();
+    clearAllTypingTimeouts();
+    localTypingRef.current = { isTyping: false, lastEmitTs: 0 };
+    setTypingPeersById({});
+    setReceiptByMessageId({});
     setMessages([]);
     setE2eeStatus("initializing");
   }, [roomId]);
@@ -464,6 +678,9 @@ export default function ChatPanel({
     prevPeerUserIdRef.current = peerUserId;
     peerPublicKeysRef.current.clear();
     sharedKeysRef.current.clear();
+    clearAllTypingTimeouts();
+    localTypingRef.current = { isTyping: false, lastEmitTs: 0 };
+    setTypingPeersById({});
     setComposerError("");
     setE2eeStatus(currentPeerId ? "initializing" : "waiting");
   }, [peerUserId]);
@@ -471,6 +688,12 @@ export default function ChatPanel({
   useEffect(() => {
     if (socketConnected && roomJoined) return;
     setMessages([]);
+    setReceiptByMessageId({});
+    deliveredReceiptIdsRef.current.clear();
+    seenReceiptIdsRef.current.clear();
+    clearAllTypingTimeouts();
+    localTypingRef.current = { isTyping: false, lastEmitTs: 0 };
+    setTypingPeersById({});
     setText("");
     setAttachment(null);
     setSelectedMedia(null);
@@ -491,6 +714,116 @@ export default function ChatPanel({
         ts: Date.now(),
       },
     ]);
+  }
+
+  function updateReceiptStatus(messageIds, nextStatus) {
+    const ids = normalizeReceiptMessageIds(messageIds);
+    if (!ids.length) return;
+
+    setReceiptByMessageId((prev) => {
+      let changed = false;
+      const next = { ...prev };
+
+      for (const id of ids) {
+        const current = next[id];
+        const promoted = promoteReceiptStatus(current, nextStatus);
+        if (promoted !== current) {
+          next[id] = promoted;
+          changed = true;
+        }
+      }
+
+      return changed ? next : prev;
+    });
+  }
+
+  function emitReceipt(type, messageIds) {
+    if (!socket?.connected || !roomJoined || !roomId) return;
+
+    const ids = normalizeReceiptMessageIds(messageIds);
+    if (!ids.length) return;
+
+    const seenIdsRef = type === "seen" ? seenReceiptIdsRef : deliveredReceiptIdsRef;
+    const freshIds = ids.filter((id) => !seenIdsRef.current.has(id));
+    if (!freshIds.length) return;
+
+    freshIds.forEach((id) => {
+      seenIdsRef.current.add(id);
+    });
+
+    socket.emit(type === "seen" ? "chat:seen" : "chat:delivered", {
+      roomId,
+      messageIds: freshIds,
+    });
+  }
+
+  function acknowledgeIncomingMessages(messageList, options = {}) {
+    const markSeen = Boolean(options.markSeen);
+    const incomingIds = normalizeReceiptMessageIds(
+      (Array.isArray(messageList) ? messageList : [])
+        .filter((message) => message?.id && String(message.userId) !== String(selfUserId))
+        .map((message) => message.id)
+    );
+
+    if (!incomingIds.length) return;
+    emitReceipt("delivered", incomingIds);
+    if (markSeen) emitReceipt("seen", incomingIds);
+  }
+
+  function clearTypingTimeoutFor(userId) {
+    const key = String(userId || "");
+    if (!key) return;
+    const timeoutId = typingPeerTimeoutsRef.current.get(key);
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      typingPeerTimeoutsRef.current.delete(key);
+    }
+  }
+
+  function clearAllTypingTimeouts() {
+    typingPeerTimeoutsRef.current.forEach((timeoutId) => clearTimeout(timeoutId));
+    typingPeerTimeoutsRef.current.clear();
+  }
+
+  function scheduleTypingTimeoutFor(userId) {
+    const key = String(userId || "");
+    if (!key) return;
+
+    clearTypingTimeoutFor(key);
+    const timeoutId = setTimeout(() => {
+      setTypingPeersById((prev) => {
+        if (!prev[key]) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      typingPeerTimeoutsRef.current.delete(key);
+    }, TYPING_IDLE_TIMEOUT_MS);
+
+    typingPeerTimeoutsRef.current.set(key, timeoutId);
+  }
+
+  function emitTypingState(isTyping) {
+    if (!socket?.connected || !roomJoined || !roomId) return;
+
+    const nextTyping = Boolean(isTyping);
+    const now = Date.now();
+    const localTyping = localTypingRef.current;
+
+    if (nextTyping === localTyping.isTyping) {
+      if (!nextTyping) return;
+      if (now - localTyping.lastEmitTs < TYPING_EMIT_INTERVAL_MS) return;
+    }
+
+    localTypingRef.current = {
+      isTyping: nextTyping,
+      lastEmitTs: now,
+    };
+
+    socket.emit("chat:typing", {
+      roomId,
+      isTyping: nextTyping,
+    });
   }
 
   async function processKeys(keys) {
@@ -929,11 +1262,18 @@ export default function ChatPanel({
       decryptChatPayload(msg)
         .then((resolved) => {
           if (!active) return;
+          const fromSelf = String(resolved.userId) === String(selfUserId);
+          if (fromSelf) {
+            updateReceiptStatus([resolved.id], "sent");
+          } else {
+            acknowledgeIncomingMessages([resolved], {
+              markSeen: Boolean(open) && document.visibilityState === "visible",
+            });
+          }
           setMessages((prev) => {
             const exists = prev.some((m) => m.id === resolved.id);
             if (exists)
               return prev.map((m) => (m.id === resolved.id ? resolved : m));
-            const fromSelf = String(resolved.userId) === String(selfUserId);
             if (fromSelf) {
               const optimisticIdx = prev.findIndex((m) => m._optimistic);
               if (optimisticIdx >= 0) {
@@ -946,10 +1286,17 @@ export default function ChatPanel({
         })
         .catch(() => {
           if (!active) return;
+          const fromSelf = String(msg.userId) === String(selfUserId);
+          if (fromSelf) {
+            updateReceiptStatus([msg.id], "sent");
+          } else {
+            acknowledgeIncomingMessages([msg], {
+              markSeen: Boolean(open) && document.visibilityState === "visible",
+            });
+          }
           setMessages((prev) => {
             const exists = prev.some((m) => m.id === msg.id);
             if (exists) return prev.map((m) => (m.id === msg.id ? msg : m));
-            const fromSelf = String(msg.userId) === String(selfUserId);
             if (fromSelf) {
               const optimisticIdx = prev.findIndex((m) => m._optimistic);
               if (optimisticIdx >= 0) {
@@ -962,18 +1309,59 @@ export default function ChatPanel({
         });
     };
 
+    const onChatReceipt = ({ type, userId, messageIds } = {}) => {
+      if (String(userId || "") === String(selfUserId)) return;
+      if (type !== "delivered" && type !== "seen") return;
+      updateReceiptStatus(messageIds, type);
+    };
+
+    const onChatTyping = ({ userId, userName, isTyping } = {}) => {
+      const peerId = String(userId || "");
+      if (!peerId || peerId === String(selfUserId)) return;
+
+      if (!isTyping) {
+        clearTypingTimeoutFor(peerId);
+        setTypingPeersById((prev) => {
+          if (!prev[peerId]) return prev;
+          const next = { ...prev };
+          delete next[peerId];
+          return next;
+        });
+        return;
+      }
+
+      setTypingPeersById((prev) => ({
+        ...prev,
+        [peerId]: {
+          userId: peerId,
+          userName: userName || "Partner",
+          updatedAt: Date.now(),
+        },
+      }));
+      scheduleTypingTimeoutFor(peerId);
+    };
+
     const onChatError = ({ message } = {}) => {
       setComposerError(message || "Failed to send message.");
     };
     socket.on("chat:e2ee:key", onE2EEKey);
     socket.on("connect", onConnect);
     socket.on("chat:message", handler);
+    socket.on("chat:receipt", onChatReceipt);
+    socket.on("chat:typing", onChatTyping);
     socket.on("chat:error", onChatError);
     return () => {
       active = false;
+      if (socket?.connected && roomId) {
+        socket.emit("chat:typing", { roomId, isTyping: false });
+      }
+      localTypingRef.current = { isTyping: false, lastEmitTs: 0 };
+      clearAllTypingTimeouts();
       socket.off("connect", onConnect);
       socket.off("chat:e2ee:key", onE2EEKey);
       socket.off("chat:message", handler);
+      socket.off("chat:receipt", onChatReceipt);
+      socket.off("chat:typing", onChatTyping);
       socket.off("chat:error", onChatError);
     };
   }, [socket, socketConnected, roomJoined, roomId, open, selfUserId, peerUserId]);
@@ -985,6 +1373,40 @@ export default function ChatPanel({
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
+
+  useEffect(() => {
+    const hasTypingPeers = Object.keys(typingPeersById).length > 0;
+    if (!hasTypingPeers) {
+      setTypingDotCount(1);
+      return undefined;
+    }
+
+    const intervalId = setInterval(() => {
+      setTypingDotCount((prev) => (prev >= 3 ? 1 : prev + 1));
+    }, 420);
+
+    return () => clearInterval(intervalId);
+  }, [typingPeersById]);
+
+  useEffect(() => () => {
+    clearAllTypingTimeouts();
+  }, []);
+
+  useEffect(() => {
+    if (!open || !socketConnected || !roomJoined || !roomId) return undefined;
+    if (typeof document === "undefined") return undefined;
+
+    const markVisibleMessagesSeen = () => {
+      if (document.visibilityState !== "visible") return;
+      acknowledgeIncomingMessages(messages, { markSeen: true });
+    };
+
+    markVisibleMessagesSeen();
+    document.addEventListener("visibilitychange", markVisibleMessagesSeen);
+    return () => {
+      document.removeEventListener("visibilitychange", markVisibleMessagesSeen);
+    };
+  }, [open, socketConnected, roomJoined, roomId, messages, selfUserId]);
 
   useEffect(() => {
     if (!socket || !socketConnected || !roomJoined || !roomId) return;
@@ -1171,6 +1593,12 @@ export default function ChatPanel({
       return;
     }
 
+    // Block PDF uploads
+    if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+      setComposerError("PDF upload not allowed");
+      return;
+    }
+
     try {
       const dataUrl = await readFileAsDataUrl(file);
       const mimeType = file.type || "application/octet-stream";
@@ -1203,6 +1631,7 @@ export default function ChatPanel({
     const nextText = `${text.slice(0, selectionStart)}${emoji}${text.slice(selectionEnd)}`;
 
     setText(nextText);
+    emitTypingState(nextText.length > 0);
     setComposerError("");
     setEmojiOpen(false);
 
@@ -1298,6 +1727,8 @@ export default function ChatPanel({
     };
 
     setMessages((prev) => [...prev.slice(-99), optimisticMsg]);
+    updateReceiptStatus([optimisticId], "sent");
+    emitTypingState(false);
     setText("");
     setAttachment(null);
     setSelectedMedia(null);
@@ -1309,6 +1740,7 @@ export default function ChatPanel({
       setMessages((prev) =>
         prev.map((m) => (m.id === optimisticId ? realMsg : m)),
       );
+      updateReceiptStatus([realMsg?.id || optimisticId], "sent");
     };
 
     try {
@@ -1339,39 +1771,51 @@ export default function ChatPanel({
     }
   }
 
+  const typingPeers = Object.values(typingPeersById);
+  const typingIndicatorText =
+    typingPeers.length === 0
+      ? ""
+      : typingPeers.length === 1
+        ? `${typingPeers[0].userName || "Partner"} is typing${".".repeat(typingDotCount)}`
+        : `Someone is typing${".".repeat(typingDotCount)}`;
+
   return (
-    <div
-      aria-hidden={!open}
-      className="bg-cloud border-l-4 border-ink shadow-neo flex flex-col"
-      style={{
-        position: "fixed",
-        top: DRAWER_TOP,
-        right: 0,
-        bottom: DRAWER_BOTTOM,
-        width: "min(380px, calc(100vw - 24px))",
-        zIndex: 900,
-        transform: open ? "translateX(0)" : "translateX(100%)",
-        opacity: open ? 1 : 0,
-        pointerEvents: open ? "auto" : "none",
-        transition:
-          "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease",
-      }}>
-      {/* Header */}
+    <>
+      <ImagePreviewModal
+        open={imagePreview.open}
+        src={imagePreview.src}
+        alt={imagePreview.alt}
+        downloadName={imagePreview.downloadName}
+        onClose={() => setImagePreview({ open: false, src: '', alt: '', downloadName: '' })}
+      />
+      <div
+        aria-hidden={!open}
+        className="bg-cloud border-l-4 border-ink shadow-neo flex flex-col"
+        style={{
+          position: "fixed",
+          top: DRAWER_TOP,
+          right: 0,
+          bottom: DRAWER_BOTTOM,
+          width: "min(380px, calc(100vw - 24px))",
+          zIndex: 900,
+          transform: open ? "translateX(0)" : "translateX(100%)",
+          opacity: open ? 1 : 0,
+          pointerEvents: open ? "auto" : "none",
+          transition:
+            "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease",
+        }}>
+        {/* Header */}
       <div className="px-5 py-4 border-b-4 border-ink flex items-center justify-between bg-sunny">
         <span className="font-pixel text-sm text-ink">
           Chat
         </span>
         <span
-          className={`font-pixel text-[8px] px-2 py-1 border-2 border-ink ${
-            e2eeStatus === "ready"
-              ? "bg-grass text-ink"
-              : "bg-cloud text-ink"
-          }`}>
+          className="font-pixel text-[7px] leading-tight text-ink text-right max-w-[170px] border-2 border-ink px-2 py-1 bg-cloud">
           {e2eeStatus === "ready"
-            ? "🔒 E2EE"
+            ? "End to end encrypted"
             : e2eeStatus === "unsupported"
-              ? "⚠️ NO E2EE"
-              : "🔐 SYNCING..."}
+              ? "Encryption unavailable"
+              : "Encrypting..."}
         </span>
         <button
           onClick={onClose}
@@ -1390,6 +1834,19 @@ export default function ChatPanel({
 
         {messages.map((m) => {
           const isSelf = String(m.userId) === String(selfUserId);
+          const receiptStatus = receiptByMessageId[m.id] || "sent";
+          const receiptText =
+            receiptStatus === "seen"
+              ? "✔✔"
+              : receiptStatus === "delivered"
+                ? "✔✔"
+                : "✔";
+          const receiptColor =
+            receiptStatus === "seen" ? "#1d9bf0" : "rgba(0,0,0,0.45)";
+          const messageTime = new Date(m.ts).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          });
           return (
             <div
               key={m.id}
@@ -1402,25 +1859,70 @@ export default function ChatPanel({
                 <span className="font-pixel text-[9px] text-ink">
                   {m.userName}
                 </span>
-                <span className="font-pixel text-[8px] text-ink/40">
-                  {new Date(m.ts).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
               </div>
               {m.text ? (
-                <div className="font-sans text-ink text-sm leading-relaxed break-words whitespace-pre-wrap"
+                <div
+                  className="flex items-end gap-1"
                   style={{ marginBottom: m.attachment || m.media ? 10 : 0 }}>
-                  {m.text}
+                  <div className="font-sans text-ink text-sm leading-relaxed break-words whitespace-pre-wrap min-w-0 flex-1">
+                    {m.text}
+                  </div>
+                  <div className="flex items-end gap-1 shrink-0 pl-1">
+                    <span className="font-pixel text-[6px] text-ink/50">
+                      {messageTime}
+                    </span>
+                    {isSelf ? (
+                      <span
+                        className="font-sans text-[12px] leading-none font-black"
+                        style={{ color: receiptColor, fontWeight: 900, WebkitTextStroke: "0.3px currentColor" }}
+                        title={
+                          receiptStatus === "seen"
+                            ? "Seen"
+                            : receiptStatus === "delivered"
+                              ? "Delivered"
+                              : "Sent"
+                        }>
+                        {receiptText}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
               ) : null}
               {m.media ? (
-                <div style={{ marginBottom: m.attachment ? 10 : 0 }}>
-                  {renderMessageMedia(m.media)}
+                <div style={{ marginBottom: m.attachment ? 10 : 6 }}>
+                  {renderMessageMedia(m.media, (media) => {
+                    if (media.kind === "image") {
+                      setImagePreview({ open: true, src: media.url, alt: media.kind, downloadName: media.name || "image.jpg" });
+                    }
+                  })}
                 </div>
               ) : null}
-              {m.attachment ? renderAttachmentPreview(m.attachment) : null}
+              {m.attachment ? renderAttachmentPreview(m.attachment, (att) => {
+                if (att.kind === "image") {
+                  setImagePreview({ open: true, src: att.dataUrl, alt: att.name, downloadName: att.name });
+                }
+              }) : null}
+              {!m.text ? (
+                <div className="mt-2 flex items-end justify-end gap-1">
+                  <span className="font-pixel text-[6px] text-ink/50">
+                    {messageTime}
+                  </span>
+                  {isSelf ? (
+                    <span
+                      className="font-sans text-[12px] leading-none font-black"
+                      style={{ color: receiptColor, fontWeight: 900, WebkitTextStroke: "0.3px currentColor" }}
+                      title={
+                        receiptStatus === "seen"
+                          ? "Seen"
+                          : receiptStatus === "delivered"
+                            ? "Delivered"
+                            : "Sent"
+                      }>
+                      {receiptText}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           );
         })}
@@ -1429,8 +1931,14 @@ export default function ChatPanel({
 
       {/* Composer area */}
       <div className="p-4 border-t-4 border-ink bg-cloud">
+        {typingIndicatorText ? (
+          <div className="mb-2 px-1 font-sans text-xs text-ink font-bold">
+            {typingIndicatorText}
+          </div>
+        ) : null}
         {attachment ? (
-          <div className="mb-3 bg-sky/10 border-4 border-ink p-3">
+          <div className={`mb-3 bg-sky/10 border-4 border-ink p-3 transition-all duration-200 ${sendingFile ? 'max-h-[60px] overflow-hidden py-1' : ''}`}
+            style={sendingFile ? { minHeight: 0, paddingTop: 8, paddingBottom: 8 } : {}}>
             <div className="flex items-center justify-between gap-3 mb-2">
               <div className="min-w-0">
                 <div className="text-ink text-sm font-bold font-sans overflow-hidden text-ellipsis">
@@ -1446,7 +1954,14 @@ export default function ChatPanel({
                 ✕
               </button>
             </div>
-            {renderAttachmentPreview(attachment)}
+            {!sendingFile && renderAttachmentPreview(attachment, (att) => {
+              if (att.kind === "image") {
+                setImagePreview({ open: true, src: att.dataUrl, alt: att.name, downloadName: att.name });
+              }
+            })}
+            {sendingFile && (
+              <div className="text-ink/50 text-xs font-sans text-center py-2">Sending...</div>
+            )}
           </div>
         ) : null}
 
@@ -1462,7 +1977,11 @@ export default function ChatPanel({
                 ✕
               </button>
             </div>
-            {renderMessageMedia(selectedMedia)}
+            {renderMessageMedia(selectedMedia, (media) => {
+              if (media.kind === "image") {
+                setImagePreview({ open: true, src: media.url, alt: media.kind, downloadName: media.name || "image.jpg" });
+              }
+            })}
           </div>
         ) : null}
 
@@ -1478,7 +1997,9 @@ export default function ChatPanel({
               ref={inputRef}
               value={text}
               onChange={(e) => {
-                setText(e.target.value);
+                const nextValue = e.target.value;
+                setText(nextValue);
+                emitTypingState(nextValue.length > 0);
                 if (composerError) setComposerError("");
               }}
               onKeyDown={handleComposerKeyDown}
@@ -1675,6 +2196,7 @@ export default function ChatPanel({
         </div>
       </div>
     </div>
+    </>
   );
 }
 
