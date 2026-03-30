@@ -642,6 +642,12 @@ export default function Apartment() {
     };
 
     sock.on("music:open", () => setMusicOpen(true));
+    sock.on("music:close", () => {
+      setMusicOpen(false);
+      setActiveFeature((current) =>
+        current?.feature === "music" ? null : current,
+      );
+    });
     sock.on("whiteboard:open", () => {
       setActiveFeature((current) => {
         if (current?.feature === "study") return current;
@@ -763,6 +769,7 @@ export default function Apartment() {
       sock.off("avatar:left", onAvatarLeft);
       sock.off("avatar:move", onAvatarMove);
       sock.off("music:open");
+      sock.off("music:close");
       sock.off("whiteboard:open");
       sock.off("whiteboard:close");
       sock.off("ai:open");
@@ -935,6 +942,14 @@ export default function Apartment() {
       socket.emit("music:open");
     }
   }, [activeFeature?.feature, socket]);
+
+  const closeMusicRoom = useCallback(() => {
+    setMusicOpen(false);
+    setActiveFeature((current) =>
+      current?.feature === "music" ? null : current,
+    );
+    socket?.emit("music:close");
+  }, [socket]);
 
   // Reset unread count when chat is opened
   useEffect(() => {
@@ -1308,10 +1323,7 @@ export default function Apartment() {
             <MusicPlayer
               socket={socket}
               isFullscreen={isFullscreenActive}
-              onClose={() => {
-                setMusicOpen(false);
-                closeOverlay();
-              }}
+              onClose={closeMusicRoom}
             />
           )}
           {activeFeature?.feature === "focus" && (
