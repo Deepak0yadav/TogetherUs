@@ -19,20 +19,20 @@ function ProximityVideo({
   roomId,
   onClose,
   onStreamReady,
-  micOn = true,
-  camOn = true,
+  micOn: globalMicOn = true,
+  camOn: globalCamOn = true,
   onMicStateChange,
   onCamStateChange,
   onControlsReady,
 }) {
-  const previousMicRef = useRef(micOn);
-  const previousCamRef = useRef(camOn);
+  const previousMicRef = useRef(globalMicOn);
+  const previousCamRef = useRef(globalCamOn);
   const {
     localVideoRef,
     remoteVideoRef,
     connected,
-    micOn,
-    camOn,
+    micOn: localMicOn,
+    camOn: localCamOn,
     remoteMicOn,
     remoteCamOn,
     error,
@@ -46,7 +46,7 @@ function ProximityVideo({
     roomId,
     events: WEBRTC_EVENTS,
     initialMicOn: true,
-    initialCamOn: camOn,
+    initialCamOn: globalCamOn,
     onStreamReady,
     onMicStateChange,
     onCamStateChange,
@@ -58,23 +58,23 @@ function ProximityVideo({
 
   useEffect(() => {
     if (!didMountRef.current) return;
-    if (previousMicRef.current === micOn) return;
-    previousMicRef.current = micOn;
-    setMicEnabled(micOn);
-  }, [micOn, setMicEnabled]);
+    if (previousMicRef.current === globalMicOn) return;
+    previousMicRef.current = globalMicOn;
+    setMicEnabled(globalMicOn);
+  }, [globalMicOn, setMicEnabled]);
 
   useEffect(() => {
     if (!didMountRef.current) return;
-    if (previousCamRef.current === camOn) return;
-    previousCamRef.current = camOn;
-    setCamEnabled(camOn);
-  }, [camOn, setCamEnabled]);
+    if (previousCamRef.current === globalCamOn) return;
+    previousCamRef.current = globalCamOn;
+    setCamEnabled(globalCamOn);
+  }, [globalCamOn, setCamEnabled]);
 
   useEffect(() => {
-    previousMicRef.current = micOn;
-    previousCamRef.current = camOn;
+    previousMicRef.current = globalMicOn;
+    previousCamRef.current = globalCamOn;
     didMountRef.current = true;
-  }, [camOn, micOn]);
+  }, [globalCamOn, globalMicOn]);
 
   useEffect(() => {
     onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });
@@ -144,17 +144,17 @@ function ProximityVideo({
       <div style={{ display: 'flex', gap: 6, justifyContent: 'center', marginTop: 4 }}>
         <button onClick={toggleMic} style={{
           ...smallBtn,
-          background: micOn ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.2)',
-          color: micOn ? '#e8e8f0' : '#f87171',
-        }} title={micOn ? 'Mute mic' : 'Unmute mic'}>
-          {micOn ? <Mic size={16} /> : <MicOff size={16} />}
+          background: localMicOn ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.2)',
+          color: localMicOn ? '#e8e8f0' : '#f87171',
+        }} title={localMicOn ? 'Mute mic' : 'Unmute mic'}>
+          {localMicOn ? <Mic size={16} /> : <MicOff size={16} />}
         </button>
         <button onClick={toggleCam} style={{
           ...smallBtn,
-          background: camOn ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.2)',
-          color: camOn ? '#e8e8f0' : '#f87171',
-        }} title={camOn ? 'Turn camera off' : 'Turn camera on'}>
-          {camOn ? <Video size={16} /> : <VideoOff size={16} />}
+          background: localCamOn ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.2)',
+          color: localCamOn ? '#e8e8f0' : '#f87171',
+        }} title={localCamOn ? 'Turn camera off' : 'Turn camera on'}>
+          {localCamOn ? <Video size={16} /> : <VideoOff size={16} />}
         </button>
         <button onClick={handleClose} style={{
           ...smallBtn, background: 'rgba(239,68,68,0.2)', color: '#f87171',
