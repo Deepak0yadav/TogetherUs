@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import CrazyGamesPlayer from "./CrazyGamesPlayer";
 import { useArcadeStore } from "../store/arcadeStore";
 
@@ -8,56 +8,56 @@ const mockGames = [
     title: "Smash Karts",
     slug: "smash-karts",
     type: "Multiplayer",
-    image: "https://images.crazygames.com/games/smash-karts/cover-1583248383437.png?auto=format,compress&q=75&cs=strip",
+    image: "https://imgs.crazygames.com/smash-karts_16x9/20260210123937/smash-karts_16x9-cover?metadata=none&quality=85&width=273&fit=crop",
   },
   {
     id: 3,
     title: "Mini Golf Club",
     slug: "mini-golf-club",
     type: "Multiplayer",
-    image: "https://images.crazygames.com/games/mini-golf-club/cover-1701964036807.png?auto=format,compress&q=75&cs=strip",
+    image: "https://imgs.crazygames.com/mini-golf-club_16x9/20250106022059/mini-golf-club_16x9-cover?metadata=none&quality=85&width=273&fit=crop",
   },
   {
     id: 4,
     title: "Duo With Friends",
     slug: "duo-with-friends",
     type: "Multiplayer",
-    image: "https://images.crazygames.com/games/duo-with-friends/cover-1714050662171.png?auto=format,compress&q=75&cs=strip",
+    image: "https://imgs.crazygames.com/duo-with-friends/20211116161001/duo-with-friends-cover?metadata=none&quality=85&width=273&fit=crop",
   },
   {
     id: 5,
     title: "Master Chess",
     slug: "master-chess",
     type: "Multiplayer",
-    image: "https://images.crazygames.com/games/master-chess/cover-1601046187884.png?auto=format,compress&q=75&cs=strip",
+    image: "https://imgs.crazygames.com/games/master-chess/cover-1624894080822.png?metadata=none&quality=85&width=273&fit=crop",
   },
   {
     id: 6,
     title: "WorldGuessr",
     slug: "worldguessr",
     type: "Multiplayer",
-    image: "https://images.crazygames.com/games/worldguessr/cover-1706699127351.png?auto=format,compress&q=75&cs=strip",
+    image: "https://imgs.crazygames.com/worldguessr_16x9/20241018082520/worldguessr_16x9-cover?metadata=none&quality=85&width=273&fit=crop",
   },
   {
     id: 7,
     title: "Racing Limits",
     slug: "racing-limits",
     type: "Multiplayer",
-    image: "https://images.crazygames.com/games/racing-limits/cover-1694762634648.png?auto=format,compress&q=75&cs=strip",
+    image: "https://imgs.crazygames.com/racing-limits_16x9/20250711091800/racing-limits_16x9-cover?metadata=none&quality=85&width=273&fit=crop",
   },
   {
     id: 8,
     title: "GoKarts.io",
     slug: "gokarts-io",
     type: "Multiplayer",
-    image: "https://images.crazygames.com/gokarts-io/cover-1681987546747.png?auto=format,compress&q=75&cs=strip",
+    image: "https://imgs.crazygames.com/gokarts-io_16x9/20250513021946/gokarts-io_16x9-cover?metadata=none&quality=85&width=273&fit=crop",
   },
   {
     id: 9,
     title: "BuildNow GG",
     slug: "buildnow-gg",
     type: "Multiplayer",
-    image: "https://images.crazygames.com/games/buildnow-gg/cover-1630043815049.png?auto=format,compress&q=75&cs=strip",
+    image: "https://imgs.crazygames.com/buildnow-gg_16x9/20251229084241/buildnow-gg_16x9-cover?metadata=none&quality=85&width=273&fit=crop",
   },
 ];
 
@@ -77,7 +77,24 @@ interface GamePortalProps {
 }
 
 function GameCard({ game, onSelect }: { game: Game; onSelect: (game: Game) => void }) {
-  const [imageFailed, setImageFailed] = useState(false);
+  const thumbnailCandidates = useMemo(
+    () => [
+      game.image,
+      `https://images.crazygames.com/games/${game.slug}/cover-512x341.png?auto=format,compress&q=75&cs=strip`,
+      `https://images.crazygames.com/games/${game.slug}/cover-1024x683.png?auto=format,compress&q=75&cs=strip`,
+      `https://images.crazygames.com/games/${game.slug}/cover-16x9.png?auto=format,compress&q=75&cs=strip`,
+      `https://images.crazygames.com/games/${game.slug}/cover.png?auto=format,compress&q=75&cs=strip`,
+      `https://images.crazygames.com/${game.slug}/cover-16x9.png?auto=format,compress&q=75&cs=strip`,
+    ].filter(Boolean),
+    [game.image, game.slug],
+  );
+  const [thumbIndex, setThumbIndex] = useState(0);
+  const [thumbUnavailable, setThumbUnavailable] = useState(false);
+
+  useEffect(() => {
+    setThumbIndex(0);
+    setThumbUnavailable(false);
+  }, [game.slug, game.image]);
   const initials = (game.title || "Game")
     .split(" ")
     .slice(0, 2)
@@ -100,36 +117,39 @@ function GameCard({ game, onSelect }: { game: Game; onSelect: (game: Game) => vo
     <button
       type="button"
       onClick={() => onSelect(game)}
-      className="group overflow-hidden rounded-xl bg-[#221b4a] text-left shadow-lg hover:scale-105 transition-transform duration-200 cursor-pointer hover:shadow-purple-500/50"
+      className="group w-full overflow-hidden bg-cloud border-4 border-ink text-left shadow-neo-sm hover:-translate-y-0.5 hover:shadow-neo transition-none cursor-pointer"
     >
       <div
-        className={`relative aspect-video w-full overflow-hidden bg-gradient-to-br ${posterGradient}`}
+        className={`relative aspect-video w-full overflow-hidden bg-gradient-to-br ${posterGradient} border-b-4 border-ink`}
       >
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-3 text-center">
-          <span className="rounded-lg border border-white/25 bg-black/30 px-3 py-1 text-xl font-extrabold tracking-wide text-white">
+          <span className="border-2 border-cloud/70 bg-ink/50 px-3 py-1 text-lg font-bold tracking-wide text-cloud font-pixel">
             {initials}
           </span>
-          <span className="line-clamp-2 text-[11px] font-semibold leading-4 text-white/90">
+          <span className="line-clamp-2 text-[10px] leading-4 text-cloud font-pixel">
             {game.title}
           </span>
         </div>
-        {!imageFailed && game.image ? (
+        {!thumbUnavailable && thumbnailCandidates[thumbIndex] ? (
           <img
-            src={game.image}
+            src={thumbnailCandidates[thumbIndex]}
             alt={game.title}
             referrerPolicy="no-referrer"
-            onError={() => setImageFailed(true)}
-            className="relative z-10 h-full w-full object-cover transition-transform duration-200 group-hover:scale-110"
+            onError={() => {
+              setThumbIndex((current) => {
+                if (current < thumbnailCandidates.length - 1) return current + 1;
+                setThumbUnavailable(true);
+                return current;
+              });
+            }}
+            className="relative z-10 h-full w-full object-cover transition-transform duration-150 group-hover:scale-105"
             loading="lazy"
           />
         ) : null}
       </div>
-      <div className="flex items-center justify-between px-3 py-2 sm:px-4 sm:py-3">
-        <span className="line-clamp-1 text-xs font-semibold text-white sm:text-sm">
+      <div className="px-3 py-2 sm:px-4 sm:py-3 bg-cloud min-h-[44px] flex items-center">
+        <span className="w-full text-[10px] sm:text-[11px] font-pixel text-ink leading-4 line-clamp-2">
           {game.title}
-        </span>
-        <span className="ml-2 rounded-full border border-purple-300/30 bg-purple-500/15 px-2 py-0.5 text-[10px] font-medium text-purple-200">
-          {game.type}
         </span>
       </div>
     </button>
@@ -184,13 +204,13 @@ export default function GamePortal({ open = false, onClose, onShareScreen, socke
   }
 
   return (
-    <div className="fixed inset-0 z-[520] bg-black/60 p-3 backdrop-blur-sm sm:p-6">
-      <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden rounded-3xl border border-purple-400/20 bg-[#1a153a] shadow-[0_30px_100px_rgba(0,0,0,0.7)]">
-        <div className="relative border-b border-purple-300/15 px-6 py-4">
+    <div className="fixed left-0 right-0 top-12 bottom-0 z-[520] bg-ink/60 p-3 backdrop-blur-sm sm:p-6">
+      <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden border-4 border-ink bg-cloud shadow-neo-lg">
+        <div className="relative border-b-4 border-ink px-4 py-3 sm:px-6 sm:py-4 bg-sky/20">
           <div className="mx-auto flex w-full max-w-md items-center justify-center gap-8">
-            <div className="relative pb-2 text-sm font-semibold tracking-wide text-white">
-              Multiplayer
-              <span className="absolute inset-x-0 -bottom-[1px] h-[2px] rounded-full bg-purple-300 opacity-100" />
+            <div className="relative pb-1 text-[11px] tracking-wide text-ink font-pixel uppercase">
+              Game Zone - Multiplayer
+              <span className="absolute inset-x-0 -bottom-[2px] h-[3px] bg-action opacity-100" />
             </div>
           </div>
 
@@ -200,19 +220,19 @@ export default function GamePortal({ open = false, onClose, onShareScreen, socke
               closeArcade();
               onClose?.();
             }}
-            className="absolute right-6 top-1/2 -translate-y-1/2 rounded-md border border-purple-300/25 bg-purple-500/15 px-3 py-1 text-xs font-semibold text-purple-100 hover:bg-purple-500/25"
+            className="absolute right-4 sm:right-6 top-1/2 -translate-y-1/2 border-2 border-ink bg-alert text-cloud px-3 py-1 text-[9px] font-pixel uppercase shadow-neo-sm hover:translate-y-[-52%] transition-none"
           >
             Close
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 pb-6 pt-5">
-          <section>
+        <div className="flex-1 overflow-y-auto px-4 pb-5 pt-4 sm:px-6 sm:pb-6 sm:pt-5 bg-cloud">
+          <section className="pb-6 border-b-4 border-ink">
             <div className="mb-3 flex items-end justify-between">
-              <h2 className="text-base font-semibold text-purple-100 sm:text-lg">
+              <h2 className="text-[11px] sm:text-xs font-pixel text-ink uppercase">
                 TogetherUs Picks
               </h2>
-              <span className="text-xs uppercase tracking-[0.15em] text-purple-200/60">
+              <span className="text-[8px] uppercase tracking-[0.12em] text-ink/50 font-pixel">
                 Featured
               </span>
             </div>
@@ -225,12 +245,12 @@ export default function GamePortal({ open = false, onClose, onShareScreen, socke
             </div>
           </section>
 
-          <section className="mt-8">
+          <section className="mt-6">
             <div className="mb-3 flex items-end justify-between">
-              <h3 className="text-base font-semibold text-purple-100 sm:text-lg">
+              <h3 className="text-[11px] sm:text-xs font-pixel text-ink uppercase">
                 All Games
               </h3>
-              <span className="text-xs uppercase tracking-[0.15em] text-purple-200/60">
+              <span className="text-[8px] uppercase tracking-[0.12em] text-ink/50 font-pixel">
                 Browse
               </span>
             </div>
