@@ -166,7 +166,6 @@ export default function GameHUD({
   const characterDisplayName =
     typeof character?.name === "string" ? character.name.trim() : "";
   const displayName = characterDisplayName || user?.name || "Adventurer";
-  const localNameMaxWidth = `${Math.min(160, Math.max(72, displayName.length * 9))}px`;
   const partnerLabel =
     partner ? partner.name || partner.email?.split("@")[0] || "Partner" : "Waiting";
   const partnerNameMaxWidth = `${Math.min(160, Math.max(72, partnerLabel.length * 9))}px`;
@@ -185,24 +184,13 @@ export default function GameHUD({
           </div>
 
         {/* Right: Settings + Profile */}
-        <div className="flex items-center gap-2 min-w-[96px] justify-end">
+        <div className="flex items-center gap-3 min-w-[96px] justify-end">
           {/* Two-User Profile Pill */}
-          <div className="hidden md:flex items-center bg-sky/20 border-2 border-ink px-2 py-1 gap-2 shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-0.5 active:shadow-none transition-all duration-100 cursor-default">
+          <div className="hidden md:flex items-center bg-cloud px-2 py-1 gap-2 cursor-default">
             {/* User 1 (Local) */}
             <div className="flex items-center gap-1">
-              <div className="relative">
-                <div className="w-6 h-6 bg-action border-2 border-ink flex items-center justify-center text-[10px] font-bold text-cloud flex-shrink-0 font-pixel">
-                  {displayName[0]?.toUpperCase()}
-                </div>
-                {/* Status Dot (Local always online) */}
-                <div className="absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-grass border border-ink" />
-              </div>
-              <span
-                className="text-ink text-[9px] font-bold overflow-hidden text-ellipsis whitespace-nowrap font-pixel uppercase"
-                style={{ maxWidth: localNameMaxWidth }}
-                title={displayName}
-              >
-                {displayName}
+              <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1">
+                Space Code
               </span>
               <input
                 readOnly
@@ -246,7 +234,7 @@ export default function GameHUD({
                   {/* Status Dot (Local always online) */}
                   <div className="absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-grass border border-ink" />
                 </div>
-                <span className="text-ink text-xs font-bold max-w-[70px] overflow-hidden text-ellipsis whitespace-nowrap font-sans">
+                <span className="text-ink text-[9px] font-bold whitespace-nowrap font-pixel">
                   {displayName}
                 </span>
               </div>
@@ -273,7 +261,7 @@ export default function GameHUD({
                   />
                 </div>
                 <span
-                  className={`text-xs font-bold max-w-[70px] overflow-hidden text-ellipsis whitespace-nowrap font-sans ${
+                  className={`text-[9px] font-bold whitespace-nowrap font-pixel ${
                     partner ? "text-ink" : "text-ink/40"
                   }`}>
                   {partner
@@ -282,7 +270,7 @@ export default function GameHUD({
                 </span>
               </div>
               <span
-                className={`text-[9px] font-bold overflow-hidden text-ellipsis whitespace-nowrap font-pixel uppercase ${
+                className={`text-[9px] font-bold overflow-hidden text-ellipsis whitespace-nowrap font-pixel ${
                   partner ? "text-ink" : "text-ink/40"
                 }`}
                 style={{ maxWidth: partnerNameMaxWidth }}

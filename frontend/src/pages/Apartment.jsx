@@ -30,6 +30,7 @@ import PipVideoCall from "../components/PipVideoCall";
 import TutorialOverlay from "../components/TutorialOverlay";
 import { useArcadeStore } from "../store/arcadeStore";
 import ChatNotification from "../components/ChatNotification";
+import SupportPayment from "../components/SupportPayment";
 import { getTogetherMapData } from "../game/tiledMapData";
 import { useOverlay } from "../context/OverlayContext";
 import { SOCKET_ORIGIN } from "../lib/runtimeConfig";
@@ -1603,6 +1604,8 @@ export default function Apartment() {
         onClose={() => setChatOpen(false)}
         zIndex={activeFeature?.feature === "garden-call" ? 12000 : 900}
       />
+
+      <SupportPayment chatOpen={chatOpen} />
 
       {/* Emoji reactions (always mounted for receiving; picker is toggled) */}
       <EmojiReactions
