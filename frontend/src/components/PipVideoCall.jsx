@@ -86,6 +86,7 @@ export default function PipVideoCall({
   onCamStateChange,
   onControlsReady,
 }) {
+  const [isMobile, setIsMobile] = useState(false);
   const previousGlobalMicRef = useRef(globalMicOn);
   const {
     localVideoRef,
@@ -130,6 +131,13 @@ export default function PipVideoCall({
   useEffect(() => {
     roomIdRef.current = String(roomId || '');
   }, [roomId]);
+
+  useEffect(() => {
+    const update = () => setIsMobile(window.innerWidth <= 768);
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
 
   useEffect(() => {
     if (!didMountRef.current) return;
@@ -510,7 +518,7 @@ export default function PipVideoCall({
     );
   }
 
-  const boxWidth = 220;
+  const boxWidth = isMobile ? 148 : 220;
   const boxHeight = Math.round((boxWidth * 9) / 16);
 
   const boxBase = {

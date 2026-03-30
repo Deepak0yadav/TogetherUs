@@ -9,6 +9,7 @@ import { useAuthStore } from "../store/authStore";
 
 const DRAWER_TOP = 48;
 const DRAWER_BOTTOM = 88;
+const CHAT_SESSION_PREFIX = "togetherus-chat-session";
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const ACCEPTED_FILE_TYPES = [
   "image/*",
@@ -391,6 +392,10 @@ function getPeerKeysStorageKey(userId, roomId) {
   return `togetherus:e2ee:peers:v1:${String(userId || "anon")}:${String(roomId || "default")}`;
 }
 
+function getChatSessionStorageKey(userId, roomId) {
+  return `${CHAT_SESSION_PREFIX}:${String(userId || "anon")}:${String(roomId || "default")}`;
+}
+
 function loadStoredPeerKeys(userId, roomId) {
   try {
     // Check if localStorage is available
@@ -685,6 +690,34 @@ export default function ChatPanel({
     setMediaPickerOpen(false);
     prevPresenceUsersRef.current = null;
   }, [socketConnected, roomJoined, roomId]);
+
+  useEffect(() => {
+    if (!roomJoined || !socketConnected || !roomId || !selfUserId) return;
+    try {
+      const raw = sessionStorage.getItem(
+        getChatSessionStorageKey(selfUserId, roomId),
+      );
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        setMessages(parsed);
+      }
+    } catch (error) {
+      console.warn("[chat] failed to restore session chat", error?.message || error);
+    }
+  }, [roomJoined, socketConnected, roomId, selfUserId]);
+
+  useEffect(() => {
+    if (!roomJoined || !socketConnected || !roomId || !selfUserId) return;
+    try {
+      sessionStorage.setItem(
+        getChatSessionStorageKey(selfUserId, roomId),
+        JSON.stringify(messages.slice(-100)),
+      );
+    } catch (error) {
+      console.warn("[chat] failed to persist session chat", error?.message || error);
+    }
+  }, [messages, roomJoined, socketConnected, roomId, selfUserId]);
 
   function appendSystemMessage(text) {
     if (!text) return;

@@ -198,6 +198,10 @@ export default function Apartment() {
   const [socketConnected, setSocketConnected] = useState(false);
   const [roomJoined, setRoomJoined] = useState(false);
   const [roomPresence, setRoomPresence] = useState([]);
+  const [mobileInteractionPrompt, setMobileInteractionPrompt] = useState(null);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 768 : false,
+  );
   const socketRef = useRef(null);
   const activeCallControlsRef = useRef(null);
   const mediaStreamRef = useRef(null);
@@ -251,8 +255,20 @@ export default function Apartment() {
     socketRef.current = socket;
   }, [socket]);
 
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
   const registerCallControls = useCallback((controls) => {
     activeCallControlsRef.current = controls || null;
+  }, []);
+
+  const triggerMobileInteraction = useCallback(() => {
+    setMobileInteractionPrompt(null);
+    const scene = window.__phaserGame?.scene?.getScene?.("RoomScene");
+    scene?.interactionManager?.requestInteraction?.();
   }, []);
 
   const openPipCall = useCallback(
@@ -709,6 +725,7 @@ export default function Apartment() {
       setSocketConnected(false);
       setRoomJoined(false);
       setRoomPresence([]);
+      setMobileInteractionPrompt(null);
       setActiveFeature(null);
       setIncomingSharedPdf(null);
     };
@@ -937,6 +954,13 @@ export default function Apartment() {
     } catch (e) {
       console.error("[room] leave failed", e?.message || e);
     } finally {
+      try {
+        if (user?.id && room?.id) {
+          sessionStorage.removeItem(
+            `togetherus-chat-session:${String(user.id)}:${String(room.id)}`,
+          );
+        }
+      } catch {}
       closeAllOverlays();
       setChatOpen(false);
       setRoomJoined(false);
@@ -1201,14 +1225,20 @@ export default function Apartment() {
   }
 
   // ── Main game view ──────────────────────────────────────────
+  const topBarHeight = isMobile ? 56 : 48;
+  const bottomBarHeight = isMobile ? 78 : 88;
+
   return (
     <div
       style={{
         width: "100vw",
-        height: "100vh",
+        height: "100dvh",
+        minHeight: "100dvh",
         background: "#0a0a12",
         position: "relative",
         overflow: "hidden",
+        paddingTop: "env(safe-area-inset-top)",
+        paddingBottom: "env(safe-area-inset-bottom)",
       }}>
       {/* Gather-style HUD (top bar + bottom toolbar) */}
       <GameHUD
@@ -1235,14 +1265,14 @@ export default function Apartment() {
         <div
           style={{
             position: "fixed",
-            top: 64,
-            right: 20,
+            top: topBarHeight + 12,
+            right: isMobile ? 12 : 20,
             background: "rgba(34,197,94,0.15)",
             border: "1px solid rgba(34,197,94,0.4)",
             color: "#4ade80",
             borderRadius: 10,
-            padding: "10px 18px",
-            fontSize: 13,
+            padding: isMobile ? "9px 14px" : "10px 18px",
+            fontSize: isMobile ? 12 : 13,
             fontWeight: 500,
             zIndex: 200,
             animation: "float-up 0.3s ease",
@@ -1255,10 +1285,10 @@ export default function Apartment() {
       <div
         style={{
           position: "absolute",
-          top: 48,
+          top: topBarHeight,
           left: 0,
           right: 0,
-          bottom: 88,
+          bottom: bottomBarHeight,
           minHeight: 200,
           zIndex: 1,
         }}>
@@ -1269,9 +1299,44 @@ export default function Apartment() {
             socket={socket}
             character={character}
             onFeatureZoneChange={openSyncedZoneFeature}
+            onInteractionPromptChange={setMobileInteractionPrompt}
           />
         )}
       </div>
+
+      {mobileInteractionPrompt && (
+        <button
+          type="button"
+          onClick={triggerMobileInteraction}
+          style={{
+            position: "fixed",
+            left: "50%",
+            bottom: isMobile
+              ? "calc(max(env(safe-area-inset-bottom), 12px) + 84px)"
+              : 108,
+            transform: "translateX(-50%)",
+            zIndex: 1006,
+            border: "1px solid rgba(96,165,250,0.72)",
+            background: "rgba(26,29,40,0.92)",
+            color: "#fff",
+            borderRadius: 999,
+            padding: isMobile ? "11px 16px" : "12px 18px",
+            minWidth: isMobile ? 170 : 196,
+            maxWidth: "calc(100vw - 32px)",
+            boxShadow: "0 12px 30px rgba(0,0,0,0.32)",
+            backdropFilter: "blur(10px)",
+            WebkitBackdropFilter: "blur(10px)",
+            fontSize: isMobile ? 12 : 13,
+            fontWeight: 700,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            textAlign: "center",
+            pointerEvents: "auto",
+          }}>
+          {mobileInteractionPrompt.label}
+        </button>
+      )}
 
       <OverlayErrorBoundary onClose={closeOverlay}>
         <Suspense fallback={null}>
@@ -1304,7 +1369,7 @@ export default function Apartment() {
               <div
                 style={{
                   position: "fixed",
-                  top: 48,
+                  top: topBarHeight,
                   left: 0,
                   right: 0,
                   bottom: 0,
@@ -1320,13 +1385,15 @@ export default function Apartment() {
                 }>
                 <div
                   style={{
-                    width: "90%",
+                    width: isMobile ? "calc(100vw - 24px)" : "90%",
                     maxWidth: 440,
                     background: "#16162a",
                     border: "1px solid rgba(124,58,237,0.25)",
                     borderRadius: 16,
-                    padding: 24,
+                    padding: isMobile ? 18 : 24,
                     boxShadow: "0 12px 60px rgba(0,0,0,0.7)",
+                    maxHeight: `calc(100dvh - ${topBarHeight + 28}px)`,
+                    overflowY: "auto",
                   }}>
                   <div
                     style={{
@@ -1339,7 +1406,7 @@ export default function Apartment() {
                       style={{
                         color: "#e8e8f0",
                         margin: 0,
-                        fontSize: 20,
+                        fontSize: isMobile ? 18 : 20,
                       }}>
                       Study Room
                     </h3>
@@ -1366,7 +1433,7 @@ export default function Apartment() {
                       color: "#9ca3af",
                       margin: 0,
                       marginBottom: 18,
-                      fontSize: 14,
+                      fontSize: isMobile ? 13 : 14,
                     }}>
                     Choose how you want to collaborate.
                   </p>

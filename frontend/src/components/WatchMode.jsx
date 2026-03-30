@@ -1303,6 +1303,9 @@ function getNetMirrorWindowFeatures() {
 
 export default function WatchMode({ socket, roomId, onClose }) {
   const watchRoomId = `netmirror:${roomId}`;
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 768 : false,
+  );
   const mountedRef = useRef(false);
   const sessionStartedAt = useRef(Date.now());
   const peerConnectionRef = useRef(null);
@@ -1331,6 +1334,12 @@ export default function WatchMode({ socket, roomId, onClose }) {
   );
   const [watchSource, setWatchSource] = useState("youtube");
   const [netMirrorOpened, setNetMirrorOpened] = useState(false);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   useEffect(() => {
     hasJoinedRef.current = hasJoined;
@@ -1982,31 +1991,49 @@ export default function WatchMode({ socket, roomId, onClose }) {
 
   return (
     <div
-      style={overlayStyle}
+      style={{
+        ...overlayStyle,
+        top: isMobile ? 56 : overlayStyle.top,
+        padding: isMobile ? "8px" : overlayStyle.padding,
+        alignItems: isMobile ? "stretch" : overlayStyle.alignItems,
+      }}
       onClick={(event) =>
         event.target === event.currentTarget && handleClose()
       }>
-      <div style={panelStyle}>
+      <div
+        style={{
+          ...panelStyle,
+          borderRadius: isMobile ? 16 : panelStyle.borderRadius,
+          maxWidth: isMobile ? "100%" : panelStyle.maxWidth,
+          height: isMobile
+            ? "calc(100dvh - 56px - 16px)"
+            : panelStyle.height,
+          maxHeight: isMobile
+            ? "calc(100dvh - 56px - 16px)"
+            : panelStyle.maxHeight,
+        }}>
         {/* ── Cinematic header ─────────────────────────────────── */}
         <div
           style={{
             background:
               "linear-gradient(135deg, rgba(124,58,237,0.18) 0%, rgba(0,0,0,0) 60%)",
             borderBottom: "1px solid rgba(255,255,255,0.06)",
-            padding: "18px 24px 0",
+            padding: isMobile ? "14px 14px 0" : "18px 24px 0",
             flexShrink: 0,
           }}>
           <div
             style={{
               display: "flex",
               justifyContent: "space-between",
-              alignItems: "flex-start",
+              alignItems: isMobile ? "stretch" : "flex-start",
+              flexDirection: isMobile ? "column" : "row",
+              gap: isMobile ? 12 : 0,
             }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <div
                 style={{
-                  width: 40,
-                  height: 40,
+                  width: isMobile ? 36 : 40,
+                  height: isMobile ? 36 : 40,
                   borderRadius: 10,
                   background:
                     watchSource === "netmirror"
@@ -2029,7 +2056,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
                 <h3
                   style={{
                     color: "#f1f1f1",
-                    fontSize: 18,
+                    fontSize: isMobile ? 16 : 18,
                     fontWeight: 700,
                     margin: 0,
                     letterSpacing: "-0.3px",
@@ -2037,7 +2064,12 @@ export default function WatchMode({ socket, roomId, onClose }) {
                   Watch Together
                 </h3>
                 <p
-                  style={{ color: "#6b7280", fontSize: 12, margin: "3px 0 0" }}>
+                  style={{
+                    color: "#6b7280",
+                    fontSize: isMobile ? 11 : 12,
+                    margin: "3px 0 0",
+                    lineHeight: 1.45,
+                  }}>
                   {watchSource === "netmirror"
                     ? "Share your NetMirror tab with audio and sync playback"
                     : "Search or paste a YouTube link — watch in perfect sync"}
@@ -2051,8 +2083,8 @@ export default function WatchMode({ socket, roomId, onClose }) {
                 border: "1px solid rgba(255,255,255,0.1)",
                 color: "#6b7280",
                 borderRadius: 8,
-                width: 32,
-                height: 32,
+                width: isMobile ? 34 : 32,
+                height: isMobile ? 34 : 32,
                 cursor: "pointer",
                 fontSize: 14,
                 flexShrink: 0,
@@ -2071,7 +2103,14 @@ export default function WatchMode({ socket, roomId, onClose }) {
           </div>
 
           {/* ── Source tabs ──────────────────────────────────────── */}
-          <div style={{ display: "flex", gap: 0, marginTop: 16 }}>
+          <div
+            style={{
+              display: "flex",
+              gap: 0,
+              marginTop: 16,
+              overflowX: isMobile ? "auto" : "visible",
+              scrollbarWidth: "none",
+            }}>
             {[
               {
                 key: "netmirror",
@@ -2100,8 +2139,8 @@ export default function WatchMode({ socket, roomId, onClose }) {
                     : watchSource === key
                       ? "#fff"
                       : "#6b7280",
-                  padding: "10px 20px",
-                  fontSize: 13,
+                  padding: isMobile ? "10px 14px" : "10px 20px",
+                  fontSize: isMobile ? 12 : 13,
                   fontWeight: watchSource === key ? 700 : 500,
                   cursor: comingSoon ? "default" : "pointer",
                   transition: "all 0.15s",
@@ -2109,6 +2148,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
                   alignItems: "center",
                   gap: 6,
                   opacity: comingSoon ? 0.6 : 1,
+                  whiteSpace: "nowrap",
                 }}>
                 <span style={{ fontSize: 13 }}>{icon}</span> {label}
                 {comingSoon && (
@@ -2134,7 +2174,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
         {/* ── Body ─────────────────────────────────────────────── */}
         <div
           style={{
-            padding: "20px 24px 24px",
+            padding: isMobile ? "14px" : "20px 24px 24px",
             flex: 1,
             minHeight: 0,
             overflowY: "auto",
@@ -2230,13 +2270,13 @@ export default function WatchMode({ socket, roomId, onClose }) {
                 <div
                   style={{
                     background: "rgba(8,10,20,0.92)",
-                    borderRadius: 14,
+                    borderRadius: isMobile ? 12 : 14,
                     border: "1px solid rgba(255,255,255,0.08)",
-                    padding: 14,
+                    padding: isMobile ? 12 : 14,
                   }}>
                   <div
                     style={{
-                      minHeight: 420,
+                      minHeight: isMobile ? 240 : 420,
                       borderRadius: 12,
                       overflow: "hidden",
                       background: "#05070d",
@@ -2253,7 +2293,9 @@ export default function WatchMode({ socket, roomId, onClose }) {
                         playsInline
                         style={{
                           width: "100%",
-                          maxHeight: 520,
+                          height: "100%",
+                          maxHeight: isMobile ? 280 : 520,
+                          objectFit: "contain",
                           background: "#000",
                         }}
                       />
@@ -2264,7 +2306,9 @@ export default function WatchMode({ socket, roomId, onClose }) {
                         playsInline
                         style={{
                           width: "100%",
-                          maxHeight: 520,
+                          height: "100%",
+                          maxHeight: isMobile ? 280 : 520,
+                          objectFit: "contain",
                           background: "#000",
                         }}
                       />
@@ -2297,9 +2341,10 @@ export default function WatchMode({ socket, roomId, onClose }) {
                   <div
                     style={{
                       display: "flex",
-                      gap: 10,
+                      gap: isMobile ? 8 : 10,
                       marginTop: 14,
                       flexWrap: "wrap",
+                      flexDirection: isMobile ? "column" : "row",
                     }}>
                     {isHost && !sharing && (
                       <button
@@ -2312,6 +2357,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
                           padding: "10px 16px",
                           cursor: "pointer",
                           fontWeight: 600,
+                          width: isMobile ? "100%" : "auto",
                         }}>
                         Open NetMirror Tab
                       </button>
@@ -2328,6 +2374,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
                           cursor: "pointer",
                           fontWeight: 600,
                           opacity: netMirrorOpened ? 1 : 0.92,
+                          width: isMobile ? "100%" : "auto",
                         }}>
                         Start Sharing NetMirror Tab
                       </button>
@@ -2343,6 +2390,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
                           padding: "10px 16px",
                           cursor: "pointer",
                           fontWeight: 600,
+                          width: isMobile ? "100%" : "auto",
                         }}>
                         Stop Sharing
                       </button>
@@ -2358,6 +2406,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
                           padding: "10px 16px",
                           cursor: "pointer",
                           fontWeight: 600,
+                          width: isMobile ? "100%" : "auto",
                         }}>
                         Full Screen
                       </button>
@@ -2373,6 +2422,7 @@ export default function WatchMode({ socket, roomId, onClose }) {
                           padding: "10px 16px",
                           cursor: "pointer",
                           fontWeight: 600,
+                          width: isMobile ? "100%" : "auto",
                         }}>
                         Request Control
                       </button>

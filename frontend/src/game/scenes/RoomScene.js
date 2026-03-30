@@ -28,6 +28,11 @@ const MOVE_EMIT_INTERVAL_MS = 50;
 const PRESENCE_HEARTBEAT_MS = 5000;
 const SNAPSHOT_SYNC_INTERVAL_MS = 1000;
 const SNAPSHOT_SYNC_COOLDOWN_MS = 1200;
+const TOUCH_HOLD_DELAY_MS = 140;
+const DOUBLE_TAP_DELAY_MS = 300;
+const DOUBLE_TAP_DISTANCE_PX = 34;
+const TOUCH_JOYSTICK_RADIUS = 52;
+const TOUCH_JOYSTICK_KNOB_RADIUS = 22;
 
 class RoomScene extends Phaser.Scene {
   constructor() {
@@ -36,6 +41,12 @@ class RoomScene extends Phaser.Scene {
     this.lastRemoteMoveAt = 0;
     this.lastLocalStorageSaveAt = 0;
     this.lastPresenceEmitAt = 0;
+    this.lastTapAt = 0;
+    this.lastTapPoint = null;
+    this.touchPointerId = null;
+    this.touchHoldTimer = null;
+    this.touchDownPoint = null;
+    this.touchJoystickActive = false;
   }
 
   /**
@@ -218,6 +229,11 @@ class RoomScene extends Phaser.Scene {
       this.cameras.main.roundPixels = true;
       this.setupCameraZoom();
       this.setupCameraDrag();
+      this.setupTouchControls();
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.lastInteractionPromptKey = null;
+        this.reportInteractionPrompt(null);
+      });
     } catch (err) {
       console.error('[RoomScene] create error:', err);
       this.tileSize = TILE_SIZE;
@@ -365,6 +381,193 @@ class RoomScene extends Phaser.Scene {
     this.isCameraDragging = false;
     this.isCameraPinned = false;
     this.lastDragPosition = null;
+  }
+
+  isTouchPointer(pointer) {
+    return Boolean(pointer?.wasTouch || pointer?.pointerType === 'touch' || pointer?.event?.pointerType === 'touch');
+  }
+
+  clearTouchHoldTimer() {
+    if (!this.touchHoldTimer) return;
+    this.touchHoldTimer.remove(false);
+    this.touchHoldTimer = null;
+  }
+
+  ensureTouchJoystickUi() {
+    if (this.touchJoystickContainer) return;
+
+    const ring = this.add.circle(0, 0, TOUCH_JOYSTICK_RADIUS, 0xffffff, 0.12);
+    ring.setStrokeStyle(2, 0xffffff, 0.22);
+
+    const knob = this.add.circle(0, 0, TOUCH_JOYSTICK_KNOB_RADIUS, 0xffffff, 0.22);
+    knob.setStrokeStyle(2, 0xffffff, 0.38);
+
+    this.touchJoystickKnob = knob;
+    this.touchJoystickContainer = this.add.container(0, 0, [ring, knob]);
+    this.touchJoystickContainer.setScrollFactor(0);
+    this.touchJoystickContainer.setDepth(this.mapHeight * this.tileSize + 400);
+    this.touchJoystickContainer.setVisible(false);
+  }
+
+  showTouchJoystick(screenX, screenY) {
+    this.ensureTouchJoystickUi();
+    this.touchJoystickActive = true;
+    this.touchJoystickBaseX = screenX;
+    this.touchJoystickBaseY = screenY;
+    this.touchJoystickContainer.setPosition(screenX, screenY);
+    this.touchJoystickContainer.setVisible(true);
+    if (this.touchJoystickKnob) {
+      this.touchJoystickKnob.setPosition(0, 0);
+    }
+    this.movementController?.clearMoveTarget();
+    this.movementController?.setJoystickInput(0, 0, TOUCH_JOYSTICK_RADIUS);
+  }
+
+  updateTouchJoystick(screenX, screenY) {
+    if (!this.touchJoystickActive || !this.touchJoystickKnob) return;
+
+    const delta = new Phaser.Math.Vector2(
+      screenX - this.touchJoystickBaseX,
+      screenY - this.touchJoystickBaseY
+    );
+    if (delta.length() > TOUCH_JOYSTICK_RADIUS) {
+      delta.setLength(TOUCH_JOYSTICK_RADIUS);
+    }
+
+    this.touchJoystickKnob.setPosition(delta.x, delta.y);
+    this.movementController?.setJoystickInput(delta.x, delta.y, TOUCH_JOYSTICK_RADIUS);
+  }
+
+  hideTouchJoystick() {
+    this.clearTouchHoldTimer();
+    this.touchJoystickActive = false;
+    if (this.touchJoystickContainer) {
+      this.touchJoystickContainer.setVisible(false);
+    }
+    if (this.touchJoystickKnob) {
+      this.touchJoystickKnob.setPosition(0, 0);
+    }
+    this.movementController?.clearJoystickInput();
+  }
+
+  findNearestWalkableTile(gx, gy) {
+    const clamped = this.clampTileToWorld(gx, gy);
+    if (this.canMoveTo(clamped.gx, clamped.gy)) return clamped;
+
+    for (let radius = 1; radius <= 3; radius += 1) {
+      for (let y = clamped.gy - radius; y <= clamped.gy + radius; y += 1) {
+        for (let x = clamped.gx - radius; x <= clamped.gx + radius; x += 1) {
+          const candidate = this.clampTileToWorld(x, y);
+          if (this.canMoveTo(candidate.gx, candidate.gy)) {
+            return candidate;
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  clampTileToWorld(gx, gy) {
+    return {
+      gx: Phaser.Math.Clamp(gx, 0, this.mapWidth - 1),
+      gy: Phaser.Math.Clamp(gy, 0, this.mapHeight - 1),
+    };
+  }
+
+  setTapMoveTarget(worldX, worldY) {
+    const tileX = Math.floor(worldX / this.tileSize);
+    const tileY = Math.floor(worldY / this.tileSize);
+    const targetTile = this.findNearestWalkableTile(tileX, tileY);
+    if (!targetTile) return;
+    const point = this.toWorldPoint(targetTile.gx, targetTile.gy);
+    this.movementController?.setMoveTarget(point.x, point.y);
+  }
+
+  maybeHandleDoubleTap(pointer) {
+    const now = Date.now();
+    const tapPoint = { x: pointer.x, y: pointer.y };
+    const isSecondTap =
+      this.lastTapPoint &&
+      now - this.lastTapAt <= DOUBLE_TAP_DELAY_MS &&
+      Phaser.Math.Distance.Between(this.lastTapPoint.x, this.lastTapPoint.y, tapPoint.x, tapPoint.y) <= DOUBLE_TAP_DISTANCE_PX;
+
+    if (isSecondTap) {
+      this.lastTapAt = 0;
+      this.lastTapPoint = null;
+      this.setTapMoveTarget(pointer.worldX, pointer.worldY);
+      return;
+    }
+
+    this.lastTapAt = now;
+    this.lastTapPoint = tapPoint;
+  }
+
+  setupTouchControls() {
+    this.input.addPointer(2);
+    this.ensureTouchJoystickUi();
+
+    this.handleTouchPointerDown = (pointer) => {
+      if (!this.isTouchPointer(pointer) || this.touchPointerId !== null) return;
+      this.touchPointerId = pointer.id;
+      this.touchDownPoint = { x: pointer.x, y: pointer.y };
+      this.clearTouchHoldTimer();
+      this.touchHoldTimer = this.time.delayedCall(TOUCH_HOLD_DELAY_MS, () => {
+        if (this.touchPointerId !== pointer.id || !pointer.isDown) return;
+        this.showTouchJoystick(this.touchDownPoint?.x ?? pointer.x, this.touchDownPoint?.y ?? pointer.y);
+        this.updateTouchJoystick(pointer.x, pointer.y);
+      });
+    };
+
+    this.handleTouchPointerMove = (pointer) => {
+      if (!this.isTouchPointer(pointer) || pointer.id !== this.touchPointerId) return;
+      if (this.touchJoystickActive) {
+        this.updateTouchJoystick(pointer.x, pointer.y);
+      }
+    };
+
+    this.handleTouchPointerUp = (pointer) => {
+      if (!this.isTouchPointer(pointer) || pointer.id !== this.touchPointerId) return;
+      const hadJoystick = this.touchJoystickActive;
+      this.hideTouchJoystick();
+      if (!hadJoystick) {
+        this.maybeHandleDoubleTap(pointer);
+      }
+      this.touchPointerId = null;
+      this.touchDownPoint = null;
+    };
+
+    this.input.on('pointerdown', this.handleTouchPointerDown);
+    this.input.on('pointermove', this.handleTouchPointerMove);
+    this.input.on('pointerup', this.handleTouchPointerUp);
+    this.input.on('pointerupoutside', this.handleTouchPointerUp);
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.clearTouchHoldTimer();
+      this.hideTouchJoystick();
+      if (this.handleTouchPointerDown) {
+        this.input.off('pointerdown', this.handleTouchPointerDown);
+        this.handleTouchPointerDown = null;
+      }
+      if (this.handleTouchPointerMove) {
+        this.input.off('pointermove', this.handleTouchPointerMove);
+        this.handleTouchPointerMove = null;
+      }
+      if (this.handleTouchPointerUp) {
+        this.input.off('pointerup', this.handleTouchPointerUp);
+        this.input.off('pointerupoutside', this.handleTouchPointerUp);
+        this.handleTouchPointerUp = null;
+      }
+      if (this.touchJoystickContainer) {
+        this.touchJoystickContainer.destroy(true);
+        this.touchJoystickContainer = null;
+        this.touchJoystickKnob = null;
+      }
+      this.touchPointerId = null;
+      this.touchDownPoint = null;
+      this.lastTapPoint = null;
+      this.lastTapAt = 0;
+    });
   }
 
   startCameraFollow() {
@@ -841,6 +1044,19 @@ class RoomScene extends Phaser.Scene {
     socket?._zoneCallback?.(featureZone.id);
   }
 
+  reportInteractionPrompt(prompt = null) {
+    const onInteractionPromptChange = this.sceneData?.onInteractionPromptChange;
+    if (typeof onInteractionPromptChange !== 'function') return;
+
+    const nextKey = prompt
+      ? `${prompt.kind || 'hint'}:${prompt.id || prompt.label || 'visible'}`
+      : null;
+
+    if (this.lastInteractionPromptKey === nextKey) return;
+    this.lastInteractionPromptKey = nextKey;
+    onInteractionPromptChange(prompt);
+  }
+
   emitMovementState(_time, force = false) {
     const socket = this.sceneData?.socket;
     if (!socket || !this.myAvatar) return;
@@ -908,6 +1124,34 @@ class RoomScene extends Phaser.Scene {
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateZoneState(gx, gy);
     const result = this.interactionManager.update(gx, gy);
+    const nearbyFeatureZone = this.interactionManager.getFeatureZoneAt(gx, gy);
+    let interactionPrompt = null;
+
+    if (this.stateMachine.isInteracting()) {
+      interactionPrompt = {
+        kind: 'state',
+        id: 'get-up',
+        label: this.interactionManager.getDisplayHintText('Press X to get up'),
+      };
+    } else if (result.object && result.inZone) {
+      interactionPrompt = {
+        kind: 'object',
+        id: result.object.id || result.object.interactionType || 'object',
+        label: this.interactionManager.getDisplayHintText(
+          this.interactionManager.getHintText(result.object)
+        ),
+      };
+    } else if (nearbyFeatureZone) {
+      interactionPrompt = {
+        kind: 'feature',
+        id: nearbyFeatureZone.id || nearbyFeatureZone.feature || 'feature',
+        label: this.interactionManager.getDisplayHintText(nearbyFeatureZone.hintText),
+        feature: nearbyFeatureZone.feature || null,
+      };
+    }
+
+    this.reportInteractionPrompt(interactionPrompt);
+
     if (result.featureZone) {
       this.triggerFeatureZone(result.featureZone);
     }

@@ -52,13 +52,14 @@ function HudButton({ icon, label, active, danger, onClick, id, badge }) {
   );
 }
 
-function useDraggableBar() {
+function useDraggableBar(disabled = false) {
   const [pos, setPos] = useState({ bottom: 20, left: null, right: null });
   const [dragging, setDragging] = useState(false);
   const startRef = useRef({ x: 0, y: 0, elX: 0, elY: 0 });
   const barRef = useRef(null);
 
   const onGripDown = useCallback((e) => {
+    if (disabled) return;
     e.preventDefault();
     const clientX = e.clientX ?? e.touches?.[0]?.clientX ?? 0;
     const clientY = e.clientY ?? e.touches?.[0]?.clientY ?? 0;
@@ -72,10 +73,10 @@ function useDraggableBar() {
       elY: rect.top,
     };
     setDragging(true);
-  }, []);
+  }, [disabled]);
 
   useEffect(() => {
-    if (!dragging) return;
+    if (disabled || !dragging) return;
     const getCoords = (e) => ({
       x: e.clientX ?? e.touches?.[0]?.clientX ?? 0,
       y: e.clientY ?? e.touches?.[0]?.clientY ?? 0,
@@ -106,7 +107,7 @@ function useDraggableBar() {
       document.removeEventListener("touchmove", onMove);
       document.removeEventListener("touchend", onUp);
     };
-  }, [dragging]);
+  }, [disabled, dragging]);
 
   // Build the position style — centered at bottom by default, free-placed after drag
   const posStyle =
@@ -139,7 +140,16 @@ export default function GameHUD({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState("");
-  const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 768 : false,
+  );
+  const { barRef, posStyle, onGripDown, dragging } = useDraggableBar(isMobile);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   function toggleFullscreen() {
     if (!document.fullscreenElement) {
@@ -160,6 +170,11 @@ export default function GameHUD({
   }
 
   const displayName = user?.name || user?.email?.split("@")[0] || "You";
+  const topBarHeight = isMobile ? 56 : 48;
+  const compactPill = {
+    padding: isMobile ? "3px 6px" : "4px 8px",
+    gap: isMobile ? 8 : 12,
+  };
 
   return (
     <>
@@ -170,25 +185,34 @@ export default function GameHUD({
           top: 0,
           left: 0,
           right: 0,
-          height: 48,
+          height: topBarHeight,
           background: "rgba(10, 10, 20, 0.82)",
           backdropFilter: "blur(12px)",
           WebkitBackdropFilter: "blur(12px)",
           borderBottom: "1px solid rgba(255,255,255,0.07)",
           display: "flex",
           alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0 20px",
+          justifyContent: isMobile ? "flex-start" : "space-between",
+          gap: isMobile ? 10 : 16,
+          padding: isMobile
+            ? "0 max(10px, env(safe-area-inset-left)) 0 max(10px, env(safe-area-inset-right))"
+            : "0 20px",
           zIndex: 1001,
           pointerEvents: "auto",
+          overflowX: isMobile ? "auto" : "visible",
+          overflowY: "hidden",
+          WebkitOverflowScrolling: "touch",
+          scrollbarWidth: "none",
+          msOverflowStyle: "none",
         }}>
         {/* Left: room name */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 10,
-            minWidth: 120,
+            gap: isMobile ? 8 : 10,
+            minWidth: isMobile ? "auto" : 120,
+            flex: "0 0 auto",
           }}>
           <span
             style={{
@@ -202,15 +226,32 @@ export default function GameHUD({
           />
           <span
             className="pixel-font"
-            style={{ fontSize: 8, color: "#c4c4d4", letterSpacing: "1px" }}>
+            style={{
+              fontSize: isMobile ? 7 : 8,
+              color: "#c4c4d4",
+              letterSpacing: "1px",
+              whiteSpace: "nowrap",
+            }}>
             {roomName || "Your Space"}
           </span>
         </div>
 
         {/* Center: space code controls */}
         {spaceCode && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ color: "#6b7280", fontSize: 11, fontWeight: 500 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: isMobile ? 6 : 8,
+              flex: "0 0 auto",
+            }}>
+            <span
+              style={{
+                color: "#6b7280",
+                fontSize: isMobile ? 10 : 11,
+                fontWeight: 500,
+                whiteSpace: "nowrap",
+              }}>
               Space Code:
             </span>
             <input
@@ -221,14 +262,15 @@ export default function GameHUD({
                 border: "1px solid rgba(255,255,255,0.1)",
                 borderRadius: 8,
                 color: "#e8e8f0",
-                fontSize: 12,
+                fontSize: isMobile ? 11 : 12,
                 fontWeight: 600,
-                padding: "5px 12px",
-                width: 140,
+                padding: isMobile ? "5px 10px" : "5px 12px",
+                width: isMobile ? 110 : 140,
                 textAlign: "center",
                 outline: "none",
                 fontFamily: "Inter, monospace",
                 letterSpacing: "1px",
+                flexShrink: 0,
               }}
             />
             <button
@@ -239,16 +281,17 @@ export default function GameHUD({
                 color: "#fff",
                 border: "none",
                 borderRadius: 8,
-                padding: "5px 14px",
-                fontSize: 12,
+                padding: isMobile ? "5px 10px" : "5px 14px",
+                fontSize: isMobile ? 11 : 12,
                 fontWeight: 600,
                 cursor: "pointer",
                 whiteSpace: "nowrap",
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
+                gap: isMobile ? 4 : 6,
               }}>
-              <Copy size={14} /> Copy Code
+              <Copy size={isMobile ? 13 : 14} />
+              {isMobile ? "Copy" : "Copy Code"}
             </button>
             <button
               onClick={onShareInviteLink}
@@ -257,25 +300,28 @@ export default function GameHUD({
                 color: "#fff",
                 border: "1px solid rgba(255,255,255,0.15)",
                 borderRadius: 8,
-                padding: "5px 14px",
-                fontSize: 12,
+                padding: isMobile ? "5px 10px" : "5px 14px",
+                fontSize: isMobile ? 11 : 12,
                 fontWeight: 600,
                 cursor: "pointer",
                 whiteSpace: "nowrap",
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
+                gap: isMobile ? 4 : 6,
               }}>
-              <Share2 size={14} /> Share via link
+              <Share2 size={isMobile ? 13 : 14} />
+              {isMobile ? "Share" : "Share via link"}
             </button>
-            <div
-              style={{
-                width: 1,
-                height: 20,
-                background: "rgba(255,255,255,0.1)",
-                margin: "0 4px",
-              }}
-            />
+            {!isMobile && (
+              <div
+                style={{
+                  width: 1,
+                  height: 20,
+                  background: "rgba(255,255,255,0.1)",
+                  margin: "0 4px",
+                }}
+              />
+            )}
             <button
               onClick={() => setShowSwitchModal(true)}
               style={{
@@ -283,17 +329,18 @@ export default function GameHUD({
                 color: "#fff",
                 border: "1px solid rgba(255,255,255,0.15)",
                 borderRadius: 8,
-                padding: "5px 14px",
-                fontSize: 12,
+                padding: isMobile ? "5px 10px" : "5px 14px",
+                fontSize: isMobile ? 11 : 12,
                 fontWeight: 600,
                 cursor: "pointer",
                 whiteSpace: "nowrap",
                 transition: "all 0.2s",
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
+                gap: isMobile ? 4 : 6,
               }}>
-              <ArrowRightLeft size={14} /> Switch Space
+              <ArrowRightLeft size={isMobile ? 13 : 14} />
+              {isMobile ? "Switch" : "Switch Space"}
             </button>
           </div>
         )}
@@ -303,9 +350,10 @@ export default function GameHUD({
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 12,
-            minWidth: 120,
+            gap: isMobile ? 8 : 12,
+            minWidth: isMobile ? "auto" : 120,
             justifyContent: "flex-end",
+            flex: "0 0 auto",
           }}>
           {/* Two-User Profile Pill */}
           <div
@@ -315,10 +363,10 @@ export default function GameHUD({
               background: "rgba(20, 20, 30, 0.7)",
               border: "1px solid rgba(255,255,255,0.08)",
               borderRadius: 24,
-              padding: "4px 8px",
-              gap: 12,
+              ...compactPill,
               boxShadow: "inset 0 1px 4px rgba(0,0,0,0.5)",
               cursor: "default",
+              flexShrink: 0,
             }}>
             {/* User 1 (Local) */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -356,9 +404,9 @@ export default function GameHUD({
               <span
                 style={{
                   color: "#fff",
-                  fontSize: 12,
+                  fontSize: isMobile ? 11 : 12,
                   fontWeight: 500,
-                  maxWidth: 70,
+                  maxWidth: isMobile ? 56 : 70,
                   overflow: "hidden",
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
@@ -418,9 +466,9 @@ export default function GameHUD({
               <span
                 style={{
                   color: partner ? "#fff" : "rgba(255,255,255,0.4)",
-                  fontSize: 12,
+                  fontSize: isMobile ? 11 : 12,
                   fontWeight: 500,
-                  maxWidth: 70,
+                  maxWidth: isMobile ? 56 : 70,
                   overflow: "hidden",
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
@@ -443,10 +491,11 @@ export default function GameHUD({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              width: 32,
-              height: 32,
+              width: isMobile ? 30 : 32,
+              height: isMobile ? 30 : 32,
               cursor: "pointer",
               transition: "background 0.2s",
+              flexShrink: 0,
             }}
             onMouseEnter={(e) =>
               (e.currentTarget.style.background = "rgba(124,58,237,0.3)")
@@ -454,7 +503,7 @@ export default function GameHUD({
             onMouseLeave={(e) =>
               (e.currentTarget.style.background = "rgba(255,255,255,0.08)")
             }>
-            <Settings size={15} />
+            <Settings size={isMobile ? 14 : 15} />
           </button>
 
           <button
@@ -468,10 +517,11 @@ export default function GameHUD({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              width: 32,
-              height: 32,
+              width: isMobile ? 30 : 32,
+              height: isMobile ? 30 : 32,
               cursor: "pointer",
               transition: "background 0.2s",
+              flexShrink: 0,
             }}
             onMouseEnter={(e) =>
               (e.currentTarget.style.background = "rgba(239,68,68,0.3)")
@@ -479,7 +529,7 @@ export default function GameHUD({
             onMouseLeave={(e) =>
               (e.currentTarget.style.background = "rgba(239,68,68,0.12)")
             }>
-            <LogOut size={15} />
+            <LogOut size={isMobile ? 14 : 15} />
           </button>
         </div>
       </div>
@@ -499,7 +549,14 @@ export default function GameHUD({
           }}>
           <div
             className="glass-card purple-glow"
-            style={{ width: 380, padding: 30, textAlign: "center" }}>
+            style={{
+              width: isMobile ? "calc(100vw - 24px)" : 380,
+              maxWidth: 380,
+              padding: isMobile ? 20 : 30,
+              textAlign: "center",
+              maxHeight: "min(520px, calc(100dvh - 32px))",
+              overflowY: "auto",
+            }}>
             <h3
               style={{
                 color: "#fff",
@@ -588,41 +645,50 @@ export default function GameHUD({
         ref={barRef}
         style={{
           position: "fixed",
-          ...posStyle,
+          ...(isMobile
+            ? {
+                left: "50%",
+                transform: "translateX(-50%)",
+                bottom: "max(env(safe-area-inset-bottom), 12px)",
+              }
+            : posStyle),
           zIndex: 1001,
           pointerEvents: "auto",
           display: "flex",
           alignItems: "center",
-          gap: 6,
+          gap: isMobile ? 8 : 6,
           background: "rgba(10, 10, 22, 0.88)",
           backdropFilter: "blur(20px)",
           WebkitBackdropFilter: "blur(20px)",
           border: "1px solid rgba(255,255,255,0.1)",
-          borderRadius: 16,
-          padding: "10px 10px 10px 6px",
+          borderRadius: isMobile ? 20 : 16,
+          padding: isMobile ? "8px 10px" : "10px 10px 10px 6px",
           boxShadow:
             "0 8px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(124,58,237,0.15)",
           userSelect: "none",
+          maxWidth: isMobile ? "calc(100vw - 20px)" : "none",
         }}>
         {/* Drag grip */}
-        <div
-          onMouseDown={onGripDown}
-          onTouchStart={onGripDown}
-          title="Drag to move"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            width: 24,
-            height: 36,
-            cursor: dragging ? "grabbing" : "grab",
-            color: "rgba(255,255,255,0.25)",
-            flexShrink: 0,
-            borderRight: "1px solid rgba(255,255,255,0.08)",
-            marginRight: 2,
-          }}>
-          <GripHorizontal size={16} />
-        </div>
+        {!isMobile && (
+          <div
+            onMouseDown={onGripDown}
+            onTouchStart={onGripDown}
+            title="Drag to move"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 24,
+              height: 36,
+              cursor: dragging ? "grabbing" : "grab",
+              color: "rgba(255,255,255,0.25)",
+              flexShrink: 0,
+              borderRight: "1px solid rgba(255,255,255,0.08)",
+              marginRight: 2,
+            }}>
+            <GripHorizontal size={16} />
+          </div>
+        )}
 
         <HudButton
           id="hud-mic"

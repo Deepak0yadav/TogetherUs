@@ -6,7 +6,9 @@
 import Phaser from 'phaser';
 import { MAP_WIDTH, MAP_HEIGHT, TILE_SIZE } from './config.js';
 
-const DIRECTIONS = ['left', 'right', 'up', 'down'];
+const JOYSTICK_DEADZONE = 0.08;
+const TARGET_STOP_DISTANCE = 10;
+const TARGET_RUN_MULTIPLIER = 1.2;
 
 /**
  * @param {Phaser.Scene} scene
@@ -28,7 +30,15 @@ export class MovementController {
 
     this.cursors = null;
     this.lastDirection = 'down';
+    this.lastIsWalking = false;
     this.walkFrameCounter = 0;
+    this.virtualJoystick = {
+      active: false,
+      x: 0,
+      y: 0,
+      magnitude: 0,
+    };
+    this.moveTarget = null;
   }
 
   /** Call from scene create() after player exists. */
@@ -72,37 +82,121 @@ export class MovementController {
     return { gx: cx, gy: cy };
   }
 
+  getDirectionFromAxes(x, y) {
+    if (Math.abs(x) > Math.abs(y)) {
+      return x < 0 ? 'left' : 'right';
+    }
+    if (Math.abs(y) > 0) {
+      return y < 0 ? 'up' : 'down';
+    }
+    return this.lastDirection;
+  }
+
+  setJoystickInput(dx, dy, maxRadius = 1) {
+    const radius = Math.max(1, maxRadius);
+    const magnitudePx = Math.hypot(dx, dy);
+    const clampedMagnitude = Math.min(magnitudePx, radius);
+    const normalizedX = magnitudePx > 0 ? dx / radius : 0;
+    const normalizedY = magnitudePx > 0 ? dy / radius : 0;
+
+    this.virtualJoystick = {
+      active: true,
+      x: Phaser.Math.Clamp(normalizedX, -1, 1),
+      y: Phaser.Math.Clamp(normalizedY, -1, 1),
+      magnitude: Phaser.Math.Clamp(clampedMagnitude / radius, 0, 1),
+    };
+    this.clearMoveTarget();
+  }
+
+  clearJoystickInput() {
+    this.virtualJoystick = {
+      active: false,
+      x: 0,
+      y: 0,
+      magnitude: 0,
+    };
+  }
+
+  setMoveTarget(worldX, worldY) {
+    if (typeof worldX !== 'number' || typeof worldY !== 'number') return;
+    this.moveTarget = { x: worldX, y: worldY };
+  }
+
+  clearMoveTarget() {
+    this.moveTarget = null;
+  }
+
+  getKeyboardAxes() {
+    let x = 0;
+    let y = 0;
+    if (this.cursors?.left?.isDown) x -= 1;
+    if (this.cursors?.right?.isDown) x += 1;
+    if (this.cursors?.up?.isDown) y -= 1;
+    if (this.cursors?.down?.isDown) y += 1;
+    return { x, y };
+  }
+
+  getJoystickAxes() {
+    if (!this.virtualJoystick.active || this.virtualJoystick.magnitude < JOYSTICK_DEADZONE) {
+      return null;
+    }
+
+    return {
+      x: this.virtualJoystick.x,
+      y: this.virtualJoystick.y,
+      speedMultiplier: 0.45 + this.virtualJoystick.magnitude * 0.55,
+    };
+  }
+
+  getTargetAxes() {
+    if (!this.moveTarget || !this.player) return null;
+
+    const dx = this.moveTarget.x - this.player.x;
+    const dy = this.moveTarget.y - this.player.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance <= TARGET_STOP_DISTANCE) {
+      this.clearMoveTarget();
+      return null;
+    }
+
+    return {
+      x: dx / distance,
+      y: dy / distance,
+      speedMultiplier: TARGET_RUN_MULTIPLIER,
+    };
+  }
+
   /**
    * Get velocity from input. Diagonal normalized so speed is same as cardinal (no diagonal boost).
    * @param {number} dt delta in ms
    * @returns {{ vx: number, vy: number, direction: string }}
    */
   getInputVelocity(dt) {
-    let vx = 0;
-    let vy = 0;
-    if (this.cursors.left.isDown) vx -= 1;
-    if (this.cursors.right.isDown) vx += 1;
-    if (this.cursors.up.isDown) vy -= 1;
-    if (this.cursors.down.isDown) vy += 1;
+    const keyboard = this.getKeyboardAxes();
+    const joystick = this.getJoystickAxes();
+    const target = this.getTargetAxes();
+    const source =
+      joystick ||
+      (keyboard.x !== 0 || keyboard.y !== 0 ? keyboard : null) ||
+      target ||
+      { x: 0, y: 0, speedMultiplier: 1 };
 
-    let direction = this.lastDirection;
-    if (vx !== 0 || vy !== 0) {
-      if (vy < 0) direction = 'up';
-      else if (vy > 0) direction = 'down';
-      else if (vx < 0) direction = 'left';
-      else if (vx > 0) direction = 'right';
+    let x = source.x || 0;
+    let y = source.y || 0;
+    const direction = this.getDirectionFromAxes(x, y);
+
+    const magnitude = Math.hypot(x, y);
+    if (magnitude > 1) {
+      x /= magnitude;
+      y /= magnitude;
     }
 
-    const scale = dt / 1000 * this.speed;
-    if (vx !== 0 && vy !== 0) {
-      const norm = Math.sqrt(2);
-      vx = (vx / norm) * scale;
-      vy = (vy / norm) * scale;
-    } else {
-      vx *= scale;
-      vy *= scale;
-    }
-    return { vx, vy, direction };
+    const scale = (dt / 1000) * this.speed * (source.speedMultiplier || 1);
+    return {
+      vx: x * scale,
+      vy: y * scale,
+      direction,
+    };
   }
 
   /**
@@ -114,7 +208,6 @@ export class MovementController {
     const { mapWidth, mapHeight, tileSize } = this.getMapMetrics();
     const x = this.player.x;
     const y = this.player.y;
-    const cur = this.getPlayerTile();
     const newX = x + vx;
     const newY = y + vy;
 
@@ -160,21 +253,37 @@ export class MovementController {
     if (!this.player || !this.canWalk) return;
 
     if (!this.canWalk()) {
-      if (this.onDirectionChange) this.onDirectionChange(this.lastDirection, false);
+      this.clearMoveTarget();
+      if (this.lastIsWalking && this.onDirectionChange) {
+        this.onDirectionChange(this.lastDirection, false);
+      }
+      this.lastIsWalking = false;
       return;
     }
 
     const { vx, vy, direction } = this.getInputVelocity(dt);
     const isWalking = vx !== 0 || vy !== 0;
 
-    if (direction !== this.lastDirection || isWalking) {
+    if (direction !== this.lastDirection || isWalking !== this.lastIsWalking) {
       this.lastDirection = direction;
+      this.lastIsWalking = isWalking;
       if (this.onDirectionChange) this.onDirectionChange(direction, isWalking);
     }
 
     if (isWalking) {
       this.walkFrameCounter += dt;
+      const prevX = this.player.x;
+      const prevY = this.player.y;
       this.applyMovement(vx, vy);
+      if (
+        this.moveTarget &&
+        Math.abs(this.player.x - prevX) < 0.01 &&
+        Math.abs(this.player.y - prevY) < 0.01
+      ) {
+        this.clearMoveTarget();
+        this.lastIsWalking = false;
+        if (this.onDirectionChange) this.onDirectionChange(this.lastDirection, false);
+      }
     } else {
       this.walkFrameCounter = 0;
     }
@@ -193,7 +302,9 @@ export class MovementController {
 
   getIsWalking() {
     if (!this.cursors) return false;
-    return this.cursors.left.isDown || this.cursors.right.isDown ||
-      this.cursors.up.isDown || this.cursors.down.isDown;
+    const keyboard = this.getKeyboardAxes();
+    return (
+      this.virtualJoystick.active && this.virtualJoystick.magnitude >= JOYSTICK_DEADZONE
+    ) || Boolean(this.moveTarget) || keyboard.x !== 0 || keyboard.y !== 0;
   }
 }

@@ -37,6 +37,7 @@ function GameComponent({
   socket,
   character,
   onFeatureZoneChange,
+  onInteractionPromptChange,
 }) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
@@ -66,6 +67,10 @@ function GameComponent({
             onFeatureZoneChange:
               typeof onFeatureZoneChange === "function"
                 ? onFeatureZoneChange
+                : null,
+            onInteractionPromptChange:
+              typeof onInteractionPromptChange === "function"
+                ? onInteractionPromptChange
                 : null,
           };
           // Store character in registry so the scene can always read it, even if init(data) fires before postBoot
@@ -260,7 +265,7 @@ function GameComponent({
       gameRef.current = null;
       window.__phaserGame = null;
     };
-  }, [roomId, user?.id, socket, character, onFeatureZoneChange]);
+  }, [roomId, user?.id, socket, character, onFeatureZoneChange, onInteractionPromptChange]);
 
   return (
     <div
@@ -273,6 +278,7 @@ function GameComponent({
         background: "#1a1d28",
         position: "absolute",
         inset: 0,
+        touchAction: "none",
       }}
     />
   );

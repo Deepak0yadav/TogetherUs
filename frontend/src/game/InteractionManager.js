@@ -7,6 +7,14 @@
 import Phaser from 'phaser';
 import { buildObjectRegistry } from './ObjectRegistry.js';
 
+function isTouchDevice() {
+  if (typeof window === 'undefined') return false;
+  return (
+    navigator.maxTouchPoints > 0 ||
+    window.matchMedia?.('(pointer: coarse)')?.matches === true
+  );
+}
+
 /** Safe tile adjacent to door (for tweening player out before close). */
 function getSafeTileForDoor(doorObj) {
   if (!doorObj?.doorData) return null;
@@ -27,6 +35,9 @@ export class InteractionManager {
     this.featureZones = featureZones;
     this.hintText = null;
     this.hintBg = null;
+    this.hintHitArea = null;
+    this.mobileInteractRequested = false;
+    this.touchDevice = isTouchDevice();
   }
 
   /** Resolve hint text (doors have dynamic hint). */
@@ -36,6 +47,11 @@ export class InteractionManager {
       return open ? 'Press X to Close' : 'Press X to Open';
     }
     return obj.hintText;
+  }
+
+  getDisplayHintText(text) {
+    if (!text) return text;
+    return this.touchDevice ? text.replace(/^Press X\b/i, 'Press Here') : text;
   }
 
   /**
@@ -66,10 +82,15 @@ export class InteractionManager {
     this.hideHint();
     if (!text) return;
 
+    if (this.touchDevice) {
+      return;
+    }
+
     const ts = this.scene.tileSize;
     const hintY = -ts * 2.2;
+    const hintLabel = this.getDisplayHintText(text);
 
-    this.hintText = this.scene.add.text(0, hintY, text, {
+    this.hintText = this.scene.add.text(0, hintY, hintLabel, {
       fontSize: 11,
       fontFamily: '"Inter", system-ui',
       color: '#ffffff',
@@ -95,6 +116,10 @@ export class InteractionManager {
       this.hintBg.destroy();
       this.hintBg = null;
     }
+    if (this.hintHitArea) {
+      this.hintHitArea.destroy();
+      this.hintHitArea = null;
+    }
   }
 
   /**
@@ -102,7 +127,17 @@ export class InteractionManager {
    */
   isInteractKeyDown() {
     const key = this.scene.interactKey;
-    return key && Phaser.Input.Keyboard.JustDown(key);
+    const keyboardPressed = key && Phaser.Input.Keyboard.JustDown(key);
+    if (keyboardPressed) return true;
+    if (this.mobileInteractRequested) {
+      this.mobileInteractRequested = false;
+      return true;
+    }
+    return false;
+  }
+
+  requestInteraction() {
+    this.mobileInteractRequested = true;
   }
 
   hasDirectionalInput() {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import useWebRTC, { WEBRTC_EVENTS } from '../hooks/useWebRTC';
 
 const overlayStyle = {
@@ -24,6 +24,7 @@ function ProximityVideo({
   onCamStateChange,
   onControlsReady,
 }) {
+  const [isMobile, setIsMobile] = useState(false);
   const previousMicRef = useRef(micOn);
   const previousCamRef = useRef(camOn);
   const {
@@ -78,6 +79,13 @@ function ProximityVideo({
     return () => onControlsReady?.(null);
   }, [onControlsReady, toggleMic, toggleCam, setMicEnabled, setCamEnabled]);
 
+  useEffect(() => {
+    const update = () => setIsMobile(window.innerWidth <= 768);
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
   function handleClose() {
     hangup();
     onClose?.();
@@ -89,7 +97,16 @@ function ProximityVideo({
   };
 
   return (
-    <div style={overlayStyle}>
+    <div
+      style={{
+        ...overlayStyle,
+        bottom: isMobile ? 'calc(max(env(safe-area-inset-bottom), 10px) + 82px)' : overlayStyle.bottom,
+        right: isMobile ? '50%' : overlayStyle.right,
+        left: isMobile ? '50%' : 'auto',
+        transform: isMobile ? 'translateX(-50%)' : 'none',
+        width: isMobile ? 'min(calc(100vw - 20px), 360px)' : overlayStyle.width,
+        padding: isMobile ? 12 : overlayStyle.padding,
+      }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
         <span style={{ color: '#e8e8f0', fontWeight: 600, fontSize: 14 }}>Video Chat</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -111,7 +128,7 @@ function ProximityVideo({
       )}
 
       <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden' }}>
-        <video ref={remoteVideoRef} autoPlay playsInline style={{ ...videoStyle, height: 170 }} />
+        <video ref={remoteVideoRef} autoPlay playsInline style={{ ...videoStyle, height: isMobile ? 152 : 170 }} />
         {connected && !remoteCamOn && (
           <div style={{
             position: 'absolute', inset: 0, background: '#0a0a18',
@@ -136,9 +153,9 @@ function ProximityVideo({
         )}
       </div>
 
-      <video ref={localVideoRef} autoPlay playsInline muted style={{ ...videoStyle, height: 90, opacity: 0.85 }} />
+      <video ref={localVideoRef} autoPlay playsInline muted style={{ ...videoStyle, height: isMobile ? 82 : 90, opacity: 0.85 }} />
 
-      <div style={{ display: 'flex', gap: 6, justifyContent: 'center', marginTop: 4 }}>
+      <div style={{ display: 'flex', gap: 6, justifyContent: 'center', marginTop: 4, flexWrap: 'wrap' }}>
         <button onClick={toggleMic} style={{
           ...smallBtn,
           background: micOn ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.2)',

@@ -8,9 +8,26 @@ function isLocalHost() {
       return host === "localhost" || host === "127.0.0.1";
 }
 
+function isLoopbackOrigin(value = "") {
+      try {
+            const url = new URL(value);
+            const host = String(url.hostname || "").toLowerCase();
+            return host === "localhost" || host === "127.0.0.1";
+      } catch {
+            return false;
+      }
+}
+
 function resolveApiOrigin() {
       const envOrigin = trimTrailingSlash(import.meta.env.VITE_API_URL || "");
-      if (envOrigin) return envOrigin;
+      if (envOrigin) {
+            // When the app is opened through ngrok or another remote host, a localhost
+            // API URL points at the phone itself and guarantees mobile auth failures.
+            if (isLoopbackOrigin(envOrigin) && !isLocalHost()) {
+                  return "";
+            }
+            return envOrigin;
+      }
 
       // In local dev, default to backend dev port for convenience.
       if (isLocalHost()) return "http://localhost:4001";

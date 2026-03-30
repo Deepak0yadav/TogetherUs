@@ -45,11 +45,12 @@ body {
   color: var(--love-text);
   font-family: 'Poppins', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
 }
 
 #root {
   width: 100%;
-  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -71,6 +72,7 @@ body {
 /* ───────── PHASER GAME ───────── */
 #phaser-container {
   overflow: hidden;
+  touch-action: none;
 }
 
 #phaser-container canvas {
@@ -80,6 +82,7 @@ body {
   max-height: 100%;
   object-fit: contain;
   image-rendering: pixelated;
+  touch-action: none;
 }
 
 /* ───────── PAGE SCROLL ───────── */

@@ -14,6 +14,7 @@ function GardenVideoCall({
   myName = 'You',
   partnerName = 'Partner',
 }) {
+  const [isMobile, setIsMobile] = useState(false);
   const [partnerFocusMode, setPartnerFocusMode] = useState(false);
   const previousGlobalMicRef = useRef(globalMicOn);
   const previousGlobalCamRef = useRef(globalCamOn);
@@ -69,15 +70,41 @@ function GardenVideoCall({
     return () => onControlsReady?.(null);
   }, [onControlsReady, setCamEnabled, setMicEnabled, toggleCam, toggleMic]);
 
+  useEffect(() => {
+    const update = () => setIsMobile(window.innerWidth <= 768);
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
   function handleClose() {
     hangup();
     onClose?.();
   }
 
   return (
-    <div style={styles.overlay}>
-      <div style={styles.panel}>
-        <div style={styles.header}>
+    <div
+      style={{
+        ...styles.overlay,
+        top: isMobile ? 56 : styles.overlay.top,
+        padding: isMobile ? 12 : styles.overlay.padding,
+        alignItems: isMobile ? 'stretch' : styles.overlay.alignItems,
+      }}>
+      <div
+        style={{
+          ...styles.panel,
+          width: isMobile ? '100%' : styles.panel.width,
+          maxHeight: isMobile ? 'calc(100dvh - 56px - 24px)' : styles.panel.maxHeight,
+          padding: isMobile ? 16 : styles.panel.padding,
+          borderRadius: isMobile ? 18 : styles.panel.borderRadius,
+          gap: isMobile ? 16 : styles.panel.gap,
+        }}>
+        <div
+          style={{
+            ...styles.header,
+            flexDirection: isMobile ? 'column' : 'row',
+            alignItems: isMobile ? 'stretch' : styles.header.alignItems,
+          }}>
           <div>
             <div style={styles.eyebrow}>Garden area</div>
             <h2 style={styles.title}>Video call</h2>
@@ -85,7 +112,12 @@ function GardenVideoCall({
               This version uses a dedicated call channel so it stays isolated from the other video features.
             </p>
           </div>
-          <button onClick={handleClose} style={styles.closeButton}>
+          <button
+            onClick={handleClose}
+            style={{
+              ...styles.closeButton,
+              width: isMobile ? '100%' : 'auto',
+            }}>
             Close
           </button>
         </div>
@@ -108,7 +140,11 @@ function GardenVideoCall({
         </div>
 
         {partnerFocusMode ? (
-          <div style={styles.stage}>
+          <div
+            style={{
+              ...styles.stage,
+              minHeight: isMobile ? 'min(56vh, 420px)' : styles.stage.minHeight,
+            }}>
             <div style={styles.stageGlow} />
             <VideoCard
               videoRef={remoteVideoRef}
@@ -121,7 +157,14 @@ function GardenVideoCall({
               cardStyle={styles.heroCard}
               onExpand={() => setPartnerFocusMode(false)}
             />
-            <div style={styles.localPreviewWrap}>
+            <div
+              style={{
+                ...styles.localPreviewWrap,
+                right: isMobile ? 14 : styles.localPreviewWrap.right,
+                bottom: isMobile ? 14 : styles.localPreviewWrap.bottom,
+                width: isMobile ? '34vw' : styles.localPreviewWrap.width,
+                minWidth: isMobile ? 108 : styles.localPreviewWrap.minWidth,
+              }}>
               <VideoCard
                 videoRef={localVideoRef}
                 label={`${myName} (you)`}
@@ -141,7 +184,11 @@ function GardenVideoCall({
             </div>
           </div>
         ) : (
-          <div style={styles.videoGrid}>
+          <div
+            style={{
+              ...styles.videoGrid,
+              gridTemplateColumns: isMobile ? '1fr' : styles.videoGrid.gridTemplateColumns,
+            }}>
             <VideoCard
               videoRef={remoteVideoRef}
               label={partnerName}
@@ -165,7 +212,13 @@ function GardenVideoCall({
           </div>
         )}
 
-        <div style={styles.controls}>
+        <div
+          style={{
+            ...styles.controls,
+            position: isMobile ? 'sticky' : 'static',
+            bottom: 0,
+            paddingBottom: isMobile ? 'max(12px, env(safe-area-inset-bottom))' : styles.controls.paddingBottom,
+          }}>
           <ActionButton active={micOn} onClick={toggleMic}>
             {micOn ? 'Mute mic' : 'Unmute mic'}
           </ActionButton>
