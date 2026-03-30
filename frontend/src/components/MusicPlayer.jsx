@@ -48,99 +48,8 @@ function enablePhaser() {
       true);
 }
 
-const RECOMMENDATION_BANK = [
-  { label: "Lo-fi beats", hint: "Study and chill together" },
-  { label: "Romantic songs", hint: "Couple playlist vibes" },
-  { label: "Bollywood hits", hint: "Popular sing-along picks" },
-  { label: "Acoustic covers", hint: "Soft evening listening" },
-  { label: "90s pop mix", hint: "Throwback favorites" },
-  { label: "Instrumental piano", hint: "Calm background music" },
-  { label: "Trending hindi songs", hint: "Fresh popular picks" },
-  { label: "Indie love songs", hint: "Warm late-night mood" },
-  { label: "Chill electronic mix", hint: "Relaxed background energy" },
-  { label: "Coffeehouse playlist", hint: "Easy listening together" },
-  { label: "Punjabi hits", hint: "High-energy sing-along picks" },
-  { label: "Soft pop playlist", hint: "Light and familiar songs" },
-];
-
-function seededShuffle(items, seed) {
-  const list = [...items];
-  let state = Math.max(1, seed);
-  for (let i = list.length - 1; i > 0; i -= 1) {
-    state = (state * 1664525 + 1013904223) % 4294967296;
-    const j = state % (i + 1);
-    [list[i], list[j]] = [list[j], list[i]];
-  }
-  return list;
-}
-
-function buildRecommendationSeeds(recentSearches) {
-  const now = new Date();
-  const hour = now.getHours();
-  const daySeed = Number(
-    `${now.getFullYear()}${now.getMonth() + 1}${now.getDate()}${hour}`,
-  );
-  const themed = [];
-
-  if (hour < 11) {
-    themed.push(
-      { label: "Morning acoustic songs", hint: "Fresh start vibes" },
-      { label: "Focus music playlist", hint: "Smooth productive listening" },
-    );
-  } else if (hour < 18) {
-    themed.push(
-      { label: "Afternoon chill mix", hint: "Easy daytime listening" },
-      { label: "Trending pop music", hint: "Popular daytime picks" },
-    );
-  } else {
-    themed.push(
-      { label: "Late night love songs", hint: "Evening couple mood" },
-      { label: "Night drive playlist", hint: "Moody after-hours picks" },
-    );
-  }
-
-  const fromHistory = recentSearches
-    .filter(Boolean)
-    .slice(0, 3)
-    .map((query) => ({
-      label: query,
-      hint: "Based on your recent searches",
-    }));
-
-  const rotated = seededShuffle(RECOMMENDATION_BANK, daySeed);
-  const merged = [];
-  const seen = new Set();
-
-  [...fromHistory, ...themed, ...rotated].forEach((item) => {
-    const key = item.label.trim().toLowerCase();
-    if (!key || seen.has(key) || merged.length >= 6) return;
-    seen.add(key);
-    merged.push(item);
-  });
-
-  return merged;
-}
-
 // ─── MusicPlayer ─────────────────────────────────────────────────────────────
-export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
-  const [likedTracks, setLikedTracks] = useState(() => {
-    try {
-      const stored = window.localStorage.getItem("togetheros-liked-tracks");
-      const parsed = stored ? JSON.parse(stored) : [];
-      return new Set(Array.isArray(parsed) ? parsed : []);
-    } catch {
-      return new Set();
-    }
-  });
-  const [recentSearches, setRecentSearches] = useState(() => {
-    try {
-      const stored = window.localStorage.getItem("togetheros-recent-searches");
-      const parsed = stored ? JSON.parse(stored) : [];
-      return Array.isArray(parsed) ? parsed.filter(Boolean).slice(0, 8) : [];
-    } catch {
-      return [];
-    }
-  });
+export default function MusicPlayer({ socket, onClose }) {
   const [videoId, setVideoId] = useState(null);
   const [nowPlaying, setNowPlaying] = useState(null); // { videoId, title, channel, thumbnail }
   const [playerReady, setPlayerReady] = useState(false);
@@ -149,12 +58,6 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
   const [position, setPosition] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
-  const [recommendedTracks, setRecommendedTracks] = useState([]);
-  const [recommendationSeeds, setRecommendationSeeds] = useState(() =>
-    buildRecommendationSeeds([]),
-  );
-  const [searchSuggestions, setSearchSuggestions] = useState([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(null);
   const [tab, setTab] = useState("search"); // 'search' | 'playing'
@@ -162,8 +65,6 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
   const playerRef = useRef(null);
   const suppressRef = useRef(false);
   const videoIdRef = useRef(null);
-  const suggestionAbortRef = useRef(null);
-  const recommendationAbortRef = useRef(null);
 
   const {
     roomState,
@@ -178,36 +79,6 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
   useEffect(() => {
     videoIdRef.current = videoId;
   }, [videoId]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        "togetheros-liked-tracks",
-        JSON.stringify(Array.from(likedTracks)),
-      );
-    } catch {
-      // Ignore localStorage failures in restricted environments.
-    }
-  }, [likedTracks]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        "togetheros-recent-searches",
-        JSON.stringify(recentSearches),
-      );
-    } catch {
-      // Ignore localStorage failures in restricted environments.
-    }
-  }, [recentSearches]);
-
-  useEffect(() => {
-    setRecommendationSeeds(buildRecommendationSeeds(recentSearches));
-  }, [recentSearches]);
-
-  useEffect(() => {
-    setRecommendedTracks([]);
-  }, [recommendationSeeds]);
 
   // ── Create / recreate YT player when videoId changes ─────────────────────
   useEffect(() => {
@@ -324,19 +195,13 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
   }, []);
 
   // ── Search ────────────────────────────────────────────────────────────────
-  const handleSearch = useCallback(async (queryOverride) => {
-    const query = String(queryOverride ?? searchQuery).trim();
-    if (!query) return;
+  const handleSearch = useCallback(async () => {
+    if (!searchQuery.trim()) return;
     setSearching(true);
     setSearchError(null);
-    setShowSuggestions(false);
-    setRecentSearches((current) => {
-      const next = [query, ...current.filter((item) => item !== query)];
-      return next.slice(0, 8);
-    });
     try {
       const res = await fetch(
-        `${API}/api/music/search?q=${encodeURIComponent(query)}`,
+        `${API}/api/music/search?q=${encodeURIComponent(searchQuery)}`,
       );
       if (!res.ok) throw new Error("Search failed");
       const data = await res.json();
@@ -355,62 +220,10 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
       setVideoId(track.videoId);
       emitLoad(track.videoId);
       setSearchResults([]);
-      setSearchSuggestions([]);
       setSearchQuery("");
-      setShowSuggestions(false);
     },
     [emitLoad],
   );
-
-  useEffect(() => {
-    if (tab !== "search" || searchQuery.trim()) return;
-    if (recommendedTracks.length > 0) return;
-
-    const controller = new AbortController();
-    recommendationAbortRef.current = controller;
-
-    (async () => {
-      try {
-        const buckets = await Promise.all(
-          recommendationSeeds.slice(0, 4).map(async (item) => {
-            const res = await fetch(
-              `${API}/api/music/search?q=${encodeURIComponent(item.label)}`,
-              { signal: controller.signal },
-            );
-            if (!res.ok) return [];
-            const data = await res.json();
-            return data.slice(0, 2).map((track) => ({
-              ...track,
-              recommendationLabel: item.label,
-              recommendationHint: item.hint,
-            }));
-          }),
-        );
-
-        const merged = [];
-        const seen = new Set();
-        for (const bucket of buckets) {
-          for (const track of bucket) {
-            if (!track?.videoId || seen.has(track.videoId)) continue;
-            seen.add(track.videoId);
-            merged.push(track);
-            if (merged.length >= 6) break;
-          }
-          if (merged.length >= 6) break;
-        }
-
-        setRecommendedTracks(merged);
-      } catch (error) {
-        if (error?.name !== "AbortError") {
-          setRecommendedTracks([]);
-        }
-      }
-    })();
-
-    return () => {
-      controller.abort();
-    };
-  }, [recommendedTracks.length, recommendationSeeds, searchQuery, tab]);
 
   // ── Controls ──────────────────────────────────────────────────────────────
   const handlePlayPause = useCallback(() => {
@@ -444,78 +257,12 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
     [emitSeek],
   );
 
-  const isCurrentTrackLiked = Boolean(videoId && likedTracks.has(videoId));
-
-  const handleToggleLike = useCallback(() => {
-    if (!videoId) return;
-
-    setLikedTracks((current) => {
-      const next = new Set(current);
-      if (next.has(videoId)) next.delete(videoId);
-      else next.add(videoId);
-      return next;
-    });
-  }, [videoId]);
-
-  useEffect(() => {
-    const query = searchQuery.trim();
-
-    if (suggestionAbortRef.current) {
-      suggestionAbortRef.current.abort();
-      suggestionAbortRef.current = null;
-    }
-
-    if (tab !== "search" || !query) {
-      setSearchSuggestions([]);
-      setShowSuggestions(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    suggestionAbortRef.current = controller;
-
-    const timer = window.setTimeout(async () => {
-      try {
-        const res = await fetch(
-          `${API}/api/music/search?q=${encodeURIComponent(query)}`,
-          { signal: controller.signal },
-        );
-        if (!res.ok) throw new Error("Suggestion fetch failed");
-        const data = await res.json();
-        const normalized = [];
-        const seen = new Set();
-
-        for (const item of data) {
-          if (!item?.title) continue;
-          const key = item.title.trim().toLowerCase();
-          if (!key || seen.has(key)) continue;
-          seen.add(key);
-          normalized.push(item);
-          if (normalized.length >= 6) break;
-        }
-
-        setSearchSuggestions(normalized);
-        setShowSuggestions(true);
-      } catch (error) {
-        if (error?.name !== "AbortError") {
-          setSearchSuggestions([]);
-          setShowSuggestions(false);
-        }
-      }
-    }, 220);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [searchQuery, tab]);
-
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <div
       style={{
         position: "fixed",
-        top: isFullscreen ? 0 : 48,
+        top: 48,
         left: 0,
         right: 0,
         bottom: 0,
@@ -545,9 +292,9 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
           background: "#0f0f0f",
           border: "1px solid rgba(255,255,255,0.08)",
           borderRadius: 16,
-          width: tab === "search" ? "92%" : "94%",
-          maxWidth: tab === "search" ? 1120 : 580,
-          maxHeight: "86vh",
+          width: "96%",
+          maxWidth: 620,
+          maxHeight: "90vh",
           display: "flex",
           flexDirection: "column",
           boxShadow: "0 20px 80px rgba(0,0,0,0.9)",
@@ -635,15 +382,10 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
         </div>
 
         {/* ── Content ───────────────────────────────────────────────────── */}
-        <div
-          style={{
-            flex: 1,
-            overflowY: "auto",
-            padding: tab === "search" ? 18 : 14,
-          }}>
+        <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
           {/* ── SEARCH TAB ──────────────────────────────────────────────── */}
           {tab === "search" && (
-            <div style={{ display: "grid", gap: 18 }}>
+            <div style={{ display: "grid", gap: 14 }}>
               {/* Search bar — YouTube style */}
               <div style={{ display: "flex", gap: 0 }}>
                 <div style={{ flex: 1, position: "relative" }}>
@@ -671,15 +413,11 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
                     onFocus={(e) => {
                       disablePhaser();
                       e.target.parentNode.style.borderColor = "#065fd4";
-                      if (searchSuggestions.length > 0) {
-                        setShowSuggestions(true);
-                      }
                     }}
                     onBlur={(e) => {
                       enablePhaser();
                       e.target.parentNode.style.borderColor =
                         "rgba(255,255,255,0.15)";
-                      window.setTimeout(() => setShowSuggestions(false), 120);
                     }}
                     style={{
                       width: "100%",
@@ -695,66 +433,6 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
                       transition: "border-color 0.15s",
                     }}
                   />
-                  {showSuggestions && searchSuggestions.length > 0 && (
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: "calc(100% + 8px)",
-                        left: 0,
-                        right: 0,
-                        zIndex: 8,
-                        borderRadius: 18,
-                        overflow: "hidden",
-                        border: "1px solid rgba(255,255,255,0.08)",
-                        background: "#171717",
-                        boxShadow: "0 20px 40px rgba(0,0,0,0.45)",
-                      }}>
-                      {searchSuggestions.map((item, index) => (
-                        <button
-                          key={`${item.videoId}-${index}`}
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            setSearchQuery(item.title);
-                            setShowSuggestions(false);
-                            setSearchResults([]);
-                            handleSearch(item.title);
-                          }}
-                          style={{
-                            width: "100%",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 10,
-                            padding: "11px 14px",
-                            border: "none",
-                            borderBottom:
-                              index === searchSuggestions.length - 1
-                                ? "none"
-                                : "1px solid rgba(255,255,255,0.05)",
-                            background: "transparent",
-                            color: "#f3f4f6",
-                            cursor: "pointer",
-                            textAlign: "left",
-                          }}>
-                          <span style={{ color: "#9ca3af", fontSize: 13 }}>
-                            🔍
-                          </span>
-                          <span
-                            style={{
-                              flex: 1,
-                              minWidth: 0,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              fontSize: 13,
-                              fontWeight: 500,
-                            }}>
-                            {item.title}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
                 <button
                   onClick={handleSearch}
@@ -900,56 +578,6 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
                       <div style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>
                         <div
                           style={{
-                            display: "flex",
-                            justifyContent: "flex-end",
-                            marginBottom: 6,
-                          }}>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setLikedTracks((current) => {
-                                const next = new Set(current);
-                                if (next.has(r.videoId)) next.delete(r.videoId);
-                                else next.add(r.videoId);
-                                return next;
-                              });
-                            }}
-                            title={
-                              likedTracks.has(r.videoId)
-                                ? "Remove from liked songs"
-                                : "Add to liked songs"
-                            }
-                            aria-label={
-                              likedTracks.has(r.videoId)
-                                ? "Remove from liked songs"
-                                : "Add to liked songs"
-                            }
-                            style={{
-                              width: 34,
-                              height: 34,
-                              borderRadius: "50%",
-                              border: likedTracks.has(r.videoId)
-                                ? "1px solid rgba(255, 84, 122, 0.38)"
-                                : "1px solid rgba(255,255,255,0.1)",
-                              background: likedTracks.has(r.videoId)
-                                ? "linear-gradient(135deg, rgba(255, 84, 122, 0.22), rgba(255, 0, 102, 0.12))"
-                                : "rgba(255,255,255,0.04)",
-                              color: likedTracks.has(r.videoId)
-                                ? "#ff5a84"
-                                : "#d1d5db",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              fontSize: 16,
-                              cursor: "pointer",
-                              flexShrink: 0,
-                            }}>
-                            {likedTracks.has(r.videoId) ? "♥" : "♡"}
-                          </button>
-                        </div>
-                        <div
-                          style={{
                             color: "#f1f1f1",
                             fontSize: 13,
                             fontWeight: 600,
@@ -1019,7 +647,7 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
 
               {/* Empty state */}
               {!searching && searchResults.length === 0 && (
-                <div style={{ textAlign: "center", padding: "12px 0 28px" }}>
+                <div style={{ textAlign: "center", padding: "40px 0" }}>
                   {searchQuery && !searching ? (
                     <>
                       <div style={{ fontSize: 36, marginBottom: 10 }}>😶</div>
@@ -1033,253 +661,45 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
                     </>
                   ) : (
                     <>
+                      {/* Mini YouTube logo */}
                       <div
                         style={{
-                          display: "grid",
-                          gap: 18,
-                          textAlign: "left",
+                          width: 56,
+                          height: 56,
+                          borderRadius: 14,
+                          margin: "0 auto 14px",
+                          background:
+                            "linear-gradient(135deg, #ff0000, #cc0000)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: 26,
                         }}>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: 16,
-                            flexWrap: "wrap",
-                          }}>
-                          <div>
-                            <div
-                              style={{
-                                color: "#f8fafc",
-                                fontSize: 18,
-                                fontWeight: 700,
-                              }}>
-                              Recommended
-                            </div>
-                            <div
-                              style={{
-                                color: "#8b8b8b",
-                                fontSize: 13,
-                                marginTop: 4,
-                              }}>
-                              Start with something popular, then listen together in sync
-                            </div>
-                          </div>
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 8,
-                              flexWrap: "wrap",
-                            }}>
-                            {recommendationSeeds.slice(0, 4).map((item) => (
-                              <button
-                                key={item.label}
-                                type="button"
-                                onClick={() => {
-                                  setSearchQuery(item.label);
-                                  handleSearch(item.label);
-                                }}
-                                style={{
-                                  borderRadius: 999,
-                                  border: "1px solid rgba(255,255,255,0.08)",
-                                  background: "rgba(255,255,255,0.04)",
-                                  color: "#d1d5db",
-                                  padding: "8px 12px",
-                                  fontSize: 11,
-                                  fontWeight: 600,
-                                  cursor: "pointer",
-                                }}>
-                                {item.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <div
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns:
-                              "repeat(auto-fit, minmax(280px, 1fr))",
-                            gap: 22,
-                          }}>
-                          {recommendedTracks.length > 0
-                            ? recommendedTracks.map((track) => (
-                                <button
-                                  key={track.videoId}
-                                  type="button"
-                                  onClick={() => handlePickTrack(track)}
-                                  style={{
-                                    border: "none",
-                                    background: "transparent",
-                                    cursor: "pointer",
-                                    padding: 0,
-                                    textAlign: "left",
-                                    minWidth: 0,
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      borderRadius: 20,
-                                      overflow: "hidden",
-                                      background:
-                                        "linear-gradient(180deg, #191919 0%, #141414 100%)",
-                                      border: "1px solid rgba(255,255,255,0.05)",
-                                      boxShadow: "0 14px 34px rgba(0,0,0,0.3)",
-                                    }}
-                                  >
-                                    <div style={{ position: "relative" }}>
-                                      <img
-                                        src={track.thumbnail}
-                                        alt=""
-                                        style={{
-                                          width: "100%",
-                                          aspectRatio: "16/9",
-                                          objectFit: "cover",
-                                          display: "block",
-                                        }}
-                                      />
-                                      <div
-                                        style={{
-                                          position: "absolute",
-                                          inset: 0,
-                                          background:
-                                            "linear-gradient(to top, rgba(0,0,0,0.55) 0%, transparent 55%)",
-                                        }}
-                                      />
-                                      {track.duration && (
-                                        <span
-                                          style={{
-                                            position: "absolute",
-                                            right: 10,
-                                            bottom: 10,
-                                            borderRadius: 6,
-                                            background: "rgba(0,0,0,0.82)",
-                                            color: "#fff",
-                                            fontSize: 10,
-                                            fontWeight: 700,
-                                            padding: "3px 6px",
-                                          }}
-                                        >
-                                          {track.duration}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div style={{ padding: "14px 14px 16px" }}>
-                                      <div
-                                        style={{
-                                          display: "flex",
-                                          alignItems: "flex-start",
-                                          gap: 10,
-                                        }}>
-                                        <div
-                                          style={{
-                                            width: 36,
-                                            height: 36,
-                                            borderRadius: "50%",
-                                            background:
-                                              "linear-gradient(135deg, rgba(255,0,76,0.92), rgba(255,127,80,0.9))",
-                                            color: "#fff",
-                                            display: "flex",
-                                            alignItems: "center",
-                                            justifyContent: "center",
-                                            fontSize: 13,
-                                            fontWeight: 800,
-                                            flexShrink: 0,
-                                            boxShadow:
-                                              "0 8px 20px rgba(255,0,76,0.2)",
-                                          }}>
-                                          {(track.channel ||
-                                            track.recommendationLabel ||
-                                            "Y")
-                                            .trim()
-                                            .charAt(0)
-                                            .toUpperCase()}
-                                        </div>
-                                        <div style={{ minWidth: 0, flex: 1 }}>
-                                          <div
-                                            style={{
-                                              color: "#f3f4f6",
-                                              fontSize: 15,
-                                              fontWeight: 700,
-                                              lineHeight: 1.4,
-                                              display: "-webkit-box",
-                                              WebkitLineClamp: 2,
-                                              WebkitBoxOrient: "vertical",
-                                              overflow: "hidden",
-                                              minHeight: 42,
-                                            }}
-                                          >
-                                            {track.title}
-                                          </div>
-                                          <div
-                                            style={{
-                                              color: "#9ca3af",
-                                              fontSize: 12,
-                                              marginTop: 6,
-                                              whiteSpace: "nowrap",
-                                              overflow: "hidden",
-                                              textOverflow: "ellipsis",
-                                            }}
-                                          >
-                                            {track.channel ||
-                                              track.recommendationLabel}
-                                          </div>
-                                          <div
-                                            style={{
-                                              color: "#6b7280",
-                                              fontSize: 11,
-                                              marginTop: 5,
-                                            }}
-                                          >
-                                            {track.recommendationHint ||
-                                              "Recommended for listening together"}
-                                          </div>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </button>
-                              ))
-                            : recommendationSeeds.map((item) => (
-                                <button
-                                  key={item.label}
-                                  type="button"
-                                  onClick={() => {
-                                    setSearchQuery(item.label);
-                                    handleSearch(item.label);
-                                  }}
-                                  style={{
-                                    borderRadius: 18,
-                                    border: "1px solid rgba(255,255,255,0.08)",
-                                    background:
-                                      "linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02))",
-                                    padding: "18px 14px",
-                                    cursor: "pointer",
-                                    textAlign: "left",
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      color: "#f9fafb",
-                                      fontSize: 13,
-                                      fontWeight: 700,
-                                      marginBottom: 4,
-                                    }}
-                                  >
-                                    {item.label}
-                                  </div>
-                                  <div
-                                    style={{
-                                      color: "#9ca3af",
-                                      fontSize: 11,
-                                      lineHeight: 1.4,
-                                    }}
-                                  >
-                                    {item.hint}
-                                  </div>
-                                </button>
-                              ))}
-                        </div>
+                        ▶
+                      </div>
+                      <div
+                        style={{
+                          color: "#f1f1f1",
+                          fontSize: 14,
+                          fontWeight: 600,
+                        }}>
+                        Search YouTube
+                      </div>
+                      <div
+                        style={{
+                          color: "#717171",
+                          fontSize: 12,
+                          marginTop: 6,
+                        }}>
+                        Find any song, music video, or playlist
+                      </div>
+                      <div
+                        style={{
+                          color: "#717171",
+                          fontSize: 12,
+                          marginTop: 2,
+                        }}>
+                        and listen together in sync
                       </div>
                     </>
                   )}
@@ -1346,50 +766,6 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
                           marginTop: 3,
                         }}>
                         {nowPlaying?.channel || "YouTube"}
-                      </div>
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "flex-end",
-                          marginTop: 10,
-                          marginBottom: 2,
-                        }}>
-                        <button
-                          type="button"
-                          onClick={handleToggleLike}
-                          title={
-                            isCurrentTrackLiked
-                              ? "Remove from liked songs"
-                              : "Add to liked songs"
-                          }
-                          aria-label={
-                            isCurrentTrackLiked
-                              ? "Remove from liked songs"
-                              : "Add to liked songs"
-                          }
-                          style={{
-                            width: 42,
-                            height: 42,
-                            borderRadius: "50%",
-                            border: isCurrentTrackLiked
-                              ? "1px solid rgba(255, 84, 122, 0.42)"
-                              : "1px solid rgba(255,255,255,0.12)",
-                            background: isCurrentTrackLiked
-                              ? "linear-gradient(135deg, rgba(255, 84, 122, 0.22), rgba(255, 0, 102, 0.12))"
-                              : "rgba(255,255,255,0.05)",
-                            color: isCurrentTrackLiked ? "#ff5a84" : "#e5e7eb",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontSize: 18,
-                            cursor: "pointer",
-                            boxShadow: isCurrentTrackLiked
-                              ? "0 10px 24px rgba(255, 84, 122, 0.18)"
-                              : "none",
-                            transition: "all 0.18s ease",
-                          }}>
-                          {isCurrentTrackLiked ? "♥" : "♡"}
-                        </button>
                       </div>
 
                       {roomState?.trackUri && (

@@ -5,7 +5,6 @@
 
 import Phaser from 'phaser';
 import { TILE_SIZE } from '../config.js';
-import { setPlayerDepth } from '../DepthManager.js';
 import { MovementController } from '../MovementController.js';
 import { PlayerStateMachine } from '../PlayerStateMachine.js';
 import { InteractionManager } from '../InteractionManager.js';
@@ -118,6 +117,39 @@ class RoomScene extends Phaser.Scene {
     return offsets[idx];
   }
 
+  getAvatarDepthTieBreaker(idLike) {
+    const str = String(idLike || 'avatar');
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      hash = ((hash * 33) ^ str.charCodeAt(i)) | 0;
+    }
+    // Small deterministic tie-break to keep same-Y avatars stable.
+    return Math.abs(hash) % 10;
+  }
+
+  applyAvatarDepth(avatar) {
+    if (!avatar || typeof avatar.y !== 'number') return;
+    // Main sort key is Y (lower on screen = higher depth), tie-break handles exact same Y.
+    const yDepth = Math.floor(avatar.y * 10);
+    const tie = this.getAvatarDepthTieBreaker(avatar._depthKey || avatar._userId || avatar._avatarId);
+    avatar.setDepth(yDepth + tie);
+  }
+
+  updateLocalVisualOverlapNudge() {
+    if (!this.myAvatar?.characterGraphic || !this.remoteAvatars?.size) return;
+
+    let shouldNudge = false;
+    this.remoteAvatars.forEach((avatar) => {
+      if (shouldNudge || !avatar) return;
+      const overlapX = Math.abs(avatar.x - this.myAvatar.x) < 1;
+      const overlapY = Math.abs(avatar.y - this.myAvatar.y) < 1;
+      if (overlapX && overlapY) shouldNudge = true;
+    });
+
+    // Visual-only offset: avoids unreadable merged sprites when exact overlap occurs.
+    this.myAvatar.characterGraphic.setPosition(shouldNudge ? -2 : 0, shouldNudge ? -1 : 0);
+  }
+
   init(data) {
     this.sceneData = data || {};
   }
@@ -175,6 +207,7 @@ class RoomScene extends Phaser.Scene {
       this.localRestoreUpdatedAt = savedPosition?.updatedAt || 0;
       const initialPos = savedPosition || spawn;
       this.myAvatar = this.createPlayer(initialPos.x, initialPos.y, data.character);
+      this.myAvatar._depthKey = String(data.myUserId || 'local');
       this.avatarDirection = savedPosition?.direction || 'down';
       this.avatarWalkFrame = 0;
       this.avatarEmote = null;
@@ -937,7 +970,8 @@ class RoomScene extends Phaser.Scene {
     if (!this.isCameraDragging && this.isCameraPinned && this.movementController.getIsWalking()) {
       this.startCameraFollow();
     }
-    setPlayerDepth(this.myAvatar);
+    this.applyAvatarDepth(this.myAvatar);
+    this.updateLocalVisualOverlapNudge();
     this.emitMovementState(time);
   }
 
@@ -1001,7 +1035,7 @@ class RoomScene extends Phaser.Scene {
       }
 
       this.updateRemoteAvatarVisual(avatar, direction, emote, isWalking);
-      setPlayerDepth(avatar);
+      this.applyAvatarDepth(avatar);
     });
   }
 
@@ -1031,6 +1065,7 @@ class RoomScene extends Phaser.Scene {
         palette: 'default',
       });
       this.remoteAvatars.set(avatarId, avatar);
+      avatar._avatarId = String(avatarId);
       console.log('[RoomScene] remote avatar created', {
         roomId: this.sceneData?.roomId,
         mySocketId,
@@ -1039,6 +1074,7 @@ class RoomScene extends Phaser.Scene {
       });
     }
     avatar._userId = normalizedUserId;
+    avatar._depthKey = normalizedUserId || String(avatarId);
 
     // Snapshot updates are only a fallback: avoid fighting fresh movement events.
     if (source === 'snapshot' && avatar.lastNetworkAt && Date.now() - avatar.lastNetworkAt < 1500) {
@@ -1067,7 +1103,7 @@ class RoomScene extends Phaser.Scene {
     }
     avatar.lastNetworkAt = Date.now();
     if (payload.gender) avatar.gender = payload.gender;
-    setPlayerDepth(avatar);
+    this.applyAvatarDepth(avatar);
 
     const direction = payload.direction || 'down';
     const emote = payload.emote || null;
@@ -1187,7 +1223,7 @@ class RoomScene extends Phaser.Scene {
           }
           this.myAvatar.x = p.x;
           this.myAvatar.y = p.y;
-          setPlayerDepth(this.myAvatar);
+          this.applyAvatarDepth(this.myAvatar);
           console.log('[RoomScene] applied server position', { source, x: p.x, y: p.y, updatedAt: p.updatedAt });
         }
       } else {
