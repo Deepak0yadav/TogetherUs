@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Mic, MicOff, Video, VideoOff, X } from 'lucide-react';
 import useWebRTC, { WEBRTC_EVENTS } from '../hooks/useWebRTC';
 
@@ -19,8 +19,8 @@ function ProximityVideo({
   roomId,
   onClose,
   onStreamReady,
-  micOn,
-  camOn,
+  micOn: globalMicOn,
+  camOn: globalCamOn,
   onMicStateChange,
   onCamStateChange,
   onControlsReady,
@@ -30,7 +30,10 @@ function ProximityVideo({
   const {
     localVideoRef,
     remoteVideoRef,
+    remoteAudioRef,
     connected,
+    micOn,
+    camOn,
     remoteMicOn,
     remoteCamOn,
     error,
@@ -56,23 +59,30 @@ function ProximityVideo({
 
   useEffect(() => {
     if (!didMountRef.current) return;
-    if (previousMicRef.current === micOn) return;
-    previousMicRef.current = micOn;
-    setMicEnabled(micOn);
-  }, [micOn, setMicEnabled]);
+    if (previousMicRef.current === globalMicOn) return;
+    previousMicRef.current = globalMicOn;
+    setMicEnabled(globalMicOn);
+  }, [globalMicOn, setMicEnabled]);
 
   useEffect(() => {
     if (!didMountRef.current) return;
-    if (previousCamRef.current === camOn) return;
-    previousCamRef.current = camOn;
-    setCamEnabled(camOn);
-  }, [camOn, setCamEnabled]);
+    if (previousCamRef.current === globalCamOn) return;
+    previousCamRef.current = globalCamOn;
+    setCamEnabled(globalCamOn);
+  }, [globalCamOn, setCamEnabled]);
 
   useEffect(() => {
-    previousMicRef.current = micOn;
-    previousCamRef.current = camOn;
+    previousMicRef.current = globalMicOn;
+    previousCamRef.current = globalCamOn;
     didMountRef.current = true;
-  }, [camOn, micOn]);
+  }, [globalCamOn, globalMicOn]);
+
+  useEffect(() => {
+    const videoElement = remoteVideoRef.current;
+    const audioElement = remoteAudioRef.current;
+    if (videoElement) videoElement.volume = 1;
+    if (audioElement) audioElement.volume = 1;
+  }, [remoteAudioRef, remoteVideoRef]);
 
   useEffect(() => {
     onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });
@@ -147,7 +157,7 @@ function ProximityVideo({
         }} title={micOn ? 'Mute mic' : 'Unmute mic'}>
           {micOn ? <Mic size={16} /> : <MicOff size={16} />}
         </button>
-        <button onClick={onToggleCam} style={{
+        <button onClick={toggleCam} style={{
           ...smallBtn,
           background: camOn ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.2)',
           color: camOn ? '#e8e8f0' : '#f87171',
