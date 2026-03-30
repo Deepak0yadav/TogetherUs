@@ -193,7 +193,8 @@ body {
   background: linear-gradient(180deg, #ecfeff 0%, #dbeafe 100%);
 }
 
-#hud-fullscreen {
+#hud-fullscreen,
+#hud-feedback {
   background: linear-gradient(180deg, #fff9d9 0%, #ffe89a 100%);
 }
 
