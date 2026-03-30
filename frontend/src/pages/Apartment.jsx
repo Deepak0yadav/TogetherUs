@@ -1128,6 +1128,8 @@ export default function Apartment() {
         unreadCount={unreadCount}
         hideBottomToolbar={activeFeature?.feature === "garden-call"}
         hideBottomStrip={
+          activeFeature?.feature === "games" ||
+          isArcadeOpen ||
           activeFeature?.feature === "focus" ||
           (activeFeature?.feature === "study" &&
             (studyTool === "focus" ||
