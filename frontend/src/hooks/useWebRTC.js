@@ -233,21 +233,10 @@ export default function useWebRTC({
   }, [attachMediaElement]);
 
   useEffect(() => {
-    let createdAudioElement = null;
-
     if (!remoteAudioRef.current && typeof Audio !== 'undefined') {
       const audioElement = new Audio();
       audioElement.autoplay = true;
       audioElement.muted = false;
-      audioElement.playsInline = true;
-      audioElement.style.display = 'none';
-
-      // Keep a detached fallback element in the DOM for stricter autoplay policies.
-      if (typeof document !== 'undefined') {
-        document.body?.appendChild(audioElement);
-        createdAudioElement = audioElement;
-      }
-
       remoteAudioRef.current = audioElement;
     }
 
@@ -260,15 +249,6 @@ export default function useWebRTC({
     if (remoteAudioRef.current && remoteStreamRef.current) {
       attachRemoteStream(remoteStreamRef.current);
     }
-
-    return () => {
-      if (createdAudioElement && createdAudioElement.parentNode) {
-        createdAudioElement.parentNode.removeChild(createdAudioElement);
-      }
-      if (remoteAudioRef.current === createdAudioElement) {
-        remoteAudioRef.current = null;
-      }
-    };
   }, [attachRemoteStream]);
 
   const syncSenderTrack = useCallback(async (kind, track) => {
