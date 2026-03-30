@@ -35,7 +35,13 @@ function toSafeAuthErrorMessage(error) {
 }
 
 router.get('/me', requireAuth, (req, res) => {
-  res.json({ id: req.user.id, email: req.user.email, name: req.user.name, token: createToken(req.user) });
+  res.json({
+    id: req.user.id,
+    email: req.user.email,
+    name: req.user.name,
+    hasPassword: Boolean(req.user.password_hash),
+    token: createToken(req.user),
+  });
 });
 
 router.post('/logout', (req, res) => {
@@ -62,7 +68,13 @@ router.post('/register', async (req, res) => {
     const password_hash = await authService.hashPassword(password);
     const user = await authService.createUser({ email, name: name || email, password_hash });
     console.log('[auth] user created:', user.id, user.email);
-    res.status(201).json({ id: user.id, email: user.email, name: user.name, token: createToken(user) });
+    res.status(201).json({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      hasPassword: true,
+      token: createToken(user),
+    });
   } catch (e) {
     if (isUniqueViolation(e)) {
       return res.status(409).json({ error: 'Email already registered' });
@@ -83,7 +95,13 @@ router.post('/login', async (req, res) => {
     console.log('[auth] password match:', ok);
     if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
     console.log('[auth] login success:', user.email);
-    res.json({ id: user.id, email: user.email, name: user.name, token: createToken(user) });
+    res.json({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      hasPassword: true,
+      token: createToken(user),
+    });
   } catch (e) {
     console.error('[auth] login error:', e.message, e.stack);
     res.status(500).json({ error: e.message });
@@ -129,7 +147,13 @@ router.post('/firebase/google', async (req, res) => {
     }
 
     console.log('[auth] firebase/google success — userId:', user.id, 'email:', user.email);
-    res.json({ id: user.id, email: user.email, name: user.name, token: createToken(user) });
+    res.json({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      hasPassword: Boolean(user.password_hash),
+      token: createToken(user),
+    });
   } catch (e) {
     console.error('[auth] firebase login error:', e);
     const status =
@@ -151,10 +175,6 @@ router.post('/change-password', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Current password and new password are required' });
     }
 
-    if (newPassword.length < 6) {
-      return res.status(400).json({ error: 'New password must be at least 6 characters long' });
-    }
-
     const user = await authService.findUserById(req.user.id);
     if (!user?.password_hash) {
       return res.status(400).json({ error: 'Password change is unavailable for this account' });
@@ -169,11 +189,44 @@ router.post('/change-password', requireAuth, async (req, res) => {
     const updatedUser = await authService.updateUserPassword(user.id, password_hash);
     res.json({
       ok: true,
-      user: { id: updatedUser.id, email: updatedUser.email, name: updatedUser.name },
+      user: {
+        id: updatedUser.id,
+        email: updatedUser.email,
+        name: updatedUser.name,
+        hasPassword: true,
+      },
       token: createToken(updatedUser),
     });
   } catch (error) {
     res.status(500).json({ error: error.message || 'Failed to change password' });
+  }
+});
+
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (!email || !newPassword) {
+      return res.status(400).json({ error: 'Email and new password are required' });
+    }
+
+    const user = await authService.findUserByEmail(email);
+    if (!user) {
+      return res.status(404).json({ error: 'Account not found' });
+    }
+
+    if (user.google_id && !user.password_hash) {
+      return res.status(400).json({ error: 'This account uses Google sign-in. Please continue with Google.' });
+    }
+
+    const password_hash = await authService.hashPassword(newPassword);
+    await authService.updateUserPassword(user.id, password_hash);
+    await authService.incrementTokenVersion(user.id);
+
+    return res.json({ ok: true, message: 'Password reset successful. Please log in with your new password.' });
+  } catch (error) {
+    return res.status(500).json({ error: error.message || 'Failed to reset password' });
   }
 });
 

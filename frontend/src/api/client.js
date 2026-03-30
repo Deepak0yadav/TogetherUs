@@ -60,6 +60,10 @@ export async function changePassword(currentPassword, newPassword) {
   return api.post('/auth/change-password', { currentPassword, newPassword });
 }
 
+export async function forgotPassword(email, newPassword) {
+  return api.post('/auth/forgot-password', { email, newPassword });
+}
+
 export async function logoutAllDevices() {
   return api.post('/auth/logout-all-devices', {});
 }

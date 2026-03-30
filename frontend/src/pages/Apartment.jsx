@@ -1348,6 +1348,7 @@ export default function Apartment() {
     >
       {/* Gather-style HUD (top bar + bottom toolbar) */}
       <GameHUD
+        character={character}
         spaceCode={spaceCode}
         roomName="Your Space"
         partner={hudPartner}

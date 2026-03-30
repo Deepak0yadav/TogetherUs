@@ -9,7 +9,7 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
   const setAuth = useAuthStore((s) => s.setAuth);
   const updateUser = useAuthStore((s) => s.updateUser);
   const logout = useAuthStore((s) => s.logout);
-  const [username, setUsername] = useState(user?.name || user?.email?.split('@')[0] || '');
+  const [username, setUsername] = useState(character?.name || user?.name || user?.email?.split('@')[0] || '');
   const [gender, setGender] = useState(character?.gender || 'male');
   const [saved, setSaved] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -19,10 +19,13 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
   const [securityError, setSecurityError] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const canChangePassword = user?.hasPassword !== false;
+
+  const accountDisplayName = (character?.name || user?.name || user?.email?.split('@')[0] || 'Adventurer').trim();
 
   useEffect(() => {
-    setUsername(user?.name || user?.email?.split('@')[0] || '');
-  }, [user?.name, user?.email]);
+    setUsername(character?.name || user?.name || user?.email?.split('@')[0] || '');
+  }, [character?.name, user?.name, user?.email]);
 
   useEffect(() => {
     setGender(character?.gender || 'male');
@@ -41,8 +44,13 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
   }, [open]);
 
   function handleSave() {
-    const trimmedName = username.trim() || user?.email?.split('@')[0] || 'Adventurer';
-    const c = { gender, palette: character?.palette || 'amber' };
+    const trimmedName =
+      username.trim() ||
+      character?.name ||
+      user?.name ||
+      user?.email?.split('@')[0] ||
+      'Adventurer';
+    const c = { gender, palette: character?.palette || 'amber', name: trimmedName };
 
     updateUser({ name: trimmedName });
     localStorage.setItem('togetheros-character', JSON.stringify(c));
@@ -128,10 +136,10 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
           <div className="bg-sky/10 border-4 border-ink p-4">
             <div className="flex items-center gap-3 mb-3">
               <div className="w-10 h-10 bg-action border-2 border-ink flex items-center justify-center text-base font-bold text-cloud flex-shrink-0 font-pixel">
-                {(user?.name || user?.email || 'U')[0].toUpperCase()}
+                {(accountDisplayName || 'U')[0].toUpperCase()}
               </div>
               <div>
-                <div className="text-ink text-sm font-bold font-sans">{user?.name || user?.email?.split('@')[0]}</div>
+                <div className="text-ink text-sm font-bold font-sans">{accountDisplayName}</div>
                 <div className="text-ink/50 text-xs font-sans">{user?.email}</div>
               </div>
             </div>
@@ -214,30 +222,37 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
         <div className="mb-5">
           <label className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest block mb-2">Security</label>
           <div className="bg-sky/10 border-4 border-ink p-4">
-            <div className="font-pixel text-[8px] text-action block mb-2">Change Password</div>
-            <div className="grid gap-3 mb-4">
-              <input
-                type="password"
-                value={currentPassword}
-                onChange={(event) => setCurrentPassword(event.target.value)}
-                placeholder="Current password"
-                className="w-full border-4 border-ink bg-cloud px-3 py-3 text-sm font-sans text-ink focus:outline-none"
-              />
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(event) => setNewPassword(event.target.value)}
-                placeholder="New password"
-                className="w-full border-4 border-ink bg-cloud px-3 py-3 text-sm font-sans text-ink focus:outline-none"
-              />
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                placeholder="Confirm new password"
-                className="w-full border-4 border-ink bg-cloud px-3 py-3 text-sm font-sans text-ink focus:outline-none"
-              />
-            </div>
+            {canChangePassword && (
+              <>
+                <div className="font-pixel text-[8px] text-action block mb-2">Change Password</div>
+                <div className="grid gap-3 mb-4">
+                  <input
+                    type="password"
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                    placeholder="Current password"
+                    autoComplete="current-password"
+                    className="w-full border-4 border-ink bg-cloud px-3 py-3 text-sm font-sans text-ink focus:outline-none"
+                  />
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(event) => setNewPassword(event.target.value)}
+                    placeholder="New password"
+                    autoComplete="new-password"
+                    className="w-full border-4 border-ink bg-cloud px-3 py-3 text-sm font-sans text-ink focus:outline-none"
+                  />
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    placeholder="Confirm new password"
+                    autoComplete="new-password"
+                    className="w-full border-4 border-ink bg-cloud px-3 py-3 text-sm font-sans text-ink focus:outline-none"
+                  />
+                </div>
+              </>
+            )}
 
             {(securityMessage || securityError) && (
               <div
@@ -250,14 +265,16 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
             )}
 
             <div className="grid gap-3">
-              <PixelButton
-                onClick={handleChangePassword}
-                variant="primary"
-                className="w-full text-[10px]"
-                disabled={changingPassword}
-              >
-                {changingPassword ? 'Updating...' : 'Change Password'}
-              </PixelButton>
+              {canChangePassword && (
+                <PixelButton
+                  onClick={handleChangePassword}
+                  variant="primary"
+                  className="w-full text-[10px]"
+                  disabled={changingPassword}
+                >
+                  {changingPassword ? 'Updating...' : 'Change Password'}
+                </PixelButton>
+              )}
               <PixelButton
                 onClick={handleLogoutAllDevices}
                 variant="danger"

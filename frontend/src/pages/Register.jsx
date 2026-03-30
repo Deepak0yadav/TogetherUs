@@ -20,7 +20,6 @@ const PENDING_INVITE_KEY = 'togetherus-pending-invite';
 export default function Register() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -45,7 +44,7 @@ export default function Register() {
     setError('');
     setLoading(true);
     try {
-      const data = await register(email, password, name);
+      const data = await register(email, password);
       const { token, ...user } = data;
       setAuth(user, token);
       await finishRegistration();
@@ -130,18 +129,6 @@ export default function Register() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   id="register-email"
-                />
-              </div>
-              <div>
-                <PixelLabel>
-                  Display Name <span className="text-ink/50 normal-case">(optional)</span>
-                </PixelLabel>
-                <PixelInput
-                  type="text"
-                  placeholder="Your name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  id="register-name"
                 />
               </div>
               <div>

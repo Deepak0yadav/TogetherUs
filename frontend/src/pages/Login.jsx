@@ -193,6 +193,15 @@ export default function Login() {
               </PixelButton>
             </form>
 
+            <div className="mt-3 text-right">
+              <Link
+                to="/forgot-password"
+                className="font-sans text-xs text-action font-bold hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
+
             {/* Divider */}
             <PixelDivider label="OR" />
 

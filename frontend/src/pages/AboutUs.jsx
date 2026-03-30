@@ -76,10 +76,10 @@ const featureCards = [
     imageSrc: "/about-collab-tools.png",
   },
   {
-    title: "Collaborative Tools",
+    title: "Study Room Collaboration",
     body:
-      "Whiteboard, AI chat, PDF study support, focus mode, and screen sharing help the space work for both fun and productivity.",
-    imageSrc: "/about-features-collage.png",
+      "Study mode provides quick access to Pomodoro Timer, Whiteboard, and PDF Study Viewer so both users can focus together.",
+    studyRoomPreview: true,
   },
 ];
 
@@ -209,7 +209,25 @@ export default function AboutUs() {
                 <h3 className="mt-0 mb-3 font-pixel text-sm text-ink uppercase leading-relaxed">
                   {feature.title}
                 </h3>
-                {feature.imageSrc ? (
+                {feature.studyRoomPreview ? (
+                  <div className="border-4 border-ink bg-cloud p-3 max-w-[300px] mx-auto">
+                    <div className="font-pixel text-[11px] text-ink mb-2">Study Room</div>
+                    <div className="font-sans text-[11px] text-ink/55 mb-3">
+                      Choose how you want to collaborate.
+                    </div>
+                    <div className="grid gap-2">
+                      <div className="border-4 border-ink bg-sky/15 px-3 py-2 font-pixel text-[9px] text-ink uppercase">
+                        Pomodoro Timer
+                      </div>
+                      <div className="border-4 border-ink bg-sunny/25 px-3 py-2 font-pixel text-[9px] text-ink uppercase">
+                        Whiteboard
+                      </div>
+                      <div className="border-4 border-ink bg-action/20 px-3 py-2 font-pixel text-[9px] text-ink uppercase">
+                        PDF Study Viewer
+                      </div>
+                    </div>
+                  </div>
+                ) : feature.imageSrc ? (
                   <div className="border-4 border-ink bg-[#5cb8ff] overflow-hidden w-full max-w-[220px] aspect-square mx-auto">
                     <img
                       src={feature.imageSrc}

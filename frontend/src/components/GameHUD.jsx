@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import {
   Maximize,
@@ -12,6 +13,7 @@ import {
   MessageSquare,
   GripHorizontal,
   Share2,
+  Info,
 } from "lucide-react";
 import {
   PixelButton,
@@ -106,6 +108,7 @@ function useDraggableBar() {
 }
 
 export default function GameHUD({
+  character,
   spaceCode,
   roomName,
   partner,
@@ -125,6 +128,7 @@ export default function GameHUD({
   hideBottomStrip = false,
 }) {
   const user = useAuthStore((s) => s.user);
+  const navigate = useNavigate();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState("");
@@ -159,7 +163,9 @@ export default function GameHUD({
     }
   }
 
-  const displayName = user?.name || user?.email?.split("@")[0] || "You";
+  const characterDisplayName =
+    typeof character?.name === "string" ? character.name.trim() : "";
+  const displayName = characterDisplayName || user?.name || "Adventurer";
 
   return (
     <>
@@ -263,6 +269,14 @@ export default function GameHUD({
               </span>
             </div>
           </div>
+
+          <button
+            onClick={() => navigate('/aboutUs')}
+            title="About Us"
+            className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-6 h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none"
+          >
+            <Info size={13} />
+          </button>
 
           <button
             onClick={onOpenSettings}
