@@ -24,6 +24,8 @@ function GardenVideoCall({
   const {
     localVideoRef,
     remoteVideoRef,
+    remoteStreamRef,
+    streamRef,
     connected,
     micOn,
     camOn,
@@ -35,6 +37,7 @@ function GardenVideoCall({
     setMicEnabled,
     setCamEnabled,
     hangup,
+    attachRemoteStream,
   } = useWebRTC({
     socket,
     roomId,
@@ -123,6 +126,15 @@ function GardenVideoCall({
     onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });
     return () => onControlsReady?.(null);
   }, [onControlsReady, setCamEnabled, setMicEnabled, toggleCam, toggleMic]);
+
+  useEffect(() => {
+    if (localVideoRef.current && streamRef.current) {
+      localVideoRef.current.srcObject = streamRef.current;
+    }
+    if (remoteStreamRef.current) {
+      attachRemoteStream(remoteStreamRef.current);
+    }
+  }, [partnerFocusMode, attachRemoteStream, localVideoRef, remoteStreamRef, streamRef]);
 
   function handleClose() {
     hangup();
@@ -265,6 +277,7 @@ function GardenVideoCall({
               waitingText={`Waiting for partner...`}
               accent='rgba(74, 222, 128, 0.35)'
               cardStyle={styles.heroCard}
+              videoFit='contain'
               onExpand={() => setPartnerFocusMode(false)}
               ariaLabel={`${partnerName}'s video feed`}
             />
@@ -320,7 +333,7 @@ function GardenVideoCall({
         )}
 
         <div style={{...styles.controlsDivider, ...(partnerFocusMode ? {display: 'none'} : {})}} />
-        <div style={{...styles.controlsContainer, ...(partnerFocusMode ? {position: 'fixed', bottom: 28, left: '50%', transform: 'translateX(-50%)', background: 'rgba(5, 18, 29, 0.92)', backdropFilter: 'blur(16px)', padding: '12px 20px', borderRadius: 999, zIndex: 10, maxHeight: 'none', paddingBottom: 12, display: 'flex'} : {})}}>
+        <div style={{...styles.controlsContainer, ...(partnerFocusMode ? {position: 'relative', bottom: 'auto', left: 'auto', transform: 'none', background: '#FFFDF7', border: '4px solid #000', backdropFilter: 'none', padding: '10px 16px', borderRadius: 2, zIndex: 10, maxHeight: 'none', paddingBottom: 10, display: 'flex', boxShadow: '4px 4px 0px 0px #000', marginTop: 8, marginBottom: 6} : {})}}>
           <div style={styles.controlsCenter}>
             <ActionButton 
               active={micOn} 
@@ -369,6 +382,7 @@ function VideoCard({
   waitingText,
   accent,
   mutedVideo = false,
+  videoFit,
   cardStyle,
   compact = false,
   onExpand,
@@ -400,7 +414,7 @@ function VideoCard({
         muted={mutedVideo}
         style={{
           ...styles.video,
-          objectFit: compact ? 'cover' : styles.video.objectFit,
+          objectFit: videoFit || (compact ? 'cover' : styles.video.objectFit),
         }}
       />
 
@@ -569,19 +583,17 @@ const styles = {
     transition: 'box-shadow 300ms ease-out',
   },
   panelFullscreen: {
-    position: 'fixed',
-    inset: 0,
-    width: '100vw',
-    height: '100vh',
-    maxHeight: 'none',
-    overflow: 'visible',
-    borderRadius: 0,
-    border: 'none',
-    boxShadow: 'none',
-    padding: 0,
+    width: 'min(1120px, 94vw)',
+    height: 'min(88vh, 860px)',
+    maxHeight: '88vh',
+    overflow: 'hidden',
+    borderRadius: 2,
+    border: '4px solid #000',
+    boxShadow: '8px 8px 0px 0px #000',
+    padding: '16px',
     zIndex: 9999,
-    background: 'rgba(0, 0, 0, 0.5)',
-    backdropFilter: 'blur(8px)',
+    background: '#FFFFFF',
+    backdropFilter: 'none',
   },
   header: {
     display: 'flex',
@@ -764,19 +776,15 @@ const styles = {
     height: '100%',
   },
   stageFullscreen: {
-    position: 'absolute',
-    inset: 0,
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+    position: 'relative',
+    inset: 'auto',
     width: '100%',
     height: '100%',
-    borderRadius: 0,
-    border: 'none',
-    boxShadow: 'none',
+    borderRadius: 2,
+    border: '4px solid #000',
+    boxShadow: '4px 4px 0px 0px #000',
     background: '#0a0a0a',
-    overflow: 'visible',
+    overflow: 'hidden',
     flex: 'unset',
   },
   stageGlow: {

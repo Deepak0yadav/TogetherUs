@@ -263,20 +263,6 @@ export default function useWebRTC({
     }
   }, [attachRemoteStream]);
 
-  // Rebind stream objects after UI remounts (e.g. fullscreen toggles) so
-  // newly mounted <video> elements keep rendering the active tracks.
-  useEffect(() => {
-    if (localVideoRef.current && streamRef.current) {
-      if (localVideoRef.current.srcObject !== streamRef.current) {
-        localVideoRef.current.srcObject = streamRef.current;
-      }
-    }
-
-    if (remoteStreamRef.current) {
-      attachRemoteStream(remoteStreamRef.current);
-    }
-  });
-
   const syncSenderTrack = useCallback(async (kind, track) => {
     const sender = senderRefs.current[kind];
     if (!sender) return;
