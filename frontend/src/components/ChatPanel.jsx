@@ -1537,7 +1537,7 @@ export default function ChatPanel({
                     }}
                     className="w-9 h-9 border-2 border-ink bg-cloud text-ink cursor-pointer text-base hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
                     title="Add sticker or GIF">
-                    ✨
+                    GIF
                   </button>
 
                   {mediaPickerOpen ? (
