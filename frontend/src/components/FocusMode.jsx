@@ -40,18 +40,12 @@ function TimerRing({ remaining, total }) {
       <circle cx={110} cy={110} r={radius} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={8} />
       <circle
         cx={110} cy={110} r={radius} fill="none"
-        stroke="url(#focusGrad)" strokeWidth={8} strokeLinecap="round"
+        stroke="#000000" strokeWidth={8} strokeLinecap="round"
         strokeDasharray={circumference} strokeDashoffset={offset}
         transform="rotate(-90 110 110)"
         style={{ transition: 'stroke-dashoffset 0.4s ease' }}
       />
-      <defs>
-        <linearGradient id="focusGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#14b8a6" />
-          <stop offset="100%" stopColor="#7c3aed" />
-        </linearGradient>
-      </defs>
-      <text x={110} y={105} textAnchor="middle" fill="#e8e8f0" fontSize={36} fontWeight={700} fontFamily="monospace">
+      <text x={110} y={105} textAnchor="middle" fill="#000000" fontSize={36} fontWeight={700} fontFamily="monospace">
         {formatTime(remaining)}
       </text>
       <text x={110} y={130} textAnchor="middle" fill="#6b7280" fontSize={12}>
