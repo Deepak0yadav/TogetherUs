@@ -68,6 +68,7 @@ const MAX_TEXT_LENGTH = 500;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_ATTACHMENT_NAME_LENGTH = 120;
 const MAX_MEDIA_URL_LENGTH = 2048;
+const MAX_RECEIPT_IDS = 200;
 const ALLOWED_MIME_PREFIXES = ['image/', 'video/', 'audio/'];
 const ALLOWED_MEDIA_KINDS = new Set(['gif', 'sticker']);
 const ALLOWED_MIME_TYPES = new Set([
@@ -162,6 +163,22 @@ function normalizeEncryptedPayload(encrypted) {
   };
 }
 
+function normalizeReceiptMessageIds(value) {
+  const raw = Array.isArray(value) ? value : (value ? [value] : []);
+  const ids = [];
+  const seen = new Set();
+
+  for (const item of raw) {
+    const id = typeof item === 'string' ? item.trim() : '';
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+    if (ids.length >= MAX_RECEIPT_IDS) break;
+  }
+
+  return ids;
+}
+
 function toSocketMessage(row) {
   const attachment = row.attachment_kind
     ? {
@@ -236,12 +253,21 @@ async function uploadImageAttachmentToCloudinary(attachment, roomId, userId) {
 }
 
 /** Shared: process payload, persist to DB, broadcast. Used by socket and REST. */
+
 export async function processPersistAndBroadcastMessage(io, roomId, userId, userName, payload) {
   const text = normalizeText(payload.text);
   const attachment = normalizeAttachment(payload.attachment);
   const media = normalizeMedia(payload.media);
   const encrypted = normalizeEncryptedPayload(payload.encrypted);
+  console.log('[chat][debug] Incoming message payload:', {
+    payload,
+    text,
+    attachment,
+    media,
+    encrypted
+  });
   if (!text && !attachment && !media && !encrypted) {
+    console.warn('[chat][debug] Message rejected as empty:', { payload });
     return { error: 'Empty payload' };
   }
 
@@ -360,7 +386,7 @@ export async function loadRecentChatHistory(roomId, limit = 50, options = {}) {
         created_at
       FROM chat_messages
       WHERE room_id = $1
-        AND ($3::timestamptz IS NULL OR created_at >= to_timestamp($3::double precision / 1000.0))
+        AND ($3::bigint IS NULL OR created_at >= to_timestamp($3::bigint / 1000.0))
       ORDER BY created_at DESC
       LIMIT $2
     `,
@@ -375,6 +401,25 @@ export function registerChatHandlers(io, socket) {
   // chat events arrive before room:join sets socket.roomId on the backend.
   const resolveRoom = (clientRoomId) =>
     socket.roomId || (typeof clientRoomId === 'string' ? clientRoomId : null);
+
+  const relayReceipt = (type, payload = {}) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const roomId = resolveRoom(safePayload.roomId);
+    if (!roomId || !socket.user?.id) return;
+
+    const messageIds = normalizeReceiptMessageIds(
+      Array.isArray(safePayload.messageIds) ? safePayload.messageIds : safePayload.messageId
+    );
+    if (messageIds.length === 0) return;
+
+    io.to(roomId).emit('chat:receipt', {
+      type,
+      roomId,
+      userId: String(socket.user.id),
+      messageIds,
+      ts: Date.now(),
+    });
+  };
 
   socket.on('chat:e2ee:key', (payload) => {
     const safePayload = payload && typeof payload === 'object' ? payload : {};
@@ -485,6 +530,28 @@ export function registerChatHandlers(io, socket) {
   socket.on('chat:history', async (payload, cb) => {
     if (typeof cb !== 'function') return;
     cb([]);
+  });
+
+  socket.on('chat:typing', (payload = {}) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const roomId = resolveRoom(safePayload.roomId);
+    if (!roomId || !socket.user?.id) return;
+
+    socket.to(roomId).emit('chat:typing', {
+      roomId,
+      userId: String(socket.user.id),
+      userName: socket.user?.name || socket.user?.email?.split('@')[0] || 'Partner',
+      isTyping: Boolean(safePayload.isTyping),
+      ts: Date.now(),
+    });
+  });
+
+  socket.on('chat:delivered', (payload = {}) => {
+    relayReceipt('delivered', payload);
+  });
+
+  socket.on('chat:seen', (payload = {}) => {
+    relayReceipt('seen', payload);
   });
 
   socket.on('chat:reaction', (payload) => {

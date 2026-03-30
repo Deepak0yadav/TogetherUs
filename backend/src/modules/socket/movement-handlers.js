@@ -4,6 +4,7 @@ const POSITION_TTL = 300;
 
 export function registerMovementHandlers(io, socket) {
   let lastLogAt = 0;
+  let lastRedisErrorAt = 0;
 
   socket.on('move', async (payload) => {
     const now = Date.now();
@@ -33,10 +34,24 @@ export function registerMovementHandlers(io, socket) {
       gender: gender ?? 'male',
       updatedAt: Date.now(),
     });
-    const redis = getRedis();
-    const key = roomPositionsKey(socket.roomId);
-    await redis.hset(key, socket.id, data);
-    await redis.expire(key, POSITION_TTL);
+
+    try {
+      const redis = getRedis();
+      const key = roomPositionsKey(socket.roomId);
+      await redis.hset(key, socket.id, data);
+      await redis.expire(key, POSITION_TTL);
+    } catch (error) {
+      if (now - lastRedisErrorAt > 3000) {
+        console.error('[move] redis write failed; broadcasting without persistence', {
+          socketId: socket.id,
+          userId: socket.user?.id,
+          roomId: socket.roomId,
+          error: error?.message,
+        });
+        lastRedisErrorAt = now;
+      }
+    }
+
     socket.to(socket.roomId).emit('avatar:move', {
       socketId: socket.id,
       userId: socket.user.id,

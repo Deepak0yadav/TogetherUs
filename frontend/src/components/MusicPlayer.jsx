@@ -1,4 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Loader2,
+  Meh,
+  Music2,
+  Pause,
+  Play,
+  Search,
+  SkipBack,
+  SkipForward,
+  X,
+} from "lucide-react";
 import { useMusicSync } from "../hooks/useMusicSync";
 import { API_ORIGIN } from "../lib/runtimeConfig";
 
@@ -144,6 +155,22 @@ export default function MusicPlayer({ socket, onClose }) {
     return () => clearInterval(id);
   }, [playerReady]);
 
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("together:music-media-state", {
+        detail: { playing: Boolean(isPlaying && videoId) },
+      }),
+    );
+
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent("together:music-media-state", {
+          detail: { playing: false },
+        }),
+      );
+    };
+  }, [isPlaying, videoId]);
+
   // ── Remote socket events ──────────────────────────────────────────────────
   useEffect(() => {
     if (!remoteEvent) return;
@@ -278,22 +305,65 @@ export default function MusicPlayer({ socket, onClose }) {
     [emitSeek],
   );
 
+  const seekByMs = useCallback(
+    (deltaMs) => {
+      if (!playerReady) return;
+
+      const currentMs =
+        typeof playerRef.current?.getCurrentTime === "function"
+          ? playerRef.current.getCurrentTime() * 1000
+          : position;
+      const maxMs = duration > 0 ? duration : Number.POSITIVE_INFINITY;
+      const nextPos = Math.max(0, Math.min(currentMs + deltaMs, maxMs));
+
+      suppressRef.current = true;
+      setTimeout(() => {
+        suppressRef.current = false;
+      }, 300);
+
+      playerRef.current?.seekTo(nextPos / 1000, true);
+      setPosition(nextPos);
+      emitSeek(nextPos);
+    },
+    [playerReady, position, duration, emitSeek],
+  );
+
+  const handleSeekBackward = useCallback(() => {
+    seekByMs(-5000);
+  }, [seekByMs]);
+
+  const handleSeekForward = useCallback(() => {
+    seekByMs(5000);
+  }, [seekByMs]);
+
+  // ── Keyboard Shortcuts ────────────────────────────────────────────────────
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Ignore if user is typing in an input or textarea
+      const activeTag = document.activeElement?.tagName?.toLowerCase();
+      if (activeTag === "input" || activeTag === "textarea") return;
+
+      if (e.key === " " || e.code === "Space") {
+        e.preventDefault();
+        handlePlayPause();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleSeekForward();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handleSeekBackward();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handlePlayPause, handleSeekForward, handleSeekBackward]);
+
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <div
-      style={{
-        position: "fixed",
-        top: 48,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        zIndex: 500,
-        background: "rgba(0,0,0,0.88)",
-        backdropFilter: "blur(10px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
+      className="fixed inset-0 z-[1000] flex items-center justify-center bg-ink/80"
+      style={{ top: 48 }}
       onClick={(e) => e.target === e.currentTarget && onClose?.()}>
       {/* Off-screen YouTube player — needs real dimensions to load audio */}
       <div
@@ -309,118 +379,76 @@ export default function MusicPlayer({ socket, onClose }) {
       />
 
       <div
+        className="bg-cloud border-4 border-ink rounded-sm shadow-neo-lg flex flex-col overflow-hidden"
         style={{
-          background: "#0f0f0f",
-          border: "1px solid rgba(255,255,255,0.08)",
-          borderRadius: 16,
           width: "96%",
           maxWidth: 620,
           maxHeight: "90vh",
-          display: "flex",
-          flexDirection: "column",
-          boxShadow: "0 20px 80px rgba(0,0,0,0.9)",
-          overflow: "hidden",
         }}>
         {/* ── Header ────────────────────────────────────────────────────── */}
         <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "14px 18px",
-            background:
-              "linear-gradient(135deg, rgba(255,0,0,0.1), rgba(255,0,0,0.03))",
-            borderBottom: "1px solid rgba(255,255,255,0.06)",
-            flexShrink: 0,
-          }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {/* YouTube Music icon */}
+          className="flex items-center justify-between px-5 py-3 bg-sunny border-b-4 border-ink flex-shrink-0">
+          <div className="flex items-center gap-3">
+            {/* Music icon */}
             <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: "linear-gradient(135deg, #ff0000, #cc0000)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: 16,
-              }}>
-              🎵
+              className="w-10 h-10 rounded-sm border-4 border-ink bg-action flex items-center justify-center shadow-neo-sm"
+              style={{ fontSize: 18 }}>
+              <Music2 className="w-5 h-5 text-ink" strokeWidth={2.5} />
             </div>
             <div>
-              <div style={{ color: "#fff", fontWeight: 700, fontSize: 15 }}>
+              <div className="font-pixel text-ink text-xs">
                 Listen Together
               </div>
-              <div style={{ color: "#6b7280", fontSize: 11 }}>
-                YouTube Music · no account needed
+              <div className="font-sans text-ink/60 text-xs mt-0.5">
+                YouTube Music 
               </div>
             </div>
           </div>
           <button
             onClick={onClose}
-            style={{
-              background: "rgba(255,255,255,0.07)",
-              border: "none",
-              color: "#9ca3af",
-              borderRadius: 8,
-              width: 32,
-              height: 32,
-              cursor: "pointer",
-              fontSize: 15,
-            }}>
-            ✕
+            className="w-9 h-9 bg-cloud border-4 border-ink rounded-sm shadow-neo-sm font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo active:translate-y-1 active:translate-x-1 active:shadow-none transition-all">
+            <X className="w-4 h-4" strokeWidth={3} />
           </button>
         </div>
 
         {/* ── Tabs ──────────────────────────────────────────────────────── */}
         <div
-          style={{
-            display: "flex",
-            borderBottom: "1px solid rgba(255,255,255,0.06)",
-            flexShrink: 0,
-          }}>
+          className="flex border-b-4 border-ink flex-shrink-0">
           {["search", "playing"].map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
-              style={{
-                flex: 1,
-                padding: "11px 0",
-                background: "none",
-                border: "none",
-                color: tab === t ? "#fff" : "#6b7280",
-                fontWeight: tab === t ? 700 : 400,
-                fontSize: 13,
-                cursor: "pointer",
-                borderBottom:
-                  tab === t ? "2px solid #ff0000" : "2px solid transparent",
-                transition: "all 0.15s",
-              }}>
-              {t === "search" ? "🔍 Search" : "▶ Now Playing"}
+              className={`flex-1 py-3 font-pixel text-[10px] cursor-pointer border-none transition-all ${
+                tab === t
+                  ? "bg-action text-cloud border-b-0"
+                  : "bg-cloud text-ink/50 hover:bg-sky/20"
+              }`}>
+              <span className="inline-flex items-center justify-center gap-1.5">
+                {t === "search" ? (
+                  <>
+                    <Search className="w-3 h-3" strokeWidth={2.5} /> Search
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3 h-3" strokeWidth={2.5} /> Now Playing
+                  </>
+                )}
+              </span>
             </button>
           ))}
         </div>
 
         {/* ── Content ───────────────────────────────────────────────────── */}
-        <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
+        <div className="flex-1 overflow-y-auto p-4 bg-[#FFFDF7]">
           {/* ── SEARCH TAB ──────────────────────────────────────────────── */}
           {tab === "search" && (
-            <div style={{ display: "grid", gap: 14 }}>
-              {/* Search bar — YouTube style */}
-              <div style={{ display: "flex", gap: 0 }}>
-                <div style={{ flex: 1, position: "relative" }}>
+            <div className="grid gap-4">
+              {/* Search bar — Neobrutalist style */}
+              <div className="flex gap-0">
+                <div className="flex-1 relative">
                   <span
-                    style={{
-                      position: "absolute",
-                      left: 12,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      color: "#aaa",
-                      fontSize: 14,
-                      pointerEvents: "none",
-                    }}>
-                    🔍
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/40 text-sm pointer-events-none">
+                    <Search className="w-4 h-4" strokeWidth={2.5} />
                   </span>
                   <input
                     type="text"
@@ -440,44 +468,21 @@ export default function MusicPlayer({ socket, onClose }) {
                       e.target.parentNode.style.borderColor =
                         "rgba(255,255,255,0.15)";
                     }}
-                    style={{
-                      width: "100%",
-                      boxSizing: "border-box",
-                      background: "#121212",
-                      border: "1px solid rgba(255,255,255,0.15)",
-                      borderRight: "none",
-                      borderRadius: "24px 0 0 24px",
-                      padding: "11px 14px 11px 38px",
-                      color: "#fff",
-                      fontSize: 14,
-                      outline: "none",
-                      transition: "border-color 0.15s",
-                    }}
+                    className="w-full box-border bg-cloud border-4 border-ink border-r-0 rounded-none py-2.5 pl-10 pr-3 text-ink font-sans text-sm outline-none transition-colors focus:bg-sky/10"
                   />
                 </div>
                 <button
                   onClick={handleSearch}
                   disabled={searching}
-                  style={{
-                    background: "#272727",
-                    border: "1px solid rgba(255,255,255,0.15)",
-                    borderLeft: "none",
-                    borderRadius: "0 24px 24px 0",
-                    padding: "11px 20px",
-                    color: "#fff",
-                    fontSize: 15,
-                    cursor: searching ? "not-allowed" : "pointer",
-                    opacity: searching ? 0.7 : 1,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                  }}>
+                  className={`bg-sunny border-4 border-ink border-l-0 rounded-none px-5 py-2.5 text-ink font-pixel text-xs flex items-center gap-1.5 hover:-translate-y-0.5 active:translate-y-0.5 transition-all ${
+                    searching ? "cursor-not-allowed opacity-70" : "cursor-pointer"
+                  }`}>
                   {searching ? (
-                    <span style={{ fontSize: 12, color: "#aaa" }}>
+                    <span className="font-sans text-xs text-ink/60">
                       Searching…
                     </span>
                   ) : (
-                    <span>🔍</span>
+                    <Search className="w-4 h-4" strokeWidth={2.5} />
                   )}
                 </button>
               </div>
@@ -485,124 +490,69 @@ export default function MusicPlayer({ socket, onClose }) {
               {/* Search error */}
               {searchError && (
                 <div
-                  style={{
-                    color: "#f87171",
-                    fontSize: 12,
-                    textAlign: "center",
-                  }}>
+                  className="bg-alert/10 border-4 border-alert text-alert font-sans text-xs text-center py-2 px-3 rounded-sm">
                   {searchError}
                 </div>
               )}
 
-              {/* Results — YouTube-style cards */}
+              {/* Results — Neobrutalist cards */}
               {searchResults.length > 0 && (
-                <div style={{ display: "grid", gap: 16 }}>
+                <div className="grid gap-3">
                   {searchResults.map((r) => (
                     <button
                       key={r.videoId}
                       onClick={() => handlePickTrack(r)}
-                      style={{
-                        display: "flex",
-                        gap: 12,
-                        background: "none",
-                        border: "none",
-                        borderRadius: 12,
-                        padding: "8px",
-                        cursor: "pointer",
-                        textAlign: "left",
-                        width: "100%",
-                        transition: "background 0.15s",
-                        alignItems: "flex-start",
-                      }}
+                      className="flex gap-3 bg-cloud border-4 border-ink rounded-sm p-2 cursor-pointer text-left w-full shadow-neo-sm hover:-translate-y-1 hover:shadow-neo active:translate-y-1 active:translate-x-1 active:shadow-none transition-all items-start"
                       onMouseEnter={(e) => {
-                        e.currentTarget.style.background =
-                          "rgba(255,255,255,0.06)";
                         e.currentTarget.querySelector(
                           ".yt-play-overlay",
                         ).style.opacity = "1";
                       }}
                       onMouseLeave={(e) => {
-                        e.currentTarget.style.background = "none";
                         e.currentTarget.querySelector(
                           ".yt-play-overlay",
                         ).style.opacity = "0";
                       }}>
-                      {/* Thumbnail — 16:9 like YouTube */}
+                      {/* Thumbnail — 16:9 */}
                       <div
-                        style={{
-                          position: "relative",
-                          flexShrink: 0,
-                          width: 160,
-                          borderRadius: 8,
-                          overflow: "hidden",
-                        }}>
+                        className="relative flex-shrink-0 overflow-hidden border-4 border-ink rounded-sm"
+                        style={{ width: 160 }}>
                         <img
                           src={r.thumbnail}
                           alt=""
+                          className="block object-cover"
                           style={{
                             width: 160,
                             height: 90,
-                            objectFit: "cover",
-                            display: "block",
                           }}
                         />
                         {/* Play overlay on hover */}
                         <div
-                          className="yt-play-overlay"
-                          style={{
-                            position: "absolute",
-                            inset: 0,
-                            background: "rgba(0,0,0,0.5)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            opacity: 0,
-                            transition: "opacity 0.15s",
-                          }}>
+                          className="yt-play-overlay absolute inset-0 bg-ink/50 flex items-center justify-center opacity-0 transition-opacity">
                           <div
-                            style={{
-                              width: 36,
-                              height: 36,
-                              borderRadius: "50%",
-                              background: "rgba(255,0,0,0.9)",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              fontSize: 14,
-                              color: "#fff",
-                              paddingLeft: 3,
-                            }}>
-                            ▶
+                            className="w-9 h-9 rounded-sm bg-red-500 border-2 border-ink flex items-center justify-center text-cloud text-sm"
+                            style={{ paddingLeft: 3 }}>
+                            <Play
+                              className="w-4 h-4 text-cloud"
+                              strokeWidth={2.5}
+                              fill="currentColor"
+                            />
                           </div>
                         </div>
                         {/* Duration badge */}
                         {r.duration && (
                           <span
-                            style={{
-                              position: "absolute",
-                              bottom: 4,
-                              right: 4,
-                              background: "rgba(0,0,0,0.85)",
-                              color: "#fff",
-                              fontSize: 10,
-                              fontWeight: 700,
-                              padding: "2px 5px",
-                              borderRadius: 4,
-                              letterSpacing: "0.3px",
-                            }}>
+                            className="absolute bottom-1 right-1 bg-ink text-cloud font-pixel text-[8px] px-1.5 py-0.5 rounded-sm">
                             {r.duration}
                           </span>
                         )}
                       </div>
 
                       {/* Text info */}
-                      <div style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>
+                      <div className="flex-1 min-w-0 pt-0.5">
                         <div
+                          className="text-ink font-sans text-sm font-bold leading-snug"
                           style={{
-                            color: "#f1f1f1",
-                            fontSize: 13,
-                            fontWeight: 600,
-                            lineHeight: "1.4",
                             display: "-webkit-box",
                             WebkitLineClamp: 2,
                             WebkitBoxOrient: "vertical",
@@ -611,53 +561,25 @@ export default function MusicPlayer({ socket, onClose }) {
                           {r.title}
                         </div>
                         <div
-                          style={{
-                            color: "#aaa",
-                            fontSize: 11,
-                            marginTop: 5,
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 4,
-                          }}>
-                          {/* Channel icon dot */}
+                          className="text-ink/60 font-sans text-xs mt-1.5 flex items-center gap-1">
+                          {/* Channel icon */}
                           <span
-                            style={{
-                              width: 16,
-                              height: 16,
-                              borderRadius: "50%",
-                              background:
-                                "linear-gradient(135deg, #ff0000, #cc0000)",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              fontSize: 8,
-                              color: "#fff",
-                              flexShrink: 0,
-                            }}>
-                            ▶
+                            className="w-4 h-4 rounded-sm bg-red-500 border-2 border-ink inline-flex items-center justify-center text-cloud flex-shrink-0"
+                            style={{ fontSize: 6 }}>
+                            <Play
+                              className="w-2.5 h-2.5 text-cloud"
+                              strokeWidth={2.5}
+                              fill="currentColor"
+                            />
                           </span>
                           <span
-                            style={{
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}>
+                            className="overflow-hidden text-ellipsis whitespace-nowrap">
                             {r.channel}
                           </span>
                         </div>
                         <div
-                          style={{
-                            marginTop: 8,
-                            display: "inline-block",
-                            background: "rgba(255,0,0,0.1)",
-                            border: "1px solid rgba(255,0,0,0.25)",
-                            color: "#ff4444",
-                            borderRadius: 4,
-                            padding: "2px 8px",
-                            fontSize: 9,
-                            fontWeight: 700,
-                            letterSpacing: 1,
-                          }}>
+                          className="mt-2 inline-block bg-sunny border-2 border-ink text-ink font-pixel rounded-sm px-2 py-0.5"
+                          style={{ fontSize: 8, letterSpacing: 1 }}>
                           PLAY
                         </div>
                       </div>
@@ -668,58 +590,41 @@ export default function MusicPlayer({ socket, onClose }) {
 
               {/* Empty state */}
               {!searching && searchResults.length === 0 && (
-                <div style={{ textAlign: "center", padding: "40px 0" }}>
+                <div className="text-center py-10">
                   {searchQuery && !searching ? (
                     <>
-                      <div style={{ fontSize: 36, marginBottom: 10 }}>😶</div>
-                      <div style={{ color: "#aaa", fontSize: 13 }}>
+                      <div className="mb-3 flex justify-center">
+                        <Meh className="w-10 h-10 text-ink/60" strokeWidth={2} />
+                      </div>
+                      <div className="text-ink/60 font-sans text-sm">
                         No results for "{searchQuery}"
                       </div>
                       <div
-                        style={{ color: "#555", fontSize: 11, marginTop: 6 }}>
+                        className="text-ink/40 font-sans text-xs mt-1.5">
                         Try different keywords
                       </div>
                     </>
                   ) : (
                     <>
-                      {/* Mini YouTube logo */}
+                      {/* Music icon block */}
                       <div
-                        style={{
-                          width: 56,
-                          height: 56,
-                          borderRadius: 14,
-                          margin: "0 auto 14px",
-                          background:
-                            "linear-gradient(135deg, #ff0000, #cc0000)",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: 26,
-                        }}>
-                        ▶
+                        className="w-16 h-16 rounded-sm border-4 border-ink bg-red-500 shadow-neo mx-auto mb-4 flex items-center justify-center text-cloud text-2xl">
+                        <Play
+                          className="w-8 h-8 text-cloud"
+                          strokeWidth={2.5}
+                          fill="currentColor"
+                        />
                       </div>
                       <div
-                        style={{
-                          color: "#f1f1f1",
-                          fontSize: 14,
-                          fontWeight: 600,
-                        }}>
+                        className="text-ink font-pixel text-xs">
                         Search YouTube
                       </div>
                       <div
-                        style={{
-                          color: "#717171",
-                          fontSize: 12,
-                          marginTop: 6,
-                        }}>
+                        className="text-ink/50 font-sans text-sm mt-2">
                         Find any song, music video, or playlist
                       </div>
                       <div
-                        style={{
-                          color: "#717171",
-                          fontSize: 12,
-                          marginTop: 2,
-                        }}>
+                        className="text-ink/50 font-sans text-sm mt-0.5">
                         and listen together in sync
                       </div>
                     </>
@@ -731,83 +636,50 @@ export default function MusicPlayer({ socket, onClose }) {
 
           {/* ── NOW PLAYING TAB ─────────────────────────────────────────── */}
           {tab === "playing" && (
-            <div style={{ display: "grid", gap: 20 }}>
+            <div className="grid gap-5">
               {videoId ? (
                 <>
                   {/* Track card */}
                   <div
-                    style={{
-                      borderRadius: 16,
-                      overflow: "hidden",
-                      background: "rgba(255,255,255,0.04)",
-                    }}>
+                    className="border-4 border-ink rounded-sm overflow-hidden bg-cloud shadow-neo">
                     {/* Thumbnail */}
-                    <div style={{ position: "relative" }}>
+                    <div className="relative border-b-4 border-ink">
                       <img
                         src={
                           nowPlaying?.thumbnail ||
                           `https://img.youtube.com/vi/${videoId}/mqdefault.jpg`
                         }
                         alt=""
+                        className="w-full block object-cover"
                         style={{
-                          width: "100%",
                           aspectRatio: "16/9",
-                          objectFit: "cover",
-                          display: "block",
                         }}
                       />
-                      {/* Play overlay */}
+                      {/* Gradient overlay */}
                       <div
+                        className="absolute inset-0"
                         style={{
-                          position: "absolute",
-                          inset: 0,
                           background:
-                            "linear-gradient(to top, rgba(0,0,0,0.6) 0%, transparent 60%)",
+                            "linear-gradient(to top, rgba(0,0,0,0.4) 0%, transparent 50%)",
                         }}
                       />
                     </div>
 
                     {/* Info + controls */}
-                    <div style={{ padding: "14px 16px" }}>
+                    <div className="p-4">
                       <div
-                        style={{
-                          color: "#fff",
-                          fontWeight: 700,
-                          fontSize: 15,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}>
+                        className="text-ink font-pixel text-[10px] leading-relaxed whitespace-nowrap overflow-hidden text-ellipsis">
                         {nowPlaying?.title || "Loading…"}
                       </div>
                       <div
-                        style={{
-                          color: "#9ca3af",
-                          fontSize: 12,
-                          marginTop: 3,
-                        }}>
+                        className="text-ink/50 font-sans text-xs mt-1">
                         {nowPlaying?.channel || "YouTube"}
                       </div>
 
-                      {roomState?.trackUri && (
-                        <div
-                          style={{
-                            display: "inline-block",
-                            marginTop: 8,
-                            background: "rgba(255,0,0,0.15)",
-                            border: "1px solid rgba(255,0,0,0.3)",
-                            color: "#ff4444",
-                            borderRadius: 4,
-                            padding: "2px 8px",
-                            fontSize: 10,
-                            fontWeight: 700,
-                          }}>
-                          IN SYNC
-                        </div>
-                      )}
+                     
 
                       {/* Seek bar */}
-                      <div style={{ marginTop: 14 }}>
+                      <div className="mt-4">
                         <input
                           type="range"
                           min={0}
@@ -816,58 +688,70 @@ export default function MusicPlayer({ socket, onClose }) {
                           value={position}
                           onChange={handleSeek}
                           disabled={!playerReady}
+                          className="w-full h-2 accent-action"
                           style={{
-                            width: "100%",
-                            accentColor: "#ff0000",
                             cursor: playerReady ? "pointer" : "default",
-                            height: 4,
                           }}
                         />
                         <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            marginTop: 4,
-                          }}>
-                          <span style={{ color: "#6b7280", fontSize: 10 }}>
+                          className="flex justify-between mt-1">
+                          <span className="text-ink/40 font-retro text-xs">
                             {fmtMs(position)}
                           </span>
-                          <span style={{ color: "#6b7280", fontSize: 10 }}>
+                          <span className="text-ink/40 font-retro text-xs">
                             {fmtMs(duration)}
                           </span>
                         </div>
                       </div>
 
-                      {/* Play / Pause */}
+                      {/* Playback controls */}
                       <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "center",
-                          marginTop: 14,
-                        }}>
+                        className="flex items-center justify-center gap-3 mt-4">
+                        <button
+                          onClick={handleSeekBackward}
+                          disabled={!playerReady}
+                          className={`w-12 h-12 border-4 border-ink rounded-sm flex items-center justify-center text-xl transition-all ${
+                            playerReady
+                              ? "bg-sunny text-ink shadow-neo cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none"
+                              : "bg-ink/10 text-ink/30 cursor-not-allowed"
+                          }`}
+                          aria-label="Skip backward 5 seconds"
+                          title="Back 5s">
+                          <SkipBack className="w-5 h-5" strokeWidth={2.5} />
+                        </button>
                         <button
                           onClick={handlePlayPause}
                           disabled={!playerReady}
-                          style={{
-                            background: playerReady
-                              ? "#ff0000"
-                              : "rgba(255,0,0,0.25)",
-                            border: "none",
-                            borderRadius: "50%",
-                            width: 56,
-                            height: 56,
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            cursor: playerReady ? "pointer" : "not-allowed",
-                            fontSize: 22,
-                            color: "#fff",
-                            boxShadow: playerReady
-                              ? "0 4px 24px rgba(255,0,0,0.45)"
-                              : "none",
-                            transition: "all 0.15s",
-                          }}>
-                          {playerReady ? (isPlaying ? "⏸" : "▶") : "…"}
+                          className={`w-12 h-12 border-4 border-ink rounded-sm flex items-center justify-center text-xl transition-all ${
+                            playerReady
+                              ? "bg-sunny text-ink shadow-neo cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none"
+                              : "bg-ink/10 text-ink/30 cursor-not-allowed"
+                          }`}>
+                          {playerReady ? (
+                            isPlaying ? (
+                              <Pause className="w-5 h-5" strokeWidth={2.5} />
+                            ) : (
+                              <Play
+                                className="w-5 h-5"
+                                strokeWidth={2.5}
+                                fill="currentColor"
+                              />
+                            )
+                          ) : (
+                            <Loader2 className="w-5 h-5 animate-spin" strokeWidth={2.5} />
+                          )}
+                        </button>
+                        <button
+                          onClick={handleSeekForward}
+                          disabled={!playerReady}
+                          className={`w-12 h-12 border-4 border-ink rounded-sm flex items-center justify-center text-xl transition-all ${
+                            playerReady
+                              ? "bg-sunny text-ink shadow-neo cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none"
+                              : "bg-ink/10 text-ink/30 cursor-not-allowed"
+                          }`}
+                          aria-label="Skip forward 5 seconds"
+                          title="Forward 5s">
+                          <SkipForward className="w-5 h-5" strokeWidth={2.5} />
                         </button>
                       </div>
                     </div>
@@ -875,32 +759,17 @@ export default function MusicPlayer({ socket, onClose }) {
                 </>
               ) : (
                 <div
-                  style={{
-                    textAlign: "center",
-                    padding: "48px 0",
-                    color: "#374151",
-                  }}>
-                  <div style={{ fontSize: 40, marginBottom: 12 }}>🎵</div>
-                  <div style={{ color: "#6b7280", fontSize: 13 }}>
+                  className="text-center py-12">
+                  <div className="mb-3 flex justify-center">
+                    <Music2 className="w-12 h-12 text-ink/50" strokeWidth={2} />
+                  </div>
+                  <div className="text-ink/50 font-sans text-sm">
                     Nothing playing yet — search for a song
                   </div>
                 </div>
               )}
             </div>
           )}
-        </div>
-
-        {/* ── Bottom bar ────────────────────────────────────────────────── */}
-        <div
-          style={{
-            padding: "10px 18px",
-            borderTop: "1px solid rgba(255,255,255,0.05)",
-            color: "#374151",
-            fontSize: 10,
-            textAlign: "center",
-            flexShrink: 0,
-          }}>
-          Sync via WebSocket · audio plays locally for each person
         </div>
       </div>
     </div>

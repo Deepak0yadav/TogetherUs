@@ -36,6 +36,7 @@ class RoomScene extends Phaser.Scene {
     this.lastRemoteMoveAt = 0;
     this.lastLocalStorageSaveAt = 0;
     this.lastPresenceEmitAt = 0;
+    this.controlsLocked = false;
   }
 
   /**
@@ -176,6 +177,9 @@ class RoomScene extends Phaser.Scene {
       if (!data.character) {
         data.character = this.game?.registry?.get('character') || { gender: 'male', palette: 'amber' };
       }
+      this.controlsLocked = Boolean(
+        data.controlsLocked ?? this.game?.registry?.get('controlsLocked')
+      );
       console.log('[RoomScene] create', {
         roomId: data.roomId,
         myUserId: data.myUserId,
@@ -298,6 +302,9 @@ class RoomScene extends Phaser.Scene {
     socket.on('avatar:left', this.onAvatarLeft);
     socket.on('room:positions', this.onRoomPositions);
 
+    let autoRejoinInFlight = false;
+    let nextAutoRejoinAt = 0;
+
     this.snapshotIntervalId = setInterval(() => {
       const now = Date.now();
       const hasFreshMoveStream = now - this.lastRemoteMoveAt < SNAPSHOT_SYNC_COOLDOWN_MS;
@@ -307,12 +314,29 @@ class RoomScene extends Phaser.Scene {
 
       socket.emit('room:positions', {}, (res) => {
         if (res?.error) {
+          const errorMessage = String(res.error || '');
           console.warn('[RoomScene] room:positions error', {
             roomId,
             socketId: socket.id,
-            error: res.error,
+            error: errorMessage,
           });
-          if (roomId) {
+
+          // Do not hammer room:join when Redis quota/rate is exhausted.
+          if (/max requests limit exceeded/i.test(errorMessage)) {
+            return;
+          }
+
+          const shouldAttemptRejoin =
+            roomId &&
+            !autoRejoinInFlight &&
+            Date.now() >= nextAutoRejoinAt;
+
+          if (shouldAttemptRejoin) {
+            autoRejoinInFlight = true;
+            nextAutoRejoinAt = Date.now() + 10000;
+            const rejoinTimeoutId = setTimeout(() => {
+              autoRejoinInFlight = false;
+            }, 5000);
             socket.emit('room:join', {
               roomId,
               initialPresence: {
@@ -333,6 +357,8 @@ class RoomScene extends Phaser.Scene {
               } else if (joinRes?.error) {
                 console.warn('[RoomScene] auto-rejoin failed', { roomId, socketId: socket.id, error: joinRes.error });
               }
+              clearTimeout(rejoinTimeoutId);
+              autoRejoinInFlight = false;
             });
           }
           return;
@@ -409,6 +435,13 @@ class RoomScene extends Phaser.Scene {
     this.lastDragPosition = null;
     this.dragStartPosition = null;
     this.dragPointerId = null;
+  }
+
+  handleControlsLockChanged(isLocked = false) {
+    this.controlsLocked = Boolean(isLocked);
+    if (this.movementController && this.avatarDirection) {
+      this.updatePlayerVisual(this.avatarDirection, false);
+    }
   }
 
   startCameraFollow() {
@@ -973,6 +1006,10 @@ class RoomScene extends Phaser.Scene {
     this.applyAvatarDepth(this.myAvatar);
     this.updateLocalVisualOverlapNudge();
     this.emitMovementState(time);
+  }
+
+  shutdown() {
+    this.events.off('controls:lock-changed', this.handleControlsLockChanged, this);
   }
 
   updateRemoteAvatarVisual(avatar, direction, emote, isWalking) {

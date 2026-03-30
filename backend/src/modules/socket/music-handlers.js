@@ -57,6 +57,12 @@ export function registerMusicHandlers(_io, socket) {
     socket.to(socket.roomId).emit('music:open');
   });
 
+  // Close — one user closed the music player; tell the other to close theirs
+  socket.on('music:close', () => {
+    if (!socket.roomId) return;
+    socket.to(socket.roomId).emit('music:close');
+  });
+
   // Sync — called on join to hydrate state
   socket.on('music:sync', async (_, cb) => {
     if (!socket.roomId) return cb?.({ error: 'Not in a room' });

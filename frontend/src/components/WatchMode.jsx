@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Loader2, Search } from "lucide-react";
 import { createSession } from "../api/client";
 import { API_ORIGIN } from "../lib/runtimeConfig";
 
 const API = API_ORIGIN;
+const NETFLIX_ICON_URL = "https://cdn-icons-png.flaticon.com/512/2504/2504929.png";
+const YOUTUBE_ICON_URL = "https://cdn-icons-png.flaticon.com/512/1384/1384060.png";
 
 // ─── YouTube IFrame API loader (shared singleton) ──────────────────────────
 let _ytState = "idle";
@@ -78,9 +81,6 @@ function YouTubeWatchPlayer({ socket }) {
   socketRef.current = socket;
 
   const [ytReady, setYtReady] = useState(false);
-  const [urlInput, setUrlInput] = useState("");
-  const [urlError, setUrlError] = useState("");
-  const [showUrlInput, setShowUrlInput] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -91,10 +91,13 @@ function YouTubeWatchPlayer({ socket }) {
   const [availableQualities, setAvailableQualities] = useState([]);
   const [disconnectNotice, setDisconnectNotice] = useState(null);
   const [showQualityMenu, setShowQualityMenu] = useState(false);
+  const [isPlayerFullscreen, setIsPlayerFullscreen] = useState(false);
+  const [showFullscreenTimeline, setShowFullscreenTimeline] = useState(false);
 
   const suppressRef = useRef(false);
   const lastStateRef = useRef(null);
   const disconnectNoticeTimerRef = useRef(null);
+  const fullscreenTimelineTimerRef = useRef(null);
   const hasVideoRef = useRef(false);
   const lastCatchUpAtRef = useRef(0);
   const playingRef = useRef(false);
@@ -334,7 +337,64 @@ function YouTubeWatchPlayer({ socket }) {
     };
   }, [socket, applySyncState]);
 
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("together:watch-media-state", {
+        detail: { playing: Boolean(hasVideo && playing) },
+      }),
+    );
+
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent("together:watch-media-state", {
+          detail: { playing: false },
+        }),
+      );
+    };
+  }, [hasVideo, playing]);
+
   useEffect(() => () => clearTimeout(disconnectNoticeTimerRef.current), []);
+
+  useEffect(() => {
+    function onFullscreenChange() {
+      const inFullscreen =
+        document.fullscreenElement &&
+        document.fullscreenElement === playerContainerRef.current;
+      setIsPlayerFullscreen(Boolean(inFullscreen));
+
+      if (inFullscreen) {
+        setShowFullscreenTimeline(true);
+        clearTimeout(fullscreenTimelineTimerRef.current);
+        fullscreenTimelineTimerRef.current = setTimeout(() => {
+          setShowFullscreenTimeline(false);
+        }, 2200);
+      } else {
+        setShowFullscreenTimeline(false);
+        clearTimeout(fullscreenTimelineTimerRef.current);
+      }
+    }
+
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      clearTimeout(fullscreenTimelineTimerRef.current);
+    };
+  }, []);
+
+  function revealFullscreenTimeline() {
+    if (!isPlayerFullscreen) return;
+    setShowFullscreenTimeline(true);
+    clearTimeout(fullscreenTimelineTimerRef.current);
+    fullscreenTimelineTimerRef.current = setTimeout(() => {
+      setShowFullscreenTimeline(false);
+    }, 2200);
+  }
+
+  function handlePlayerMouseMove(event) {
+    if (!isPlayerFullscreen) return;
+    if (!event) return;
+    revealFullscreenTimeline();
+  }
 
   function suppress(ms = SUPPRESS_MS) {
     suppressRef.current = true;
@@ -363,25 +423,31 @@ function YouTubeWatchPlayer({ socket }) {
     if (meta) setNowPlaying(meta);
   }
 
-  function handleLoad() {
-    const id = parseYouTubeId(urlInput);
-    if (!id) {
-      setUrlError("Invalid YouTube URL or video ID");
+  async function handleSearchOrLoad() {
+    const query = searchQuery.trim();
+    if (!query) return;
+    const id = parseYouTubeId(query);
+    const looksLikeYouTubeLink = /(?:youtube\.com|youtu\.be)/i.test(query);
+
+    setSearchError(null);
+
+    if (id) {
+      loadVideoById(id, null);
+      setSearchResults([]);
+      setSearchQuery("");
       return;
     }
-    setUrlError("");
-    loadVideoById(id, null);
-    setUrlInput("");
-    setShowUrlInput(false);
-  }
 
-  async function handleSearch() {
-    if (!searchQuery.trim()) return;
+    if (looksLikeYouTubeLink) {
+      setSearchResults([]);
+      setSearchError("Invalid YouTube link. Paste a full watch URL or video ID.");
+      return;
+    }
+
     setSearching(true);
-    setSearchError(null);
     try {
       const res = await fetch(
-        `${API}/api/music/search?q=${encodeURIComponent(searchQuery)}`,
+        `${API}/api/music/search?q=${encodeURIComponent(query)}`,
       );
       if (!res.ok) throw new Error("Search failed");
       const data = await res.json();
@@ -423,6 +489,53 @@ function YouTubeWatchPlayer({ socket }) {
     setCurrentTime(time);
     socket?.emit("watch:seek", { time });
   }
+
+  function handleRelativeSeek(deltaSec) {
+    if (!ytRef.current || !hasVideo) return;
+    const now = ytRef.current.getCurrentTime?.() ?? 0;
+    const totalFromPlayer = ytRef.current.getDuration?.();
+    const total = totalFromPlayer ?? duration ?? 0;
+    const targetTime = now + deltaSec;
+    const cappedTarget = total > 0 ? Math.min(total, targetTime) : targetTime;
+    const next = Math.max(0, cappedTarget);
+    suppress();
+    ytRef.current?.seekTo?.(next, true);
+    setCurrentTime(next);
+    socket?.emit("watch:seek", { time: next });
+  }
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      const target = e.target;
+      const tag = target?.tagName?.toLowerCase?.();
+      const isTypingContext =
+        tag === "input" ||
+        tag === "textarea" ||
+        target?.isContentEditable;
+
+      if (isTypingContext || !hasVideo) return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        handlePlayPause();
+        return;
+      }
+
+      if (e.code === "ArrowRight") {
+        e.preventDefault();
+        handleRelativeSeek(10);
+        return;
+      }
+
+      if (e.code === "ArrowLeft") {
+        e.preventDefault();
+        handleRelativeSeek(-10);
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hasVideo, playing, duration]);
 
   function handleQualityChange(quality) {
     setShowQualityMenu(false);
@@ -484,17 +597,34 @@ function YouTubeWatchPlayer({ socket }) {
   }
 
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div
+      style={{
+        display: "grid",
+        gap: 8,
+        background: "#ffffff",
+        border: "3px solid #000",
+        padding: 8,
+        boxShadow: "4px 4px 0 rgba(0,0,0,0.85)",
+      }}>
       {/* Player — proper 16:9 */}
       <div
         ref={playerContainerRef}
+        onMouseMove={handlePlayerMouseMove}
+        onMouseLeave={() => {
+          if (!isPlayerFullscreen) return;
+          clearTimeout(fullscreenTimelineTimerRef.current);
+          fullscreenTimelineTimerRef.current = setTimeout(() => {
+            setShowFullscreenTimeline(false);
+          }, 600);
+        }}
         style={{
           background: "#000",
           position: "relative",
-          width: "100%",
+          width: "min(100%, 620px)",
           aspectRatio: "16/9",
-          borderRadius: 14,
-          boxShadow: "0 8px 40px rgba(0,0,0,0.8)",
+          margin: "0 auto",
+          border: "3px solid #000",
+          boxShadow: "2px 2px 0 rgba(0,0,0,0.9)",
           overflow: "hidden",
         }}>
         <div
@@ -580,17 +710,71 @@ function YouTubeWatchPlayer({ socket }) {
             </div>
           </div>
         )}
+
+        {isPlayerFullscreen && hasVideo && (
+          <div
+            onMouseMove={revealFullscreenTimeline}
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              padding: "12px 16px 14px",
+              background:
+                "linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0) 100%)",
+              opacity: showFullscreenTimeline ? 1 : 0,
+              pointerEvents: showFullscreenTimeline ? "auto" : "none",
+              transition: "opacity 0.2s ease",
+              zIndex: 3,
+            }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span
+                style={{
+                  color: "#e5e7eb",
+                  fontSize: 11,
+                  minWidth: 38,
+                  fontVariantNumeric: "tabular-nums",
+                }}>
+                {fmtSec(currentTime)}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={duration || 1}
+                step={0.5}
+                value={currentTime}
+                onChange={handleSeekBar}
+                style={{
+                  flex: 1,
+                  accentColor: "#ef4444",
+                  height: 4,
+                  cursor: "pointer",
+                }}
+              />
+              <span
+                style={{
+                  color: "#e5e7eb",
+                  fontSize: 11,
+                  minWidth: 38,
+                  textAlign: "right",
+                  fontVariantNumeric: "tabular-nums",
+                }}>
+                {fmtSec(duration)}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {disconnectNotice && (
         <div
           style={{
-            background: "rgba(239,68,68,0.15)",
-            border: "1px solid rgba(239,68,68,0.4)",
-            color: "#fca5a5",
-            borderRadius: 10,
-            padding: "10px 14px",
-            fontSize: 13,
+            background: "#fee2e2",
+            border: "3px solid #ef4444",
+            color: "#991b1b",
+            padding: "10px 12px",
+            fontSize: 12,
+            fontWeight: 600,
           }}>
           {disconnectNotice.userName} left. {disconnectNotice.remaining}{" "}
           {disconnectNotice.remaining === 1 ? "person" : "people"} watching.
@@ -598,13 +782,20 @@ function YouTubeWatchPlayer({ socket }) {
       )}
 
       {/* Seek bar + controls row */}
-      <div style={{ display: "grid", gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <div
+        style={{
+          display: "grid",
+          gap: 6,
+          border: "2px solid #000",
+          padding: 8,
+          background: "#f8fafc",
+        }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span
             style={{
-              color: "#6b7280",
-              fontSize: 11,
-              minWidth: 38,
+              color: "#334155",
+              fontSize: 10,
+              minWidth: 34,
               fontVariantNumeric: "tabular-nums",
             }}>
             {fmtSec(currentTime)}
@@ -621,16 +812,16 @@ function YouTubeWatchPlayer({ socket }) {
             disabled={!hasVideo}
             style={{
               flex: 1,
-              accentColor: "#ff0000",
+              accentColor: "#3b82f6",
               cursor: hasVideo ? "pointer" : "default",
               height: 4,
             }}
           />
           <span
             style={{
-              color: "#6b7280",
-              fontSize: 11,
-              minWidth: 38,
+              color: "#334155",
+              fontSize: 10,
+              minWidth: 34,
               textAlign: "right",
               fontVariantNumeric: "tabular-nums",
             }}>
@@ -643,8 +834,8 @@ function YouTubeWatchPlayer({ socket }) {
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
-            gap: 12,
-            paddingBottom: 4,
+            gap: 8,
+            paddingBottom: 2,
             flexWrap: "wrap",
           }}>
           <button
@@ -654,18 +845,17 @@ function YouTubeWatchPlayer({ socket }) {
             }}
             disabled={!hasVideo}
             style={{
-              background: hasVideo ? "#ff0000" : "rgba(255,0,0,0.15)",
-              border: "none",
-              borderRadius: "50%",
-              width: 54,
-              height: 54,
+              background: hasVideo ? "#3b82f6" : "#93c5fd",
+              border: "3px solid #000",
+              width: 46,
+              height: 46,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               cursor: hasVideo ? "pointer" : "not-allowed",
-              fontSize: 21,
+              fontSize: 17,
               color: "#fff",
-              boxShadow: hasVideo ? "0 4px 24px rgba(255,0,0,0.5)" : "none",
+              boxShadow: hasVideo ? "2px 2px 0 rgba(0,0,0,0.85)" : "none",
               transition: "all 0.15s",
             }}>
             {playing ? "⏸" : "▶"}
@@ -676,18 +866,17 @@ function YouTubeWatchPlayer({ socket }) {
             title="Fullscreen"
             style={{
               background: hasVideo
-                ? "rgba(255,255,255,0.08)"
-                : "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(255,255,255,0.15)",
-              borderRadius: 10,
-              width: 44,
-              height: 44,
+                ? "#ffffff"
+                : "#e2e8f0",
+              border: "3px solid #000",
+              width: 38,
+              height: 38,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               cursor: hasVideo ? "pointer" : "not-allowed",
-              fontSize: 18,
-              color: hasVideo ? "#e8e8f0" : "#6b7280",
+              fontSize: 14,
+              color: hasVideo ? "#111827" : "#64748b",
               transition: "all 0.15s",
             }}>
             ⛶
@@ -702,20 +891,19 @@ function YouTubeWatchPlayer({ socket }) {
               title="Playback speed"
               style={{
                 background: hasVideo
-                  ? "rgba(255,255,255,0.08)"
-                  : "rgba(255,255,255,0.04)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: 10,
-                minWidth: 52,
-                height: 44,
-                padding: "0 12px",
+                  ? "#ffffff"
+                  : "#e2e8f0",
+                border: "3px solid #000",
+                minWidth: 46,
+                height: 38,
+                padding: "0 10px",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 cursor: hasVideo ? "pointer" : "not-allowed",
-                fontSize: 13,
+                fontSize: 11,
                 fontWeight: 600,
-                color: hasVideo ? "#e8e8f0" : "#6b7280",
+                color: hasVideo ? "#111827" : "#64748b",
                 transition: "all 0.15s",
               }}>
               {playbackRate}x
@@ -734,11 +922,10 @@ function YouTubeWatchPlayer({ socket }) {
                     bottom: "100%",
                     marginBottom: 6,
                     zIndex: 2,
-                    background: "#1a1a2e",
-                    border: "1px solid rgba(255,255,255,0.12)",
-                    borderRadius: 10,
+                    background: "#fff",
+                    border: "3px solid #000",
                     padding: 6,
-                    boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
+                    boxShadow: "3px 3px 0 rgba(0,0,0,0.9)",
                     display: "flex",
                     flexDirection: "column",
                     gap: 2,
@@ -750,14 +937,13 @@ function YouTubeWatchPlayer({ socket }) {
                       style={{
                         background:
                           playbackRate === r
-                            ? "rgba(255,0,0,0.2)"
+                            ? "#dbeafe"
                             : "transparent",
-                        border: "none",
-                        borderRadius: 6,
+                        border: "2px solid #000",
                         padding: "8px 14px",
                         cursor: "pointer",
                         fontSize: 13,
-                        color: "#e8e8f0",
+                        color: "#0f172a",
                         textAlign: "left",
                         whiteSpace: "nowrap",
                       }}>
@@ -778,24 +964,23 @@ function YouTubeWatchPlayer({ socket }) {
               title="Video quality"
               style={{
                 background: hasVideo
-                  ? "rgba(255,255,255,0.08)"
-                  : "rgba(255,255,255,0.04)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: 10,
-                minWidth: 44,
-                height: 44,
-                padding: "0 12px",
+                  ? "#ffffff"
+                  : "#e2e8f0",
+                border: "3px solid #000",
+                minWidth: 40,
+                height: 38,
+                padding: "0 8px",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 gap: 4,
                 cursor: hasVideo ? "pointer" : "not-allowed",
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: 600,
-                color: hasVideo ? "#e8e8f0" : "#6b7280",
+                color: hasVideo ? "#111827" : "#64748b",
                 transition: "all 0.15s",
               }}>
-              <span style={{ fontSize: 14 }}>⚙</span>
+              <span style={{ fontSize: 12 }}>⚙</span>
               <span style={{ fontSize: 10, color: "#a78bfa" }}>
                 {currentQuality === "auto"
                   ? "Auto"
@@ -817,11 +1002,10 @@ function YouTubeWatchPlayer({ socket }) {
                     bottom: "100%",
                     marginBottom: 6,
                     zIndex: 2,
-                    background: "#1a1a2e",
-                    border: "1px solid rgba(255,255,255,0.12)",
-                    borderRadius: 10,
+                    background: "#fff",
+                    border: "3px solid #000",
                     padding: 6,
-                    boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
+                    boxShadow: "3px 3px 0 rgba(0,0,0,0.9)",
                     display: "flex",
                     flexDirection: "column",
                     gap: 2,
@@ -830,7 +1014,7 @@ function YouTubeWatchPlayer({ socket }) {
                   <div
                     style={{
                       padding: "4px 14px 6px",
-                      color: "#6b7280",
+                      color: "#334155",
                       fontSize: 10,
                       fontWeight: 600,
                       letterSpacing: 1,
@@ -851,16 +1035,15 @@ function YouTubeWatchPlayer({ socket }) {
                         onClick={() => handleQualityChange(q.value)}
                         style={{
                           background: isActive
-                            ? "rgba(124,58,237,0.25)"
+                            ? "#dbeafe"
                             : "transparent",
                           border: isActive
-                            ? "1px solid rgba(124,58,237,0.4)"
-                            : "1px solid transparent",
-                          borderRadius: 6,
+                            ? "2px solid #1d4ed8"
+                            : "2px solid transparent",
                           padding: "8px 14px",
                           cursor: "pointer",
                           fontSize: 13,
-                          color: isActive ? "#a78bfa" : "#e8e8f0",
+                          color: isActive ? "#1d4ed8" : "#0f172a",
                           textAlign: "left",
                           whiteSpace: "nowrap",
                           fontWeight: isActive ? 600 : 400,
@@ -870,7 +1053,7 @@ function YouTubeWatchPlayer({ socket }) {
                         }}>
                         <span>{q.label}</span>
                         {isActive && (
-                          <span style={{ fontSize: 10, color: "#a78bfa" }}>
+                          <span style={{ fontSize: 10, color: "#1d4ed8" }}>
                             ●
                           </span>
                         )}
@@ -880,7 +1063,7 @@ function YouTubeWatchPlayer({ socket }) {
                   <div
                     style={{
                       padding: "6px 14px 4px",
-                      color: "#4b5563",
+                      color: "#64748b",
                       fontSize: 10,
                       lineHeight: 1.3,
                     }}>
@@ -894,7 +1077,7 @@ function YouTubeWatchPlayer({ socket }) {
       </div>
 
       {/* ── YouTube Search bar ── */}
-      <div style={{ display: "flex", gap: 0 }}>
+      <div style={{ display: "flex", gap: 8, order: -1 }}>
         <div style={{ flex: 1, position: "relative" }}>
           <span
             style={{
@@ -902,20 +1085,19 @@ function YouTubeWatchPlayer({ socket }) {
               left: 12,
               top: "50%",
               transform: "translateY(-50%)",
-              color: "#aaa",
-              fontSize: 14,
+              color: "#475569",
               pointerEvents: "none",
             }}>
-            🔍
+            <Search size={14} />
           </span>
           <input
             type="text"
-            placeholder="Search YouTube…"
+            placeholder="Search for video or paste YouTube link..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === "Enter") handleSearch();
+              if (e.key === "Enter") handleSearchOrLoad();
             }}
             onFocus={(e) => {
               disablePhaser();
@@ -923,42 +1105,74 @@ function YouTubeWatchPlayer({ socket }) {
             }}
             onBlur={(e) => {
               enablePhaser();
-              e.target.parentNode.style.borderColor = "rgba(255,255,255,0.15)";
+              e.target.parentNode.style.borderColor = "#000";
             }}
             style={{
               width: "100%",
               boxSizing: "border-box",
-              background: "#121212",
-              border: "1px solid rgba(255,255,255,0.15)",
-              borderRight: "none",
-              borderRadius: "24px 0 0 24px",
-              padding: "10px 14px 10px 36px",
-              color: "#fff",
-              fontSize: 13,
+              background: "#fff",
+              border: `3px solid ${searchError ? "#ef4444" : "#000"}`,
+              padding: "8px 12px 8px 34px",
+              color: "#111827",
+              fontSize: 12,
               outline: "none",
               transition: "border-color 0.15s",
             }}
           />
         </div>
         <button
-          onClick={handleSearch}
+          onClick={handleSearchOrLoad}
           disabled={searching}
           style={{
-            background: "#272727",
-            border: "1px solid rgba(255,255,255,0.15)",
-            borderLeft: "none",
-            borderRadius: "0 24px 24px 0",
-            padding: "10px 18px",
+            background: "#3b82f6",
+            border: "3px solid #000",
+            padding: "8px 12px",
             color: "#fff",
-            fontSize: 15,
+            fontSize: 12,
             cursor: searching ? "not-allowed" : "pointer",
             opacity: searching ? 0.6 : 1,
+            boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
           }}>
-          🔍
+          {searching ? (
+            <>
+              <Loader2
+                size={14}
+                className="animate-spin"
+              />
+              Searching
+            </>
+          ) : (
+            <>
+              <Search size={14} />
+              Go
+            </>
+          )}
         </button>
       </div>
+      {searching && (
+        <div
+          style={{
+            color: "#1e3a8a",
+            fontSize: 11,
+            fontWeight: 600,
+            order: -1,
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+          }}>
+          <Loader2
+            size={12}
+            className="animate-spin"
+          />
+          Searching videos...
+        </div>
+      )}
       {searchError && (
-        <div style={{ color: "#f87171", fontSize: 11, marginTop: -6 }}>
+        <div
+          style={{ color: "#f87171", fontSize: 11, marginTop: -6, order: -1 }}>
           {searchError}
         </div>
       )}
@@ -972,6 +1186,7 @@ function YouTubeWatchPlayer({ socket }) {
             maxHeight: 320,
             overflowY: "auto",
             paddingRight: 2,
+            order: -1,
           }}>
           {searchResults.map((r) => (
             <button
@@ -980,24 +1195,26 @@ function YouTubeWatchPlayer({ socket }) {
               style={{
                 display: "flex",
                 gap: 10,
-                background: "none",
-                border: "none",
-                borderRadius: 10,
+                background: "#fff",
+                border: "2px solid #000",
                 padding: "6px 8px",
                 cursor: "pointer",
                 textAlign: "left",
                 width: "100%",
-                transition: "background 0.15s",
+                transition: "transform 0.1s, box-shadow 0.1s",
                 alignItems: "flex-start",
+                boxShadow: "2px 2px 0 rgba(0,0,0,0.6)",
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = "rgba(255,255,255,0.06)";
+                e.currentTarget.style.transform = "translate(-1px, -1px)";
+                e.currentTarget.style.boxShadow = "3px 3px 0 rgba(0,0,0,0.75)";
                 e.currentTarget.querySelector(
                   ".wt-play-overlay",
                 ).style.opacity = "1";
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = "none";
+                e.currentTarget.style.transform = "translate(0, 0)";
+                e.currentTarget.style.boxShadow = "2px 2px 0 rgba(0,0,0,0.6)";
                 e.currentTarget.querySelector(
                   ".wt-play-overlay",
                 ).style.opacity = "0";
@@ -1070,7 +1287,7 @@ function YouTubeWatchPlayer({ socket }) {
               <div style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>
                 <div
                   style={{
-                    color: "#f1f1f1",
+                    color: "#0f172a",
                     fontSize: 12,
                     fontWeight: 600,
                     lineHeight: "1.4",
@@ -1083,7 +1300,7 @@ function YouTubeWatchPlayer({ socket }) {
                 </div>
                 <div
                   style={{
-                    color: "#aaa",
+                    color: "#475569",
                     fontSize: 10,
                     marginTop: 4,
                     display: "flex",
@@ -1130,6 +1347,7 @@ function YouTubeWatchPlayer({ socket }) {
               textAlign: "center",
               padding: "16px 0",
               color: "#4b5563",
+              order: -1,
             }}>
             <div style={{ fontSize: 12 }}>
               Search for any YouTube video to watch together in sync
@@ -1137,78 +1355,6 @@ function YouTubeWatchPlayer({ socket }) {
           </div>
         )}
 
-      {/* ── URL paste (small, collapsible) ── */}
-      <div>
-        <button
-          onClick={() => setShowUrlInput((v) => !v)}
-          style={{
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            color: "#555",
-            fontSize: 11,
-            padding: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: 4,
-          }}>
-          <span style={{ fontSize: 10 }}>{showUrlInput ? "▲" : "▼"}</span>
-          Paste a direct YouTube link instead
-        </button>
-        {showUrlInput && (
-          <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
-            <input
-              type="text"
-              placeholder="youtube.com/watch?v=… or video ID"
-              value={urlInput}
-              onChange={(e) => {
-                setUrlInput(e.target.value);
-                setUrlError("");
-              }}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === "Enter") handleLoad();
-              }}
-              onFocus={disablePhaser}
-              onBlur={enablePhaser}
-              style={{
-                flex: 1,
-                background: "rgba(255,255,255,0.05)",
-                border: `1px solid ${urlError ? "rgba(239,68,68,0.55)" : "rgba(255,255,255,0.1)"}`,
-                borderRadius: 8,
-                padding: "8px 12px",
-                color: "#e8e8f0",
-                fontSize: 12,
-                outline: "none",
-              }}
-            />
-            <button
-              onClick={handleLoad}
-              style={{
-                background: "#333",
-                border: "1px solid rgba(255,255,255,0.1)",
-                borderRadius: 8,
-                padding: "8px 14px",
-                color: "#fff",
-                fontWeight: 600,
-                fontSize: 12,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-              }}>
-              Load
-            </button>
-          </div>
-        )}
-        {urlError && (
-          <div style={{ color: "#f87171", fontSize: 11, marginTop: 4 }}>
-            {urlError}
-          </div>
-        )}
-      </div>
-
-      <div style={{ color: "#2d2d3d", fontSize: 11, textAlign: "center" }}>
-        Sync is command-only · each user streams from their own connection
-      </div>
     </div>
   );
 }
@@ -1236,25 +1382,27 @@ const overlayStyle = {
   bottom: 0,
   zIndex: 600,
   display: "flex",
-  alignItems: "center",
+  alignItems: "flex-start",
   justifyContent: "center",
-  padding: "12px",
+  padding: "0 12px 12px",
   boxSizing: "border-box",
-  background: "rgba(0,0,0,0.88)",
-  backdropFilter: "blur(12px)",
+  background:
+    "linear-gradient(180deg, rgba(76,168,255,0.28) 0%, rgba(0,0,0,0.78) 100%)",
+  backdropFilter: "blur(6px)",
   overflow: "auto",
 };
 
 const panelStyle = {
-  background: "#0d0d1a",
-  borderRadius: 20,
+  background: "#ffffff",
+  borderRadius: 0,
   padding: 0,
   width: "100%",
   maxWidth: 1100,
   height: "calc(100vh - 48px - 24px)",
   maxHeight: "calc(100vh - 48px - 24px)",
   overflow: "hidden",
-  boxShadow: "0 24px 80px rgba(0,0,0,0.9), 0 0 0 1px rgba(124,58,237,0.2)",
+  border: "4px solid #000000",
+  boxShadow: "8px 8px 0 rgba(0,0,0,0.95)",
   display: "flex",
   flexDirection: "column",
   flexShrink: 0,
@@ -1324,11 +1472,17 @@ export default function WatchMode({
   isFullscreen = false,
 }) {
   const topOffset = isFullscreen ? 0 : 48;
-  const resolvedOverlayStyle = { ...overlayStyle, top: topOffset };
+  const panelBottomOffset = 0;
+  const resolvedOverlayStyle = {
+    ...overlayStyle,
+    top: topOffset,
+    bottom: 0,
+    zIndex: 1000,
+  };
   const resolvedPanelStyle = {
     ...panelStyle,
-    height: `calc(100vh - ${topOffset}px - 24px)`,
-    maxHeight: `calc(100vh - ${topOffset}px - 24px)`,
+    height: `calc(100vh - ${topOffset}px - ${panelBottomOffset}px - 12px)`,
+    maxHeight: `calc(100vh - ${topOffset}px - ${panelBottomOffset}px - 12px)`,
   };
 
   const watchRoomId = `netmirror:${roomId}`;
@@ -2016,140 +2170,165 @@ export default function WatchMode({
         event.target === event.currentTarget && handleClose()
       }>
       <div style={resolvedPanelStyle}>
-        {/* ── Cinematic header ─────────────────────────────────── */}
+        {/* ── Pixel header ─────────────────────────────────────── */}
         <div
           style={{
             background:
-              "linear-gradient(135deg, rgba(124,58,237,0.18) 0%, rgba(0,0,0,0) 60%)",
-            borderBottom: "1px solid rgba(255,255,255,0.06)",
-            padding: "18px 24px 0",
+              "linear-gradient(180deg, rgba(76,168,255,0.18) 0%, rgba(255,255,255,1) 100%)",
+            borderBottom: "4px solid #000",
+            padding: "10px 16px 0",
             flexShrink: 0,
           }}>
           <div
             style={{
               display: "flex",
               justifyContent: "space-between",
-              alignItems: "flex-start",
+              alignItems: "center",
+              gap: 12,
             }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <div
                 style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 10,
-                  background:
-                    watchSource === "netmirror"
-                      ? "linear-gradient(135deg, #e50914, #b00710)"
-                      : "linear-gradient(135deg, #7c3aed, #5b21b6)",
+                  width: 42,
+                  height: 42,
+                  border: "3px solid #000",
+                  background: "#fff",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: 18,
                   flexShrink: 0,
-                  boxShadow:
-                    watchSource === "netmirror"
-                      ? "0 4px 16px rgba(229,9,20,0.4)"
-                      : "0 4px 16px rgba(124,58,237,0.4)",
-                  transition: "all 0.3s",
+                  boxShadow: "3px 3px 0 rgba(0,0,0,0.85)",
                 }}>
-                {watchSource === "netmirror" ? "🎬" : "▶"}
+                <img
+                  src={
+                    watchSource === "netmirror"
+                      ? NETFLIX_ICON_URL
+                      : YOUTUBE_ICON_URL
+                  }
+                  alt={watchSource === "netmirror" ? "Netflix" : "YouTube"}
+                  style={{ width: 24, height: 24, objectFit: "contain" }}
+                />
               </div>
               <div>
                 <h3
                   style={{
-                    color: "#f1f1f1",
-                    fontSize: 18,
-                    fontWeight: 700,
+                    color: "#000",
+                    fontSize: 14,
+                    fontFamily: "'Press Start 2P', monospace",
+                    textTransform: "uppercase",
                     margin: 0,
-                    letterSpacing: "-0.3px",
+                    lineHeight: 1.45,
                   }}>
                   Watch Together
                 </h3>
-                <p
-                  style={{ color: "#6b7280", fontSize: 12, margin: "3px 0 0" }}>
-                  {watchSource === "netmirror"
-                    ? "Share your NetMirror tab with audio and sync playback"
-                    : "Search or paste a YouTube link — watch in perfect sync"}
-                </p>
               </div>
             </div>
             <button
               onClick={handleClose}
               style={{
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.1)",
-                color: "#6b7280",
-                borderRadius: 8,
-                width: 32,
-                height: 32,
+                background: "#fff",
+                border: "3px solid #000",
+                color: "#000",
+                width: 36,
+                height: 36,
                 cursor: "pointer",
-                fontSize: 14,
+                fontSize: 15,
+                fontWeight: 800,
                 flexShrink: 0,
-                transition: "all 0.15s",
+                boxShadow: "2px 2px 0 rgba(0,0,0,0.9)",
+                transition: "transform 0.1s, box-shadow 0.1s",
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = "rgba(255,255,255,0.12)";
-                e.currentTarget.style.color = "#fff";
+                e.currentTarget.style.transform = "translate(-1px, -1px)";
+                e.currentTarget.style.boxShadow = "4px 4px 0 rgba(0,0,0,0.9)";
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = "rgba(255,255,255,0.06)";
-                e.currentTarget.style.color = "#6b7280";
+                e.currentTarget.style.transform = "translate(0, 0)";
+                e.currentTarget.style.boxShadow = "2px 2px 0 rgba(0,0,0,0.9)";
               }}>
               ✕
             </button>
           </div>
 
-          {/* ── Source tabs ──────────────────────────────────────── */}
-          <div style={{ display: "flex", gap: 0, marginTop: 16 }}>
+          {/* ── Source tabs ─────────────────────────────────────── */}
+          <div
+            style={{
+              display: "flex",
+              gap: 10,
+              marginTop: 10,
+              paddingBottom: 8,
+              flexWrap: "wrap",
+            }}>
             {[
               {
                 key: "netmirror",
                 label: "NetMirror",
-                icon: "🎬",
+                icon: NETFLIX_ICON_URL,
                 color: "#e50914",
               },
-              { key: "youtube", label: "YouTube", icon: "▶", color: "#ff0000" },
+              {
+                key: "youtube",
+                label: "YouTube",
+                icon: YOUTUBE_ICON_URL,
+                color: "#ff0000",
+              },
             ].map(({ key, label, icon, color, comingSoon }) => (
               <button
                 key={key}
+                aria-pressed={watchSource === key}
                 onClick={() => {
                   if (comingSoon) return;
                   setWatchSource(key);
                   socket?.emit("watch:tab-change", { tab: key });
                 }}
                 style={{
-                  background: "none",
-                  border: "none",
-                  borderBottom:
-                    watchSource === key
-                      ? `2px solid ${color}`
-                      : "2px solid transparent",
+                  background:
+                    watchSource === key ? "#FFD12B" : "rgba(255,255,255,0.72)",
+                  border: `3px solid ${watchSource === key ? "#000" : "rgba(0,0,0,0.65)"}`,
                   color: comingSoon
-                    ? "#4b5563"
+                    ? "#64748b"
                     : watchSource === key
-                      ? "#fff"
-                      : "#6b7280",
-                  padding: "10px 20px",
-                  fontSize: 13,
-                  fontWeight: watchSource === key ? 700 : 500,
+                      ? "#000"
+                      : "#0f172a",
+                  padding: "9px 14px",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  fontFamily: "'Press Start 2P', monospace",
                   cursor: comingSoon ? "default" : "pointer",
-                  transition: "all 0.15s",
+                  transition: "transform 0.1s, box-shadow 0.1s",
                   display: "flex",
                   alignItems: "center",
-                  gap: 6,
+                  gap: 8,
                   opacity: comingSoon ? 0.6 : 1,
+                  boxShadow:
+                    watchSource === key
+                      ? "3px 3px 0 rgba(0,0,0,0.9)"
+                      : "2px 2px 0 rgba(0,0,0,0.55)",
                 }}>
-                <span style={{ fontSize: 13 }}>{icon}</span> {label}
+                <span
+                  style={{
+                    minWidth: 16,
+                    height: 16,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}>
+                  <img
+                    src={icon}
+                    alt={label}
+                    style={{ width: 12, height: 12, objectFit: "contain" }}
+                  />
+                </span>
+                <span>{label}</span>
                 {comingSoon && (
                   <span
                     style={{
-                      fontSize: 9,
+                      fontSize: 8,
                       fontWeight: 600,
-                      color: "#f59e0b",
-                      background: "rgba(245,158,11,0.15)",
-                      border: "1px solid rgba(245,158,11,0.3)",
-                      borderRadius: 6,
-                      padding: "1px 6px",
+                      color: "#92400e",
+                      background: "#fde68a",
+                      border: "2px solid #92400e",
+                      padding: "2px 6px",
                       marginLeft: 2,
                     }}>
                     Soon
@@ -2163,10 +2342,12 @@ export default function WatchMode({
         {/* ── Body ─────────────────────────────────────────────── */}
         <div
           style={{
-            padding: "20px 24px 24px",
+            padding: watchSource === "youtube" ? "8px 16px 16px" : "16px",
             flex: 1,
             minHeight: 0,
             overflowY: "auto",
+            background:
+              "linear-gradient(180deg, rgba(236,253,255,0.8) 0%, rgba(255,255,255,1) 45%)",
           }}>
           {false && (
             <>
@@ -2239,12 +2420,13 @@ export default function WatchMode({
               {joinError && (
                 <div
                   style={{
-                    background: "rgba(239,68,68,0.12)",
-                    border: "1px solid rgba(239,68,68,0.28)",
-                    color: "#f87171",
-                    borderRadius: 10,
-                    padding: "10px 14px",
-                    fontSize: 13,
+                    background: "#fee2e2",
+                    border: "3px solid #ef4444",
+                    color: "#991b1b",
+                    padding: "10px 12px",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    boxShadow: "3px 3px 0 rgba(0,0,0,0.75)",
                   }}>
                   {joinError}
                 </div>
@@ -2258,17 +2440,139 @@ export default function WatchMode({
                 }}>
                 <div
                   style={{
-                    background: "rgba(8,10,20,0.92)",
-                    borderRadius: 14,
-                    border: "1px solid rgba(255,255,255,0.08)",
+                    background: "#ffffff",
+                    border: "3px solid #000",
                     padding: 14,
+                    boxShadow: "4px 4px 0 rgba(0,0,0,0.85)",
                   }}>
                   <div
                     style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 10,
+                      marginBottom: 12,
+                      flexWrap: "wrap",
+                    }}>
+                    <div
+                      style={{
+                        fontFamily: "'Press Start 2P', monospace",
+                        fontSize: 10,
+                        color: "#0f172a",
+                        textTransform: "uppercase",
+                      }}>
+                      NetMirror Room
+                    </div>
+                    <div
+                      style={{
+                        background: "#dbeafe",
+                        border: "2px solid #1e40af",
+                        color: "#1e3a8a",
+                        fontSize: 10,
+                        fontWeight: 700,
+                        padding: "4px 8px",
+                        textTransform: "uppercase",
+                      }}>
+                      {users.length} online
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: 10,
+                      marginBottom: 14,
+                      flexWrap: "wrap",
+                    }}>
+                    {isHost && !sharing && (
+                      <button
+                        onClick={handleOpenNetMirrorAndShare}
+                        style={{
+                          background: "#dbeafe",
+                          color: "#0f172a",
+                          border: "3px solid #000",
+                          padding: "10px 16px",
+                          cursor: "pointer",
+                          fontWeight: 600,
+                          fontSize: 12,
+                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
+                        }}>
+                        Open NetMirror Tab
+                      </button>
+                    )}
+                    {isHost && !sharing && (
+                      <button
+                        onClick={handleStartNetMirrorTabShare}
+                        style={{
+                          background: "#3b82f6",
+                          color: "#fff",
+                          border: "3px solid #000",
+                          padding: "10px 16px",
+                          cursor: "pointer",
+                          fontWeight: 700,
+                          fontSize: 12,
+                          opacity: netMirrorOpened ? 1 : 0.92,
+                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
+                        }}>
+                        Start Sharing NetMirror Tab
+                      </button>
+                    )}
+                    {isHost && sharing && (
+                      <button
+                        onClick={handleStopSharing}
+                        style={{
+                          background: "#fee2e2",
+                          color: "#991b1b",
+                          border: "3px solid #991b1b",
+                          padding: "10px 16px",
+                          cursor: "pointer",
+                          fontWeight: 600,
+                          fontSize: 12,
+                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
+                        }}>
+                        Stop Sharing
+                      </button>
+                    )}
+                    {!isHost && remoteStream && (
+                      <button
+                        onClick={handleFullscreenRemote}
+                        style={{
+                          background: "#bfdbfe",
+                          color: "#0f172a",
+                          border: "3px solid #1e3a8a",
+                          padding: "10px 16px",
+                          cursor: "pointer",
+                          fontWeight: 600,
+                          fontSize: 12,
+                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
+                        }}>
+                        Full Screen
+                      </button>
+                    )}
+                    {!isController && hasJoined && (
+                      <button
+                        onClick={handleRequestControl}
+                        style={{
+                          background: "#fef9c3",
+                          color: "#111827",
+                          border: "3px solid #000",
+                          padding: "10px 16px",
+                          cursor: "pointer",
+                          fontWeight: 600,
+                          fontSize: 12,
+                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
+                        }}>
+                        Request Control
+                      </button>
+                    )}
+                  </div>
+
+                  <div
+                    style={{
                       minHeight: 420,
-                      borderRadius: 12,
                       overflow: "hidden",
                       background: "#05070d",
+                      border: "3px solid #000",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -2323,113 +2627,30 @@ export default function WatchMode({
                     )}
                   </div>
 
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: 10,
-                      marginTop: 14,
-                      flexWrap: "wrap",
-                    }}>
-                    {isHost && !sharing && (
-                      <button
-                        onClick={handleOpenNetMirrorAndShare}
-                        style={{
-                          background: "rgba(124,58,237,0.22)",
-                          color: "#fff",
-                          border: "1px solid rgba(124,58,237,0.45)",
-                          borderRadius: 10,
-                          padding: "10px 16px",
-                          cursor: "pointer",
-                          fontWeight: 600,
-                        }}>
-                        Open NetMirror Tab
-                      </button>
-                    )}
-                    {isHost && !sharing && (
-                      <button
-                        onClick={handleStartNetMirrorTabShare}
-                        style={{
-                          background: "#7c3aed",
-                          color: "#fff",
-                          border: "none",
-                          borderRadius: 10,
-                          padding: "10px 16px",
-                          cursor: "pointer",
-                          fontWeight: 600,
-                          opacity: netMirrorOpened ? 1 : 0.92,
-                        }}>
-                        Start Sharing NetMirror Tab
-                      </button>
-                    )}
-                    {isHost && sharing && (
-                      <button
-                        onClick={handleStopSharing}
-                        style={{
-                          background: "rgba(239,68,68,0.2)",
-                          color: "#f87171",
-                          border: "1px solid rgba(239,68,68,0.3)",
-                          borderRadius: 10,
-                          padding: "10px 16px",
-                          cursor: "pointer",
-                          fontWeight: 600,
-                        }}>
-                        Stop Sharing
-                      </button>
-                    )}
-                    {!isHost && remoteStream && (
-                      <button
-                        onClick={handleFullscreenRemote}
-                        style={{
-                          background: "rgba(59,130,246,0.2)",
-                          color: "#bfdbfe",
-                          border: "1px solid rgba(59,130,246,0.4)",
-                          borderRadius: 10,
-                          padding: "10px 16px",
-                          cursor: "pointer",
-                          fontWeight: 600,
-                        }}>
-                        Full Screen
-                      </button>
-                    )}
-                    {!isController && hasJoined && (
-                      <button
-                        onClick={handleRequestControl}
-                        style={{
-                          background: "rgba(255,255,255,0.08)",
-                          color: "#e8e8f0",
-                          border: "1px solid rgba(255,255,255,0.12)",
-                          borderRadius: 10,
-                          padding: "10px 16px",
-                          cursor: "pointer",
-                          fontWeight: 600,
-                        }}>
-                        Request Control
-                      </button>
-                    )}
-                  </div>
-
                   {isHost && pendingControlRequest && (
                     <div
                       style={{
-                        background: "rgba(245,158,11,0.12)",
-                        border: "1px solid rgba(245,158,11,0.24)",
-                        borderRadius: 14,
+                        background: "#fef3c7",
+                        border: "3px solid #d97706",
                         padding: 14,
                         marginTop: 12,
+                        boxShadow: "3px 3px 0 rgba(0,0,0,0.75)",
                       }}>
                       <div
                         style={{
-                          color: "#fbbf24",
-                          fontSize: 14,
+                          color: "#92400e",
+                          fontSize: 12,
+                          fontFamily: "'Press Start 2P', monospace",
                           fontWeight: 600,
                           marginBottom: 8,
+                          textTransform: "uppercase",
                         }}>
                         Control Request
                       </div>
                       <div
                         style={{
-                          color: "#fde68a",
-                          fontSize: 13,
+                          color: "#78350f",
+                          fontSize: 12,
                           marginBottom: 10,
                         }}>
                         Your partner requested playback control.
@@ -2439,11 +2660,12 @@ export default function WatchMode({
                         style={{
                           background: "#f59e0b",
                           color: "#111827",
-                          border: "none",
-                          borderRadius: 10,
+                          border: "3px solid #000",
                           padding: "10px 14px",
                           cursor: "pointer",
                           fontWeight: 700,
+                          fontSize: 12,
+                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
                         }}>
                         Grant Control
                       </button>

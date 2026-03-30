@@ -56,6 +56,14 @@ export async function loginWithFirebase(idToken) {
   return api.post('/auth/firebase/google', { idToken });
 }
 
+export async function changePassword(currentPassword, newPassword) {
+  return api.post('/auth/change-password', { currentPassword, newPassword });
+}
+
+export async function logoutAllDevices() {
+  return api.post('/auth/logout-all-devices', {});
+}
+
 export async function getMyCouple() {
   return api.get('/couples/my');
 }
@@ -90,8 +98,11 @@ export async function sendChatMessage(payload) {
   return api.post('/chat/message', payload);
 }
 
-/** Load chat history via REST (persisted messages from DB). */
-export async function getChatHistory() {
+/** Load chat history via REST (persisted messages from DB). Accepts optional roomId. */
+export async function getChatHistory(roomId) {
+  if (roomId) {
+    return api.get(`/chat/history?roomId=${encodeURIComponent(roomId)}`);
+  }
   return api.get('/chat/history');
 }
 

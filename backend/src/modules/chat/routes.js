@@ -7,11 +7,9 @@ import { getRoomIdForUser } from '../room/service.js';
 import { fetchE2EEKeysForRoom, processPersistAndBroadcastMessage, loadRecentChatHistory, getChatHistoryVisibleSince } from '../socket/chat-handlers.js';
 import { findUserById } from '../auth/service.js';
 import { getIO } from '../../socket.js';
-
-const { verify } = pkg;
+import { requireAuth } from '../auth/auth-middleware.js';
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'togetheros-secret';
 const GIPHY_GIF_SEARCH_URL = 'https://api.giphy.com/v1/gifs/search';
 const GIPHY_STICKER_SEARCH_URL = 'https://api.giphy.com/v1/stickers/search';
 const MAX_CHAT_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -36,24 +34,6 @@ cloudinary.config({
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
-
-function requireAuth(req, res, next) {
-  if (req.user) return next();
-
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Not authenticated' });
-  }
-
-  const token = authHeader.split(' ')[1];
-  try {
-    const decoded = verify(token, JWT_SECRET);
-    req.user = { id: decoded.userId };
-    next();
-  } catch (_err) {
-    return res.status(401).json({ error: 'Invalid token' });
-  }
-}
 
 /** Send chat message via REST. Persists to DB and broadcasts. */
 router.post('/message', requireAuth, async (req, res) => {
@@ -117,11 +97,21 @@ router.get('/history', requireAuth, async (req, res) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ error: 'Not authenticated' });
 
-    const roomId = await getRoomIdForUser(userId);
+    // Accept ?roomId=... as query param, fallback to user's default room
+    let roomId = req.query.roomId;
+    if (roomId) {
+      // Security: Only allow access if user is a member of the room
+      const userRoomId = await getRoomIdForUser(userId);
+      if (String(roomId) !== String(userRoomId)) {
+        return res.status(403).json({ error: 'Forbidden: Not a member of this room' });
+      }
+    } else {
+      roomId = await getRoomIdForUser(userId);
+    }
     if (!roomId) return res.json([]);
 
-    const sinceTs = await getChatHistoryVisibleSince(roomId, userId);
-    const history = await loadRecentChatHistory(roomId, 50, { sinceTs });
+    // Always load the latest 50 messages for the room (ignore sinceTs for now)
+    const history = await loadRecentChatHistory(roomId, 50);
     return res.json(history);
   } catch (err) {
     console.error('[chat/history] error', err?.message);

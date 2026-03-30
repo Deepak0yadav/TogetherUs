@@ -2,7 +2,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { PixelButton } from "./PixelUIComponents";
+import PixelNavBar from "./PixelNavBar";
 
 const GAME_ROUTES = ["/home"];
 
@@ -31,53 +31,8 @@ export default function Layout() {
   }
 
   return (
-    <div
-      className="page-scroll relative bg-sky">
-      {/* ── Pixel Nav Bar ── */}
-      <header
-        className={`fixed top-0 left-0 right-0 px-6 py-3 flex items-center justify-between z-50 box-border ${isHome
-            ? ""
-            : "bg-cloud border-b-4 border-ink"
-          }`}
-        style={isHome ? {
-          background: 'transparent',
-        } : undefined}
-      >
-        <Link
-          to="/"
-          className="no-underline flex items-center gap-2"
-        >
-          <img
-            src="/logo.png"
-            alt="TogetherUs Logo"
-            className="w-7 h-7 pixelated"
-          />
-          <span className={`font-pixel text-sm ${isHome ? 'text-cloud' : 'text-ink'}`}
-            style={isHome ? { textShadow: '0 2px 8px rgba(0,0,0,0.7)' } : undefined}>
-            TogetherUs
-          </span>
-        </Link>
-
-        <nav className="flex items-center gap-3">
-          {user ? (
-            <>
-              <Link
-                to="/home"
-                className="font-pixel text-[10px] text-ink no-underline px-3 py-2 hover:bg-ink hover:text-cloud transition-none uppercase"
-              >
-                Your Space
-              </Link>
-              <PixelButton
-                onClick={() => useAuthStore.getState().logout()}
-                variant="ghost"
-                className="text-[10px] px-3 py-2"
-              >
-                Logout
-              </PixelButton>
-            </>
-          ) : null}
-        </nav>
-      </header>
+    <div className="page-scroll relative bg-sky">
+      <PixelNavBar />
 
       <main>
         <AnimatePresence mode="wait">

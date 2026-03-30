@@ -1,25 +1,7 @@
 import { Router } from 'express';
 import { query } from '../../db/client.js';
 import * as roomService from './service.js';
-
-import pkg from 'jsonwebtoken';
-const { verify } = pkg;
-
-const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'togetheros-secret';
-
-function requireAuth(req, res, next) {
-  if (req.user) return next();
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith('Bearer '))
-    return res.status(401).json({ error: 'Not authenticated' });
-  try {
-    const decoded = verify(authHeader.split(' ')[1], JWT_SECRET);
-    req.user = { id: decoded.userId };
-    next();
-  } catch {
-    return res.status(401).json({ error: 'Invalid token' });
-  }
-}
+import { requireAuth } from '../auth/auth-middleware.js';
 
 const router = Router({ mergeParams: true });
 router.use(requireAuth);
