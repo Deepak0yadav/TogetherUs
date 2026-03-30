@@ -19,8 +19,8 @@ function ProximityVideo({
   roomId,
   onClose,
   onStreamReady,
-  micOn: globalMicOn,
-  camOn: globalCamOn,
+  micOn = true,
+  camOn = true,
   onMicStateChange,
   onCamStateChange,
   onControlsReady,
@@ -30,7 +30,6 @@ function ProximityVideo({
   const {
     localVideoRef,
     remoteVideoRef,
-    remoteAudioRef,
     connected,
     micOn,
     camOn,
@@ -59,30 +58,23 @@ function ProximityVideo({
 
   useEffect(() => {
     if (!didMountRef.current) return;
-    if (previousMicRef.current === globalMicOn) return;
-    previousMicRef.current = globalMicOn;
-    setMicEnabled(globalMicOn);
-  }, [globalMicOn, setMicEnabled]);
+    if (previousMicRef.current === micOn) return;
+    previousMicRef.current = micOn;
+    setMicEnabled(micOn);
+  }, [micOn, setMicEnabled]);
 
   useEffect(() => {
     if (!didMountRef.current) return;
-    if (previousCamRef.current === globalCamOn) return;
-    previousCamRef.current = globalCamOn;
-    setCamEnabled(globalCamOn);
-  }, [globalCamOn, setCamEnabled]);
+    if (previousCamRef.current === camOn) return;
+    previousCamRef.current = camOn;
+    setCamEnabled(camOn);
+  }, [camOn, setCamEnabled]);
 
   useEffect(() => {
-    previousMicRef.current = globalMicOn;
-    previousCamRef.current = globalCamOn;
+    previousMicRef.current = micOn;
+    previousCamRef.current = camOn;
     didMountRef.current = true;
-  }, [globalCamOn, globalMicOn]);
-
-  useEffect(() => {
-    const videoElement = remoteVideoRef.current;
-    const audioElement = remoteAudioRef.current;
-    if (videoElement) videoElement.volume = 1;
-    if (audioElement) audioElement.volume = 1;
-  }, [remoteAudioRef, remoteVideoRef]);
+  }, [camOn, micOn]);
 
   useEffect(() => {
     onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });

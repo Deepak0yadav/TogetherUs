@@ -44,6 +44,7 @@ function GardenVideoCall({
     onStreamReady,
     onMicStateChange,
     onCamStateChange,
+    debugLabel: 'garden-call',
   });
 
   const didMountRef = useRef(false);
