@@ -97,11 +97,21 @@ router.get('/history', requireAuth, async (req, res) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ error: 'Not authenticated' });
 
-    const roomId = await getRoomIdForUser(userId);
+    // Accept ?roomId=... as query param, fallback to user's default room
+    let roomId = req.query.roomId;
+    if (roomId) {
+      // Security: Only allow access if user is a member of the room
+      const userRoomId = await getRoomIdForUser(userId);
+      if (String(roomId) !== String(userRoomId)) {
+        return res.status(403).json({ error: 'Forbidden: Not a member of this room' });
+      }
+    } else {
+      roomId = await getRoomIdForUser(userId);
+    }
     if (!roomId) return res.json([]);
 
-    const sinceTs = await getChatHistoryVisibleSince(roomId, userId);
-    const history = await loadRecentChatHistory(roomId, 50, { sinceTs });
+    // Always load the latest 50 messages for the room (ignore sinceTs for now)
+    const history = await loadRecentChatHistory(roomId, 50);
     return res.json(history);
   } catch (err) {
     console.error('[chat/history] error', err?.message);

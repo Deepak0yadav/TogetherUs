@@ -97,6 +97,11 @@ function getActiveUserIds(sockets = []) {
   );
 }
 
+function isRedisQuotaError(error) {
+  const msg = String(error?.message || '');
+  return /max requests limit exceeded/i.test(msg);
+}
+
 export function registerRoomHandlers(io, socket) {
   // Build a list of { userId, name } for every socket currently in a room.
   async function getRoomPresence(roomId) {
@@ -125,8 +130,19 @@ export function registerRoomHandlers(io, socket) {
     const roomId = socket.roomId;
     if (!roomId) return;
 
-    const redis = getRedis();
-    await redis.hdel(roomPositionsKey(roomId), socket.id);
+    let positions = {};
+    try {
+      const redis = getRedis();
+      await redis.hdel(roomPositionsKey(roomId), socket.id);
+      positions = (await redis.hgetall(roomPositionsKey(roomId))) || {};
+    } catch (error) {
+      console.warn('[room:leave] redis cleanup failed', {
+        socketId: socket.id,
+        userId: socket.user?.id,
+        roomId,
+        message: error?.message,
+      });
+    }
 
     socket.leave(roomId);
     socket.to(roomId).emit('avatar:left', {
@@ -134,7 +150,6 @@ export function registerRoomHandlers(io, socket) {
       userId: socket.user.id,
     });
 
-    const positions = (await redis.hgetall(roomPositionsKey(roomId))) || {};
     io.to(roomId).emit('room:positions', positions);
     await broadcastPresence(roomId);
     socket.roomId = null;
@@ -276,6 +291,25 @@ export function registerRoomHandlers(io, socket) {
 
       cb?.({ ok: true, positions });
     } catch (e) {
+      if (isRedisQuotaError(e)) {
+        try {
+          if (roomId && socket.roomId !== roomId) {
+            await socket.join(roomId);
+            socket.roomId = roomId;
+          }
+          await broadcastPresence(roomId);
+        } catch {
+          // best-effort fallback
+        }
+
+        console.warn('[room:join] degraded (redis quota exceeded)', {
+          socketId: socket.id,
+          userId: socket.user?.id,
+          roomId,
+        });
+        return cb?.({ ok: true, positions: {}, degraded: 'redis_quota_exceeded' });
+      }
+
       console.error('[room:join] error', { socketId: socket.id, roomId, message: e.message });
       cb?.({ error: e.message });
     }
@@ -301,12 +335,21 @@ export function registerRoomHandlers(io, socket) {
   socket.on('disconnect', async () => {
     if (!socket.roomId) return;
     const roomId = socket.roomId;
-    await leaveCurrentRoom();
-    console.log('[room:disconnect] removed position', {
-      socketId: socket.id,
-      userId: socket.user?.id,
-      roomId,
-    });
+    try {
+      await leaveCurrentRoom();
+      console.log('[room:disconnect] removed position', {
+        socketId: socket.id,
+        userId: socket.user?.id,
+        roomId,
+      });
+    } catch (error) {
+      console.error('[room:disconnect] cleanup failed', {
+        socketId: socket.id,
+        userId: socket.user?.id,
+        roomId,
+        message: error?.message,
+      });
+    }
   });
 
   socket.on('room:positions', async (_payload, cb) => {
@@ -325,6 +368,14 @@ export function registerRoomHandlers(io, socket) {
       });
       cb?.({ ok: true, positions: positions || {} });
     } catch (e) {
+      if (isRedisQuotaError(e)) {
+        console.warn('[room:positions] degraded (redis quota exceeded)', {
+          socketId: socket.id,
+          roomId: socket.roomId,
+        });
+        return cb?.({ ok: true, positions: {}, degraded: 'redis_quota_exceeded' });
+      }
+
       console.error('[room:positions] error', { socketId: socket.id, roomId: socket.roomId, message: e.message });
       cb?.({ error: e.message });
     }

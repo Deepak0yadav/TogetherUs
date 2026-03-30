@@ -302,6 +302,9 @@ class RoomScene extends Phaser.Scene {
     socket.on('avatar:left', this.onAvatarLeft);
     socket.on('room:positions', this.onRoomPositions);
 
+    let autoRejoinInFlight = false;
+    let nextAutoRejoinAt = 0;
+
     this.snapshotIntervalId = setInterval(() => {
       const now = Date.now();
       const hasFreshMoveStream = now - this.lastRemoteMoveAt < SNAPSHOT_SYNC_COOLDOWN_MS;
@@ -311,12 +314,29 @@ class RoomScene extends Phaser.Scene {
 
       socket.emit('room:positions', {}, (res) => {
         if (res?.error) {
+          const errorMessage = String(res.error || '');
           console.warn('[RoomScene] room:positions error', {
             roomId,
             socketId: socket.id,
-            error: res.error,
+            error: errorMessage,
           });
-          if (roomId) {
+
+          // Do not hammer room:join when Redis quota/rate is exhausted.
+          if (/max requests limit exceeded/i.test(errorMessage)) {
+            return;
+          }
+
+          const shouldAttemptRejoin =
+            roomId &&
+            !autoRejoinInFlight &&
+            Date.now() >= nextAutoRejoinAt;
+
+          if (shouldAttemptRejoin) {
+            autoRejoinInFlight = true;
+            nextAutoRejoinAt = Date.now() + 10000;
+            const rejoinTimeoutId = setTimeout(() => {
+              autoRejoinInFlight = false;
+            }, 5000);
             socket.emit('room:join', {
               roomId,
               initialPresence: {
@@ -337,6 +357,8 @@ class RoomScene extends Phaser.Scene {
               } else if (joinRes?.error) {
                 console.warn('[RoomScene] auto-rejoin failed', { roomId, socketId: socket.id, error: joinRes.error });
               }
+              clearTimeout(rejoinTimeoutId);
+              autoRejoinInFlight = false;
             });
           }
           return;

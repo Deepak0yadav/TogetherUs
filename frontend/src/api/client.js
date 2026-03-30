@@ -98,8 +98,11 @@ export async function sendChatMessage(payload) {
   return api.post('/chat/message', payload);
 }
 
-/** Load chat history via REST (persisted messages from DB). */
-export async function getChatHistory() {
+/** Load chat history via REST (persisted messages from DB). Accepts optional roomId. */
+export async function getChatHistory(roomId) {
+  if (roomId) {
+    return api.get(`/chat/history?roomId=${encodeURIComponent(roomId)}`);
+  }
   return api.get('/chat/history');
 }
 
