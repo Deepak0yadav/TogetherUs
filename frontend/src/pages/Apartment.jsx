@@ -6,6 +6,7 @@ import React, {
   lazy,
   Suspense,
 } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   getMyCouple,
   getMyRoom,
@@ -235,9 +236,12 @@ export default function Apartment() {
 
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+  const navigate = useNavigate();
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
+  const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
 
   useEffect(() => {
     socketRef.current = socket;
@@ -957,6 +961,7 @@ export default function Apartment() {
   function copyInvite() {
     if (!spaceCode) return;
     navigator.clipboard.writeText(spaceCode);
+    setCopiedMessage("Space Code copied!");
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -974,11 +979,18 @@ export default function Apartment() {
         return;
       }
       await navigator.clipboard.writeText(inviteLink);
+      setCopiedMessage("Invite link copied!");
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (error) {
       console.warn("[invite] share failed", error?.message || error);
     }
+  }
+
+  async function handleLogout() {
+    await handleLeaveRoom();
+    logout();
+    navigate("/login", { replace: true });
   }
 
   // ── Loading screen ─────────────────────────────────────────
@@ -1135,6 +1147,7 @@ export default function Apartment() {
         onShareInviteLink={shareInviteLink}
         onChangeSpace={handleSwitchSpaceFromHUD}
         onLeaveRoom={handleLeaveRoom}
+        onLogout={handleLogout}
         micOn={micOn}
         onToggleMic={toggleMic}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -1149,14 +1162,14 @@ export default function Apartment() {
       {/* Copy feedback toast */}
       {copied && (
         <div
-          className="bg-grass/20 border-4 border-ink text-grass font-pixel text-[10px] px-4 py-3 shadow-neo"
+          className="bg-action border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo"
           style={{
             position: 'fixed',
             top: 64,
             right: 20,
             zIndex: 200,
           }}>
-          ✓ Space Code copied!
+          ✓ {copiedMessage}
         </div>
       )}
 

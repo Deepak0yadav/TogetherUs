@@ -116,6 +116,7 @@ export default function GameHUD({
   onShareInviteLink,
   onChangeSpace,
   onLeaveRoom,
+  onLogout,
   micOn,
   onToggleMic,
   onOpenSettings,
@@ -195,6 +196,14 @@ export default function GameHUD({
             >
               <Copy size={12} /> Copy
             </PixelButton>
+            <PixelButton
+              onClick={onShareInviteLink}
+              id="share-invite-link-btn"
+              variant="primary"
+              className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm"
+            >
+              <Share2 size={12} /> Invite Link
+            </PixelButton>
             <div className="w-[2px] h-4 bg-ink mx-0.5" />
             <PixelButton
               onClick={() => setShowSwitchModal(true)}
@@ -266,30 +275,23 @@ export default function GameHUD({
             <Settings size={13} />
           </button>
 
-          <button
+          <PixelButton
             onClick={onLeaveRoom}
             title="Leave room"
-            style={{
-              background: "rgba(239,68,68,0.12)",
-              border: "1px solid rgba(239,68,68,0.25)",
-              borderRadius: 8,
-              color: "#f87171",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 32,
-              height: 32,
-              cursor: "pointer",
-              transition: "background 0.2s",
-            }}
-            onMouseEnter={(e) =>
-              (e.currentTarget.style.background = "rgba(239,68,68,0.3)")
-            }
-            onMouseLeave={(e) =>
-              (e.currentTarget.style.background = "rgba(239,68,68,0.12)")
-            }>
-            <LogOut size={15} />
-          </button>
+            variant="danger"
+            className="!px-0 !py-0 w-7 h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0"
+          >
+            <X size={17} strokeWidth={3} className="text-cloud" />
+          </PixelButton>
+
+          <PixelButton
+            onClick={onLogout}
+            title="Logout"
+            variant="secondary"
+            className="!px-0 !py-0 w-7 h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0"
+          >
+            <LogOut size={17} strokeWidth={3} className="text-ink" />
+          </PixelButton>
         </div>
         </div>
       )}
