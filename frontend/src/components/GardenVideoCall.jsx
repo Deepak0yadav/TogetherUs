@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Video, VideoOff, X, Maximize2, Minimize2, PhoneOff } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, MessageSquare, X, Maximize2, Minimize2, PhoneOff } from 'lucide-react';
 import useWebRTC, { GARDEN_EVENTS } from '../hooks/useWebRTC';
 
 function GardenVideoCall({
@@ -12,6 +12,8 @@ function GardenVideoCall({
   micOn: globalMicOn = true,
   camOn: globalCamOn = true,
   onControlsReady,
+  chatOpen = false,
+  onToggleChat,
   myName = 'You',
   partnerName = 'Partner',
 }) {
@@ -213,7 +215,18 @@ function GardenVideoCall({
         <div style={styles.ambientOrbLeft} />
         <div style={styles.ambientOrbRight} />
         <div style={styles.grainLayer} />
-        <div style={{...styles.panel, ...(partnerFocusMode ? styles.panelFullscreen : {})}} role="dialog" aria-label="Video call" aria-modal="true">
+        <div
+          style={{
+            ...styles.panel,
+            ...(chatOpen ? styles.panelWithChat : {}),
+            ...(partnerFocusMode
+              ? (chatOpen ? styles.panelFullscreenWithChat : styles.panelFullscreen)
+              : {}),
+          }}
+          role="dialog"
+          aria-label="Video call"
+          aria-modal="true"
+        >
         <div style={{...styles.header, ...(partnerFocusMode ? {display: 'none'} : {})}}>
           <div style={styles.headerContent}>
             <div style={styles.eyebrow}>Garden area</div>
@@ -354,6 +367,15 @@ function GardenVideoCall({
               keyboardHint="Ctrl+C"
             >
               {camOn ? <Video size={22} /> : <VideoOff size={22} />}
+            </ActionButton>
+            <ActionButton
+              active={chatOpen}
+              onClick={onToggleChat}
+              title={chatOpen ? 'Close chat' : 'Open chat'}
+              size='large'
+              aria-label={chatOpen ? 'Close chat panel' : 'Open chat panel'}
+            >
+              <MessageSquare size={22} />
             </ActionButton>
             <ActionButton 
               danger 
@@ -582,6 +604,10 @@ const styles = {
     animation: 'gardenCallPanelIn 320ms cubic-bezier(0.22, 1, 0.36, 1)',
     transition: 'box-shadow 300ms ease-out',
   },
+  panelWithChat: {
+    width: 'min(560px, calc(100vw - 430px))',
+    marginRight: 380,
+  },
   panelFullscreen: {
     width: 'min(1120px, 94vw)',
     height: 'min(88vh, 860px)',
@@ -594,6 +620,20 @@ const styles = {
     zIndex: 9999,
     background: '#FFFFFF',
     backdropFilter: 'none',
+  },
+  panelFullscreenWithChat: {
+    width: 'min(960px, calc(100vw - 430px))',
+    height: 'min(88vh, 860px)',
+    maxHeight: '88vh',
+    overflow: 'hidden',
+    borderRadius: 2,
+    border: '4px solid #000',
+    boxShadow: '8px 8px 0px 0px #000',
+    padding: '16px',
+    zIndex: 9999,
+    background: '#FFFFFF',
+    backdropFilter: 'none',
+    marginRight: 380,
   },
   header: {
     display: 'flex',
