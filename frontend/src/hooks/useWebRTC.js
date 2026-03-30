@@ -420,7 +420,23 @@ export default function useWebRTC({
 
       isSettingRemoteAnswerPendingRef.current = description?.type === 'answer';
       try {
-        await pc.setRemoteDescription(new RTCSessionDescription(description));
+        const rtcDescription = new RTCSessionDescription(description);
+
+        // Perfect negotiation: when both peers offer at once, the polite peer
+        // rolls back its local offer before accepting the remote one.
+        if (rtcDescription.type === 'offer' && offerCollision) {
+          debugLog('info', 'rolling back local offer to resolve collision', {
+            signalingState: pc.signalingState,
+            fromSocketId: fromSocketId || null,
+          });
+          await Promise.all([
+            pc.setLocalDescription({ type: 'rollback' }),
+            pc.setRemoteDescription(rtcDescription),
+          ]);
+        } else {
+          await pc.setRemoteDescription(rtcDescription);
+        }
+
         debugLog('info', 'accepted remote session description', {
           type: description?.type || 'unknown',
           signalingState: pc.signalingState,
