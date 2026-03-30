@@ -223,6 +223,8 @@ export default function Apartment() {
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
   const dismissedZoneFeatureRef = useRef(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [leaveRoomNotice, setLeaveRoomNotice] = useState(null);
+  const previousLivePartnerRef = useRef(null);
 
   // UI state from context (prevents Game re-renders when UI toggles)
   const {
@@ -772,6 +774,36 @@ export default function Apartment() {
   const hudPartnerOnline = Boolean(liveRoomPartner);
 
   useEffect(() => {
+    const previousLivePartner = previousLivePartnerRef.current;
+
+    if (
+      previousLivePartner &&
+      !liveRoomPartner &&
+      socketConnected &&
+      room?.id
+    ) {
+      const partnerName = previousLivePartner.name || "Your partner";
+      const noticeId = `${Date.now()}-${partnerName}`;
+      setLeaveRoomNotice({
+        id: noticeId,
+        message: `${partnerName} left the room.`,
+      });
+
+      const timeoutId = setTimeout(() => {
+        setLeaveRoomNotice((current) =>
+          current?.id === noticeId ? null : current,
+        );
+      }, 4000);
+
+      previousLivePartnerRef.current = liveRoomPartner;
+      return () => clearTimeout(timeoutId);
+    }
+
+    previousLivePartnerRef.current = liveRoomPartner;
+    return undefined;
+  }, [liveRoomPartner, room?.id, socketConnected]);
+
+  useEffect(() => {
     if (!socket?.on || !room?.id) return;
     const handleGameSelect = (data) => {
       if (!data?.gameSlug) return;
@@ -1192,6 +1224,21 @@ export default function Apartment() {
             zIndex: 12050,
           }}>
           ✓ {copiedMessage}
+        </div>
+      )}
+
+      {leaveRoomNotice && (
+        <div
+          className="bg-alert border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo"
+          style={{
+            position: "fixed",
+            top: 56,
+            right: 20,
+            zIndex: 4000,
+            maxWidth: 260,
+          }}
+        >
+          {leaveRoomNotice.message}
         </div>
       )}
 
