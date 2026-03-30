@@ -11,63 +11,59 @@ export default function CharacterSelect({ onSelect }) {
   }
 
   return (
-    <div className="relative min-h-[100dvh] overflow-y-auto overflow-x-hidden md:h-screen md:overflow-hidden bg-sky font-pixel text-ink flex flex-col items-center select-none">
+    <div className="relative min-h-[100dvh] overflow-y-auto overflow-x-hidden md:h-screen md:overflow-hidden font-pixel text-ink flex flex-col items-center select-none"
+         style={{
+           backgroundImage: 'url(/daytime-pedestal.jpeg)',
+           backgroundSize: 'cover',
+           backgroundPosition: 'center center',
+           backgroundRepeat: 'no-repeat',
+           backgroundColor: '#4CA8FF',
+         }}>
+
+      {/* Floating animation keyframes */}
+      <style>{`
+        @keyframes char-float {
+          0%, 100% { transform: translateX(-50%) translateY(0px); }
+          50% { transform: translateX(-50%) translateY(-8px); }
+        }
+      `}</style>
       
-      {/* ── Pixel Dot Background ── */}
+      {/* ── Character Centered on Pedestal ── */}
       <div 
-        className="absolute inset-0 z-0 opacity-20 pointer-events-none"
+        className="absolute z-20 pointer-events-none w-[180px] md:w-[240px]"
         style={{
-          backgroundImage: 'radial-gradient(rgba(0,0,0,0.4) 1px, transparent 1px)',
-          backgroundSize: '32px 32px',
+          top: '29%',
+          left: '50.5%',
+          animation: 'char-float 4s ease-in-out infinite',
         }}
-      />
-
-      {/* ── Island Background (Full screen fit, maintain aspect ratio) ── */}
-      <motion.div 
-        className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none"
-        animate={{ y: [0, -15, 0] }}
-        transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
       >
-        <div className="relative w-full aspect-[4/5] md:aspect-auto md:h-full max-w-[1000px] flex items-center justify-center mt-[-15vh] md:mt-0">
-          <img 
-            src="/final_island.png" 
-            alt="Floating Island"
-            className="w-full h-full object-cover object-bottom md:object-cover pixelated drop-shadow-[0_20px_40px_rgba(0,0,0,0.5)]" 
-            style={{ opacity: 0.85 }}
-          />
-
-          {/* ── Single Character Anchored to the Island ── */}
-          <div className="absolute bottom-[20%] md:bottom-[18%] left-1/2 -translate-x-1/2 z-20 pointer-events-none">
-            <div className="flex flex-col items-center">
-              <div className="relative flex justify-center items-end h-[80px] md:h-[120px]">
-                <AnimatePresence mode="popLayout">
-                  <motion.img 
-                    key={gender}
-                    src={gender === 'male' ? '/boy_character.png' : '/girl_character.png'}
-                    alt={name || 'Adventurer'}
-                    initial={{ scale: 0.5, opacity: 0, y: -20 }}
-                    animate={{ scale: 1, opacity: 1, y: [0, -8, 0] }}
-                    exit={{ scale: 0.5, opacity: 0, y: 20 }}
-                    transition={{
-                      y: { duration: 3, repeat: Infinity, ease: 'easeInOut' },
-                      scale: { type: 'spring', stiffness: 300, damping: 20 },
-                      opacity: { duration: 0.2 },
-                    }}
-                    style={{
-                      filter: `drop-shadow(0 0 20px ${gender === 'male' ? 'rgba(59,130,246,0.8)' : 'rgba(236,72,153,0.8)'})`
-                    }}
-                    className="w-auto h-full pixelated origin-bottom scale-110"
-                  />
-                </AnimatePresence>
-              </div>
-              {/* Name tag — pixel RPG style */}
-              <div className="mt-4 px-3 py-1 bg-ink text-sunny border-2 border-cloud font-pixel text-[8px] md:text-[10px] whitespace-nowrap uppercase shadow-neo-sm">
-                {name.trim() || 'ADVENTURER'}
-              </div>
-            </div>
+        <div className="flex flex-col items-center">
+          <div className="relative flex justify-center items-end h-[128px] md:h-[192px]">
+            <AnimatePresence mode="popLayout">
+              <motion.img 
+                key={gender}
+                src={gender === 'male' ? '/boy_character.png' : '/girl_character.png'}
+                alt={name || 'Adventurer'}
+                initial={{ scale: 0.5, opacity: 0, y: -20 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={{ scale: 0.5, opacity: 0, y: 20 }}
+                transition={{
+                  scale: { type: 'spring', stiffness: 300, damping: 20 },
+                  opacity: { duration: 0.2 },
+                }}
+                style={{
+                  filter: `drop-shadow(0 0 25px ${gender === 'male' ? 'rgba(59,130,246,0.6)' : 'rgba(236,72,153,0.6)'})`
+                }}
+                className="w-auto h-full pixelated origin-bottom"
+              />
+            </AnimatePresence>
+          </div>
+          {/* Name tag — pixel RPG style */}
+          <div className="mt-4 px-3 py-1 bg-ink text-sunny border-2 border-cloud font-pixel text-[8px] md:text-[10px] whitespace-nowrap uppercase shadow-neo-sm">
+            {name.trim() || 'ADVENTURER'}
           </div>
         </div>
-      </motion.div>
+      </div>
 
       {/* ── Foreground UI Layer ── */}
       <div className="relative z-30 w-full h-full max-w-4xl mx-auto flex flex-col px-4 md:px-8 py-6 pointer-events-none">
@@ -82,7 +78,7 @@ export default function CharacterSelect({ onSelect }) {
         </div>
 
         {/* MIDDLE SECTION: Left Panel */}
-        <div className="flex-1 w-full flex flex-col justify-end md:justify-start items-center md:items-start mt-2 md:mt-8 pointer-events-auto">
+        <div className="flex-1 w-full flex flex-col justify-end md:justify-start items-center md:items-start mt-2 md:mt-8 pointer-events-auto md:-ml-24 lg:-ml-32">
           
           {/* LEFT PANEL: UI Card */}
           <PixelPanel className="w-full max-w-sm md:max-w-none md:w-[260px] p-5 md:p-6 mb-6 md:mb-0">
