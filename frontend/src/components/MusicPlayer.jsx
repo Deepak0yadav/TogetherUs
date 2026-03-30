@@ -150,6 +150,22 @@ export default function MusicPlayer({ socket, onClose }) {
     return () => clearInterval(id);
   }, [playerReady]);
 
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("together:music-media-state", {
+        detail: { playing: Boolean(isPlaying && videoId) },
+      }),
+    );
+
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent("together:music-media-state", {
+          detail: { playing: false },
+        }),
+      );
+    };
+  }, [isPlaying, videoId]);
+
   // ── Remote socket events ──────────────────────────────────────────────────
   useEffect(() => {
     if (!remoteEvent) return;

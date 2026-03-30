@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Mic, MicOff, Video, VideoOff, Minus, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import useWebRTC, { PIP_EVENTS } from '../hooks/useWebRTC';
 
 // Top: 56px = below the HUD top bar (48px) + 8px gap
 const TOP = 56;
+const PIP_Z_INDEX = 1200;
 
 function createCameraRequestId() {
   return `camreq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -119,14 +121,34 @@ export default function PipVideoCall({
   const [cameraRequestPending, setCameraRequestPending] = useState(null);
   const [incomingCameraRequest, setIncomingCameraRequest] = useState(null);
   const [cameraRequestFeedback, setCameraRequestFeedback] = useState(null);
+  const [mediaPlaybackNotice, setMediaPlaybackNotice] = useState(null);
+  const [portalTarget, setPortalTarget] = useState(() => {
+    if (typeof document === 'undefined') return null;
+    return document.body;
+  });
   const didMountRef = useRef(false);
   const micRestoreAfterMediaRef = useRef(null);
+  const prevMediaPlayingRef = useRef(mediaPlaying);
   const camOnRef = useRef(camOn);
   const roomIdRef = useRef(String(roomId || ''));
 
   useEffect(() => {
     camOnRef.current = camOn;
   }, [camOn]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+
+    const updatePortalTarget = () => {
+      setPortalTarget(document.fullscreenElement || document.body);
+    };
+
+    updatePortalTarget();
+    document.addEventListener('fullscreenchange', updatePortalTarget);
+    return () => {
+      document.removeEventListener('fullscreenchange', updatePortalTarget);
+    };
+  }, []);
 
   useEffect(() => {
     roomIdRef.current = String(roomId || '');
@@ -293,6 +315,38 @@ export default function PipVideoCall({
   }, [mediaPlaying, remoteVideoRef]);
 
   useEffect(() => {
+    if (!didMountRef.current) {
+      prevMediaPlayingRef.current = mediaPlaying;
+      return;
+    }
+
+    const wasPlaying = prevMediaPlayingRef.current;
+    if (wasPlaying === mediaPlaying) return;
+    prevMediaPlayingRef.current = mediaPlaying;
+
+    if (mediaPlaying) {
+      setMediaPlaybackNotice({
+        tone: 'warn',
+        message: 'Media is playing. Mic muted automatically.',
+      });
+      return;
+    }
+
+    setMediaPlaybackNotice({
+      tone: 'info',
+      message: 'Media paused. You can unmute your mic.',
+    });
+  }, [mediaPlaying]);
+
+  useEffect(() => {
+    if (!mediaPlaybackNotice) return undefined;
+    const timer = window.setTimeout(() => {
+      setMediaPlaybackNotice(null);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [mediaPlaybackNotice]);
+
+  useEffect(() => {
     if (!cameraRequestFeedback) return undefined;
 
     const timer = window.setTimeout(() => {
@@ -433,6 +487,22 @@ export default function PipVideoCall({
     </div>
   ) : null;
 
+    const mediaBanner = mediaPlaybackNotice ? (
+      <div
+        style={{
+          ...styles.mediaBanner,
+          background:
+            mediaPlaybackNotice.tone === 'warn' ? '#FFD12B' : '#DBEAFE',
+          color:
+            mediaPlaybackNotice.tone === 'warn'
+              ? '#111827'
+              : '#1e3a8a',
+        }}
+      >
+        {mediaPlaybackNotice.message}
+      </div>
+    ) : null;
+
   function handleClose() {
     setCameraRequestPending(null);
     setIncomingCameraRequest(null);
@@ -515,7 +585,7 @@ export default function PipVideoCall({
   const boxBase = {
     position: 'fixed',
     top: TOP,
-    zIndex: 620,
+    zIndex: PIP_Z_INDEX,
     width: boxWidth,
     borderRadius: 2,
     overflow: 'hidden',
@@ -535,9 +605,77 @@ export default function PipVideoCall({
     flexShrink: 0,
   };
 
-  return (
+  const pipContent = minimized ? (
     <>
       {requestBanner}
+      {mediaBanner}
+      <div
+        onClick={() => setMinimized(false)}
+        title="Expand video"
+        style={{
+          position: 'fixed',
+          top: TOP,
+          left: 16,
+          zIndex: PIP_Z_INDEX,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          background: 'rgba(10,10,22,0.92)',
+          border: '1px solid rgba(74,222,128,0.4)',
+          borderRadius: 20,
+          padding: '5px 12px',
+          cursor: 'pointer',
+          backdropFilter: 'blur(12px)',
+          boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
+        }}
+      >
+        <span style={{ fontSize: 11, fontWeight: 700, color: '#e8e8f0' }}>
+          {camOn ? 'CAM' : 'OFF'}
+        </span>
+        <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>
+          {myName}
+        </span>
+      </div>
+
+      <div
+        onClick={() => setMinimized(false)}
+        title="Expand video"
+        style={{
+          position: 'fixed',
+          top: TOP,
+          right: 16,
+          zIndex: PIP_Z_INDEX,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          background: 'rgba(10,10,22,0.92)',
+          border: `1px solid ${connected ? 'rgba(139,92,246,0.5)' : 'rgba(251,191,36,0.4)'}`,
+          borderRadius: 20,
+          padding: '5px 12px',
+          cursor: 'pointer',
+          backdropFilter: 'blur(12px)',
+          boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
+        }}
+      >
+        <span
+          style={{
+            width: 7,
+            height: 7,
+            borderRadius: '50%',
+            flexShrink: 0,
+            background: connected ? '#4ade80' : '#fbbf24',
+            boxShadow: `0 0 5px ${connected ? '#4ade80' : '#fbbf24'}`,
+          }}
+        />
+        <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>
+          {partnerName}
+        </span>
+      </div>
+    </>
+  ) : (
+    <>
+      {requestBanner}
+      {mediaBanner}
       <div
         style={{
           ...boxBase,
@@ -786,6 +924,9 @@ export default function PipVideoCall({
       </div>
     </>
   );
+
+  if (!portalTarget) return null;
+  return createPortal(pipContent, portalTarget);
 }
 
 const styles = {
@@ -808,7 +949,7 @@ const styles = {
     top: TOP + 8,
     left: '50%',
     transform: 'translateX(-50%)',
-    zIndex: 640,
+    zIndex: PIP_Z_INDEX + 20,
     width: 'min(320px, calc(100vw - 32px))',
     padding: '12px 14px',
     borderRadius: 14,
@@ -816,6 +957,27 @@ const styles = {
     background: 'rgba(10,10,22,0.95)',
     boxShadow: '0 12px 28px rgba(0,0,0,0.45)',
     backdropFilter: 'blur(14px)',
+  },
+  mediaBanner: {
+    position: 'fixed',
+    top: TOP + 62,
+    left: '50%',
+    transform: 'translateX(-50%)',
+    zIndex: PIP_Z_INDEX + 10,
+    width: 'min(520px, calc(100vw - 24px))',
+    padding: '8px 10px',
+    borderRadius: 0,
+    border: '3px solid #000',
+    boxShadow: '4px 4px 0 rgba(0,0,0,0.9)',
+    fontFamily: "'Press Start 2P', monospace",
+    fontSize: 7,
+    fontWeight: 700,
+    lineHeight: 1.2,
+    letterSpacing: 0,
+    textAlign: 'center',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   },
   requestTitle: {
     color: '#f8fafc',

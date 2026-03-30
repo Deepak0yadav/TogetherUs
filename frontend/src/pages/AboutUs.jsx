@@ -3,11 +3,10 @@ import { FaGithub, FaInstagram, FaLinkedinIn } from "react-icons/fa";
 
 const contributors = [
   {
-    name: "Abhishek Chahar",
-    github: "https://github.com/Abhichahar123",
-    linkedin:
-      "https://www.linkedin.com/in/abhishek-chahar-366ab2287?utm_source=share_via&utm_content=profile&utm_medium=member_android",
-    instagram: "https://www.instagram.com/abhi_chahar05/",
+    name: "Shanidhya Kumar",
+    github: "https://github.com/Shanidhya01",
+    linkedin: "https://www.linkedin.com/in/shanidhya-kumar/",
+    instagram: "https://www.instagram.com/kshanidhya",
   },
   {
     name: "Deepak Yadav",
@@ -24,17 +23,18 @@ const contributors = [
       "https://www.instagram.com/shobhit__aryan?igsh=a253aHJ3ZHR4ZW5h&utm_source=qr",
   },
   {
-    name: "Shanidhya Kumar",
-    github: "https://github.com/Shanidhya01",
-    linkedin: "https://www.linkedin.com/in/shanidhya-kumar/",
-    instagram: "https://www.instagram.com/kshanidhya",
-  },
-  {
     name: "Kumar Yash Raj",
     github: "https://github.com/KrYash1511",
     linkedin: "https://www.linkedin.com/in/kumar-yash-raj-749a4528b/",
     instagram:
       "https://www.instagram.com/yshh_yrr?igsh=MXYxNjd2ZG12MXd1dA==",
+  },
+  {
+    name: "Abhishek Chahar",
+    github: "https://github.com/Abhichahar123",
+    linkedin:
+      "https://www.linkedin.com/in/abhishek-chahar-366ab2287?utm_source=share_via&utm_content=profile&utm_medium=member_android",
+    instagram: "https://www.instagram.com/abhi_chahar05/",
   },
   {
     name: "Mayur Pawar",
