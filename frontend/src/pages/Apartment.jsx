@@ -169,10 +169,7 @@ class OverlayErrorBoundary extends React.Component {
   }
   componentDidUpdate(prevProps) {
     // Auto-recover when the active overlay changes so a past crash doesn't poison future overlays.
-    if (
-      this.state.hasError &&
-      prevProps.resetKey !== this.props.resetKey
-    ) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
       this.setState({ hasError: false });
     }
   }
@@ -190,7 +187,9 @@ class OverlayErrorBoundary extends React.Component {
             right: 20,
             zIndex: 500,
           }}>
-          <span className="font-pixel text-[10px] text-alert">Overlay crashed.</span>{" "}
+          <span className="font-pixel text-[10px] text-alert">
+            Overlay crashed.
+          </span>{" "}
           <button
             onClick={() => {
               this.setState({ hasError: false });
@@ -303,12 +302,12 @@ export default function Apartment() {
     isArcadeOpen ||
     Boolean(
       activeFeature?.feature === "watch" ||
-        activeFeature?.feature === "music" ||
-        activeFeature?.feature === "focus" ||
-        activeFeature?.feature === "study" ||
-        activeFeature?.feature === "video" ||
-        activeFeature?.feature === "garden-call" ||
-        activeFeature?.feature === "games"
+      activeFeature?.feature === "music" ||
+      activeFeature?.feature === "focus" ||
+      activeFeature?.feature === "study" ||
+      activeFeature?.feature === "video" ||
+      activeFeature?.feature === "garden-call" ||
+      activeFeature?.feature === "games",
     );
 
   useEffect(() => {
@@ -882,15 +881,15 @@ export default function Apartment() {
     roomPresence.find((u) => String(u.userId) !== localUserId) || null;
   const hudPartner = liveRoomPartner
     ? { id: liveRoomPartner.userId, name: liveRoomPartner.name }
-    : partner;
+    : null;
   const hudPartnerOnline = Boolean(liveRoomPartner);
   const isWatchOverlayOpen = activeFeature?.feature === "watch";
   const isMusicOverlayOpen =
     activeFeature?.feature === "music" || Boolean(musicOpen);
   const mediaPlayingInPip = Boolean(
     (isWatchOverlayOpen && watchMediaPlaying) ||
-      (isMusicOverlayOpen && musicMediaPlaying) ||
-      isArcadeOpen,
+    (isMusicOverlayOpen && musicMediaPlaying) ||
+    isArcadeOpen,
   );
 
   useEffect(() => {
@@ -930,22 +929,12 @@ export default function Apartment() {
     const previousPartnerId = String(previousLivePartner?.userId ?? "");
     const currentPartnerId = String(liveRoomPartner?.userId ?? "");
 
-    if (
-      !previousPartnerId &&
-      currentPartnerId &&
-      socketConnected &&
-      room?.id
-    ) {
+    if (!previousPartnerId && currentPartnerId && socketConnected && room?.id) {
       const partnerName = liveRoomPartner.name || "Your partner";
       showRoomPresenceNotice(`${partnerName} joined the room.`, "joined");
     }
 
-    if (
-      previousPartnerId &&
-      !currentPartnerId &&
-      socketConnected &&
-      room?.id
-    ) {
+    if (previousPartnerId && !currentPartnerId && socketConnected && room?.id) {
       const partnerName = previousLivePartner.name || "Your partner";
       showRoomPresenceNotice(`${partnerName} left the room.`, "left");
     }
@@ -1253,7 +1242,10 @@ export default function Apartment() {
   if (loading) {
     return (
       <div className="w-screen h-screen bg-sky flex flex-col items-center justify-center gap-5">
-        <div className="w-8 h-8 border-4 border-ink/20 border-t-ink" style={{ animation: 'spin 0.9s linear infinite' }} />
+        <div
+          className="w-8 h-8 border-4 border-ink/20 border-t-ink"
+          style={{ animation: "spin 0.9s linear infinite" }}
+        />
         <span className="font-pixel text-[8px] text-ink/40 tracking-widest">
           Loading space…
         </span>
@@ -1273,8 +1265,7 @@ export default function Apartment() {
           initial={{ opacity: 0, y: 40 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
-          className="w-full max-w-lg z-10"
-        >
+          className="w-full max-w-lg z-10">
           <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center">
             <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
             <h2 className="font-pixel text-base text-ink mb-4 leading-relaxed my-3">
@@ -1296,9 +1287,8 @@ export default function Apartment() {
                 disabled={creating || joining}
                 id="create-couple-btn"
                 variant="action"
-                className="w-full py-4 text-[10px]"
-              >
-                {creating ? '✨ CREATING…' : '✨ CREATE NEW SPACE'}
+                className="w-full py-4 text-[10px]">
+                {creating ? "✨ CREATING…" : "✨ CREATE NEW SPACE"}
               </PixelButton>
 
               <PixelDivider label="OR" />
@@ -1315,9 +1305,8 @@ export default function Apartment() {
                   onClick={handleJoinSpace}
                   disabled={joining || creating || !joinCodeInput.trim()}
                   variant="primary"
-                  className="w-full sm:w-auto px-6 text-[10px]"
-                >
-                  {joining ? 'JOINING…' : 'JOIN'}
+                  className="w-full sm:w-auto px-6 text-[10px]">
+                  {joining ? "JOINING…" : "JOIN"}
                 </PixelButton>
               </div>
             </div>
@@ -1354,8 +1343,7 @@ export default function Apartment() {
     <div
       className={`w-screen h-screen relative overflow-hidden ${
         isFullscreenActive ? "bg-ink" : "bg-[#5cb8ff]"
-      }`}
-    >
+      }`}>
       {/* Gather-style HUD (top bar + bottom toolbar) */}
       <GameHUD
         character={character}
@@ -1375,10 +1363,7 @@ export default function Apartment() {
         onToggleChat={toggleChat}
         unreadCount={unreadCount}
         hideBottomToolbar={activeFeature?.feature === "garden-call"}
-        hideBottomStrip={
-          activeFeature?.feature === "games" ||
-          isArcadeOpen
-        }
+        hideBottomStrip={activeFeature?.feature === "games" || isArcadeOpen}
       />
 
       {/* Copy feedback toast */}
@@ -1386,7 +1371,7 @@ export default function Apartment() {
         <div
           className="bg-action border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo"
           style={{
-            position: 'fixed',
+            position: "fixed",
             top: 64,
             right: 20,
             zIndex: 12050,
@@ -1406,8 +1391,7 @@ export default function Apartment() {
             right: 20,
             zIndex: 4000,
             maxWidth: 260,
-          }}
-        >
+          }}>
           {roomPresenceNotice.message}
         </div>
       )}
@@ -1436,8 +1420,12 @@ export default function Apartment() {
         )}
       </div>
 
-      <OverlayErrorBoundary onClose={closeOverlay} resetKey={overlayResetKey}>
-        <Suspense key={overlayResetKey} fallback={null}>
+      <OverlayErrorBoundary
+        onClose={closeOverlay}
+        resetKey={overlayResetKey}>
+        <Suspense
+          key={overlayResetKey}
+          fallback={null}>
           {activeFeature?.feature === "watch" && !isDismissedActiveZone && (
             <WatchMode
               socket={socket}
@@ -1466,7 +1454,11 @@ export default function Apartment() {
             !isDismissedActiveZone && (
               <div
                 className="fixed inset-0 z-[510] flex items-center justify-center"
-                style={{ top: isFullscreenActive ? 0 : 48, background: 'rgba(0,0,0,0.74)', backdropFilter: 'blur(6px)' }}
+                style={{
+                  top: isFullscreenActive ? 0 : 48,
+                  background: "rgba(0,0,0,0.74)",
+                  backdropFilter: "blur(6px)",
+                }}
                 onClick={(e) =>
                   e.target === e.currentTarget && closeStudyRoom()
                 }>
