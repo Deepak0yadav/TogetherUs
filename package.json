@@ -22,9 +22,10 @@
     "concurrently": "^8.2.2"
   },
   "dependencies": {
-    "@excalidraw/excalidraw": "^0.18.0",
+    "@excalidraw/excalidraw": "^0.17.6",
     "@google/generative-ai": "^0.24.1",
     "dotenv": "^17.3.1",
-    "firebase": "^12.10.0"
+    "firebase": "^12.10.0",
+    "firebase-admin": "13.7.0"
   }
 }
