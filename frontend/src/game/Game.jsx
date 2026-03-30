@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useCallback } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Phaser from "phaser";
 import RoomScene from "./scenes/RoomScene";
 import { useAuthStore } from "../store/authStore";
@@ -12,7 +12,7 @@ const config = {
   parent: "phaser-container",
   pixelArt: true,
   roundPixels: true,
-  backgroundColor: "#8ED9C5",
+  backgroundColor: "#5cb8ff",
   render: {
     antialias: false,
     antialiasGL: false,
@@ -42,10 +42,12 @@ function GameComponent({
   const containerRef = useRef(null);
   const wheelCleanupRef = useRef(null);
   const pendingPositionsRef = useRef(null);
+  const [sceneReady, setSceneReady] = useState(false);
   const user = useAuthStore((s) => s.user);
 
   useEffect(() => {
     if (!containerRef.current || !roomId || !user?.id) return;
+    setSceneReady(false);
     console.log("[Game] boot", {
       roomId,
       userId: user.id,
@@ -64,6 +66,7 @@ function GameComponent({
             myUserName: user.name || user.email || "You",
             positions: {},
             character: character || { gender: "male", palette: "amber" },
+            onSceneReady: () => setSceneReady(true),
             onFeatureZoneChange:
               typeof onFeatureZoneChange === "function"
                 ? onFeatureZoneChange
@@ -290,18 +293,35 @@ function GameComponent({
   }, [roomId, user?.id, socket, character, onFeatureZoneChange]);
 
   return (
-    <div
-      id="phaser-container"
-      ref={containerRef}
-      className="pixelated game-animated-bg"
-      style={{
-        width: "100%",
-        height: "100%",
-        minHeight: 300,
-        position: "absolute",
-        inset: 0,
-      }}
-    />
+    <>
+      <div
+        id="phaser-container"
+        ref={containerRef}
+        className="pixelated game-animated-bg"
+        style={{
+          width: "100%",
+          height: "100%",
+          minHeight: 300,
+          position: "absolute",
+          inset: 0,
+        }}
+      />
+      {!sceneReady && (
+        <div
+          className="absolute inset-0 z-20 flex items-center justify-center bg-[#5cb8ff]"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle, rgba(255, 255, 255, 0.28) 1px, transparent 1px), radial-gradient(circle, rgba(255, 255, 255, 0.16) 1px, transparent 1px)",
+            backgroundSize: "16px 16px",
+            backgroundPosition: "0 0, 8px 8px",
+          }}
+        >
+          <div className="font-pixel text-[10px] md:text-xs uppercase text-ink bg-cloud border-4 border-ink px-4 py-3 shadow-neo-sm">
+            Loading map...
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
