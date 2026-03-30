@@ -37,6 +37,7 @@ class RoomScene extends Phaser.Scene {
     this.lastRemoteMoveAt = 0;
     this.lastLocalStorageSaveAt = 0;
     this.lastPresenceEmitAt = 0;
+    this.controlsLocked = false;
   }
 
   /**
@@ -144,6 +145,9 @@ class RoomScene extends Phaser.Scene {
       if (!data.character) {
         data.character = this.game?.registry?.get('character') || { gender: 'male', palette: 'amber' };
       }
+      this.controlsLocked = Boolean(
+        data.controlsLocked ?? this.game?.registry?.get('controlsLocked')
+      );
       console.log('[RoomScene] create', {
         roomId: data.roomId,
         myUserId: data.myUserId,
@@ -219,6 +223,8 @@ class RoomScene extends Phaser.Scene {
       this.cameras.main.roundPixels = true;
       this.setupCameraZoom();
       this.setupCameraDrag();
+
+      this.events.on('controls:lock-changed', this.handleControlsLockChanged, this);
     } catch (err) {
       console.error('[RoomScene] create error:', err);
       this.tileSize = TILE_SIZE;
@@ -373,6 +379,13 @@ class RoomScene extends Phaser.Scene {
     this.lastDragPosition = null;
     this.dragStartPosition = null;
     this.dragPointerId = null;
+  }
+
+  handleControlsLockChanged(isLocked = false) {
+    this.controlsLocked = Boolean(isLocked);
+    if (this.movementController && this.avatarDirection) {
+      this.updatePlayerVisual(this.avatarDirection, false);
+    }
   }
 
   startCameraFollow() {
@@ -936,6 +949,10 @@ class RoomScene extends Phaser.Scene {
     }
     setPlayerDepth(this.myAvatar);
     this.emitMovementState(time);
+  }
+
+  shutdown() {
+    this.events.off('controls:lock-changed', this.handleControlsLockChanged, this);
   }
 
   updateRemoteAvatarVisual(avatar, direction, emote, isWalking) {

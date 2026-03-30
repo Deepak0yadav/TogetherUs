@@ -1,8 +1,4 @@
-import pkg from 'jsonwebtoken';
-const { verify } = pkg;
-import { findUserById } from './service.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'togetheros-secret';
+import { authenticateTokenValue } from './auth-middleware.js';
 
 export async function socketAuth(socket, next) {
   const token = socket.handshake.auth?.token || socket.handshake.query?.token;
@@ -15,11 +11,9 @@ export async function socketAuth(socket, next) {
     return next(new Error('Authentication required'));
   }
   try {
-    const decoded = verify(token, JWT_SECRET);
-    console.log('[socket-auth] token decoded', { socketId: socket.id, userId: decoded?.userId });
-    const user = await findUserById(decoded.userId);
+    const user = await authenticateTokenValue(token);
     if (!user) {
-      console.warn('[socket-auth] user not found', { socketId: socket.id, userId: decoded?.userId });
+      console.warn('[socket-auth] user not found', { socketId: socket.id });
       return next(new Error('User not found'));
     }
     socket.user = user;

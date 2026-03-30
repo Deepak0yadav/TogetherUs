@@ -56,6 +56,14 @@ export async function loginWithFirebase(idToken) {
   return api.post('/auth/firebase/google', { idToken });
 }
 
+export async function changePassword(currentPassword, newPassword) {
+  return api.post('/auth/change-password', { currentPassword, newPassword });
+}
+
+export async function logoutAllDevices() {
+  return api.post('/auth/logout-all-devices', {});
+}
+
 export async function getMyCouple() {
   return api.get('/couples/my');
 }

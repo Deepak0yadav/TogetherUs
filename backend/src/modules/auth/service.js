@@ -14,12 +14,14 @@ async function ensureUsersAuthSchema() {
           name TEXT,
           password_hash TEXT,
           google_id TEXT UNIQUE,
+          token_version INTEGER NOT NULL DEFAULT 0,
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
 
         ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id TEXT;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 
         DO $$
@@ -86,7 +88,7 @@ export async function createUser({ email, name, password_hash, google_id }) {
 
 export async function findUserByEmail(email) {
   const { rows } = await withUsersSchemaRepair(() => query(
-    'SELECT id, email, name, password_hash, google_id FROM users WHERE email = $1',
+    'SELECT id, email, name, password_hash, google_id, token_version FROM users WHERE email = $1',
     [email]
   ));
   return rows[0];
@@ -102,7 +104,7 @@ export async function findUserByGoogleId(google_id) {
 
 export async function findUserById(id) {
   const { rows } = await withUsersSchemaRepair(() => query(
-    'SELECT id, email, name FROM users WHERE id = $1',
+    'SELECT id, email, name, password_hash, google_id, token_version FROM users WHERE id = $1',
     [id]
   ));
   return rows[0];
@@ -113,8 +115,30 @@ export async function linkGoogleId(userId, googleId) {
     `UPDATE users
      SET google_id = $2
      WHERE id = $1
-     RETURNING id, email, name`,
+     RETURNING id, email, name, password_hash, google_id, token_version`,
     [userId, googleId]
+  ));
+  return rows[0];
+}
+
+export async function updateUserPassword(userId, password_hash) {
+  const { rows } = await withUsersSchemaRepair(() => query(
+    `UPDATE users
+     SET password_hash = $2
+     WHERE id = $1
+     RETURNING id, email, name, password_hash, google_id, token_version`,
+    [userId, password_hash]
+  ));
+  return rows[0];
+}
+
+export async function incrementTokenVersion(userId) {
+  const { rows } = await withUsersSchemaRepair(() => query(
+    `UPDATE users
+     SET token_version = COALESCE(token_version, 0) + 1
+     WHERE id = $1
+     RETURNING id, email, name, password_hash, google_id, token_version`,
+    [userId]
   ));
   return rows[0];
 }

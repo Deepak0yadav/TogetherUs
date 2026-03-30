@@ -3,6 +3,7 @@ import passport from './passport.js';
 import * as authService from './service.js';
 import { createToken } from './jwt.js';
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './firebase-admin.js';
+import { requireAuth } from './auth-middleware.js';
 
 const router = Router();
 const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
@@ -33,9 +34,8 @@ function toSafeAuthErrorMessage(error) {
   return 'Unexpected authentication error';
 }
 
-router.get('/me', (req, res) => {
-  if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-  res.json({ ...req.user, token: createToken(req.user.id) });
+router.get('/me', requireAuth, (req, res) => {
+  res.json({ id: req.user.id, email: req.user.email, name: req.user.name, token: createToken(req.user) });
 });
 
 router.post('/logout', (req, res) => {
@@ -62,7 +62,7 @@ router.post('/register', async (req, res) => {
     const password_hash = await authService.hashPassword(password);
     const user = await authService.createUser({ email, name: name || email, password_hash });
     console.log('[auth] user created:', user.id, user.email);
-    res.status(201).json({ id: user.id, email: user.email, name: user.name, token: createToken(user.id) });
+    res.status(201).json({ id: user.id, email: user.email, name: user.name, token: createToken(user) });
   } catch (e) {
     if (isUniqueViolation(e)) {
       return res.status(409).json({ error: 'Email already registered' });
@@ -83,7 +83,7 @@ router.post('/login', async (req, res) => {
     console.log('[auth] password match:', ok);
     if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
     console.log('[auth] login success:', user.email);
-    res.json({ id: user.id, email: user.email, name: user.name, token: createToken(user.id) });
+    res.json({ id: user.id, email: user.email, name: user.name, token: createToken(user) });
   } catch (e) {
     console.error('[auth] login error:', e.message, e.stack);
     res.status(500).json({ error: e.message });
@@ -129,7 +129,7 @@ router.post('/firebase/google', async (req, res) => {
     }
 
     console.log('[auth] firebase/google success — userId:', user.id, 'email:', user.email);
-    res.json({ id: user.id, email: user.email, name: user.name, token: createToken(user.id) });
+    res.json({ id: user.id, email: user.email, name: user.name, token: createToken(user) });
   } catch (e) {
     console.error('[auth] firebase login error:', e);
     const status =
@@ -137,6 +137,53 @@ router.post('/firebase/google', async (req, res) => {
         : String(e?.code || '').startsWith('auth/') ? 401
           : 500;
     res.status(status).json({ error: toSafeAuthErrorMessage(e) });
+  }
+});
+
+router.post('/change-password', requireAuth, async (req, res) => {
+  try {
+    const currentPassword =
+      typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword =
+      typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Current password and new password are required' });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters long' });
+    }
+
+    const user = await authService.findUserById(req.user.id);
+    if (!user?.password_hash) {
+      return res.status(400).json({ error: 'Password change is unavailable for this account' });
+    }
+
+    const valid = await authService.verifyPassword(currentPassword, user.password_hash);
+    if (!valid) {
+      return res.status(401).json({ error: 'Current password is incorrect' });
+    }
+
+    const password_hash = await authService.hashPassword(newPassword);
+    const updatedUser = await authService.updateUserPassword(user.id, password_hash);
+    res.json({
+      ok: true,
+      user: { id: updatedUser.id, email: updatedUser.email, name: updatedUser.name },
+      token: createToken(updatedUser),
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message || 'Failed to change password' });
+  }
+});
+
+router.post('/logout-all-devices', requireAuth, async (req, res) => {
+  try {
+    await authService.incrementTokenVersion(req.user.id);
+    req.logout(() => {});
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message || 'Failed to log out all devices' });
   }
 });
 
