@@ -11,18 +11,17 @@ const panelStyle = {
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  background: "rgba(0,0,0,0.72)",
+  background: "rgba(0,0,0,0.66)",
   backdropFilter: "blur(6px)",
 };
 
 const boardShellStyle = {
   width: "94vw",
   maxWidth: 1320,
-  height: "86vh",
-  background: "#16162a",
-  border: "1px solid rgba(124,58,237,0.28)",
-  borderRadius: 18,
-  boxShadow: "0 14px 60px rgba(0,0,0,0.72)",
+  height: "calc(100vh - 96px)",
+  background: "#ffffff",
+  border: "4px solid #000000",
+  boxShadow: "8px 8px 0 rgba(0,0,0,1)",
   overflow: "hidden",
   display: "flex",
   flexDirection: "column",
@@ -33,15 +32,15 @@ const toolbarStyle = {
   alignItems: "center",
   gap: 12,
   padding: "12px 14px",
-  borderBottom: "1px solid rgba(255,255,255,0.08)",
-  background: "rgba(255,255,255,0.03)",
+  borderBottom: "4px solid #000000",
+  background: "rgba(76, 168, 255, 0.24)",
   flexShrink: 0,
 };
 
 const boardBodyStyle = {
   flex: 1,
   minHeight: 0,
-  background: "#ffffff",
+  background: "#f8fafc",
 };
 
 const EMPTY_SCENE = {
@@ -331,11 +330,18 @@ export default function Whiteboard({
     <div
       style={{ ...panelStyle, top: isFullscreen ? 0 : 48 }}
       onClick={(event) => event.target === event.currentTarget && onClose?.()}>
-      <div style={boardShellStyle}>
+      <div
+        style={{
+          ...boardShellStyle,
+          height: isFullscreen ? "calc(100vh - 24px)" : "calc(100vh - 96px)",
+        }}
+      >
         <div style={toolbarStyle}>
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <strong style={{ color: "#e8e8f0", fontSize: 15 }}>{title}</strong>
-            <span style={{ color: "#9aa4c3", fontSize: 12 }}>
+            <strong className="font-pixel" style={{ color: "#000", fontSize: 12, textTransform: "uppercase" }}>
+              {title}
+            </strong>
+            <span style={{ color: "rgba(0,0,0,0.55)", fontSize: 12 }}>
               Shared live board for everyone in this room.
             </span>
           </div>
@@ -343,27 +349,31 @@ export default function Whiteboard({
           <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
             <button
               onClick={clearBoard}
+              className="font-pixel"
               style={{
-                background: "rgba(239,68,68,0.18)",
-                color: "#f87171",
-                border: "1px solid rgba(239,68,68,0.4)",
-                borderRadius: 8,
-                padding: "8px 12px",
+                background: "#ffd12b",
+                color: "#000000",
+                border: "3px solid #000000",
+                padding: "8px 10px",
                 cursor: "pointer",
-                fontWeight: 600,
+                fontSize: 10,
+                textTransform: "uppercase",
+                boxShadow: "2px 2px 0 rgba(0,0,0,1)",
               }}>
               Clear Board
             </button>
             <button
               onClick={onClose}
+              className="font-pixel"
               style={{
-                background: "rgba(255,255,255,0.08)",
-                color: "#d1d5db",
-                border: "1px solid rgba(255,255,255,0.18)",
-                borderRadius: 8,
-                padding: "8px 12px",
+                background: "#ef4444",
+                color: "#ffffff",
+                border: "3px solid #000000",
+                padding: "8px 10px",
                 cursor: "pointer",
-                fontWeight: 600,
+                fontSize: 10,
+                textTransform: "uppercase",
+                boxShadow: "2px 2px 0 rgba(0,0,0,1)",
               }}>
               Close
             </button>
