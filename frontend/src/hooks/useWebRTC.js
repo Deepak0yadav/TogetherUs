@@ -263,6 +263,20 @@ export default function useWebRTC({
     }
   }, [attachRemoteStream]);
 
+  // Rebind stream objects after UI remounts (e.g. fullscreen toggles) so
+  // newly mounted <video> elements keep rendering the active tracks.
+  useEffect(() => {
+    if (localVideoRef.current && streamRef.current) {
+      if (localVideoRef.current.srcObject !== streamRef.current) {
+        localVideoRef.current.srcObject = streamRef.current;
+      }
+    }
+
+    if (remoteStreamRef.current) {
+      attachRemoteStream(remoteStreamRef.current);
+    }
+  });
+
   const syncSenderTrack = useCallback(async (kind, track) => {
     const sender = senderRefs.current[kind];
     if (!sender) return;
@@ -556,6 +570,17 @@ export default function useWebRTC({
         pc.ontrack = (event) => {
           const remoteStream = ensureRemoteStream();
 
+          // Drop stale ended tracks so camera restart doesn't leave the element
+          // bound to a dead track after remote cam off/on.
+          remoteStream.getTracks().forEach((existingTrack) => {
+            if (
+              existingTrack.kind === event.track.kind &&
+              existingTrack.readyState === 'ended'
+            ) {
+              remoteStream.removeTrack(existingTrack);
+            }
+          });
+
           if (event.streams?.[0]) {
             event.streams[0].getTracks().forEach((incomingTrack) => {
               const alreadyAttached = remoteStream
@@ -590,6 +615,15 @@ export default function useWebRTC({
               kind: event.track?.kind || 'unknown',
               trackId: event.track?.id || null,
             });
+
+            if (remoteStreamRef.current) {
+              remoteStreamRef.current.removeTrack(event.track);
+              requestAnimationFrame(() => {
+                if (remoteStreamRef.current) {
+                  attachRemoteStream(remoteStreamRef.current);
+                }
+              });
+            }
           };
 
           requestAnimationFrame(() => {
