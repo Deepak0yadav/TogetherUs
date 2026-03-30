@@ -26,6 +26,8 @@ export class InteractionManager {
     this.registry = registry || buildObjectRegistry();
     this.featureZones = featureZones;
     this.hintText = null;
+    this.hintActionText = null;
+    this.hintKeyText = null;
     this.hintBg = null;
   }
 
@@ -67,26 +69,86 @@ export class InteractionManager {
     if (!text) return;
 
     const ts = this.scene.tileSize;
-    const hintY = -ts * 2.2;
+    const hintY = -ts * 1.85;
+    const cameraZoom = this.scene?.cameras?.main?.zoom || 1;
+    const uiScale = Phaser.Math.Clamp(1 / cameraZoom, 1, 1.7);
+    const prompt = String(text).trim();
+    const promptMatch = prompt.match(/^press\s+x\s+to\s+(.+)$/i);
+    const hasKeyPrompt = Boolean(promptMatch);
+    const actionText = (promptMatch?.[1] || prompt).trim().toUpperCase();
+    const actionFontSize = Math.max(7, Math.round(7 * uiScale));
+    const keyFontSize = Math.max(6, Math.round(6 * uiScale));
 
-    this.hintText = this.scene.add.text(0, hintY, text, {
-      fontSize: 11,
-      fontFamily: '"Inter", system-ui',
-      color: '#ffffff',
-    }).setOrigin(0.5, 0.5);
+    this.hintActionText = this.scene.add.text(0, hintY, actionText, {
+      fontSize: actionFontSize,
+      fontFamily: '"Press Start 2P", monospace',
+      color: '#000000',
+      resolution: 2,
+    }).setOrigin(0, 0.5);
+    this.hintActionText.setPadding(0, 1, 0, 0);
 
-    const w = this.hintText.width + 16;
-    const h = 20;
+    const textGap = Math.max(5, Math.round(5 * uiScale));
+    const padX = Math.max(6, Math.round(6 * uiScale));
+    let keyBoxW = 0;
+    let keyBoxX = 0;
+    const baseTextH = this.hintActionText.height || 10;
+    let keyTextH = 0;
+
+    if (hasKeyPrompt) {
+      this.hintKeyText = this.scene.add.text(0, hintY, 'X', {
+        fontSize: keyFontSize,
+        fontFamily: '"Press Start 2P", monospace',
+        color: '#000000',
+        resolution: 2,
+      }).setOrigin(0.5, 0.5);
+      this.hintKeyText.setPadding(0, 0, 0, 0);
+
+      keyBoxW = Math.max(Math.round(12 * uiScale), this.hintKeyText.width + Math.round(5 * uiScale));
+      keyTextH = this.hintKeyText.height || 10;
+    }
+
+    const contentH = Math.max(baseTextH, keyTextH);
+    const h = Math.max(Math.round(18 * uiScale), contentH + Math.round(8 * uiScale));
+    const keyBoxH = Math.max(Math.round(10 * uiScale), keyTextH + Math.round(2 * uiScale));
+
+    const w = this.hintActionText.width + padX * 2 + (hasKeyPrompt ? keyBoxW + textGap : 0);
+    const leftX = -w / 2;
+
     this.hintBg = this.scene.add.graphics();
-    this.hintBg.fillStyle(0x1a1d28, 0.92);
-    this.hintBg.fillRoundedRect(-w / 2, hintY - h / 2, w, h, 6);
-    this.hintBg.lineStyle(1, 0x60a5fa, 0.7);
-    this.hintBg.strokeRoundedRect(-w / 2, hintY - h / 2, w, h, 6);
+    // Pixel drop shadow
+    this.hintBg.fillStyle(0x000000, 1);
+    this.hintBg.fillRect(leftX + 2, hintY - h / 2 + 2, w, h);
+    // Main prompt card
+    this.hintBg.fillStyle(0xffffff, 0.98);
+    this.hintBg.fillRect(leftX, hintY - h / 2, w, h);
+    this.hintBg.lineStyle(2, 0x000000, 1);
+    this.hintBg.strokeRect(leftX, hintY - h / 2, w, h);
 
-    this.scene.myAvatar.add([this.hintBg, this.hintText]);
+    if (hasKeyPrompt) {
+      keyBoxX = leftX + padX;
+      this.hintBg.fillStyle(0xffd12b, 1);
+      this.hintBg.fillRect(keyBoxX, hintY - keyBoxH / 2, keyBoxW, keyBoxH);
+      this.hintBg.lineStyle(2, 0x000000, 1);
+      this.hintBg.strokeRect(keyBoxX, hintY - keyBoxH / 2, keyBoxW, keyBoxH);
+      this.hintKeyText.setPosition(keyBoxX + keyBoxW / 2, hintY - 0.5);
+      this.hintActionText.setPosition(keyBoxX + keyBoxW + textGap, hintY);
+      this.scene.myAvatar.add([this.hintBg, this.hintKeyText, this.hintActionText]);
+      return;
+    }
+
+    this.hintActionText.setPosition(leftX + padX, hintY);
+    this.scene.myAvatar.add([this.hintBg, this.hintActionText]);
   }
 
   hideHint() {
+    if (this.hintActionText) {
+      this.hintActionText.destroy();
+      this.hintActionText = null;
+    }
+    if (this.hintKeyText) {
+      this.hintKeyText.destroy();
+      this.hintKeyText = null;
+    }
     if (this.hintText) {
       this.hintText.destroy();
       this.hintText = null;

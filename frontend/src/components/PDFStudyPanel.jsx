@@ -22,14 +22,13 @@ const overlayStyle = {
 const panelStyle = {
   width: '92%',
   maxWidth: 980,
-  maxHeight: '92vh',
+  maxHeight: 'calc(100vh - 132px)',
   overflow: 'auto',
-  borderRadius: 18,
-  border: '1px solid rgba(56,189,248,0.35)',
-  background: 'linear-gradient(180deg, rgba(15,23,42,0.98), rgba(2,6,23,0.98))',
-  boxShadow: '0 24px 80px rgba(0,0,0,0.75)',
-  padding: 18,
-  color: '#e2e8f0',
+  border: '4px solid #000',
+  background: '#fff',
+  boxShadow: '8px 8px 0 rgba(0,0,0,1)',
+  padding: 14,
+  color: '#000',
 };
 
 function toSafePage(value) {
@@ -43,7 +42,7 @@ function normalizeRoomId(value) {
   return String(value).trim();
 }
 
-export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClose }) {
+export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClose, isFullscreen = false }) {
   const [pendingUrl, setPendingUrl] = useState(null);
   const [pdfUrl, setPdfUrl] = useState(null);
   const [mode, setMode] = useState(null);
@@ -292,23 +291,25 @@ export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClos
   const canGoNext = numPages > 0 && page < numPages;
 
   return (
-    <div style={overlayStyle} onClick={(event) => event.target === event.currentTarget && onClose?.()}>
-      <div style={panelStyle}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+    <div style={{ ...overlayStyle, top: isFullscreen ? 0 : 48 }} onClick={(event) => event.target === event.currentTarget && onClose?.()}>
+      <div style={panelStyle} className="font-pixel">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, borderBottom: '4px solid #000', paddingBottom: 8 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 22, color: '#f8fafc' }}>Study PDF</h3>
-            <div style={{ marginTop: 4, fontSize: 12, color: '#94a3b8' }}>
+            <h3 className="font-pixel" style={{ margin: 0, fontSize: 14, color: '#000', textTransform: 'uppercase' }}>Study PDF</h3>
+            <div className="font-pixel" style={{ marginTop: 6, fontSize: 9, color: 'rgba(0,0,0,0.6)' }}>
               Upload once, then choose private view or synchronized shared mode.
             </div>
           </div>
           <button
+            className="font-pixel"
             onClick={onClose}
             style={{
-              border: '1px solid rgba(148,163,184,0.35)',
-              background: 'rgba(15,23,42,0.5)',
-              color: '#cbd5e1',
-              borderRadius: 10,
-              padding: '8px 12px',
+              border: '3px solid #000',
+              background: '#fff',
+              color: '#000',
+              fontSize: 10,
+              padding: '8px 10px',
+              boxShadow: '2px 2px 0 rgba(0,0,0,1)',
               cursor: 'pointer',
             }}>
             Close
@@ -317,13 +318,15 @@ export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClos
 
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
           <label
+            className="font-pixel"
             style={{
-              borderRadius: 10,
-              border: '1px solid rgba(56,189,248,0.45)',
-              background: 'rgba(14,116,144,0.2)',
-              color: '#67e8f9',
-              padding: '8px 12px',
-              fontSize: 13,
+              border: '3px solid #000',
+              background: '#4CA8FF',
+              color: '#fff',
+              textTransform: 'uppercase',
+              padding: '8px 10px',
+              fontSize: 10,
+              boxShadow: '2px 2px 0 rgba(0,0,0,1)',
               cursor: uploading ? 'not-allowed' : 'pointer',
               opacity: uploading ? 0.7 : 1,
             }}>
@@ -334,27 +337,31 @@ export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClos
           {pendingUrl && (
             <>
               <button
+                className="font-pixel"
                 onClick={openPrivately}
                 style={{
-                  borderRadius: 10,
-                  border: '1px solid rgba(96,165,250,0.45)',
-                  background: 'rgba(37,99,235,0.2)',
-                  color: '#bfdbfe',
-                  padding: '8px 12px',
-                  fontSize: 13,
+                  border: '3px solid #000',
+                  background: '#FFD12B',
+                  color: '#000',
+                  textTransform: 'uppercase',
+                  padding: '8px 10px',
+                  fontSize: 10,
+                  boxShadow: '2px 2px 0 rgba(0,0,0,1)',
                   cursor: 'pointer',
                 }}>
                 Open for me only
               </button>
               <button
+                className="font-pixel"
                 onClick={shareWithPartner}
                 style={{
-                  borderRadius: 10,
-                  border: '1px solid rgba(52,211,153,0.45)',
-                  background: 'rgba(5,150,105,0.2)',
-                  color: '#a7f3d0',
-                  padding: '8px 12px',
-                  fontSize: 13,
+                  border: '3px solid #000',
+                  background: '#3B82F6',
+                  color: '#fff',
+                  textTransform: 'uppercase',
+                  padding: '8px 10px',
+                  fontSize: 10,
+                  boxShadow: '2px 2px 0 rgba(0,0,0,1)',
                   cursor: 'pointer',
                 }}>
                 Share with partner
@@ -363,7 +370,7 @@ export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClos
           )}
 
           {mode && (
-            <span style={{ fontSize: 12, color: '#cbd5e1' }}>
+            <span className="font-pixel" style={{ fontSize: 10, color: 'rgba(0,0,0,0.75)' }}>
               Mode: {mode === 'private' ? 'Private' : 'Shared'}
             </span>
           )}
@@ -373,12 +380,12 @@ export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClos
           <div
             style={{
               marginBottom: 10,
-              border: '1px solid rgba(248,113,113,0.5)',
-              background: 'rgba(127,29,29,0.35)',
-              color: '#fecaca',
-              borderRadius: 10,
+              border: '3px solid #000',
+              background: '#FCA5A5',
+              color: '#7f1d1d',
               padding: '8px 10px',
-              fontSize: 13,
+              fontSize: 11,
+              fontFamily: 'Space Grotesk, sans-serif',
             }}>
             {error}
           </div>
@@ -388,35 +395,39 @@ export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClos
           <>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
               <button
+                className="font-pixel"
                 disabled={!canGoPrev}
                 onClick={() => setPage((value) => Math.max(1, value - 1))}
                 style={{
-                  borderRadius: 8,
-                  border: '1px solid rgba(148,163,184,0.35)',
-                  background: canGoPrev ? 'rgba(15,23,42,0.45)' : 'rgba(15,23,42,0.2)',
-                  color: '#e2e8f0',
-                  padding: '7px 10px',
+                  border: '3px solid #000',
+                  background: canGoPrev ? '#ffffff' : '#f3f4f6',
+                  color: canGoPrev ? '#000' : 'rgba(0,0,0,0.35)',
+                  fontSize: 10,
+                  padding: '7px 9px',
+                  boxShadow: canGoPrev ? '2px 2px 0 rgba(0,0,0,1)' : 'none',
                   cursor: canGoPrev ? 'pointer' : 'not-allowed',
                 }}>
                 Previous
               </button>
               <button
+                className="font-pixel"
                 disabled={!canGoNext}
                 onClick={() => setPage((value) => Math.min(numPages, value + 1))}
                 style={{
-                  borderRadius: 8,
-                  border: '1px solid rgba(148,163,184,0.35)',
-                  background: canGoNext ? 'rgba(15,23,42,0.45)' : 'rgba(15,23,42,0.2)',
-                  color: '#e2e8f0',
-                  padding: '7px 10px',
+                  border: '3px solid #000',
+                  background: canGoNext ? '#ffffff' : '#f3f4f6',
+                  color: canGoNext ? '#000' : 'rgba(0,0,0,0.35)',
+                  fontSize: 10,
+                  padding: '7px 9px',
+                  boxShadow: canGoNext ? '2px 2px 0 rgba(0,0,0,1)' : 'none',
                   cursor: canGoNext ? 'pointer' : 'not-allowed',
                 }}>
                 Next
               </button>
-              <span style={{ fontSize: 12, color: '#94a3b8' }}>
+              <span className="font-pixel" style={{ fontSize: 10, color: 'rgba(0,0,0,0.7)' }}>
                 Page {Math.min(page, Math.max(numPages, 1))} / {Math.max(numPages, 1)}
               </span>
-              {loading && <span style={{ fontSize: 12, color: '#67e8f9' }}>Loading…</span>}
+              {loading && <span className="font-pixel" style={{ fontSize: 10, color: '#3B82F6' }}>Loading…</span>}
             </div>
 
             <div
@@ -424,10 +435,9 @@ export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClos
                 width: '100%',
                 overflow: 'auto',
                 maxHeight: '62vh',
-                borderRadius: 14,
-                border: '1px solid rgba(148,163,184,0.2)',
-                background: 'rgba(2,6,23,0.75)',
-                padding: 12,
+                border: '4px solid #000',
+                background: '#f8fafc',
+                padding: 10,
               }}>
               <canvas ref={canvasRef} style={{ width: '100%', height: 'auto', display: 'block' }} />
             </div>
