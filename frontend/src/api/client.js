@@ -1,17 +1,10 @@
 import { useAuthStore } from '../store/authStore';
+import { API_ORIGIN } from '../lib/runtimeConfig';
 
-const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const BASE = API_ORIGIN ? `${API_ORIGIN}/api` : '/api';
 
 function getStoredAuthToken() {
-  try {
-    const raw = localStorage.getItem('togetherUs-auth');
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed.state?.token || null;
-  } catch (_e) {
-    return null;
-  }
+  return useAuthStore.getState().token || null;
 }
 
 async function request(path, options = {}) {
@@ -73,6 +66,10 @@ export async function createCouple() {
 
 export async function joinCouple(inviteCode) {
   return api.post('/couples/join', { invite_code: inviteCode });
+}
+
+export async function leaveCouple() {
+  return request('/couples/leave', { method: 'DELETE' });
 }
 
 export async function getMyRoom() {

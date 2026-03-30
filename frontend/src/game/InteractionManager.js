@@ -1,13 +1,11 @@
 /**
  * InteractionManager — Gather-style: interaction zone + prompt UI + key trigger only.
- * No collision-triggered animation: show "Press X to Sit/Sleep" in zone; only on X lock movement,
+ * No collision-triggered animation: show "Press X to interact" in zone; only on X lock movement,
  * tween to snapPosition, change state, play animation; second X exits to idle.
  */
 
 import Phaser from 'phaser';
 import { buildObjectRegistry } from './ObjectRegistry.js';
-
-const INTERACT_KEY = 'X';
 
 /** Safe tile adjacent to door (for tweening player out before close). */
 function getSafeTileForDoor(doorObj) {
@@ -164,8 +162,6 @@ export class InteractionManager {
         if (pos) {
           if (obj.interactionType === 'sit') {
             this.stateMachine.enterSitting(obj.id);
-          } else if (obj.interactionType === 'sleep') {
-            this.stateMachine.enterSleeping(obj.id);
           }
           return { inZone: true, object: obj, shouldLock: true, position: pos };
         }

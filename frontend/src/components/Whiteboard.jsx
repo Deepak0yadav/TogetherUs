@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Excalidraw, reconcileElements } from "@excalidraw/excalidraw";
-import "@excalidraw/excalidraw/index.css";
 
 const panelStyle = {
   position: "fixed",
-  inset: 0,
+  top: 48,
+  left: 0,
+  right: 0,
+  bottom: 0,
   zIndex: 520,
   display: "flex",
   alignItems: "center",
@@ -50,6 +52,18 @@ const EMPTY_SCENE = {
     name: "Shared Whiteboard",
   },
 };
+
+function normalizeRoomId(roomId) {
+  if (roomId === null || roomId === undefined) return "";
+  return String(roomId).trim();
+}
+
+function normalizeBoardKey(boardKey) {
+  if (typeof boardKey !== "string") return "whiteboard";
+  const value = boardKey.trim().toLowerCase();
+  if (!value) return "whiteboard";
+  return value.slice(0, 24);
+}
 
 function throttle(fn, delay = 120) {
   let timeoutId = null;
@@ -120,6 +134,11 @@ export default function Whiteboard({
   const applyingRemoteSceneRef = useRef(false);
   const lastSceneSignatureRef = useRef("");
   const releaseRemoteLockRef = useRef(null);
+  const normalizedRoomId = useMemo(() => normalizeRoomId(roomId), [roomId]);
+  const normalizedBoardKey = useMemo(
+    () => normalizeBoardKey(boardKey),
+    [boardKey],
+  );
 
   const applyScene = useCallback(
     (scene, { merge = false, resetHistory = false } = {}) => {
@@ -188,19 +207,27 @@ export default function Whiteboard({
 
   const emitSceneThrottled = useMemo(() => {
     return throttle((scene) => {
+      if (!socket || !normalizedRoomId) return;
+
       socket?.emit("board:scene", {
-        roomId,
-        board: boardKey,
+        roomId: normalizedRoomId,
+        board: normalizedBoardKey,
         scene,
       });
     }, 120);
-  }, [socket, roomId, boardKey]);
+  }, [socket, normalizedRoomId, normalizedBoardKey]);
 
   useEffect(() => {
-    if (!socket || !roomId) return undefined;
+    if (!socket || !normalizedRoomId) return undefined;
 
     const onBoardLoaded = (payload = {}) => {
-      if (payload.roomId !== roomId || payload.board !== boardKey) return;
+      if (
+        normalizeRoomId(payload.roomId) !== normalizedRoomId ||
+        normalizeBoardKey(payload.board) !== normalizedBoardKey
+      ) {
+        return;
+      }
+
       applyScene(payload.scene || EMPTY_SCENE, {
         merge: false,
         resetHistory: true,
@@ -209,8 +236,8 @@ export default function Whiteboard({
 
     const onBoardScene = (payload = {}) => {
       if (
-        payload.roomId !== roomId ||
-        payload.board !== boardKey ||
+        normalizeRoomId(payload.roomId) !== normalizedRoomId ||
+        normalizeBoardKey(payload.board) !== normalizedBoardKey ||
         !payload.scene
       )
         return;
@@ -218,7 +245,13 @@ export default function Whiteboard({
     };
 
     const onBoardCleared = (payload = {}) => {
-      if (payload.roomId !== roomId || payload.board !== boardKey) return;
+      if (
+        normalizeRoomId(payload.roomId) !== normalizedRoomId ||
+        normalizeBoardKey(payload.board) !== normalizedBoardKey
+      ) {
+        return;
+      }
+
       applyScene(
         {
           ...EMPTY_SCENE,
@@ -234,14 +267,17 @@ export default function Whiteboard({
     socket.on("load-board", onBoardLoaded);
     socket.on("board:scene", onBoardScene);
     socket.on("clear-board", onBoardCleared);
-    socket.emit("load-board", { roomId, board: boardKey });
+    socket.emit("load-board", {
+      roomId: normalizedRoomId,
+      board: normalizedBoardKey,
+    });
 
     return () => {
       socket.off("load-board", onBoardLoaded);
       socket.off("board:scene", onBoardScene);
       socket.off("clear-board", onBoardCleared);
     };
-  }, [applyScene, boardKey, roomId, socket, title]);
+  }, [applyScene, normalizedBoardKey, normalizedRoomId, socket, title]);
 
   useEffect(() => {
     return () => {
@@ -282,8 +318,13 @@ export default function Whiteboard({
       { merge: false, resetHistory: true },
     );
 
-    socket?.emit("clear-board", { roomId, board: boardKey });
-  }, [applyScene, boardKey, roomId, socket, title]);
+    if (!socket || !normalizedRoomId) return;
+
+    socket.emit("clear-board", {
+      roomId: normalizedRoomId,
+      board: normalizedBoardKey,
+    });
+  }, [applyScene, normalizedBoardKey, normalizedRoomId, socket, title]);
 
   return (
     <div

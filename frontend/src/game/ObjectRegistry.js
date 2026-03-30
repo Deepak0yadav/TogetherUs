@@ -9,14 +9,9 @@
 import { FURNITURE } from './config.js';
 import { WALL_SEGMENTS } from './RoomCollisionManager.js';
 
-export const INTERACTION_TYPES = { SIT: 'sit', SLEEP: 'sleep', DOOR: 'door' };
+export const INTERACTION_TYPES = { SIT: 'sit', DOOR: 'door' };
 
 const SIT_TYPES = new Set(['chair', 'chair_r', 'balcony_chair', 'office_chair', 'couch_l', 'couch_side']);
-const SLEEP_TYPES = new Set(['bed_double']);
-
-export const INTERACTION_SNAP = {
-  bed_double: { interactionSnapX: 2, interactionSnapY: 14, interactionDepthOffset: 0, interactionDirection: 'right' },
-};
 
 function buildDoorRegistry() {
   const doors = [];
@@ -85,9 +80,6 @@ export function buildObjectRegistry() {
     if (SIT_TYPES.has(f.type)) {
       interactionType = 'sit';
       hintText = 'Press X to Sit';
-    } else if (SLEEP_TYPES.has(f.type)) {
-      interactionType = 'sleep';
-      hintText = 'Press X to Sleep';
     }
     if (!interactionType) return;
 
@@ -102,10 +94,8 @@ export function buildObjectRegistry() {
       }
     }
 
-    const snap = INTERACTION_SNAP[f.type];
-    const hasExplicitSnap = snap && snap.interactionSnapX != null;
-    const snapPosition = hasExplicitSnap ? [snap.interactionSnapX, snap.interactionSnapY] : [f.x, f.y];
-    const animationState = interactionType === 'sit' ? 'sitting' : 'sleeping';
+    const snapPosition = [f.x, f.y];
+    const animationState = 'sitting';
 
     const entry = {
       id: `obj_${id++}`,
@@ -118,12 +108,6 @@ export function buildObjectRegistry() {
       hintText,
       positions,
     };
-    if (snap) {
-      entry.interactionSnapX = snap.interactionSnapX;
-      entry.interactionSnapY = snap.interactionSnapY;
-      entry.interactionDepthOffset = snap.interactionDepthOffset ?? 0;
-      entry.interactionDirection = snap.interactionDirection ?? 'right';
-    }
     registry.push(entry);
   });
   return registry;

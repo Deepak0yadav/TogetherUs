@@ -144,17 +144,17 @@ export function registerWatchHandlers(io, socket) {
 
   socket.on('watch:tab-change', async ({ tab }) => {
     if (!socket.roomId) return;
-    const t = tab === 'youtube' ? 'youtube' : 'netflix';
+    const t = tab === 'youtube' ? 'youtube' : 'netmirror';
     const redis = getRedis();
     await redis.set(watchTabKey(socket.roomId), t, 'EX', 3600);
     socket.to(socket.roomId).emit('watch:tab-change', { tab: t, userId: socket.user.id });
   });
 
   socket.on('watch:sync-tab', async (_, cb) => {
-    if (!socket.roomId) return cb?.({ tab: 'netflix' });
+    if (!socket.roomId) return cb?.({ tab: 'netmirror' });
     const redis = getRedis();
     const tab = await redis.get(watchTabKey(socket.roomId));
-    cb?.({ tab: tab === 'youtube' ? 'youtube' : 'netflix' });
+    cb?.({ tab: tab === 'youtube' ? 'youtube' : 'netmirror' });
   });
 
   socket.on('watch:end', async () => {
@@ -177,3 +177,4 @@ export function registerWatchHandlers(io, socket) {
     }
   });
 }
+

@@ -1,6 +1,6 @@
 import { getRedis, roomPositionsKey } from '../../db/redis.js';
 
-const POSITION_TTL = 60;
+const POSITION_TTL = 300;
 
 export function registerMovementHandlers(io, socket) {
   let lastLogAt = 0;

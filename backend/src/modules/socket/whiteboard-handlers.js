@@ -6,6 +6,11 @@ const MAX_SCENE_BYTES = 1_500_000;
 const MAX_SCENES_IN_MEMORY = 300;
 const SCENE_TTL_MS = 6 * 60 * 60 * 1000;
 
+function normalizeRoomId(roomId) {
+  if (roomId === null || roomId === undefined) return '';
+  return String(roomId).trim();
+}
+
 function normalizeBoard(board) {
   if (typeof board !== 'string') return 'whiteboard';
   const value = board.trim().toLowerCase();
@@ -13,8 +18,26 @@ function normalizeBoard(board) {
   return value.slice(0, 24);
 }
 
+function normalizeJoinedRoomId(payload) {
+  if (typeof payload === 'string') return normalizeRoomId(payload);
+  if (payload && typeof payload === 'object' && typeof payload.roomId === 'string') {
+    return normalizeRoomId(payload.roomId);
+  }
+  return '';
+}
+
+function resolveBoardRoomId(socket, clientRoomId) {
+  const joinedRoomId = normalizeRoomId(socket.roomId);
+  const requestedRoomId = normalizeRoomId(clientRoomId);
+
+  if (!joinedRoomId) return '';
+  if (!requestedRoomId) return joinedRoomId;
+
+  return joinedRoomId === requestedRoomId ? joinedRoomId : '';
+}
+
 function getBoardStoreKey(roomId, board) {
-  return `${roomId}::${normalizeBoard(board)}`;
+  return `${normalizeRoomId(roomId)}::${normalizeBoard(board)}`;
 }
 
 function touchScene(storeKey) {
@@ -46,7 +69,7 @@ function pruneSceneCache() {
 }
 
 function setRoomScene(roomId, board = 'whiteboard', scene) {
-  const storeKey = getBoardStoreKey(roomId, board);
+  const storeKey = getBoardStoreKey(normalizeRoomId(roomId), board);
   boardScenesByRoom.set(storeKey, scene);
   touchScene(storeKey);
   pruneSceneCache();
@@ -97,9 +120,10 @@ function sanitizeScene(scene = {}) {
 }
 
 function getRoomScene(roomId, board = 'whiteboard') {
-  const storeKey = getBoardStoreKey(roomId, board);
+  const normalizedRoomId = normalizeRoomId(roomId);
+  const storeKey = getBoardStoreKey(normalizedRoomId, board);
   if (!boardScenesByRoom.has(storeKey)) {
-    setRoomScene(roomId, board, {
+    setRoomScene(normalizedRoomId, board, {
       elements: [],
       files: {},
       appState: {
@@ -115,10 +139,16 @@ function getRoomScene(roomId, board = 'whiteboard') {
 
 export function registerWhiteboardHandlers(io, socket) {
   const emitBoardState = (roomId, board = 'whiteboard') => {
-    if (!roomId) return;
+    const normalizedRoomId = normalizeRoomId(roomId);
+    if (!normalizedRoomId) return;
+
     const normalizedBoard = normalizeBoard(board);
-    const scene = getRoomScene(roomId, normalizedBoard);
-    socket.emit('load-board', { roomId, board: normalizedBoard, scene });
+    const scene = getRoomScene(normalizedRoomId, normalizedBoard);
+    socket.emit('load-board', {
+      roomId: normalizedRoomId,
+      board: normalizedBoard,
+      scene,
+    });
   };
 
   // Open whiteboard UI for everyone in the room when one user opens it.
@@ -132,22 +162,24 @@ export function registerWhiteboardHandlers(io, socket) {
     socket.to(socket.roomId).emit('whiteboard:close');
   });
 
-  socket.on('room:join', (roomId) => {
+  socket.on('room:join', (payload) => {
+    const roomId = normalizeJoinedRoomId(payload);
     emitBoardState(roomId);
   });
 
   socket.on('load-board', (payload = {}) => {
-    const roomId = payload.roomId || socket.roomId;
+    const roomId = resolveBoardRoomId(socket, payload.roomId);
     const board = payload.board || 'whiteboard';
-    if (!roomId || socket.roomId !== roomId) return;
+    if (!roomId) return;
+
     emitBoardState(roomId, board);
   });
 
   socket.on('board:scene', (payload = {}) => {
-    const roomId = payload.roomId || socket.roomId;
+    const roomId = resolveBoardRoomId(socket, payload.roomId);
     const board = payload.board || 'whiteboard';
     const normalizedBoard = normalizeBoard(board);
-    if (!roomId || socket.roomId !== roomId) return;
+    if (!roomId) return;
 
     const scene = sanitizeScene(payload.scene);
     if (!scene) return;
@@ -162,10 +194,10 @@ export function registerWhiteboardHandlers(io, socket) {
   });
 
   socket.on('clear-board', (payload = {}) => {
-    const roomId = payload.roomId || socket.roomId;
+    const roomId = resolveBoardRoomId(socket, payload.roomId);
     const board = payload.board || 'whiteboard';
     const normalizedBoard = normalizeBoard(board);
-    if (!roomId || socket.roomId !== roomId) return;
+    if (!roomId) return;
 
     setRoomScene(roomId, normalizedBoard, {
       elements: [],

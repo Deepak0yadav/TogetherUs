@@ -11,14 +11,13 @@ const PRESETS = [
 ];
 
 const overlayStyle = {
-  position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+  position: 'fixed', top: 48, left: 0, right: 0, bottom: 0,
   zIndex: 500, display: 'flex', alignItems: 'center', justifyContent: 'center',
   background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)',
 };
 
 const panelStyle = {
-  background: '#16162a', borderRadius: 16, padding: 32, width: 380, textAlign: 'center',
-  boxShadow: '0 12px 60px rgba(0,0,0,0.7)', border: '1px solid rgba(20,184,166,0.3)',
+  width: 380, textAlign: 'center',
 };
 
 function formatTime(s) {
@@ -283,29 +282,22 @@ export default function FocusMode({ socket, roomId, onClose }) {
 
   return (
     <div style={overlayStyle} onClick={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div style={panelStyle}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <h3 style={{ color: '#e8e8f0', fontSize: 18, fontWeight: 700, margin: 0 }}>
+      <div className="bg-cloud border-4 border-ink shadow-neo-lg p-8" style={panelStyle}>
+        <div className="flex justify-between items-center mb-2">
+          <h3 className="font-pixel text-sm text-ink m-0">
             Focus Together
           </h3>
-          <button onClick={onClose} style={{
-            background: 'rgba(255,255,255,0.08)', border: 'none', color: '#9ca3af',
-            borderRadius: 8, width: 32, height: 32, cursor: 'pointer', fontSize: 16,
-          }}>✕</button>
+          <button
+            onClick={onClose}
+            className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
+          >✕</button>
         </div>
 
         {!soundReady && (
-          <div style={{ marginBottom: 12 }}>
+          <div className="mb-3">
             <button
               onClick={() => ensureAudioReady()}
-              style={{
-                ...btnBase,
-                padding: '8px 12px',
-                fontSize: 12,
-                background: 'rgba(56,189,248,0.16)',
-                color: '#67e8f9',
-                border: '1px solid rgba(56,189,248,0.4)',
-              }}
+              className="font-pixel text-[8px] uppercase border-2 border-ink bg-sky/30 text-ink px-3 py-2 cursor-pointer hover:bg-action hover:text-cloud transition-none"
             >
               Enable Timer Sound
             </button>
@@ -313,20 +305,12 @@ export default function FocusMode({ socket, roomId, onClose }) {
         )}
 
         {soundBlockedHint && (
-          <div style={{
-            marginBottom: 12,
-            borderRadius: 8,
-            padding: '8px 10px',
-            fontSize: 12,
-            color: '#fbbf24',
-            border: '1px solid rgba(245,158,11,0.35)',
-            background: 'rgba(245,158,11,0.1)',
-          }}>
+          <div className="mb-3 border-2 border-ink bg-sunny/20 text-ink px-3 py-2 font-sans text-xs">
             Sound was blocked by browser. Click Enable Timer Sound once.
           </div>
         )}
 
-        <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'center' }}>
+        <div className="mb-3 flex justify-center">
           <button
             onClick={() => {
               setMusicEnabled((prev) => {
@@ -336,53 +320,30 @@ export default function FocusMode({ socket, roomId, onClose }) {
                 return next;
               });
             }}
-            style={{
-              ...btnBase,
-              padding: '8px 12px',
-              fontSize: 12,
-              background: musicEnabled ? 'rgba(20,184,166,0.18)' : 'rgba(255,255,255,0.08)',
-              color: musicEnabled ? '#5eead4' : '#9ca3af',
-              border: `1px solid ${musicEnabled ? 'rgba(20,184,166,0.35)' : 'rgba(255,255,255,0.2)'}`,
-            }}
+            className={`font-pixel text-[8px] uppercase border-2 border-ink px-3 py-2 cursor-pointer transition-none ${
+              musicEnabled
+                ? 'bg-action text-cloud shadow-neo-sm'
+                : 'bg-cloud text-ink/50'
+            }`}
           >
             {musicEnabled ? 'Timer Music: On' : 'Timer Music: Off'}
           </button>
         </div>
 
         {!musicAvailable && (
-          <div style={{
-            marginBottom: 12,
-            borderRadius: 8,
-            padding: '8px 10px',
-            fontSize: 12,
-            color: '#fca5a5',
-            border: '1px solid rgba(239,68,68,0.35)',
-            background: 'rgba(239,68,68,0.1)',
-          }}>
+          <div className="mb-3 border-2 border-alert bg-alert/10 text-alert font-sans text-xs px-3 py-2">
             Music file not found. Add your file at: {TIMER_MUSIC_SRC}
           </div>
         )}
 
         {!timesUpSoundAvailable && (
-          <div style={{
-            marginBottom: 12,
-            borderRadius: 8,
-            padding: '8px 10px',
-            fontSize: 12,
-            color: '#fca5a5',
-            border: '1px solid rgba(239,68,68,0.35)',
-            background: 'rgba(239,68,68,0.1)',
-          }}>
+          <div className="mb-3 border-2 border-alert bg-alert/10 text-alert font-sans text-xs px-3 py-2">
             Timer end sound file not found. Add your file at: {TIMES_UP_SOUND_SRC}
           </div>
         )}
 
         {completed && (
-          <div style={{
-            background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.4)',
-            color: '#4ade80', borderRadius: 10, padding: '12px 16px', fontSize: 14,
-            fontWeight: 600, marginBottom: 16, animation: 'pulse 1.5s ease infinite',
-          }}>
+          <div className="bg-grass/15 border-4 border-ink text-grass px-4 py-3 font-pixel text-[10px] mb-4" style={{ animation: 'pulse 1.5s ease infinite' }}>
             Session complete! Great work together.
           </div>
         )}
@@ -390,8 +351,8 @@ export default function FocusMode({ socket, roomId, onClose }) {
         <TimerRing remaining={started ? remaining : selectedDuration} total={started ? total : selectedDuration} />
 
         {!started && !completed && (
-          <div style={{ marginBottom: 20 }}>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 10 }}>
+          <div className="mb-5">
+            <div className="flex gap-2 justify-center mb-3">
               {PRESETS.map((p) => (
                 <button
                   key={p.value}
@@ -401,19 +362,16 @@ export default function FocusMode({ socket, roomId, onClose }) {
                     setRemaining(p.value);
                     setTotal(p.value);
                   }}
-                  style={{
-                    ...btnBase,
-                    padding: '6px 14px',
-                    fontSize: 12,
-                    background: selectedDuration === p.value ? 'rgba(20,184,166,0.25)' : 'rgba(255,255,255,0.06)',
-                    color: selectedDuration === p.value ? '#14b8a6' : '#9ca3af',
-                    border: `1px solid ${selectedDuration === p.value ? 'rgba(20,184,166,0.4)' : 'rgba(255,255,255,0.1)'}`,
-                  }}
+                  className={`font-pixel text-[8px] uppercase border-2 border-ink px-3 py-1 cursor-pointer transition-none ${
+                    selectedDuration === p.value
+                      ? 'bg-sunny text-ink shadow-neo-sm'
+                      : 'bg-cloud text-ink/40 hover:bg-sky/20'
+                  }`}
                 >{p.label}</button>
               ))}
             </div>
 
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center' }}>
+            <div className="flex gap-2 justify-center items-center">
               <input
                 type="number"
                 min={1}
@@ -421,28 +379,12 @@ export default function FocusMode({ socket, roomId, onClose }) {
                 value={customMinutes}
                 onChange={(e) => setCustomMinutes(e.target.value)}
                 onBlur={applyCustomDuration}
-                style={{
-                  width: 96,
-                  borderRadius: 8,
-                  border: '1px solid rgba(255,255,255,0.2)',
-                  background: 'rgba(255,255,255,0.06)',
-                  color: '#e8e8f0',
-                  padding: '8px 10px',
-                  fontSize: 13,
-                  outline: 'none',
-                }}
+                className="w-24 border-2 border-ink bg-cloud text-ink px-2 py-2 text-sm outline-none font-sans text-center"
               />
-              <span style={{ color: '#9ca3af', fontSize: 12 }}>minutes</span>
+              <span className="text-ink/50 text-xs font-sans">minutes</span>
               <button
                 onClick={applyCustomDuration}
-                style={{
-                  ...btnBase,
-                  padding: '8px 12px',
-                  fontSize: 12,
-                  background: 'rgba(20,184,166,0.18)',
-                  color: '#5eead4',
-                  border: '1px solid rgba(20,184,166,0.35)',
-                }}
+                className="font-pixel text-[8px] uppercase border-2 border-ink bg-action text-cloud px-3 py-2 cursor-pointer hover:-translate-y-0.5 transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
               >
                 Set Custom
               </button>
@@ -450,24 +392,36 @@ export default function FocusMode({ socket, roomId, onClose }) {
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+        <div className="flex gap-3 justify-center">
           {!started && !completed && (
-            <button onClick={handleStart} style={{ ...btnBase, background: '#14b8a6', color: '#fff' }}>
+            <button
+              onClick={handleStart}
+              className="font-pixel text-[10px] uppercase border-4 border-ink bg-action text-cloud px-6 py-3 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none"
+            >
               Start Focus
             </button>
           )}
           {started && running && (
-            <button onClick={handlePause} style={{ ...btnBase, background: 'rgba(255,255,255,0.1)', color: '#e8e8f0' }}>
+            <button
+              onClick={handlePause}
+              className="font-pixel text-[10px] uppercase border-4 border-ink bg-cloud text-ink px-6 py-3 cursor-pointer shadow-neo-sm hover:bg-sky/20 active:translate-y-0.5 active:shadow-none transition-none"
+            >
               Pause
             </button>
           )}
           {started && !running && (
-            <button onClick={handleResume} style={{ ...btnBase, background: '#14b8a6', color: '#fff' }}>
+            <button
+              onClick={handleResume}
+              className="font-pixel text-[10px] uppercase border-4 border-ink bg-action text-cloud px-6 py-3 cursor-pointer shadow-neo hover:-translate-y-1 active:translate-y-1 active:translate-x-1 active:shadow-none transition-none"
+            >
               Resume
             </button>
           )}
           {started && (
-            <button onClick={handleCancel} style={{ ...btnBase, background: 'rgba(239,68,68,0.15)', color: '#f87171' }}>
+            <button
+              onClick={handleCancel}
+              className="font-pixel text-[10px] uppercase border-4 border-ink bg-alert/15 text-alert px-6 py-3 cursor-pointer shadow-neo-sm hover:bg-alert hover:text-cloud active:translate-y-0.5 active:shadow-none transition-none"
+            >
               Cancel
             </button>
           )}

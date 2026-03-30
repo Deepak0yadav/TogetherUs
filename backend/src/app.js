@@ -60,6 +60,9 @@ app.use(session({
 }));
 app.use(passport.initialize());
 app.use(passport.session());
+app.get("/", (req, res) => {
+  res.send("Backend is running - " + new Date().toISOString());
+});
 
 app.use('/api/auth', authRoutes);
 app.use('/api/couples', coupleRoutes);

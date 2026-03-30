@@ -1,7 +1,7 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { query } from '../../db/client.js';
 import { createHash } from 'crypto';
-import { getRedis, chatE2EEKeysKey } from '../../db/redis.js';
+import { getRedis, chatE2EEKeysKey, chatHistoryVisibleSinceKey } from '../../db/redis.js';
 
 const fallbackChatHistory = new Map();
 const roomE2EEPublicKeys = new Map(); // fallback when Redis unavailable
@@ -37,6 +37,23 @@ export async function fetchE2EEKeysForRoom(roomId, currentUserId) {
     }
   }
   return keys;
+}
+
+export async function getChatHistoryVisibleSince(roomId, userId) {
+  if (!roomId || !userId) return null;
+  try {
+    const redis = getRedis();
+    const raw = await redis.hget(chatHistoryVisibleSinceKey(roomId), String(userId));
+    const ts = Number.parseInt(String(raw || ''), 10);
+    return Number.isFinite(ts) && ts > 0 ? ts : null;
+  } catch (error) {
+    console.warn('[chat] failed to load visible-since marker', {
+      roomId,
+      userId,
+      message: error.message,
+    });
+    return null;
+  }
 }
 
 function getRedisSafe() {
@@ -317,8 +334,10 @@ async function persistChatMessage(roomId, msg) {
   );
 }
 
-async function loadRecentChatHistory(roomId, limit = 50) {
+export async function loadRecentChatHistory(roomId, limit = 50, options = {}) {
   const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+  const sinceTs = Number.parseInt(String(options?.sinceTs || ''), 10);
+  const hasSinceTs = Number.isFinite(sinceTs) && sinceTs > 0;
   const { rows } = await query(
     `
       SELECT
@@ -341,160 +360,160 @@ async function loadRecentChatHistory(roomId, limit = 50) {
         created_at
       FROM chat_messages
       WHERE room_id = $1
+        AND ($3::timestamptz IS NULL OR created_at >= to_timestamp($3::double precision / 1000.0))
       ORDER BY created_at DESC
       LIMIT $2
     `,
-    [roomId, safeLimit]
+    [roomId, safeLimit, hasSinceTs ? sinceTs : null]
   );
 
   return rows.reverse().map(toSocketMessage);
 }
 
-export { loadRecentChatHistory };
-
 export function registerChatHandlers(io, socket) {
-  socket.on('chat:e2ee:key', async ({ publicKey } = {}) => {
-    console.log('[chat/e2ee] key received', {
-      socketId: socket.id,
-      roomId: socket.roomId ?? '(none)',
-      userId: socket.user?.id ?? '(none)',
-      hasPublicKey: Boolean(publicKey),
-      keyLen: typeof publicKey === 'string' ? publicKey.length : 0,
-    });
-    if (!socket.roomId || !socket.user?.id) {
-      console.warn('[chat/e2ee] key rejected: no roomId or userId', { roomId: socket.roomId, userId: socket.user?.id });
-      return;
-    }
+  // Same resolveRoom pattern as webrtc-handlers — covers the race where
+  // chat events arrive before room:join sets socket.roomId on the backend.
+  const resolveRoom = (clientRoomId) =>
+    socket.roomId || (typeof clientRoomId === 'string' ? clientRoomId : null);
+
+  socket.on('chat:e2ee:key', (payload) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { publicKey, roomId: clientRoomId } = safePayload;
+    const roomId = resolveRoom(clientRoomId);
+    if (!roomId || !socket.user?.id) return;
     const normalized = typeof publicKey === 'string' ? publicKey.trim() : '';
-    if (!normalized || normalized.length > 4096) {
-      console.warn('[chat/e2ee] key rejected: invalid or too long', { len: normalized?.length });
-      return;
-    }
+    if (!normalized || normalized.length > 4096) return;
 
-    const userId = String(socket.user.id);
-    const key = chatE2EEKeysKey(socket.roomId);
-    const redis = getRedisSafe();
-    if (redis) {
-      try {
-        await redis.hset(key, userId, normalized);
-        await redis.expire(key, 86400);
-        console.log('[chat/e2ee] key stored in Redis', { roomId: socket.roomId, userId });
-      } catch (e) {
-        console.warn('[chat/e2ee] Redis store failed, using memory', e?.message);
-      }
-    } else {
-      console.warn('[chat/e2ee] Redis unavailable, using memory only');
+    if (!roomE2EEPublicKeys.has(roomId)) {
+      roomE2EEPublicKeys.set(roomId, new Map());
     }
-    if (!roomE2EEPublicKeys.has(socket.roomId)) {
-      roomE2EEPublicKeys.set(socket.roomId, new Map());
-    }
-    roomE2EEPublicKeys.get(socket.roomId).set(userId, normalized);
+    const roomKeys = roomE2EEPublicKeys.get(roomId);
+    roomKeys.set(String(socket.user.id), normalized);
 
-    socket.to(socket.roomId).emit('chat:e2ee:key', {
-      roomId: socket.roomId,
-      userId,
+    socket.to(roomId).emit('chat:e2ee:key', {
+      roomId,
+      userId: String(socket.user.id),
       publicKey: normalized,
     });
-    console.log('[chat/e2ee] key broadcast to room', { roomId: socket.roomId, userId });
+    console.log('[chat/e2ee] key broadcast to room', {
+      roomId: socket.roomId,
+      userId: socket.user?.id,
+    });
   });
 
-  socket.on('chat:e2ee:keys', async (_, cb) => {
-    console.log('[chat/e2ee] keys request (socket)', {
-      socketId: socket.id,
-      roomId: socket.roomId ?? '(none)',
-      userId: socket.user?.id ?? '(none)',
-      hasCb: typeof cb === 'function',
-    });
+  socket.on('chat:e2ee:keys', (payload, cb) => {
     if (typeof cb !== 'function') return;
-    if (!socket.roomId || !socket.user?.id) {
-      console.warn('[chat/e2ee] keys rejected: no roomId or userId');
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { roomId: clientRoomId } = safePayload;
+    const roomId = resolveRoom(clientRoomId);
+    if (!roomId || !socket.user?.id) {
       cb({ keys: [] });
       return;
     }
 
-    const keys = await fetchE2EEKeysForRoom(socket.roomId, socket.user.id);
-    console.log('[chat/e2ee] keys response (socket)', { roomId: socket.roomId, count: keys.length, peerIds: keys.map((k) => k.userId) });
+    const roomKeys = roomE2EEPublicKeys.get(roomId);
+    if (!roomKeys) {
+      cb({ keys: [] });
+      return;
+    }
+
+    const currentUserId = String(socket.user.id);
+    const keys = Array.from(roomKeys.entries())
+      .filter(([userId]) => userId !== currentUserId)
+      .map(([userId, publicKey]) => ({ userId, publicKey }));
     cb({ keys });
   });
 
   socket.on('chat:message', async (payload = {}, cb) => {
-    if (!socket.roomId) {
-      console.warn('[chat] message rejected: no roomId', { socketId: socket.id });
-      return;
+    const roomId = resolveRoom(payload?.roomId);
+    if (!roomId) return;
+
+    const text = normalizeText(payload.text);
+    const attachment = normalizeAttachment(payload.attachment);
+    const media = normalizeMedia(payload.media);
+    const encrypted = normalizeEncryptedPayload(payload.encrypted);
+    if (!text && !attachment && !media && !encrypted) return;
+
+    const encryptedHash = encrypted
+      ? `sha256:${createHash('sha256').update(`${encrypted.iv}:${encrypted.data}`).digest('hex')}`
+      : null;
+
+    const finalAttachment = await uploadImageAttachmentToCloudinary(attachment, roomId, socket.user.id);
+
+    const msg = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      userId: socket.user.id,
+      userName: socket.user.name || socket.user.email?.split('@')[0] || 'Anon',
+      text: encrypted ? '' : text,
+      attachment: encrypted ? null : finalAttachment,
+      media: encrypted ? null : media,
+      messageHash: encrypted ? encryptedHash : null,
+      encrypted,
+      ts: Date.now(),
+    };
+
+    if (!fallbackChatHistory.has(roomId)) {
+      fallbackChatHistory.set(roomId, []);
     }
+    const roomFallback = fallbackChatHistory.get(roomId);
+    roomFallback.push(msg);
+    if (roomFallback.length > MAX_FALLBACK_HISTORY) roomFallback.shift();
 
-    const userName = socket.user.name || socket.user.email?.split('@')[0] || 'Anon';
-    const result = await processPersistAndBroadcastMessage(
-      io,
-      socket.roomId,
-      socket.user.id,
-      userName,
-      payload
-    );
-
-    if (result.error) {
-      socket.emit('chat:error', { message: result.error });
-      return;
+    try {
+      await persistChatMessage(roomId, msg);
+    } catch (error) {
+      console.error('[chat] failed to persist message', {
+        roomId,
+        userId: socket.user.id,
+        messageId: msg.id,
+        error: error.message,
+      });
+      socket.emit('chat:error', { message: 'Failed to save message.' });
     }
 
     console.log('[chat] message sent', {
       socketId: socket.id,
-      roomId: socket.roomId,
+      roomId,
       userId: socket.user.id,
-      messageId: result.msg.id,
+      messageId: msg.id,
     });
-    cb?.({ ok: true, id: result.msg.id });
+
+    io.to(roomId).emit('chat:message', msg);
+    cb?.({ ok: true, id: msg.id });
   });
 
-  socket.on('chat:history', async (_, cb) => {
+  socket.on('chat:history', async (payload, cb) => {
     if (typeof cb !== 'function') return;
-    if (!socket.roomId) {
-      cb([]);
-      return;
-    }
-
-    try {
-      const history = await loadRecentChatHistory(socket.roomId, 50);
-      if (history.length === 0) {
-        const fallback = fallbackChatHistory.get(socket.roomId) || [];
-        if (fallback.length > 0) {
-          cb(fallback.slice(-50));
-        } else {
-          cb([]);
-        }
-        return;
-      }
-      cb(history);
-    } catch (error) {
-      console.error('[chat] failed to load history', {
-        roomId: socket.roomId,
-        userId: socket.user?.id,
-        error: error.message,
-        stack: error.stack?.slice(0, 300),
-      });
-      const fallback = fallbackChatHistory.get(socket.roomId) || [];
-      cb(fallback.slice(-50));
-    }
+    cb([]);
   });
 
-  socket.on('chat:reaction', ({ emoji }) => {
-    if (!socket.roomId || !emoji) return;
-    io.to(socket.roomId).emit('chat:reaction', {
+  socket.on('chat:reaction', (payload) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { emoji, roomId: clientRoomId } = safePayload;
+    const roomId = resolveRoom(clientRoomId);
+    if (!roomId || !emoji) return;
+    io.to(roomId).emit('chat:reaction', {
       userId: socket.user.id,
       emoji: emoji.slice(0, 4),
     });
   });
 
   // Screen share signaling relay
-  socket.on('screen:offer', ({ offer }) => {
+  socket.on('screen:offer', (payload) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { offer } = safePayload;
     if (!socket.roomId) return;
     socket.to(socket.roomId).emit('screen:offer', { offer, from: socket.user.id });
   });
-  socket.on('screen:answer', ({ answer }) => {
+  socket.on('screen:answer', (payload) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { answer } = safePayload;
     if (!socket.roomId) return;
     socket.to(socket.roomId).emit('screen:answer', { answer, from: socket.user.id });
   });
-  socket.on('screen:ice', ({ candidate }) => {
+  socket.on('screen:ice', (payload) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const { candidate } = safePayload;
     if (!socket.roomId) return;
     socket.to(socket.roomId).emit('screen:ice', { candidate, from: socket.user.id });
   });

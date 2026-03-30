@@ -5,8 +5,14 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: '0.0.0.0',
+    strictPort: true,
     port: 5173,
-proxy: {
+    hmr: {
+      host: 'localhost',
+      clientPort: 5173,
+      protocol: 'ws',
+    },
+    proxy: {
       '/api': {
         target: 'http://localhost:4001',
         changeOrigin: true,
@@ -23,6 +29,7 @@ proxy: {
       '/socket.io': {
         target: 'http://localhost:4001',
         ws: true,
+        changeOrigin: true,
         configure: (proxy) => {
           proxy.on('error', (err) => {
             if (err.code === 'ECONNREFUSED') return; // avoid spam; backend not running

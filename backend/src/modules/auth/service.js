@@ -8,10 +8,8 @@ async function ensureUsersAuthSchema() {
   if (!usersSchemaReadyPromise) {
     usersSchemaReadyPromise = (async () => {
       await query(`
-        CREATE EXTENSION IF NOT EXISTS pgcrypto;
-
         CREATE TABLE IF NOT EXISTS users (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          id UUID PRIMARY KEY,
           email TEXT UNIQUE NOT NULL,
           name TEXT,
           password_hash TEXT,

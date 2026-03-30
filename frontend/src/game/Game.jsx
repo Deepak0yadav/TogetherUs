@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useCallback } from "react";
 import Phaser from "phaser";
 import RoomScene from "./scenes/RoomScene";
 import { useAuthStore } from "../store/authStore";
@@ -12,7 +12,7 @@ const config = {
   parent: "phaser-container",
   pixelArt: true,
   roundPixels: true,
-  backgroundColor: "#1a1d28",
+  backgroundColor: "#8ED9C5",
   render: {
     antialias: false,
     antialiasGL: false,
@@ -31,7 +31,7 @@ const config = {
   physics: { default: "arcade" },
 };
 
-export default function Game({
+function GameComponent({
   roomId,
   layoutJson,
   socket,
@@ -40,6 +40,7 @@ export default function Game({
 }) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
+  const wheelCleanupRef = useRef(null);
   const pendingPositionsRef = useRef(null);
   const user = useAuthStore((s) => s.user);
 
@@ -101,6 +102,19 @@ export default function Game({
             } catch {
               return null;
             }
+          };
+
+          const buildJoinPayload = () => {
+            const freshPosition = getFreshLocalPosition();
+            return {
+              roomId,
+              initialPresence: {
+                x: freshPosition?.x,
+                y: freshPosition?.y,
+                direction: freshPosition?.direction || "down",
+                gender: character?.gender || "male",
+              },
+            };
           };
 
           const applyLocalPositionToScene = (scene) => {
@@ -181,12 +195,16 @@ export default function Game({
           }
           let fallbackId;
           const joinRoom = () => {
+            const joinPayload = buildJoinPayload();
             console.log("[Game] room:join emit", {
               roomId,
               socketId: socket?.id,
               connected: socket?.connected,
+              hasInitialPresence:
+                typeof joinPayload.initialPresence?.x === "number" &&
+                typeof joinPayload.initialPresence?.y === "number",
             });
-            socket.emit("room:join", roomId, onJoin);
+            socket.emit("room:join", joinPayload, onJoin);
           };
           const onJoin = (res) => {
             if (fallbackId) clearTimeout(fallbackId);
@@ -225,10 +243,33 @@ export default function Game({
           fallbackId = setTimeout(() => {
             if (!started) startScene({});
           }, 2500);
+          const attachWheelZoomFallback = () => {
+            const container = containerRef.current;
+            if (!container) return;
+
+            const onWheel = (e) => {
+              e.preventDefault();
+              const roomScene = gameInstance.scene.getScene("RoomScene");
+              if (!roomScene || !roomScene.scene?.isActive?.()) return;
+              roomScene.adjustCameraZoomFromWheel?.(e.deltaY);
+            };
+
+            container.addEventListener("wheel", onWheel, { passive: false });
+            wheelCleanupRef.current = () => {
+              container.removeEventListener("wheel", onWheel);
+              wheelCleanupRef.current = null;
+            };
+          };
+
+          attachWheelZoomFallback();
+
           gameInstance.events.once("destroy", () => {
             if (fallbackId) clearTimeout(fallbackId);
             if (socket) {
               socket.off("connect", joinRoom);
+            }
+            if (wheelCleanupRef.current) {
+              wheelCleanupRef.current();
             }
           });
         },
@@ -239,6 +280,9 @@ export default function Game({
     return () => {
       console.log("[Game] destroy", { roomId, userId: user?.id });
       pendingPositionsRef.current = null;
+      if (wheelCleanupRef.current) {
+        wheelCleanupRef.current();
+      }
       game.destroy(true);
       gameRef.current = null;
       window.__phaserGame = null;
@@ -249,14 +293,29 @@ export default function Game({
     <div
       id="phaser-container"
       ref={containerRef}
+      className="pixelated game-animated-bg"
       style={{
         width: "100%",
         height: "100%",
         minHeight: 300,
-        background: "#1a1d28",
         position: "absolute",
         inset: 0,
       }}
     />
   );
 }
+
+// Memoize Game component to prevent recreation when parent state changes
+// Custom comparison: Only recreate if roomId, socket, character, or layoutJson actually change
+const Game = React.memo(GameComponent, (prevProps, nextProps) => {
+  // Return true if props are equal (skip re-render), false to re-render
+  return (
+    prevProps.roomId === nextProps.roomId &&
+    prevProps.socket === nextProps.socket &&
+    prevProps.character?.gender === nextProps.character?.gender &&
+    prevProps.character?.palette === nextProps.character?.palette &&
+    prevProps.layoutJson === nextProps.layoutJson
+  );
+});
+
+export default Game;

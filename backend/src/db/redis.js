@@ -23,3 +23,4 @@ export const watchTabKey = (roomId) => `room:${roomId}:watch-tab`;
 export const focusStateKey = (roomId) => `room:${roomId}:focus`;
 export const musicStateKey = (roomId) => `room:${roomId}:music`;
 export const chatE2EEKeysKey = (roomId) => `chat:e2ee:keys:${roomId}`;
+export const chatHistoryVisibleSinceKey = (roomId) => `chat:history:visible-since:${roomId}`;

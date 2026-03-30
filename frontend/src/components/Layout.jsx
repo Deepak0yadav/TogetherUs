@@ -2,6 +2,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { PixelButton } from "./PixelUIComponents";
 
 const GAME_ROUTES = ["/home"];
 
@@ -10,6 +11,16 @@ export default function Layout() {
   const location = useLocation();
   const isGameRoute = GAME_ROUTES.some((r) => location.pathname.startsWith(r));
   const isHome = location.pathname === "/";
+
+  async function handleLogout() {
+    try {
+      await leaveCouple();
+    } catch (error) {
+      console.warn("[auth] leave room on logout failed", error?.message || error);
+    } finally {
+      useAuthStore.getState().logout();
+    }
+  }
 
   if (isGameRoute) {
     return (
@@ -21,70 +32,49 @@ export default function Layout() {
 
   return (
     <div
-      className="page-scroll"
-      style={{
-        position: "relative",
-        background: "linear-gradient(160deg, #1a0f1f, #2a0f2f, #1a0f1f)",
-      }}>
-      {/* ── Glass Nav Bar ── */}
+      className="page-scroll relative bg-sky">
+      {/* ── Pixel Nav Bar ── */}
       <header
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          right: 0,
-          padding: "16px 36px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          zIndex: 50,
-          background: isHome ? "transparent" : "rgba(26, 15, 31, 0.7)",
-          backdropFilter: isHome ? "none" : "blur(16px)",
-          WebkitBackdropFilter: isHome ? "none" : "blur(16px)",
-          borderBottom: isHome ? "none" : "1px solid rgba(255,77,109,0.1)",
-        }}>
+        className={`fixed top-0 left-0 right-0 px-6 py-3 flex items-center justify-between z-50 box-border ${
+          isHome
+            ? ""
+            : "bg-cloud border-b-4 border-ink"
+        }`}
+        style={isHome ? {
+          background: 'transparent',
+        } : undefined}
+      >
         <Link
           to="/"
-          style={{
-            textDecoration: "none",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}>
-          <span style={{ fontSize: 22 }}>💖</span>
-          <span
-            style={{
-              fontSize: 18,
-              fontWeight: 700,
-              background: "linear-gradient(135deg, #FF4D6D, #FFC2D1)",
-              WebkitBackgroundClip: "text",
-              WebkitTextFillColor: "transparent",
-              letterSpacing: "0.5px",
-            }}>
+          className="no-underline flex items-center gap-2"
+        >
+          <img
+            src="/logo.png"
+            alt="TogetherUs Logo"
+            className="w-7 h-7 pixelated"
+          />
+          <span className={`font-pixel text-sm ${isHome ? 'text-cloud' : 'text-ink'}`}
+                style={isHome ? { textShadow: '0 2px 8px rgba(0,0,0,0.7)' } : undefined}>
             TogetherUs
           </span>
         </Link>
 
-        <nav style={{ display: "flex", alignItems: "center", gap: 16 }}>
+        <nav className="flex items-center gap-3">
           {user ? (
             <>
               <Link
                 to="/home"
-                style={{
-                  color: "#FFC2D1",
-                  fontSize: 14,
-                  textDecoration: "none",
-                  fontWeight: 500,
-                  transition: "color 0.2s",
-                }}>
+                className="font-pixel text-[10px] text-ink no-underline px-3 py-2 hover:bg-ink hover:text-cloud transition-none uppercase"
+              >
                 Your Space
               </Link>
-              <button
+              <PixelButton
                 onClick={() => useAuthStore.getState().logout()}
-                className="btn-love-outline"
-                style={{ padding: "8px 18px", fontSize: 13, width: "auto" }}>
+                variant="ghost"
+                className="text-[10px] px-3 py-2"
+              >
                 Logout
-              </button>
+              </PixelButton>
             </>
           ) : null}
         </nav>
