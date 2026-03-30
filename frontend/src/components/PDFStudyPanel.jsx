@@ -11,7 +11,7 @@ const overlayStyle = {
   left: 0,
   right: 0,
   bottom: 0,
-  zIndex: 520,
+  zIndex: 1000,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
