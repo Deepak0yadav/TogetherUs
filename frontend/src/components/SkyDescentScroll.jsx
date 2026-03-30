@@ -105,9 +105,8 @@ export default function SkyDescentScroll() {
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         
-        // Enable smooth rendering for the detailed frames3 illustrations
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
+        // Enforce strong pixelated rendering for the retro aesthetic
+        ctx.imageSmoothingEnabled = false;
         
         ctx.drawImage(img, x, y, renderW, renderH);
     };
@@ -236,7 +235,14 @@ export default function SkyDescentScroll() {
             <div className="sticky top-0 h-screen w-full overflow-hidden">
 
                 {/* The Frame Renderer */}
-                <canvas ref={canvasRef} className="block" />
+                <canvas 
+                    ref={canvasRef} 
+                    className="block" 
+                    style={{ 
+                        imageRendering: 'pixelated',
+                        filter: 'contrast(1.15) brightness(1.05) saturate(1.1) drop-shadow(0 0 1px rgba(0,0,0,0.3))'
+                    }} 
+                />
 
                 {/* Cinematic vignette overlay for depth */}
                 <div

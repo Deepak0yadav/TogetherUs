@@ -122,7 +122,7 @@ function buildRecommendationSeeds(recentSearches) {
 }
 
 // ─── MusicPlayer ─────────────────────────────────────────────────────────────
-export default function MusicPlayer({ socket, onClose }) {
+export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
   const [likedTracks, setLikedTracks] = useState(() => {
     try {
       const stored = window.localStorage.getItem("togetheros-liked-tracks");
@@ -515,7 +515,7 @@ export default function MusicPlayer({ socket, onClose }) {
     <div
       style={{
         position: "fixed",
-        top: 48,
+        top: isFullscreen ? 0 : 48,
         left: 0,
         right: 0,
         bottom: 0,

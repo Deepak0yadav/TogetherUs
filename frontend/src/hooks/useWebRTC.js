@@ -126,6 +126,18 @@ export default function useWebRTC({
     logger(`[${debugLabelRef.current}][webrtc] ${message}`, details);
   }, []);
 
+  const describeIceCandidate = useCallback((candidateLike) => {
+    const raw = candidateLike?.candidate || candidateLike || '';
+    const parts = String(raw).trim().split(' ');
+    return {
+      foundation: parts[0] || null,
+      protocol: parts[2] || null,
+      address: parts[4] || null,
+      port: parts[5] || null,
+      type: parts[7] || null,
+    };
+  }, []);
+
   const clearRemoteStream = useCallback(() => {
     remoteStreamRef.current = null;
     if (remoteVideoRef.current) {
@@ -421,6 +433,10 @@ export default function useWebRTC({
 
       if (description?.type === 'offer') {
         await pc.setLocalDescription();
+        debugLog('info', 'emitting answer', {
+          signalingState: pc.signalingState,
+          roomId: roomIdRef.current,
+        });
         socket.emit(ev.answer, {
           answer: pc.localDescription,
           roomId: roomIdRef.current,
@@ -510,6 +526,10 @@ export default function useWebRTC({
 
         pc.onicecandidate = (event) => {
           if (event.candidate) {
+            debugLog('info', 'emitting local ICE candidate', {
+              roomId: roomIdRef.current,
+              candidate: describeIceCandidate(event.candidate),
+            });
             socket.emit(ev.ice, {
               candidate: event.candidate,
               roomId: roomIdRef.current,
@@ -621,6 +641,10 @@ export default function useWebRTC({
             if (pc.signalingState === 'closed') return;
             if (pc.signalingState === 'stable') {
               await pc.setLocalDescription();
+              debugLog('info', 'emitting offer', {
+                signalingState: pc.signalingState,
+                roomId: roomIdRef.current,
+              });
               socket.emit(ev.offer, {
                 offer: pc.localDescription,
                 roomId: roomIdRef.current,
@@ -673,6 +697,11 @@ export default function useWebRTC({
 
     const onOffer = async ({ offer, fromSocketId }) => {
       try {
+        debugLog('info', 'received offer', {
+          fromSocketId: fromSocketId || null,
+          signalingState: pcRef.current?.signalingState || 'no-pc',
+          roomId: roomIdRef.current,
+        });
         await acceptDescription(offer, fromSocketId);
       } catch (offerError) {
         console.error('[useWebRTC] offer handler error', offerError);
@@ -687,6 +716,10 @@ export default function useWebRTC({
           return;
         }
 
+        debugLog('info', 'received answer', {
+          signalingState: pc.signalingState,
+          roomId: roomIdRef.current,
+        });
         await acceptDescription(answer);
       } catch (answerError) {
         console.error('[useWebRTC] answer handler error', answerError);
@@ -697,6 +730,11 @@ export default function useWebRTC({
       try {
         const pc = pcRef.current;
         if (!candidate) return;
+        debugLog('info', 'received ICE candidate', {
+          signalingState: pc?.signalingState || 'no-pc',
+          hasRemoteDescription: Boolean(pc?.remoteDescription),
+          candidate: describeIceCandidate(candidate),
+        });
         if (!pc || pc.signalingState === 'closed') {
           debugLog('info', 'queueing ICE candidate until peer connection is ready');
           pendingIceRef.current.push(candidate);
@@ -708,6 +746,10 @@ export default function useWebRTC({
           return;
         }
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        debugLog('info', 'applied remote ICE candidate', {
+          signalingState: pc.signalingState,
+          iceConnectionState: pc.iceConnectionState,
+        });
       } catch (iceError) {
         if (!ignoreOfferRef.current) {
           console.error('[useWebRTC] ice handler error', iceError);
@@ -769,6 +811,7 @@ export default function useWebRTC({
     cleanup,
     attachRemoteStream,
     clearRemoteStream,
+    describeIceCandidate,
     ensureRemoteStream,
     flushPendingIceCandidates,
     debugLog,

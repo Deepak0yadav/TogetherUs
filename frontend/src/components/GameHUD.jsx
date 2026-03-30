@@ -1,8 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuthStore } from "../store/authStore";
 import {
-  Mic,
-  MicOff,
   Maximize,
   Minimize,
   X,
@@ -116,8 +114,7 @@ export default function GameHUD({
   onShareInviteLink,
   onChangeSpace,
   onLeaveRoom,
-  micOn,
-  onToggleMic,
+  onLogout,
   onOpenSettings,
   pipOpen,
   onTogglePip,
@@ -125,6 +122,7 @@ export default function GameHUD({
   onToggleChat,
   unreadCount = 0,
   hideBottomToolbar = false,
+  hideBottomStrip = false,
 }) {
   const user = useAuthStore((s) => s.user);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -167,7 +165,7 @@ export default function GameHUD({
     <>
       {/* ── Top bar ─────────────────────────────────────────── */}
       {!isFullscreen && (
-        <div className="fixed top-0 left-0 right-0 h-10 bg-cloud border-b-4 border-ink flex items-center justify-between px-3 md:px-4 z-[1001] pointer-events-auto box-border">
+        <div className="fixed top-0 left-0 right-0 h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-3 md:px-4 z-[1001] pointer-events-auto box-border">
         {/* Left: room name */}
         <div className="flex items-center gap-1.5 min-w-[96px]">
           <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
@@ -194,6 +192,14 @@ export default function GameHUD({
               className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm"
             >
               <Copy size={12} /> Copy
+            </PixelButton>
+            <PixelButton
+              onClick={onShareInviteLink}
+              id="share-invite-link-btn"
+              variant="primary"
+              className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm"
+            >
+              <Share2 size={12} /> Invite Link
             </PixelButton>
             <div className="w-[2px] h-4 bg-ink mx-0.5" />
             <PixelButton
@@ -266,30 +272,23 @@ export default function GameHUD({
             <Settings size={13} />
           </button>
 
-          <button
+          <PixelButton
             onClick={onLeaveRoom}
             title="Leave room"
-            style={{
-              background: "rgba(239,68,68,0.12)",
-              border: "1px solid rgba(239,68,68,0.25)",
-              borderRadius: 8,
-              color: "#f87171",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 32,
-              height: 32,
-              cursor: "pointer",
-              transition: "background 0.2s",
-            }}
-            onMouseEnter={(e) =>
-              (e.currentTarget.style.background = "rgba(239,68,68,0.3)")
-            }
-            onMouseLeave={(e) =>
-              (e.currentTarget.style.background = "rgba(239,68,68,0.12)")
-            }>
-            <LogOut size={15} />
-          </button>
+            variant="danger"
+            className="!px-0 !py-0 w-7 h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0"
+          >
+            <X size={17} strokeWidth={3} className="text-cloud" />
+          </PixelButton>
+
+          <PixelButton
+            onClick={onLogout}
+            title="Logout"
+            variant="secondary"
+            className="!px-0 !py-0 w-7 h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0"
+          >
+            <LogOut size={17} strokeWidth={3} className="text-ink" />
+          </PixelButton>
         </div>
         </div>
       )}
@@ -347,11 +346,11 @@ export default function GameHUD({
         </div>
       )}
 
-      {!isFullscreen && !hideBottomToolbar && (
+      {!isFullscreen && !hideBottomStrip && (
         <div className="fixed left-0 right-0 bottom-0 h-[88px] bg-white border-t-4 border-black z-[1000] pointer-events-none" />
       )}
 
-      {/* ── Bottom HUD — draggable: Mic · Video · Chat · Fullscreen ── */}
+      {/* ── Bottom HUD — draggable: Video · Chat · Fullscreen ── */}
       {!hideBottomToolbar && (
       <div
         ref={barRef}
@@ -387,14 +386,6 @@ export default function GameHUD({
           </div>
         )}
 
-        <HudButton
-          id="hud-mic"
-          icon={micOn ? <Mic size={20} /> : <MicOff size={20} />}
-          label={micOn ? "Mute mic" : "Unmute mic"}
-          active={micOn}
-          danger={!micOn}
-          onClick={onToggleMic}
-        />
         <HudButton
           id="hud-video"
           icon={pipOpen ? <X size={20} /> : <Video size={20} />}

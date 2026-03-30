@@ -6,6 +6,7 @@ import React, {
   lazy,
   Suspense,
 } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   getMyCouple,
   getMyRoom,
@@ -235,9 +236,12 @@ export default function Apartment() {
 
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+  const navigate = useNavigate();
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
+  const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
 
   useEffect(() => {
     socketRef.current = socket;
@@ -957,6 +961,7 @@ export default function Apartment() {
   function copyInvite() {
     if (!spaceCode) return;
     navigator.clipboard.writeText(spaceCode);
+    setCopiedMessage("Space Code copied!");
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -974,11 +979,18 @@ export default function Apartment() {
         return;
       }
       await navigator.clipboard.writeText(inviteLink);
+      setCopiedMessage("Invite link copied!");
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (error) {
       console.warn("[invite] share failed", error?.message || error);
     }
+  }
+
+  async function handleLogout() {
+    await handleLeaveRoom();
+    logout();
+    navigate("/login", { replace: true });
   }
 
   // ── Loading screen ─────────────────────────────────────────
@@ -1097,34 +1109,6 @@ export default function Apartment() {
         isFullscreenActive ? "bg-ink" : "bg-[#5cb8ff]"
       }`}
     >
-      {!isFullscreenActive && (
-        <>
-          <div
-            className="absolute inset-0 pointer-events-none opacity-60 animate-cloud-drift"
-            style={{
-              zIndex: 0,
-              backgroundSize: "520px 260px",
-              backgroundRepeat: "repeat",
-              imageRendering: "pixelated",
-              backgroundImage:
-                "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='128' shape-rendering='crispEdges'%3E%3Cg fill='%23ffffff'%3E%3Crect x='18' y='26' width='12' height='6'/%3E%3Crect x='12' y='32' width='24' height='6'/%3E%3Crect x='6' y='38' width='36' height='6'/%3E%3Crect x='0' y='44' width='48' height='6'/%3E%3Crect x='6' y='50' width='36' height='6'/%3E%3Crect x='12' y='56' width='24' height='6'/%3E%3Crect x='18' y='62' width='12' height='6'/%3E%3Crect x='106' y='14' width='12' height='6'/%3E%3Crect x='100' y='20' width='24' height='6'/%3E%3Crect x='94' y='26' width='36' height='6'/%3E%3Crect x='88' y='32' width='48' height='6'/%3E%3Crect x='94' y='38' width='36' height='6'/%3E%3Crect x='100' y='44' width='24' height='6'/%3E%3Crect x='106' y='50' width='12' height='6'/%3E%3Crect x='188' y='44' width='12' height='6'/%3E%3Crect x='182' y='50' width='24' height='6'/%3E%3Crect x='176' y='56' width='36' height='6'/%3E%3Crect x='170' y='62' width='48' height='6'/%3E%3Crect x='176' y='68' width='36' height='6'/%3E%3Crect x='182' y='74' width='24' height='6'/%3E%3Crect x='188' y='80' width='12' height='6'/%3E%3C/g%3E%3C/svg%3E\")",
-            }}
-          />
-          <div
-            className="absolute inset-0 pointer-events-none opacity-45 animate-cloud-drift-reverse"
-            style={{
-              zIndex: 0,
-              backgroundSize: "620px 310px",
-              backgroundRepeat: "repeat",
-              backgroundPosition: "0 18px",
-              imageRendering: "pixelated",
-              backgroundImage:
-                "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='160' shape-rendering='crispEdges'%3E%3Cg fill='%23dff0ff'%3E%3Crect x='26' y='84' width='14' height='7'/%3E%3Crect x='19' y='91' width='28' height='7'/%3E%3Crect x='12' y='98' width='42' height='7'/%3E%3Crect x='5' y='105' width='56' height='7'/%3E%3Crect x='12' y='112' width='42' height='7'/%3E%3Crect x='19' y='119' width='28' height='7'/%3E%3Crect x='26' y='126' width='14' height='7'/%3E%3Crect x='148' y='28' width='14' height='7'/%3E%3Crect x='141' y='35' width='28' height='7'/%3E%3Crect x='134' y='42' width='42' height='7'/%3E%3Crect x='127' y='49' width='56' height='7'/%3E%3Crect x='134' y='56' width='42' height='7'/%3E%3Crect x='141' y='63' width='28' height='7'/%3E%3Crect x='148' y='70' width='14' height='7'/%3E%3Crect x='248' y='102' width='14' height='7'/%3E%3Crect x='241' y='109' width='28' height='7'/%3E%3Crect x='234' y='116' width='42' height='7'/%3E%3Crect x='227' y='123' width='56' height='7'/%3E%3Crect x='234' y='130' width='42' height='7'/%3E%3Crect x='241' y='137' width='28' height='7'/%3E%3Crect x='248' y='144' width='14' height='7'/%3E%3C/g%3E%3C/svg%3E\")",
-            }}
-          />
-        </>
-      )}
-
       {/* Gather-style HUD (top bar + bottom toolbar) */}
       <GameHUD
         spaceCode={spaceCode}
@@ -1135,8 +1119,7 @@ export default function Apartment() {
         onShareInviteLink={shareInviteLink}
         onChangeSpace={handleSwitchSpaceFromHUD}
         onLeaveRoom={handleLeaveRoom}
-        micOn={micOn}
-        onToggleMic={toggleMic}
+        onLogout={handleLogout}
         onOpenSettings={() => setSettingsOpen(true)}
         pipOpen={pipOpen}
         onTogglePip={togglePipCall}
@@ -1144,19 +1127,26 @@ export default function Apartment() {
         onToggleChat={toggleChat}
         unreadCount={unreadCount}
         hideBottomToolbar={activeFeature?.feature === "garden-call"}
+        hideBottomStrip={
+          activeFeature?.feature === "focus" ||
+          (activeFeature?.feature === "study" &&
+            (studyTool === "focus" ||
+              studyTool === "whiteboard" ||
+              studyTool === "pdf"))
+        }
       />
 
       {/* Copy feedback toast */}
       {copied && (
         <div
-          className="bg-grass/20 border-4 border-ink text-grass font-pixel text-[10px] px-4 py-3 shadow-neo"
+          className="bg-action border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo"
           style={{
             position: 'fixed',
             top: 64,
             right: 20,
             zIndex: 200,
           }}>
-          ✓ Space Code copied!
+          ✓ {copiedMessage}
         </div>
       )}
 
@@ -1165,7 +1155,7 @@ export default function Apartment() {
         className={isFullscreenActive ? "fixed inset-0 z-40 bg-ink" : ""}
         style={{
           position: isFullscreenActive ? "fixed" : "absolute",
-          top: isFullscreenActive ? 0 : 40,
+          top: isFullscreenActive ? 0 : 48,
           left: 0,
           right: 0,
           bottom: isFullscreenActive ? 0 : 88,
@@ -1189,12 +1179,14 @@ export default function Apartment() {
             <WatchMode
               socket={socket}
               roomId={room.id}
+              isFullscreen={isFullscreenActive}
               onClose={closeWatchRoom}
             />
           )}
           {(musicOpen || activeFeature?.feature === "music") && (
             <MusicPlayer
               socket={socket}
+              isFullscreen={isFullscreenActive}
               onClose={() => {
                 setMusicOpen(false);
                 closeOverlay();
@@ -1205,6 +1197,7 @@ export default function Apartment() {
             <FocusMode
               socket={socket}
               roomId={room.id}
+              isFullscreen={isFullscreenActive}
               onClose={closeOverlay}
             />
           )}
@@ -1213,7 +1206,7 @@ export default function Apartment() {
             !isDismissedActiveZone && (
               <div
                 className="fixed inset-0 z-[510] flex items-center justify-center"
-                style={{ top: 40, background: 'rgba(0,0,0,0.74)', backdropFilter: 'blur(6px)' }}
+                style={{ top: isFullscreenActive ? 0 : 48, background: 'rgba(0,0,0,0.74)', backdropFilter: 'blur(6px)' }}
                 onClick={(e) =>
                   e.target === e.currentTarget && closeStudyRoom()
                 }>
@@ -1263,6 +1256,7 @@ export default function Apartment() {
               <FocusMode
                 socket={socket}
                 roomId={room.id}
+                isFullscreen={isFullscreenActive}
                 onClose={closeStudyRoom}
               />
             )}
@@ -1274,6 +1268,7 @@ export default function Apartment() {
                 roomId={room.id}
                 boardKey="whiteboard"
                 title="Shared Whiteboard"
+                isFullscreen={isFullscreenActive}
                 onClose={() => {
                   socket?.emit("whiteboard:close");
                   closeStudyRoom();
@@ -1287,6 +1282,7 @@ export default function Apartment() {
                 socket={socket}
                 roomId={room.id}
                 initialSharedPdf={incomingSharedPdf}
+                isFullscreen={isFullscreenActive}
                 onClose={closeStudyRoom}
               />
             )}

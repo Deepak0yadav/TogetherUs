@@ -1,12 +1,4 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import {
-  Video,
-  VideoOff,
-  Mic,
-  MicOff,
-  X,
-  Minus,
-} from 'lucide-react';
 import useWebRTC, { PIP_EVENTS } from '../hooks/useWebRTC';
 
 // Top: 56px = below the HUD top bar (48px) + 8px gap
@@ -472,8 +464,12 @@ export default function PipVideoCall({
             boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
           }}
         >
-          <Video size={13} />
-          <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>{myName}</span>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#e8e8f0' }}>
+            {camOn ? 'CAM' : 'OFF'}
+          </span>
+          <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>
+            {myName}
+          </span>
         </div>
 
         <div
@@ -577,20 +573,23 @@ export default function PipVideoCall({
             }}
           />
           {!camOn && (
-            <div style={{
-              position: 'absolute', inset: 0, background: '#0a0a18',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22,
-            }}><VideoOff size={22} /></div>
-          )}
-          {/* Name tag */}
-          <div style={styles.nameTag}>{myName} <span style={{ opacity: 0.6, fontSize: 9 }}>(you)</span></div>
-          {mediaPlaying && (
-            <div style={{
-              position: 'absolute', top: 6, left: 8,
-              background: 'rgba(245,158,11,0.9)', color: '#1a1a2e',
-              fontSize: 9, fontWeight: 600, padding: '2px 6px', borderRadius: 6,
-            }}>
-              Mic off — media playing
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: '#0a0a18',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+                color: '#94a3b8',
+                fontSize: 11,
+                fontWeight: 700,
+              }}
+            >
+              <span style={{ fontSize: 20 }}>CAM</span>
+              <span>Camera off</span>
             </div>
           )}
           <div style={styles.nameTag}>
@@ -633,14 +632,30 @@ export default function PipVideoCall({
               ...(mediaPlaying ? { opacity: 0.6, cursor: 'not-allowed' } : {}),
             }}
           >
-            {effectiveMicOn ? <Mic size={14} /> : <MicOff size={14} />}
+            {effectiveMicOn ? 'Mic' : 'Mute'}
           </button>
-          <button onClick={toggleCam} title={camOn ? 'Cam off' : 'Cam on'} style={styles.ctrlBtn(camOn)}>
-            {camOn ? <Video size={14} /> : <VideoOff size={14} />}
+          <button
+            onClick={handleCamToggle}
+            title={camOn ? 'Cam off' : 'Cam on'}
+            style={styles.ctrlBtn(camOn)}
+          >
+            {camOn ? 'Cam' : 'Off'}
           </button>
           <div style={{ flex: 1 }} />
-          <button onClick={() => setMinimized(true)} title="Minimize" style={styles.iconBtn}><Minus size={14} /></button>
-          <button onClick={handleClose} title="End call" style={{ ...styles.iconBtn, color: '#f87171' }}><X size={14} /></button>
+          <button
+            onClick={() => setMinimized(true)}
+            title="Minimize"
+            style={styles.iconBtn}
+          >
+            _
+          </button>
+          <button
+            onClick={handleClose}
+            title="End call"
+            style={{ ...styles.iconBtn, color: '#f87171' }}
+          >
+            X
+          </button>
         </div>
       </div>
 
