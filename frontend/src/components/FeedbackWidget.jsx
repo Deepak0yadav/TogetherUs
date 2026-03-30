@@ -37,6 +37,7 @@ export default function FeedbackWidget() {
     <>
       <div className="fixed bottom-[18px] right-6 z-[1055]">
         <button
+          id="hud-feedback"
           onClick={() => setIsOpen(!isOpen)}
           className={`hud-btn${isOpen ? " active" : ""}`}
           title="Feedback"
