@@ -111,14 +111,16 @@ const MAP_WIDE_VIDEO_FEATURE = {
 const TUTORIAL_STORAGE_PREFIX = "togetherus-apartment-tutorial-complete:";
 
 function getTutorialStorageKey(user) {
-  const identity =
-    user?.id || user?._id || user?.email || user?.name || "guest-user";
+  const identity = user?.id || user?._id || user?.email || null;
+  if (!identity) return null;
   return `${TUTORIAL_STORAGE_PREFIX}${identity}`;
 }
 
 function hasCompletedTutorial(user) {
   try {
-    return localStorage.getItem(getTutorialStorageKey(user)) === "true";
+    const key = getTutorialStorageKey(user);
+    if (!key) return false;
+    return localStorage.getItem(key) === "true";
   } catch {
     return false;
   }
@@ -126,7 +128,9 @@ function hasCompletedTutorial(user) {
 
 function markTutorialCompleted(user) {
   try {
-    localStorage.setItem(getTutorialStorageKey(user), "true");
+    const key = getTutorialStorageKey(user);
+    if (!key) return;
+    localStorage.setItem(key, "true");
   } catch {}
 }
 
@@ -1656,6 +1660,12 @@ export default function Apartment() {
         onClose={() => setSettingsOpen(false)}
         character={character}
         onCharacterChange={setCharacter}
+      />
+
+      <TutorialOverlay
+        open={tutorialOpen}
+        onComplete={completeTutorial}
+        onSkip={skipTutorial}
       />
 
       {/* Chat notifications */}

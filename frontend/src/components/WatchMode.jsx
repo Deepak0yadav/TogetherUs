@@ -1363,10 +1363,8 @@ import {
   WATCH_TOGETHER_EVENTS,
   emitControl,
   emitReady,
-  grantControl,
   joinWatchTogetherRoom,
   leaveWatchTogetherRoom,
-  requestControl,
 } from "../api/watchTogether";
 
 const ICE_SERVERS = [
@@ -1504,7 +1502,6 @@ export default function WatchMode({
   const [users, setUsers] = useState([]);
   const [localReady, setLocalReady] = useState(false);
   const [allReady, setAllReady] = useState(false);
-  const [pendingControlRequest, setPendingControlRequest] = useState(null);
   const [sharing, setSharing] = useState(false);
   const [remoteStream, setRemoteStream] = useState(null);
   const [seekSeconds, setSeekSeconds] = useState("");
@@ -1814,9 +1811,6 @@ export default function WatchMode({
         data.controller || controllerId,
         nextUsers,
       );
-      setPendingControlRequest((current) =>
-        current?.requestFrom === data.userId ? null : current,
-      );
       setAllReady(false);
       setLocalReady(false);
       setStatusMessage("Your partner left the NetMirror watch room.");
@@ -1840,18 +1834,11 @@ export default function WatchMode({
       setControllerId(data.controller);
       setIsController(Boolean(socket.id && data.controller === socket.id));
       updateCachedRoomState({ controllerId: data.controller });
-      setPendingControlRequest(null);
       setStatusMessage(
         data.controller === socket.id
           ? "You now control playback."
           : "Playback control changed.",
       );
-    };
-
-    const onControlRequestReceived = (data) => {
-      if (data.roomId !== watchRoomId) return;
-      setPendingControlRequest(data);
-      setStatusMessage("Your partner requested playback control.");
     };
 
     const onOffer = async ({ data }) => {
@@ -1910,10 +1897,6 @@ export default function WatchMode({
     socket.on(WATCH_TOGETHER_EVENTS.ALL_READY, onAllReady);
     socket.on(WATCH_TOGETHER_EVENTS.CONTROL, onControl);
     socket.on(WATCH_TOGETHER_EVENTS.CONTROL_UPDATED, onControlUpdated);
-    socket.on(
-      WATCH_TOGETHER_EVENTS.CONTROL_REQUEST_RECEIVED,
-      onControlRequestReceived,
-    );
     socket.on(WATCH_TOGETHER_EVENTS.OFFER, onOffer);
     socket.on(WATCH_TOGETHER_EVENTS.ANSWER, onAnswer);
     socket.on(WATCH_TOGETHER_EVENTS.ICE_CANDIDATE, onIceCandidate);
@@ -1925,10 +1908,6 @@ export default function WatchMode({
       socket.off(WATCH_TOGETHER_EVENTS.ALL_READY, onAllReady);
       socket.off(WATCH_TOGETHER_EVENTS.CONTROL, onControl);
       socket.off(WATCH_TOGETHER_EVENTS.CONTROL_UPDATED, onControlUpdated);
-      socket.off(
-        WATCH_TOGETHER_EVENTS.CONTROL_REQUEST_RECEIVED,
-        onControlRequestReceived,
-      );
       socket.off(WATCH_TOGETHER_EVENTS.OFFER, onOffer);
       socket.off(WATCH_TOGETHER_EVENTS.ANSWER, onAnswer);
       socket.off(WATCH_TOGETHER_EVENTS.ICE_CANDIDATE, onIceCandidate);
@@ -2071,7 +2050,7 @@ export default function WatchMode({
   }, [startShareFromPicker]);
 
   const handleFullscreenRemote = useCallback(async () => {
-    const video = remoteVideoRef.current;
+    const video = remoteVideoRef.current || localVideoRef.current;
     if (!video) return;
 
     try {
@@ -2085,30 +2064,6 @@ export default function WatchMode({
       setJoinError("Failed to open fullscreen mode.");
     }
   }, []);
-
-  const handleRequestControl = useCallback(async () => {
-    if (!socket) return;
-    const response = await requestControl(socket, watchRoomId);
-    if (response?.error) {
-      setJoinError(response.error);
-      return;
-    }
-    setStatusMessage("Control request sent to the host.");
-  }, [socket, watchRoomId]);
-
-  const handleGrantControl = useCallback(async () => {
-    if (!socket || !pendingControlRequest?.requestFrom) return;
-    try {
-      await grantControl(
-        socket,
-        watchRoomId,
-        pendingControlRequest.requestFrom,
-      );
-      setPendingControlRequest(null);
-    } catch (error) {
-      setJoinError(error.message || "Failed to grant playback control.");
-    }
-  }, [pendingControlRequest, socket, watchRoomId]);
 
   const sendAction = useCallback(
     async (type, time) => {
@@ -2125,6 +2080,17 @@ export default function WatchMode({
     },
     [socket, watchRoomId],
   );
+
+  const handleSeekSubmit = useCallback(async () => {
+    const parsed = Number(seekSeconds);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setJoinError("Enter a valid seek time in seconds.");
+      return;
+    }
+    setJoinError(null);
+    await sendAction(CONTROL_ACTIONS.SEEK, parsed);
+    setSeekSeconds("");
+  }, [seekSeconds, sendAction]);
 
   const handleClose = useCallback(() => {
     try {
@@ -2533,7 +2499,7 @@ export default function WatchMode({
                         Stop Sharing
                       </button>
                     )}
-                    {!isHost && remoteStream && (
+                    {(remoteStream || sharing) && (
                       <button
                         onClick={handleFullscreenRemote}
                         style={{
@@ -2547,22 +2513,6 @@ export default function WatchMode({
                           boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
                         }}>
                         Full Screen
-                      </button>
-                    )}
-                    {!isController && hasJoined && (
-                      <button
-                        onClick={handleRequestControl}
-                        style={{
-                          background: "#fef9c3",
-                          color: "#111827",
-                          border: "3px solid #000",
-                          padding: "10px 16px",
-                          cursor: "pointer",
-                          fontWeight: 600,
-                          fontSize: 12,
-                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
-                        }}>
-                        Request Control
                       </button>
                     )}
                   </div>
@@ -2627,50 +2577,6 @@ export default function WatchMode({
                     )}
                   </div>
 
-                  {isHost && pendingControlRequest && (
-                    <div
-                      style={{
-                        background: "#fef3c7",
-                        border: "3px solid #d97706",
-                        padding: 14,
-                        marginTop: 12,
-                        boxShadow: "3px 3px 0 rgba(0,0,0,0.75)",
-                      }}>
-                      <div
-                        style={{
-                          color: "#92400e",
-                          fontSize: 12,
-                          fontFamily: "'Press Start 2P', monospace",
-                          fontWeight: 600,
-                          marginBottom: 8,
-                          textTransform: "uppercase",
-                        }}>
-                        Control Request
-                      </div>
-                      <div
-                        style={{
-                          color: "#78350f",
-                          fontSize: 12,
-                          marginBottom: 10,
-                        }}>
-                        Your partner requested playback control.
-                      </div>
-                      <button
-                        onClick={handleGrantControl}
-                        style={{
-                          background: "#f59e0b",
-                          color: "#111827",
-                          border: "3px solid #000",
-                          padding: "10px 14px",
-                          cursor: "pointer",
-                          fontWeight: 700,
-                          fontSize: 12,
-                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
-                        }}>
-                        Grant Control
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
             </>

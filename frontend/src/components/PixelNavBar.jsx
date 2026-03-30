@@ -14,6 +14,9 @@ export default function PixelNavBar() {
     characterName = "";
   }
   const displayName = characterName || user?.name || user?.email?.split("@")[0] || "";
+  const navBoxClass =
+    "font-pixel text-[10px] no-underline px-3 py-2 uppercase border-4 border-ink bg-cloud text-ink shadow-neo " +
+    "hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center";
 
   return (
     <header
@@ -40,12 +43,7 @@ export default function PixelNavBar() {
         {location.pathname !== "/aboutUs" && (
           <Link
             to="/aboutUs"
-            className={`font-pixel text-[10px] no-underline px-3 py-2 transition-none uppercase ${
-              isHome
-                ? "text-cloud hover:bg-ink hover:text-cloud"
-                : "text-ink hover:bg-ink hover:text-cloud"
-            }`}
-            style={isHome ? { textShadow: "0 2px 8px rgba(0,0,0,0.7)" } : undefined}
+            className={navBoxClass}
           >
             About Us
           </Link>
@@ -54,10 +52,7 @@ export default function PixelNavBar() {
           <>
             {displayName && (
               <span
-                className={`font-pixel text-[9px] px-2 py-1 border-2 border-ink uppercase ${
-                  isHome ? "text-cloud bg-ink/40" : "text-ink bg-sky/15"
-                }`}
-                style={isHome ? { textShadow: "0 2px 8px rgba(0,0,0,0.7)" } : undefined}
+                className="font-pixel text-[10px] px-3 py-2 border-4 border-ink uppercase bg-cloud text-ink shadow-neo-sm"
                 title={displayName}
               >
                 {displayName}
@@ -66,15 +61,15 @@ export default function PixelNavBar() {
             {location.pathname !== "/home" && (
               <Link
                 to="/home"
-                className="font-pixel text-[10px] text-ink no-underline px-3 py-2 hover:bg-ink hover:text-cloud transition-none uppercase"
+                className={navBoxClass}
               >
                 Your Space
               </Link>
             )}
             <PixelButton
               onClick={() => useAuthStore.getState().logout()}
-              variant="ghost"
-              className="text-[10px] px-3 py-2"
+              variant="secondary"
+              className="text-[10px] px-3 py-2 shadow-neo-sm"
             >
               Logout
             </PixelButton>
