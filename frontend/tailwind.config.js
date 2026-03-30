@@ -6,6 +6,7 @@ export default {
       fontFamily: {
         pixel: ['"Press Start 2P"', 'monospace'],
         sans: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
+        retro: ['"VT323"', 'monospace'],
       },
       colors: {
         sky: '#4CA8FF',
