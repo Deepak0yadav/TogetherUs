@@ -11,7 +11,6 @@ async function migrate() {
   const sql = fs.readFileSync(schemaPath, 'utf8');
   // Remove the trigger that uses EXECUTE FUNCTION (typo in schema - should be EXECUTE PROCEDURE in older PG)
   await pool.query(sql);
-  console.log('Migration complete.');
   await pool.end();
 }
 

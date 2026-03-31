@@ -396,12 +396,6 @@ export default function Apartment() {
     ({ notifyPartner = true, reason = "local" } = {}) => {
       setPipOpen(true);
 
-      console.log("[pip-sync] opening mini call", {
-        reason,
-        notifyPartner,
-        roomId: room?.id,
-      });
-
       if (notifyPartner) {
         socketRef.current?.emit("feature:open", {
           ...MAP_WIDE_VIDEO_FEATURE,
@@ -415,12 +409,6 @@ export default function Apartment() {
   const closePipCall = useCallback(
     ({ notifyPartner = true, reason = "local" } = {}) => {
       setPipOpen(false);
-
-      console.log("[pip-sync] closing mini call", {
-        reason,
-        notifyPartner,
-        roomId: room?.id,
-      });
 
       if (notifyPartner) {
         socketRef.current?.emit("feature:close", {
@@ -554,10 +542,6 @@ export default function Apartment() {
       if (data?.users && Array.isArray(data.users)) {
         setRoomPresence(data.users);
         setRoomJoined(true);
-        console.log("room-presence updated in main effect", {
-          users: data.users.map((u) => u.userId),
-          hasOtherUser: data.users.length > 1,
-        });
       }
     };
     sock.on("room:presence", onRoomPresence);
@@ -581,12 +565,6 @@ export default function Apartment() {
         if (res?.positions && typeof res.positions === "object") {
           onRoomPositions(res.positions);
         }
-
-        console.log("[socket][apartment] room:join ack", {
-          roomId,
-          socketId: sock.id,
-          positionEntries: Object.keys(res?.positions || {}).length,
-        });
       });
     };
 
@@ -661,10 +639,6 @@ export default function Apartment() {
       const feature =
         typeof payload.feature === "string" ? payload.feature.trim() : "";
       if (feature === "video") {
-        console.log("[pip-sync] received feature:open", {
-          roomId: room?.id,
-          socketId: sock.id,
-        });
         setPipOpen(true);
         return;
       }
@@ -694,10 +668,6 @@ export default function Apartment() {
       const feature =
         typeof payload.feature === "string" ? payload.feature.trim() : "";
       if (feature === "video") {
-        console.log("[pip-sync] received feature:close", {
-          roomId: room?.id,
-          socketId: sock.id,
-        });
         setPipOpen(false);
         return;
       }
@@ -777,14 +747,6 @@ export default function Apartment() {
     sock.on("pdf-uploaded", (payload) => {
       const normalizedPayloadRoomId = String(payload?.roomId ?? "").trim();
       const normalizedLocalRoomId = String(room.id ?? "").trim();
-      console.log("[pdf-debug][apartment] received pdf-uploaded", {
-        socketId: sock.id,
-        payloadRoomId: payload?.roomId,
-        localRoomId: room.id,
-        normalizedPayloadRoomId,
-        normalizedLocalRoomId,
-        hasUrl: Boolean(payload?.url),
-      });
       if (normalizedPayloadRoomId !== normalizedLocalRoomId || !payload?.url)
         return;
       setIncomingSharedPdf({
@@ -1091,21 +1053,6 @@ export default function Apartment() {
 
   function setMediaStream(stream) {
     mediaStreamRef.current = stream;
-    console.log("[mic-debug][hud] media stream ref updated", {
-      hasStream: Boolean(stream),
-      audioTracks:
-        stream?.getAudioTracks?.().map((t) => ({
-          id: t.id,
-          enabled: t.enabled,
-          readyState: t.readyState,
-        })) || [],
-      videoTracks:
-        stream?.getVideoTracks?.().map((t) => ({
-          id: t.id,
-          enabled: t.enabled,
-          readyState: t.readyState,
-        })) || [],
-    });
   }
 
   const toggleMic = useCallback(async () => {

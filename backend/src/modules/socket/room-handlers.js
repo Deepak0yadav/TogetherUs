@@ -161,7 +161,6 @@ export function registerRoomHandlers(io, socket) {
       const normalized = normalizeJoinPayload(payload);
       roomId = normalized.roomId;
       const { initialPresence } = normalized;
-      console.log('[room:join] attempt', { socketId: socket.id, userId: socket.user?.id, roomId });
       const room = await getRoomById(roomId);
       if (!room) {
         console.warn('[room:join] room not found', { socketId: socket.id, roomId });
@@ -196,12 +195,6 @@ export function registerRoomHandlers(io, socket) {
           staleSocket.leave(roomId);
           staleSocket.disconnect(true);
         });
-
-        console.log('[room:join] replaced previous socket(s) for user', {
-          roomId,
-          userId: socket.user?.id,
-          replacedSocketIds,
-        });
       }
 
       await socket.join(roomId);
@@ -223,7 +216,6 @@ export function registerRoomHandlers(io, socket) {
       const staleKeys = Object.keys(raw).filter((sid) => !activeIds.has(sid));
       if (staleKeys.length > 0) {
         await redis.hdel(key, ...staleKeys);
-        console.log('[room:join] swept stale positions', { staleKeys, roomId });
       }
 
       const currentEntry = await redis.hget(key, socket.id);
@@ -242,34 +234,13 @@ export function registerRoomHandlers(io, socket) {
 
       const positions = (await redis.hgetall(key)) || {};
 
-      console.log('[room:join] success', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-        roomId,
-        positionEntries: Object.keys(positions).length,
-        swept: staleKeys.length,
-      });
-
       // Broadcast the clean snapshot to everyone in the room.
       io.to(roomId).emit('room:positions', positions);
 
       const normalizedRoomId = normalizeRoomKey(roomId);
       const activePdf = getSharedPdfState(normalizedRoomId);
-      console.log('[pdf-debug][join] room join pdf state lookup', {
-        socketId: socket.id,
-        roomId,
-        normalizedRoomId,
-        hasActivePdf: Boolean(activePdf?.url),
-        page: activePdf?.page,
-      });
 
       if (activePdf?.url) {
-        console.log('[pdf-debug][join] sending existing shared pdf to joining socket', {
-          socketId: socket.id,
-          normalizedRoomId,
-          url: activePdf.url,
-          page: activePdf.page || 1,
-        });
         socket.emit('pdf-uploaded', { roomId: normalizedRoomId, url: activePdf.url });
         socket.emit('pdf-change', { roomId: normalizedRoomId, page: activePdf.page || 1 });
       }
@@ -278,11 +249,6 @@ export function registerRoomHandlers(io, socket) {
       const focusRaw = await redis.get(focusStateKey(roomId));
       if (focusRaw) {
         const focusState = JSON.parse(focusRaw);
-        console.log('[focus-debug][join] sending existing focus state to joining socket', {
-          socketId: socket.id,
-          roomId,
-          remaining: focusState.remaining,
-        });
         socket.emit('focus:start', { remaining: focusState.remaining, total: focusState.total });
       }
 
@@ -318,10 +284,6 @@ export function registerRoomHandlers(io, socket) {
   socket.on('room:leave', async () => {
     try {
       await leaveCurrentRoom();
-      console.log('[room:leave] success', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-      });
     } catch (error) {
       console.error('[room:leave] error', {
         socketId: socket.id,
@@ -337,11 +299,6 @@ export function registerRoomHandlers(io, socket) {
     const roomId = socket.roomId;
     try {
       await leaveCurrentRoom();
-      console.log('[room:disconnect] removed position', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-        roomId,
-      });
     } catch (error) {
       console.error('[room:disconnect] cleanup failed', {
         socketId: socket.id,
@@ -361,11 +318,6 @@ export function registerRoomHandlers(io, socket) {
 
       const redis = getRedis();
       const positions = await redis.hgetall(roomPositionsKey(socket.roomId));
-      console.log('[room:positions] snapshot', {
-        socketId: socket.id,
-        roomId: socket.roomId,
-        positionEntries: Object.keys(positions || {}).length,
-      });
       cb?.({ ok: true, positions: positions || {} });
     } catch (e) {
       if (isRedisQuotaError(e)) {

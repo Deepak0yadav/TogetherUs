@@ -63,11 +63,9 @@ router.post('/register', async (req, res) => {
     const { email, password, name } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
     const existing = await authService.findUserByEmail(email);
-    console.log('[auth] email already exists:', Boolean(existing));
     if (existing) return res.status(409).json({ error: 'Email already registered' });
     const password_hash = await authService.hashPassword(password);
     const user = await authService.createUser({ email, name: name || email, password_hash });
-    console.log('[auth] user created:', user.id, user.email);
     res.status(201).json({
       id: user.id,
       email: user.email,
@@ -89,12 +87,9 @@ router.post('/login', async (req, res) => {
     const { email, password } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
     const user = await authService.findUserByEmail(email);
-    console.log('[auth] user found by email:', user ? `id=${user.id}` : 'NOT FOUND');
     if (!user || !user.password_hash) return res.status(401).json({ error: 'Invalid credentials' });
     const ok = await authService.verifyPassword(password, user.password_hash);
-    console.log('[auth] password match:', ok);
     if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
-    console.log('[auth] login success:', user.email);
     res.json({
       id: user.id,
       email: user.email,
@@ -110,7 +105,6 @@ router.post('/login', async (req, res) => {
 
 router.post('/firebase/google', async (req, res) => {
   try {
-    console.log('[auth] firebase/google called');
     const configured = isFirebaseAdminConfigured();
     if (!configured) {
       console.error('[auth] firebase/google BLOCKED — Firebase Admin not configured on server');
@@ -119,7 +113,6 @@ router.post('/firebase/google', async (req, res) => {
 
     const { idToken } = req.body;
     if (!idToken) return res.status(400).json({ error: 'idToken is required' });
-    console.log('[auth] firebase/google — idToken received, length:', idToken.length);
 
     const decoded = await verifyFirebaseIdToken(idToken);
     const firebaseUid = decoded.uid;
@@ -145,8 +138,6 @@ router.post('/firebase/google', async (req, res) => {
         });
       }
     }
-
-    console.log('[auth] firebase/google success — userId:', user.id, 'email:', user.email);
     res.json({
       id: user.id,
       email: user.email,
@@ -233,7 +224,7 @@ router.post('/forgot-password', async (req, res) => {
 router.post('/logout-all-devices', requireAuth, async (req, res) => {
   try {
     await authService.incrementTokenVersion(req.user.id);
-    req.logout(() => {});
+    req.logout(() => { });
     res.json({ ok: true });
   } catch (error) {
     res.status(500).json({ error: error.message || 'Failed to log out all devices' });

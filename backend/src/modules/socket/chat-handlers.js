@@ -259,13 +259,6 @@ export async function processPersistAndBroadcastMessage(io, roomId, userId, user
   const attachment = normalizeAttachment(payload.attachment);
   const media = normalizeMedia(payload.media);
   const encrypted = normalizeEncryptedPayload(payload.encrypted);
-  console.log('[chat][debug] Incoming message payload:', {
-    payload,
-    text,
-    attachment,
-    media,
-    encrypted
-  });
   if (!text && !attachment && !media && !encrypted) {
     console.warn('[chat][debug] Message rejected as empty:', { payload });
     return { error: 'Empty payload' };
@@ -298,7 +291,6 @@ export async function processPersistAndBroadcastMessage(io, roomId, userId, user
 
   try {
     await persistChatMessage(roomId, msg);
-    console.log('[chat] message persisted to DB', { roomId, messageId: msg.id });
   } catch (error) {
     console.error('[chat] failed to persist message', {
       roomId,
@@ -440,10 +432,6 @@ export function registerChatHandlers(io, socket) {
       userId: String(socket.user.id),
       publicKey: normalized,
     });
-    console.log('[chat/e2ee] key broadcast to room', {
-      roomId: socket.roomId,
-      userId: socket.user?.id,
-    });
   });
 
   socket.on('chat:e2ee:keys', (payload, cb) => {
@@ -515,13 +503,6 @@ export function registerChatHandlers(io, socket) {
       });
       socket.emit('chat:error', { message: 'Failed to save message.' });
     }
-
-    console.log('[chat] message sent', {
-      socketId: socket.id,
-      roomId,
-      userId: socket.user.id,
-      messageId: msg.id,
-    });
 
     io.to(roomId).emit('chat:message', msg);
     cb?.({ ok: true, id: msg.id });

@@ -10,11 +10,6 @@ let transporter = null;
 function getTransporter() {
   if (transporter) return transporter;
 
-  console.log('[feedback] ENV values received =>', {
-    NODEMAILER_EMAIL: process.env.NODEMAILER_EMAIL,
-    NODEMAILER_PASS: process.env.NODEMAILER_PASS,
-  });
-
   if (process.env.NODEMAILER_EMAIL && process.env.NODEMAILER_PASS) {
     transporter = nodemailer.createTransport({
       service: 'gmail',
@@ -66,12 +61,12 @@ router.post('/', requireAuth, async (req, res) => {
     };
 
     const info = await transporter.sendMail(mailOptions);
-    console.log('[feedback] Email sent perfectly:', info.response);
+    void info;
 
     res.status(200).json({ ok: true, message: 'Feedback sent successfully' });
   } catch (error) {
     console.error('[feedback] Error sending email:', error);
-    res.status(500).json({ error: 'Failed to send feedback' });
+    res.status(500).json({ error: 'Failed to send feedback', details: error.message });
   }
 });
 

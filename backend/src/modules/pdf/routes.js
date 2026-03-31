@@ -27,14 +27,6 @@ cloudinary.config({
 
 router.post('/upload-pdf', requireAuth, upload.single('file'), async (req, res) => {
   try {
-    console.log('[pdf-debug][upload] request received', {
-      userId: req.user?.id,
-      hasFile: Boolean(req.file),
-      fileName: req.file?.originalname,
-      mimeType: req.file?.mimetype,
-      size: req.file?.size,
-    });
-
     if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
       console.warn('[pdf-debug][upload] cloudinary config missing');
       return res.status(500).json({ error: 'Cloudinary is not configured on server' });
@@ -55,13 +47,6 @@ router.post('/upload-pdf', requireAuth, upload.single('file'), async (req, res) 
       use_filename: true,
       unique_filename: true,
       overwrite: false,
-    });
-
-    console.log('[pdf-debug][upload] cloudinary upload success', {
-      userId: req.user?.id,
-      secureUrl: result.secure_url,
-      publicId: result.public_id,
-      bytes: req.file.size,
     });
 
     return res.json({

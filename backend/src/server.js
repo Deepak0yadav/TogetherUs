@@ -16,17 +16,6 @@ if (envResult.error) {
 const PORT = process.env.PORT || 4000;
 
 async function start() {
-  console.log('[backend] ENV check:', {
-    PORT: process.env.PORT,
-    FRONTEND_URL: process.env.FRONTEND_URL,
-    DATABASE_URL: process.env.DATABASE_URL ? process.env.DATABASE_URL.replace(/:([^@]+)@/, ':***@') : '(missing)',
-    REDIS_URL: process.env.REDIS_URL || '(missing)',
-    JWT_SECRET: process.env.JWT_SECRET ? 'SET' : '(missing)',
-    FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || '(missing)',
-    FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL ? 'SET' : '(missing)',
-    FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY ? 'SET' : '(missing)',
-  });
-
   if (!process.env.GEMINI_API_KEY && !process.env.OPENROUTER_API_KEY && !process.env.OPENAI_API_KEY) {
     console.warn(
       `[backend] GEMINI_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY is missing. AI chat will be unavailable. (loaded env path: ${envPath})`,
@@ -44,15 +33,12 @@ async function start() {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       if (attempt > 1) {
-        console.log(`[backend] Retry ${attempt}/${maxAttempts} in 2s...`);
         await new Promise((r) => setTimeout(r, 2000));
       }
       await initDb();
-      console.log('[backend] Database OK');
       // Verify Redis
       try {
         await initRedis();
-        console.log('[backend] Redis OK');
       } catch (redisErr) {
         console.error('[backend] Redis connection FAILED:', redisErr.message);
         console.error('[backend] Make sure Redis is running: docker-compose up -d redis');

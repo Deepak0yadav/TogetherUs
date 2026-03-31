@@ -49,15 +49,8 @@ export default function Login() {
     e.preventDefault();
     setError("");
     setLoading(true);
-    console.log("[login] email/password submit:", email);
     try {
       const data = await login(email, password);
-      console.log(
-        "[login] success, user:",
-        data.email,
-        "token:",
-        data.token ? "present" : "MISSING",
-      );
       const { token, ...user } = data;
       setAuth(user, token);
       await finishLogin();
@@ -70,15 +63,6 @@ export default function Login() {
   }
 
   async function handleGoogleLogin() {
-    console.log("[login] Google login clicked");
-    console.log(
-      "[login] isFirebaseConfigured:",
-      isFirebaseConfigured,
-      "auth:",
-      Boolean(auth),
-      "provider:",
-      Boolean(googleProvider),
-    );
     if (!isFirebaseConfigured || !auth || !googleProvider) {
       setError("Firebase Google login is not configured");
       return;
@@ -87,20 +71,9 @@ export default function Login() {
     setError("");
     setGoogleLoading(true);
     try {
-      console.log("[login] opening Google popup...");
       const credential = await signInWithPopup(auth, googleProvider);
-      console.log("[login] Google popup success, user:", credential.user.email);
       const idToken = await credential.user.getIdToken();
-      console.log(
-        "[login] got idToken, length:",
-        idToken.length,
-        "— sending to backend...",
-      );
       const data = await loginWithFirebase(idToken);
-      console.log(
-        "[login] firebase/google backend success, token:",
-        data.token ? "present" : "MISSING",
-      );
       const { token, ...user } = data;
       setAuth(user, token);
       await finishLogin();
@@ -121,15 +94,10 @@ export default function Login() {
         initial={{ opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6 }}
-        className="w-full"
-      >
-        <PixelPanel
-          className="w-full max-w-4xl mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)]"
-        >
+        className="w-full">
+        <PixelPanel className="w-full max-w-4xl mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)]">
           {/* Left: Pixel Scene */}
-          <div
-            className="hidden-mobile md:flex flex-col items-center justify-center overflow-hidden relative min-h-[420px] border-b-4 md:border-b-0 md:border-r-4 border-ink"
-          >
+          <div className="hidden-mobile md:flex flex-col items-center justify-center overflow-hidden relative min-h-[420px] border-b-4 md:border-b-0 md:border-r-4 border-ink">
             <PixelScene style={{ borderRadius: 0 }} />
             <div className="absolute bottom-6 left-0 right-0 text-center z-[2] bg-ink/50 py-2">
               <p className="font-pixel text-[10px] text-sunny leading-relaxed opacity-90">
@@ -158,8 +126,7 @@ export default function Login() {
 
             <form
               onSubmit={handleSubmit}
-              className="flex flex-col gap-3"
-            >
+              className="flex flex-col gap-3">
               <div>
                 <PixelLabel>Email</PixelLabel>
                 <PixelInput
@@ -187,8 +154,7 @@ export default function Login() {
                 variant="primary"
                 disabled={loading}
                 id="login-submit"
-                className="mt-2 w-full"
-              >
+                className="mt-2 w-full">
                 {loading ? "WAIT..." : "ENTER OUR WORLD"}
               </PixelButton>
             </form>
@@ -196,8 +162,7 @@ export default function Login() {
             <div className="mt-3 text-right">
               <Link
                 to="/forgot-password"
-                className="font-sans text-xs text-action font-bold hover:underline"
-              >
+                className="font-sans text-xs text-action font-bold hover:underline">
                 Forgot password?
               </Link>
             </div>
@@ -210,9 +175,11 @@ export default function Login() {
               variant="action"
               onClick={handleGoogleLogin}
               disabled={googleLoading}
-              className="w-full"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24">
+              className="w-full">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24">
                 <path
                   fill="#fff"
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -237,8 +204,7 @@ export default function Login() {
               No account?{" "}
               <Link
                 to="/register"
-                className="text-action font-bold hover:underline"
-              >
+                className="text-action font-bold hover:underline">
                 Sign up free
               </Link>
             </p>
