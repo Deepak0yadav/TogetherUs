@@ -20,18 +20,7 @@ pool.on('error', (err) => {
   console.error('[backend] Postgres pool error:', err?.message || err);
 });
 
-function getDbHostForLog() {
-  try {
-    const u = new URL(connectionString || '');
-    return `${u.hostname}:${u.port || '5432'}`;
-  } catch {
-    return '(check DATABASE_URL)';
-  }
-}
-
 export async function initDb() {
-  const hostForLog = getDbHostForLog();
-  console.log(`[backend] Connecting to Postgres at ${hostForLog}...`);
   const maxInitAttempts = 3;
   let lastError = null;
 

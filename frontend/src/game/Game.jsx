@@ -49,12 +49,6 @@ function GameComponent({
   useEffect(() => {
     if (!containerRef.current || !roomId || !user?.id) return;
     setSceneReady(false);
-    console.log("[Game] boot", {
-      roomId,
-      userId: user.id,
-      hasSocket: Boolean(socket),
-      socketConnected: Boolean(socket?.connected),
-    });
     const game = new Phaser.Game({
       ...config,
       callbacks: {
@@ -132,15 +126,6 @@ function GameComponent({
               scene.avatarDirection = localPos.direction;
               scene.updatePlayerVisual?.(localPos.direction, false);
             }
-            console.log(
-              "[Game] applied localStorage position to active scene",
-              {
-                roomId,
-                x: localPos.x,
-                y: localPos.y,
-                updatedAt: localPos.updatedAt,
-              },
-            );
             return true;
           };
 
@@ -196,25 +181,10 @@ function GameComponent({
           const hasInitialLocalPosition = Boolean(getFreshLocalPosition());
           if (hasInitialLocalPosition) {
             startScene({});
-          } else {
-            console.log(
-              "[Game] waiting for room:join before first scene start (no local cached position)",
-              {
-                roomId,
-              },
-            );
           }
           let fallbackId;
           const joinRoom = () => {
             const joinPayload = buildJoinPayload();
-            console.log("[Game] room:join emit", {
-              roomId,
-              socketId: socket?.id,
-              connected: socket?.connected,
-              hasInitialPresence:
-                typeof joinPayload.initialPresence?.x === "number" &&
-                typeof joinPayload.initialPresence?.y === "number",
-            });
             socket.emit("room:join", joinPayload, onJoin);
           };
           const onJoin = (res) => {
@@ -225,13 +195,6 @@ function GameComponent({
                 socketId: socket?.id,
                 error: res.error,
               });
-            else {
-              console.log("[Game] room:join ack", {
-                roomId,
-                socketId: socket?.id,
-                positionEntries: Object.keys(res?.positions || {}).length,
-              });
-            }
             if (!started) {
               startScene(res?.positions ?? {});
             } else {
@@ -289,7 +252,6 @@ function GameComponent({
     gameRef.current = game;
     window.__phaserGame = game;
     return () => {
-      console.log("[Game] destroy", { roomId, userId: user?.id });
       pendingPositionsRef.current = null;
       if (wheelCleanupRef.current) {
         wheelCleanupRef.current();

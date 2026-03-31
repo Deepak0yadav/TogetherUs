@@ -20,7 +20,6 @@ export async function socketAuth(socket, next) {
     socket.data.userId = user.id;
     socket.data.email = user.email;
     socket.data.name = user.name;
-    console.log('[socket-auth] authenticated', { socketId: socket.id, userId: user.id, email: user.email });
     next();
   } catch (error) {
     console.warn('[socket-auth] invalid token', { socketId: socket.id, message: error?.message });

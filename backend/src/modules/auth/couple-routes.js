@@ -26,15 +26,12 @@ router.use(requireAuth);
 router.post('/create', async (req, res) => {
   try {
     const userId = req.user.id;
-    console.log('[couples/create] userId:', userId);
     const { rows: existing } = await query(
       'SELECT c.id, c.invite_code, r.id as room_id FROM couple_members cm JOIN couples c ON c.id = cm.couple_id LEFT JOIN rooms r ON r.couple_id = c.id WHERE cm.user_id = $1',
       [userId]
     );
-    console.log('[couples/create] existing couple found:', existing.length > 0);
     if (existing.length > 0) {
       const { id, invite_code, room_id } = existing[0];
-      console.log('[couples/create] returning existing couple:', id, 'room:', room_id);
       return res.status(200).json({
         couple_id: id,
         invite_code: invite_code,
@@ -161,7 +158,7 @@ router.delete('/leave', async (req, res) => {
     await client.query('COMMIT');
     return res.json({ ok: true, left: true });
   } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
+    await client.query('ROLLBACK').catch(() => { });
     return res.status(500).json({ error: e.message });
   } finally {
     client.release();

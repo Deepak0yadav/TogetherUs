@@ -62,7 +62,6 @@ class RoomScene extends Phaser.Scene {
         `togetheros-player-position-${this.sceneData.roomId}`,
         JSON.stringify(positionData)
       );
-      console.log('[RoomScene] position saved to localStorage', { ...positionData, savedAt: new Date(now).toISOString() });
     } catch (err) {
       console.warn('[RoomScene] failed to save position to localStorage', err);
     }
@@ -74,14 +73,12 @@ class RoomScene extends Phaser.Scene {
   loadPositionFromLocalStorage() {
     const roomId = this.sceneData?.roomId;
     if (!roomId) {
-      console.log('[RoomScene] loadPositionFromLocalStorage - no roomId available yet');
       return null;
     }
     const key = `togetheros-player-position-${roomId}`;
     try {
       const stored = localStorage.getItem(key);
       if (!stored) {
-        console.log('[RoomScene] loadPositionFromLocalStorage - no stored position found', { key });
         return null;
       }
       const data = JSON.parse(stored);
@@ -89,10 +86,8 @@ class RoomScene extends Phaser.Scene {
       // Only use localStorage position if it's less than 30 minutes old
       const MAX_AGE_MS = 30 * 60 * 1000;
       if (age > MAX_AGE_MS) {
-        console.log('[RoomScene] localStorage position too old, discarding', { key, ageMs: age, maxAgeMs: MAX_AGE_MS });
         return null;
       }
-      console.log('[RoomScene] loaded position from localStorage', { key, ...data, ageMs: age });
       return data;
     } catch (err) {
       console.warn('[RoomScene] failed to load position from localStorage', { key, err });
@@ -182,13 +177,6 @@ class RoomScene extends Phaser.Scene {
       this.controlsLocked = Boolean(
         data.controlsLocked ?? this.game?.registry?.get('controlsLocked')
       );
-      console.log('[RoomScene] create', {
-        roomId: data.roomId,
-        myUserId: data.myUserId,
-        socketId: data.socket?.id,
-        hasInitialPositions: Boolean(data.positions),
-        character: data.character,
-      });
       this.remoteAvatars = new Map();
       this.mapData = getTogetherMapData();
       this.tileSize = this.mapData.tileWidth || TILE_SIZE;
@@ -204,8 +192,8 @@ class RoomScene extends Phaser.Scene {
       const spawn = this.findSpawnTile();
       const preloadedPosition =
         data.initialLocalPosition &&
-        typeof data.initialLocalPosition.x === 'number' &&
-        typeof data.initialLocalPosition.y === 'number'
+          typeof data.initialLocalPosition.x === 'number' &&
+          typeof data.initialLocalPosition.y === 'number'
           ? data.initialLocalPosition
           : null;
       const savedPosition = preloadedPosition || this.loadPositionFromLocalStorage();
@@ -282,7 +270,6 @@ class RoomScene extends Phaser.Scene {
     const roomId = this.sceneData?.roomId;
     if (!socket) return;
     this.socketEventsBound = true;
-    console.log('[RoomScene] bindSocketEvents', { roomId, socketId: socket.id, myUserId: this.sceneData?.myUserId });
 
     this.onAvatarMove = (payload = {}) => {
       this.lastRemoteMoveAt = Date.now();
@@ -292,7 +279,6 @@ class RoomScene extends Phaser.Scene {
     this.onAvatarLeft = ({ socketId, userId } = {}) => {
       const avatarId = socketId || userId;
       if (!avatarId && !userId) return;
-      console.log('[RoomScene] avatar:left received', { roomId, socketId: socket.id, avatarId, userId });
       this.removeRemoteAvatar(avatarId, userId);
     };
 
@@ -350,11 +336,6 @@ class RoomScene extends Phaser.Scene {
               },
             }, (joinRes) => {
               if (joinRes?.ok && joinRes?.positions) {
-                console.log('[RoomScene] auto-rejoin success', {
-                  roomId,
-                  socketId: socket.id,
-                  positionEntries: Object.keys(joinRes.positions || {}).length,
-                });
                 this.restorePositions(joinRes.positions, { applySelf: false, source: 'rejoin' });
                 this.emitMovementState(Date.now(), true);
               } else if (joinRes?.error) {
@@ -368,11 +349,6 @@ class RoomScene extends Phaser.Scene {
         }
 
         if (res?.positions) {
-          console.log('[RoomScene] room:positions snapshot', {
-            roomId,
-            socketId: socket.id,
-            positionEntries: Object.keys(res.positions || {}).length,
-          });
           this.restorePositions(res.positions, { applySelf: false, source: 'snapshot', snapshotOnlyMissing: true });
         }
       });
@@ -569,7 +545,7 @@ class RoomScene extends Phaser.Scene {
     if (!layerData) return;
 
     const isFloorOrLabel = (id) =>
-      (id >= 1    && id <= 1024) ||
+      (id >= 1 && id <= 1024) ||
       (id >= 9401 && id <= 11448) ||
       (id >= 18505);
 
@@ -704,7 +680,7 @@ class RoomScene extends Phaser.Scene {
     //
     // NOT solid: ground.tsx (1-1024), floors.tsx (9401-11448), labels (18505+)
     const isFloorOrLabel = (id) =>
-      (id >= 1    && id <= 1024)  ||
+      (id >= 1 && id <= 1024) ||
       (id >= 9401 && id <= 11448) ||
       (id >= 18505);
 
@@ -769,7 +745,7 @@ class RoomScene extends Phaser.Scene {
         blocked[y][x] = true;
       } else {
         const belowId = solidTileIds.get(belowKey) ?? 0;
-        const thisTs  = getTsName(thisId);
+        const thisTs = getTsName(thisId);
         const belowTs = getTsName(belowId);
         if (thisTs !== belowTs || belowId <= thisId) blocked[y][x] = true;
       }
@@ -801,7 +777,6 @@ class RoomScene extends Phaser.Scene {
     const characterGender = this.sceneData?.character?.gender || 'male';
     const spawnZone = (this.mapData.spawnZones || []).find((zone) => zone.gender === characterGender);
     const preferred = this.findSpawnTileFromZone(spawnZone?.tileBounds) || TOGETHER_LAYOUT.spawn;
-    console.log('[RoomScene] findSpawnTile', { characterGender, spawnZoneFound: spawnZone?.id || null, preferred });
     if (this.canMoveTo(preferred.x, preferred.y)) {
       return this.toWorldPoint(preferred.x, preferred.y);
     }
@@ -1238,12 +1213,6 @@ class RoomScene extends Phaser.Scene {
       });
       this.remoteAvatars.set(avatarId, avatar);
       avatar._avatarId = String(avatarId);
-      console.log('[RoomScene] remote avatar created', {
-        roomId: this.sceneData?.roomId,
-        mySocketId,
-        avatarId,
-        userId,
-      });
     }
     avatar._userId = normalizedUserId;
     avatar._depthKey = normalizedUserId || String(avatarId);
@@ -1323,13 +1292,6 @@ class RoomScene extends Phaser.Scene {
     }
 
     if (removedIds.length === 0) return;
-    console.log('[RoomScene] remote avatar removed', {
-      roomId: this.sceneData?.roomId,
-      avatarId,
-      userId: normalizedUserId,
-      removedIds,
-      remoteCount: this.remoteAvatars.size,
-    });
   }
 
   restorePositions(positions, options = {}) {
@@ -1341,14 +1303,6 @@ class RoomScene extends Phaser.Scene {
     const myUserId = this.sceneData?.myUserId;
     const mySocketId = this.sceneData?.socket?.id;
     const entries = Object.entries(positions);
-    console.log('[RoomScene] restorePositions', {
-      roomId: this.sceneData?.roomId,
-      myUserId,
-      mySocketId,
-      entries: entries.length,
-      source,
-      didRestoreFromLocalStorage: this.didRestoreFromLocalStorage,
-    });
 
     entries.forEach(([positionKey, raw]) => {
       let p = raw;
@@ -1367,43 +1321,22 @@ class RoomScene extends Phaser.Scene {
       const isSelfWithoutSocket = !p.socketId && p.userId === myUserId;
 
       if (isSameSocket || isSelfWithoutSocket) {
-        // Log when we encounter self position
-        console.log('[RoomScene] restorePositions - self position found', {
-          isSameSocket,
-          isSelfWithoutSocket,
-          applySelf,
-          positionKey,
-          x: p.x,
-          y: p.y,
-          updatedAt: p.updatedAt,
-        });
-
         if (applySelf && this.myAvatar) {
           // On initial join, always check localStorage first - it's more recent than server position
           if (source === 'join') {
             const freshStoredPos = this.loadPositionFromLocalStorage();
             if (freshStoredPos) {
-              console.log('[RoomScene] skipping server position on initial join - using fresh localStorage position', {
-                serverPos: { x: p.x, y: p.y, updatedAt: p.updatedAt },
-                localPos: { x: freshStoredPos.x, y: freshStoredPos.y, updatedAt: freshStoredPos.updatedAt },
-              });
               return;
             }
           }
-          
+
           // On subsequent updates, prioritize localStorage if it's more recent
           if (source !== 'join' && this.didRestoreFromLocalStorage && this.localRestoreUpdatedAt >= (p.updatedAt || 0)) {
-            console.log('[RoomScene] skipping server position, using localStorage position instead', {
-              source,
-              serverUpdatedAt: p.updatedAt,
-              localUpdatedAt: this.localRestoreUpdatedAt,
-            });
             return;
           }
           this.myAvatar.x = p.x;
           this.myAvatar.y = p.y;
           this.applyAvatarDepth(this.myAvatar);
-          console.log('[RoomScene] applied server position', { source, x: p.x, y: p.y, updatedAt: p.updatedAt });
         }
       } else {
         if (snapshotOnlyMissing && this.remoteAvatars.has(avatarId)) {

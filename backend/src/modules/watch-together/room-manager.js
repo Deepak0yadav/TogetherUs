@@ -91,7 +91,6 @@ class WatchTogetherRoomManager {
       if (room.users.length > 0) {
         // Assign new host (first remaining user)
         room.host = room.users[0];
-        console.log(`[Watch Together] New host assigned: ${room.host} in room ${roomId}`);
       }
     }
 
@@ -100,16 +99,12 @@ class WatchTogetherRoomManager {
       if (room.users.length > 0) {
         // Assign controller = host
         room.controller = room.host;
-        console.log(
-          `[Watch Together] Controller reassigned to host: ${room.controller} in room ${roomId}`
-        );
       }
     }
 
     // Delete room if empty
     if (room.users.length === 0) {
       delete this.rooms[roomId];
-      console.log(`[Watch Together] Room deleted: ${roomId}`);
       return null;
     }
 
@@ -180,7 +175,6 @@ class WatchTogetherRoomManager {
     }
 
     room.controller = userSocketId;
-    console.log(`[Watch Together] Control granted to ${userSocketId} in room ${roomId}`);
     return true;
   }
 

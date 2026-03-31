@@ -64,19 +64,12 @@ export function initSocket(server) {
       const pubClient = getRedis();
       const subClient = pubClient.duplicate();
       io.adapter(createAdapter(pubClient, subClient));
-      console.log('[socket] Redis adapter enabled for cross-instance broadcasting');
     } catch (error) {
       console.warn('[socket] Redis adapter disabled, falling back to single-instance mode:', error?.message || error);
     }
   })();
 
   io.on('connection', (socket) => {
-    console.log('[socket] connected', {
-      socketId: socket.id,
-      userId: socket.user?.id,
-      email: socket.user?.email,
-      connectedClients: io.of('/').sockets.size,
-    });
     registerRoomHandlers(io, socket);
     registerMovementHandlers(io, socket);
     registerZoneHandlers(io, socket);
@@ -92,12 +85,6 @@ export function initSocket(server) {
     registerArcadeHandlers(io, socket);
 
     socket.on('disconnect', (reason) => {
-      console.log('[socket] disconnected', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-        reason,
-        connectedClients: io.of('/').sockets.size,
-      });
     });
   });
 

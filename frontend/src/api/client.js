@@ -21,14 +21,12 @@ async function request(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  console.log(`[api] ${options.method || 'GET'} ${path}`, { hasToken: Boolean(token), headers: Object.keys(headers) });
   const res = await fetch(`${BASE}${path}`, {
     ...options,
     credentials: 'include',
     headers,
   });
   const data = await res.json().catch(() => ({}));
-  console.log(`[api] ${options.method || 'GET'} ${path} → ${res.status}`, res.ok ? '✓' : '✗', data.error || '');
   if (res.status === 401) useAuthStore.getState().logout();
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;

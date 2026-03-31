@@ -62,17 +62,5 @@ export function registerMovementHandlers(io, socket) {
       emote: emote ?? null,
       gender: gender ?? 'male',
     });
-
-    if (now - lastLogAt > 1000) {
-      console.log('[move] broadcast', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-        roomId: socket.roomId,
-        x,
-        y,
-        direction: direction ?? 'down',
-      });
-      lastLogAt = now;
-    }
   });
 }

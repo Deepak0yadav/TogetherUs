@@ -105,14 +105,6 @@ export function registerFeatureHandlers(_io, socket) {
     };
     sharedPdfStateByRoom.set(roomId, nextState);
 
-    const roomSize = _io.sockets.adapter.rooms.get(roomId)?.size || 0;
-    console.log('[pdf-debug][socket] pdf-uploaded accepted', {
-      socketId: socket.id,
-      roomId,
-      roomSize,
-      url,
-    });
-
     _io.to(roomId).emit('pdf-uploaded', { roomId, url });
     _io.to(roomId).emit('pdf-change', { roomId, page: 1 });
   });
@@ -145,13 +137,6 @@ export function registerFeatureHandlers(_io, socket) {
         updatedAt: Date.now(),
       });
     }
-
-    console.log('[pdf-debug][socket] pdf-change broadcast', {
-      socketId: socket.id,
-      roomId,
-      page,
-      hadExistingState: Boolean(existing?.url),
-    });
 
     socket.to(roomId).emit('pdf-change', { roomId, page });
   });
