@@ -32,6 +32,7 @@ function ImagePreviewModal({ open, src, alt, onClose, downloadName }) {
         <a
           href={src}
           download={downloadName}
+          onClick={(e) => downloadFilePreventNavigation(e, src, downloadName)}
           style={{
             position: "absolute",
             top: 12,
@@ -296,6 +297,26 @@ function hasCryptoSupport() {
   return Boolean(window?.crypto?.subtle);
 }
 
+async function downloadFilePreventNavigation(e, url, fileName) {
+  if (e) e.preventDefault();
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("Network response was not ok");
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = fileName || "download";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 100);
+  } catch (error) {
+    console.error("Download failed, opening in new tab:", error);
+    window.open(url, "_blank");
+  }
+}
+
 function getKeypairStorageKey(userId) {
   return `togetherus:e2ee:keypair:v1:${String(userId || "anon")}`;
 }
@@ -427,24 +448,6 @@ function renderAttachmentPreview(attachment, onImageClick) {
           }}
           onClick={() => onImageClick && onImageClick(attachment)}
         />
-        <a
-          href={attachment.dataUrl}
-          download={attachment.name}
-          style={{
-            position: "absolute",
-            bottom: 8,
-            right: 8,
-            background: "#fff",
-            color: "#222",
-            borderRadius: 8,
-            padding: "2px 10px",
-            fontWeight: 600,
-            textDecoration: "none",
-            fontSize: 13,
-            boxShadow: "0 2px 8px #0004",
-          }}>
-          Download
-        </a>
       </div>
     );
   }
@@ -484,6 +487,7 @@ function renderAttachmentPreview(attachment, onImageClick) {
       <a
         href={attachment.dataUrl}
         download={attachment.name}
+        onClick={(e) => !isPDF && downloadFilePreventNavigation(e, attachment.dataUrl, attachment.name)}
         style={{
           display: "flex",
           alignItems: "center",
@@ -737,6 +741,7 @@ export default function ChatPanel({
   const fileInputRef = useRef(null);
   const emojiPickerRef = useRef(null);
   const mediaPickerRef = useRef(null);
+  const currentUploadSessionIdRef = useRef(null);
   const e2eePrivateKeyRef = useRef(null);
   const e2eePublicKeyRef = useRef(null);
   const peerPublicKeysRef = useRef(new Map());
@@ -1749,6 +1754,9 @@ export default function ChatPanel({
     const trimmedText = text.trim();
     if ((!trimmedText && !attachment && !selectedMedia) || !socket) return;
 
+    const uploadSessionId = Date.now();
+    currentUploadSessionIdRef.current = uploadSessionId;
+
     const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     const activePeerId = String(peerUserId || "");
@@ -1776,6 +1784,10 @@ export default function ChatPanel({
       setSendingFile(true);
       try {
         const uploaded = await uploadChatMedia(attachment.file);
+        if (currentUploadSessionIdRef.current !== uploadSessionId) {
+          clearTimeout();
+          return;
+        }
         payloadAttachment = {
           name: uploaded.name || attachment.name,
           mimeType: uploaded.mimeType || attachment.mimeType,
@@ -2076,7 +2088,11 @@ export default function ChatPanel({
                   </div>
                 </div>
                 <button
-                  onClick={() => setAttachment(null)}
+                  onClick={() => {
+                    setAttachment(null);
+                    setSendingFile(false);
+                    currentUploadSessionIdRef.current = null;
+                  }}
                   className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-6 h-6 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none">
                   ✕
                 </button>
