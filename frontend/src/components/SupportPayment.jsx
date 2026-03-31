@@ -4,7 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 const QUICK_AMOUNTS = [10, 50, 100];
 const MIN_AMOUNT = 10;
 const PAYEE_UPI_ID = "luckykumar0011s@okhdfcbank";
-const PAYEE_NAME = "Shanidhya Kumar";
+const PAYEE_NAME = "TogetherUs";
 
 function detectMobileDevice() {
   if (typeof navigator === "undefined") return false;
@@ -139,9 +139,9 @@ export default function SupportPayment({ chatOpen = false }) {
       <p className="font-sans text-[11px] text-ink mb-3 leading-snug">
         Help Togetherus grow with a quick UPI tip.
       </p>
-      <p className="font-sans text-[10px] text-ink mb-2 break-all">
+      {/* <p className="font-sans text-[10px] text-ink mb-2 break-all">
         UPI ID: {PAYEE_UPI_ID}
-      </p>
+      </p> */}
       <p className="font-sans text-[10px] text-ink mb-2">
         Payee: {PAYEE_NAME}
       </p>
@@ -181,13 +181,15 @@ export default function SupportPayment({ chatOpen = false }) {
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={handleProceedPayment}
-        disabled={launchingUpi}
-        className="w-full border-4 border-ink bg-action text-cloud shadow-neo rounded-none px-3 py-2 font-pixel text-[9px] uppercase cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-neo">
-        {isMobile ? (launchingUpi ? "Opening UPI..." : "Pay via UPI") : "Generate QR"}
-      </button>
+      {isMobile && (
+        <button
+          type="button"
+          onClick={handleProceedPayment}
+          disabled={launchingUpi}
+          className="w-full border-4 border-ink bg-action text-cloud shadow-neo rounded-none px-3 py-2 font-pixel text-[9px] uppercase cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-neo">
+          {launchingUpi ? "Opening UPI..." : "Pay via UPI"}
+        </button>
+      )}
 
       {shouldShowQr && (
         <div className="mt-3 border-4 border-ink bg-cloud shadow-neo rounded-none p-2 flex flex-col items-center gap-2">
