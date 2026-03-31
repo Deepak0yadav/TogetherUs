@@ -214,6 +214,15 @@ function YouTubeWatchPlayer({ socket }) {
         },
       },
     });
+
+    return () => {
+      try {
+        ytRef.current?.destroy?.();
+      } catch (_) {}
+      ytRef.current = null;
+      playerReadyRef.current = false;
+      pendingSyncRef.current = null;
+    };
   }, [ytReady, applySyncState]);
 
   // Poll time
@@ -1805,12 +1814,15 @@ export default function WatchMode({
 
     const onUserLeft = (data) => {
       if (data.roomId !== watchRoomId) return;
-      const nextUsers = users.filter((userId) => userId !== data.userId);
-      syncRoleState(
-        data.host || hostId,
-        data.controller || controllerId,
-        nextUsers,
-      );
+      setUsers((prev) => {
+        const nextUsers = prev.filter((userId) => userId !== data.userId);
+        syncRoleState(
+          data.host || hostId,
+          data.controller || controllerId,
+          nextUsers,
+        );
+        return nextUsers;
+      });
       setAllReady(false);
       setLocalReady(false);
       setStatusMessage("Your partner left the NetMirror watch room.");
@@ -1841,8 +1853,9 @@ export default function WatchMode({
       );
     };
 
-    const onOffer = async ({ data }) => {
+    const onOffer = async ({ roomId: eventRoomId, data }) => {
       try {
+        if (eventRoomId && eventRoomId !== watchRoomId) return;
         if (!data?.sdp) return;
         pendingIceCandidatesRef.current = [];
         const pc = createPeerConnection(true);
@@ -1860,8 +1873,9 @@ export default function WatchMode({
       }
     };
 
-    const onAnswer = async ({ data }) => {
+    const onAnswer = async ({ roomId: eventRoomId, data }) => {
       try {
+        if (eventRoomId && eventRoomId !== watchRoomId) return;
         if (!data?.sdp || !peerConnectionRef.current) return;
         await peerConnectionRef.current.setRemoteDescription(
           new RTCSessionDescription(data),
@@ -1873,8 +1887,9 @@ export default function WatchMode({
       }
     };
 
-    const onIceCandidate = async ({ data }) => {
+    const onIceCandidate = async ({ roomId: eventRoomId, data }) => {
       try {
+        if (eventRoomId && eventRoomId !== watchRoomId) return;
         if (!data) return;
         if (
           !peerConnectionRef.current ||

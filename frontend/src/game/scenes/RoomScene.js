@@ -179,11 +179,13 @@ class RoomScene extends Phaser.Scene {
       );
       this.remoteAvatars = new Map();
       this.mapData = getTogetherMapData();
+      this.tilesetByGidCache = new Map();
       this.tileSize = this.mapData.tileWidth || TILE_SIZE;
       this.mapWidth = this.mapData.width;
       this.mapHeight = this.mapData.height;
       this.stateMachine = new PlayerStateMachine();
       this.layerData = new Map(this.mapData.layers.map((layer) => [layer.name, layer]));
+      this.validTilesets = (this.mapData.tilesets || []).filter((tileset) => tileset.imageUrl);
       this.interactiveObjects = this.buildInteractionObjects();
       this.featureZones = this.mapData.featureZones || [];
       this.renderTilemap();
@@ -481,8 +483,7 @@ class RoomScene extends Phaser.Scene {
     });
     this.tilemap = map;
 
-    const tilesets = this.mapData.tilesets
-      .filter((tileset) => tileset.imageUrl)
+    const tilesets = this.validTilesets
       .map((tileset) => {
         const texture = this.textures.get(tileset.key);
         if (!texture) return null;
@@ -498,23 +499,22 @@ class RoomScene extends Phaser.Scene {
       })
       .filter(Boolean);
 
-    // Build valid index ranges from registered tilesets to skip unregistered ones safely
-    const validRanges = this.mapData.tilesets
-      .filter((ts) => ts.imageUrl)
-      .map((ts) => ({ first: ts.firstgid, last: ts.lastgid }));
-
     this.layers = {};
     const layerOrder = ['ground', 'floor', 'walls', 'objects', 'Trunk', 'tree', 'LABEL'];
     layerOrder.forEach((layerName, index) => {
       const layerData = this.layerData.get(layerName);
       if (!layerData) return;
       const layer = map.createBlankLayer(layerName, tilesets, 0, 0, this.mapWidth, this.mapHeight);
-      for (let y = 0; y < layerData.height; y++) {
-        for (let x = 0; x < layerData.width; x++) {
-          const tileIndex = layerData.rows[y]?.[x] ?? 0;
-          if (!tileIndex) continue;
-          if (!validRanges.some((r) => tileIndex >= r.first && tileIndex <= r.last)) continue;
-          layer.putTileAt(tileIndex, x, y);
+      // The objects layer is rendered with per-tile sprites for Y-sorting.
+      // Skip writing all object tiles into the hidden tilemap layer to reduce startup work.
+      if (layerName !== 'objects') {
+        for (let y = 0; y < layerData.height; y++) {
+          for (let x = 0; x < layerData.width; x++) {
+            const tileIndex = layerData.rows[y]?.[x] ?? 0;
+            if (!tileIndex) continue;
+            if (!this.resolveTilesetByGid(tileIndex)) continue;
+            layer.putTileAt(tileIndex, x, y);
+          }
         }
       }
       layer.setDepth(index === layerOrder.length - 1 ? this.mapHeight * this.tileSize + 100 : index * 10);
@@ -525,7 +525,7 @@ class RoomScene extends Phaser.Scene {
     // depth-sorted individual sprites created below. The hidden layer stays
     // in memory so buildBlockedMap can still call getTileAt() on it.
     if (this.layers['objects']) this.layers['objects'].setAlpha(0);
-    this._renderObjectSprites(validRanges);
+    this._renderObjectSprites();
   }
 
   // Render every objects-layer tile as its own sprite so we can assign each
@@ -540,7 +540,7 @@ class RoomScene extends Phaser.Scene {
   // Combined with bottom-row-only collision, the character walks physically
   // behind tall objects (shelf canopy, planter leaves…) and is blocked only
   // at the base tile — exactly like Gather.town.
-  _renderObjectSprites(validRanges) {
+  _renderObjectSprites() {
     const layerData = this.layerData.get('objects');
     if (!layerData) return;
 
@@ -556,7 +556,7 @@ class RoomScene extends Phaser.Scene {
       for (let x = 0; x < this.mapWidth; x++) {
         const tileIndex = layerData.rows[y]?.[x] ?? 0;
         if (!tileIndex) continue;
-        if (!validRanges.some((r) => tileIndex >= r.first && tileIndex <= r.last)) continue;
+          if (!this.resolveTilesetByGid(tileIndex)) continue;
         if (!isFloorOrLabel(tileIndex)) {
           const key = `${x},${y}`;
           solidSet.add(key);
@@ -568,7 +568,7 @@ class RoomScene extends Phaser.Scene {
     // Returns the tileset name for a tile ID (used to detect object boundaries).
     const getTsName = (id) => {
       if (!id || id <= 0) return null;
-      const ts = this.mapData.tilesets.find((t) => t.imageUrl && t.firstgid <= id && t.lastgid >= id);
+      const ts = this.resolveTilesetByGid(id);
       return ts?.name ?? null;
     };
 
@@ -610,11 +610,7 @@ class RoomScene extends Phaser.Scene {
       for (let x = 0; x < this.mapWidth; x++) {
         const tileIndex = layerData.rows[y]?.[x] ?? 0;
         if (!tileIndex) continue;
-        if (!validRanges.some((r) => tileIndex >= r.first && tileIndex <= r.last)) continue;
-
-        const ts = this.mapData.tilesets.find(
-          (t) => t.imageUrl && t.firstgid <= tileIndex && t.lastgid >= tileIndex
-        );
+        const ts = this.resolveTilesetByGid(tileIndex);
         if (!ts) continue;
 
         const sprite = this.add.sprite(
@@ -640,6 +636,20 @@ class RoomScene extends Phaser.Scene {
 
   rebuildWallCollision() {
     this.blocked = this.buildBlockedMap();
+  }
+
+  resolveTilesetByGid(gid) {
+    if (!gid || gid <= 0) return null;
+    if (this.tilesetByGidCache.has(gid)) {
+      const cached = this.tilesetByGidCache.get(gid);
+      return cached || null;
+    }
+
+    const found = this.validTilesets.find(
+      (tileset) => tileset.firstgid <= gid && gid <= tileset.lastgid,
+    );
+    this.tilesetByGidCache.set(gid, found || false);
+    return found || null;
   }
 
   buildBlockedMap() {
@@ -692,17 +702,17 @@ class RoomScene extends Phaser.Scene {
       (id >= 18416 && id <= 18428);
 
     // Pass 1 — collect all solid tiles and their IDs.
-    const objLayer = this.layers['objects'];
     const solidSet = new Set();
     const solidTileIds = new Map();
-    if (objLayer) {
+    const objectsLayerData = this.layerData.get('objects');
+    if (objectsLayerData) {
       for (let y = 0; y < this.mapHeight; y++) {
         for (let x = 0; x < this.mapWidth; x++) {
-          const tile = objLayer.getTileAt(x, y);
-          if (tile && tile.index > 0 && !isFloorOrLabel(tile.index)) {
+          const tileIndex = objectsLayerData.rows[y]?.[x] ?? 0;
+          if (tileIndex > 0 && !isFloorOrLabel(tileIndex) && this.resolveTilesetByGid(tileIndex)) {
             const key = `${x},${y}`;
             solidSet.add(key);
-            solidTileIds.set(key, tile.index);
+            solidTileIds.set(key, tileIndex);
           }
         }
       }
@@ -710,7 +720,7 @@ class RoomScene extends Phaser.Scene {
 
     const getTsName = (id) => {
       if (!id || id <= 0) return null;
-      const ts = this.mapData.tilesets.find((t) => t.imageUrl && t.firstgid <= id && t.lastgid >= id);
+      const ts = this.resolveTilesetByGid(id);
       return ts?.name ?? null;
     };
 

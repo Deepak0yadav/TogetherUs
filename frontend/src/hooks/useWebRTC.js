@@ -82,6 +82,7 @@ export default function useWebRTC({
   const suppressCleanupHangupRef = useRef(false);
   const iceRestartTimeoutRef = useRef(null);
   const iceRestartRequestedRef = useRef(false);
+  const playbackRetryCleanupRef = useRef(new Set());
 
   const [connected, setConnected] = useState(false);
   const [micOn, setMicOn] = useState(initialMicOn);
@@ -232,13 +233,25 @@ export default function useWebRTC({
     element.onloadedmetadata = tryPlay;
     element.oncanplay = tryPlay;
 
-    const attachedTracks = new Set();
+    const attachedTracks = [];
     stream.getTracks().forEach((track) => {
-      if (!attachedTracks.has(track.id)) {
+      if (!attachedTracks.some((attachedTrack) => attachedTrack.id === track.id)) {
         track.onunmute = tryPlay;
-        attachedTracks.add(track.id);
+        attachedTracks.push(track);
       }
     });
+
+    const disposePlaybackRetry = () => {
+      detachRetryListeners();
+      if (element.onloadedmetadata === tryPlay) element.onloadedmetadata = null;
+      if (element.oncanplay === tryPlay) element.oncanplay = null;
+      attachedTracks.forEach((track) => {
+        if (track.onunmute === tryPlay) {
+          track.onunmute = null;
+        }
+      });
+    };
+    playbackRetryCleanupRef.current.add(disposePlaybackRetry);
 
     element.srcObject = stream;
     requestAnimationFrame(tryPlay);
@@ -386,6 +399,15 @@ export default function useWebRTC({
     if (iceRestartTimeoutRef.current) {
       clearTimeout(iceRestartTimeoutRef.current);
       iceRestartTimeoutRef.current = null;
+    }
+
+    if (playbackRetryCleanupRef.current.size > 0) {
+      playbackRetryCleanupRef.current.forEach((dispose) => {
+        try {
+          dispose();
+        } catch (_) {}
+      });
+      playbackRetryCleanupRef.current.clear();
     }
 
     pcRef.current?.close();
@@ -928,6 +950,7 @@ export default function useWebRTC({
 
     const handleBeforeUnload = () => {
       // Explicitly tear down media + signaling so the partner UI updates on tab close/refresh.
+      suppressCleanupHangupRef.current = true;
       forceCloseRealtimeSession(true);
     };
 

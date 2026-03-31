@@ -316,8 +316,9 @@ function parseTmx(xml) {
   };
 }
 
-const parsedMap = parseTmx(togetherFinalTmx);
-
 export function getTogetherMapData() {
-  return parsedMap;
+  if (!getTogetherMapData._cache) {
+    getTogetherMapData._cache = parseTmx(togetherFinalTmx);
+  }
+  return getTogetherMapData._cache;
 }
