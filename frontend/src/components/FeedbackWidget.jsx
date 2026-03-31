@@ -95,6 +95,17 @@ export default function FeedbackWidget() {
                     <PixelTextarea
                       value={text}
                       onChange={(e) => setText(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onFocus={() => {
+                        const g = window.__phaserGame;
+                        const s = g?.scene?.getScene?.("RoomScene");
+                        if (s?.input?.keyboard) s.input.keyboard.enabled = false;
+                      }}
+                      onBlur={() => {
+                        const g = window.__phaserGame;
+                        const s = g?.scene?.getScene?.("RoomScene");
+                        if (s?.input?.keyboard) s.input.keyboard.enabled = true;
+                      }}
                       placeholder="Type here..."
                       className="min-h-[100px] mb-3 !text-sm"
                       required
