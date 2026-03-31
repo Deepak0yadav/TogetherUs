@@ -362,7 +362,7 @@ export default function MusicPlayer({ socket, onClose }) {
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <div
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-ink/80"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/80"
       style={{ top: 48 }}
       onClick={(e) => e.target === e.currentTarget && onClose?.()}>
       {/* Off-screen YouTube player — needs real dimensions to load audio */}

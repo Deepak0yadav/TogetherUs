@@ -204,7 +204,7 @@ export default function GamePortal({ open = false, onClose, onShareScreen, socke
   }
 
   return (
-    <div className="fixed left-0 right-0 top-12 bottom-0 z-[520] bg-ink/60 p-3 backdrop-blur-sm sm:p-6">
+    <div className="fixed left-0 right-0 top-12 bottom-0 z-50 bg-ink/60 p-3 backdrop-blur-sm sm:p-6">
       <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden border-4 border-ink bg-cloud shadow-neo-lg">
         <div className="relative border-b-4 border-ink px-4 py-3 sm:px-6 sm:py-4 bg-sky/20">
           <div className="mx-auto flex w-full max-w-md items-center justify-center gap-8">

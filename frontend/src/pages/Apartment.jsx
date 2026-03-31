@@ -1417,7 +1417,7 @@ export default function Apartment() {
             !studyTool &&
             !isDismissedActiveZone && (
               <div
-                className="fixed inset-0 z-[510] flex items-center justify-center"
+                className="fixed inset-0 z-50 flex items-center justify-center"
                 style={{
                   top: isFullscreenActive ? 0 : 48,
                   background: "rgba(0,0,0,0.74)",
@@ -1553,18 +1553,22 @@ export default function Apartment() {
         />
       </Suspense>
 
-      <ChatPanel
-        socket={socket}
-        roomId={String(room.id)}
-        peerUserId={liveRoomPartner?.userId || hudPartner?.id || null}
-        socketConnected={socketConnected}
-        roomJoined={roomJoined}
-        open={chatOpen}
-        onClose={() => setChatOpen(false)}
-        zIndex={activeFeature?.feature === "garden-call" ? 12000 : 900}
-      />
+      <div className="fixed inset-0 z-[1200] pointer-events-none">
+        <div className="pointer-events-auto">
+          <ChatPanel
+            socket={socket}
+            roomId={String(room.id)}
+            peerUserId={liveRoomPartner?.userId || hudPartner?.id || null}
+            socketConnected={socketConnected}
+            roomJoined={roomJoined}
+            open={chatOpen}
+            onClose={() => setChatOpen(false)}
+            zIndex={activeFeature?.feature === "garden-call" ? 12000 : 1100}
+          />
 
-      <SupportPayment chatOpen={chatOpen} />
+          <SupportPayment chatOpen={chatOpen} />
+        </div>
+      </div>
 
       {/* Emoji reactions (always mounted for receiving; picker is toggled) */}
       <EmojiReactions

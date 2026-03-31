@@ -1378,7 +1378,7 @@ const overlayStyle = {
   left: 0,
   right: 0,
   bottom: 0,
-  zIndex: 600,
+  zIndex: 50,
   display: "flex",
   alignItems: "flex-start",
   justifyContent: "center",
@@ -1475,7 +1475,7 @@ export default function WatchMode({
     ...overlayStyle,
     top: topOffset,
     bottom: 0,
-    zIndex: 1000,
+    zIndex: 50,
   };
   const resolvedPanelStyle = {
     ...panelStyle,

@@ -33,8 +33,8 @@ export default function SupportPayment({ chatOpen = false }) {
   const upiUri = useMemo(() => buildUpiUri(Math.max(parsedAmount, MIN_AMOUNT)), [parsedAmount]);
   const shouldShowQr = !isMobile || showFallbackQr;
   const sideClass = "right-20";
-  const closedDockClass = "fixed bottom-4 z-[1105]";
-  const openDockClass = "fixed bottom-4 z-[1105]";
+  const closedDockClass = "fixed bottom-[18px] z-[1105]";
+  const openDockClass = "fixed bottom-[18px] z-[1105]";
 
   function selectQuickAmount(amount) {
     setAmountInput(String(amount));

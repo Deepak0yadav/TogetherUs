@@ -181,7 +181,7 @@ export default function CrazyGamesPlayer({
   const src = directUrl ?? `${CRAZYGAMES_EMBED}/${activeGameSlug}`;
 
   return (
-    <div className="fixed left-0 right-0 top-12 bottom-0 z-[530] bg-ink/70 p-3 backdrop-blur-sm sm:p-5">
+    <div className="fixed left-0 right-0 top-12 bottom-0 z-50 bg-ink/70 p-3 backdrop-blur-sm sm:p-5">
       <div className="mx-auto flex h-full w-full max-w-7xl flex-col border-4 border-ink bg-cloud shadow-neo-lg">
 
         {/* ── Top bar ─────────────────────────────────────────── */}
