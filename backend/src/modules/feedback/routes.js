@@ -71,7 +71,7 @@ router.post('/', requireAuth, async (req, res) => {
     res.status(200).json({ ok: true, message: 'Feedback sent successfully' });
   } catch (error) {
     console.error('[feedback] Error sending email:', error);
-    res.status(500).json({ error: 'Failed to send feedback' });
+    res.status(500).json({ error: 'Failed to send feedback', details: error.message });
   }
 });
 
