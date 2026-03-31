@@ -644,6 +644,7 @@ function YouTubeWatchPlayer({ socket }) {
         />
         {!hasVideo && (
           <div
+            className="relative"
             style={{
               position: "absolute",
               inset: 0,
@@ -656,28 +657,6 @@ function YouTubeWatchPlayer({ socket }) {
               pointerEvents: "none",
               background: "#000",
             }}>
-            <div
-              style={{
-                width: 68,
-                height: 48,
-                borderRadius: 12,
-                background: "#ff0000",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}>
-              <svg
-                width="28"
-                height="28"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="M8 5v14l11-7L8 5z"
-                  fill="#fff"
-                />
-              </svg>
-            </div>
             <span style={{ fontSize: 14, color: "#6b7280", fontWeight: 500 }}>
               Search or paste a link to start watching
             </span>
@@ -1373,6 +1352,13 @@ const ICE_SERVERS = [
   { urls: "stun:stun1.l.google.com:19302" },
 ];
 
+const SCREEN_SHARE_VIDEO_CONSTRAINTS = {
+  displaySurface: "browser",
+  frameRate: { ideal: 30, max: 60 },
+  width: { ideal: 1920, max: 3840 },
+  height: { ideal: 1080, max: 2160 },
+};
+
 const overlayStyle = {
   position: "fixed",
   top: 48,
@@ -1646,9 +1632,21 @@ export default function WatchMode({
     if (!socket || !localStreamRef.current) return;
 
     const pc = createPeerConnection(false);
-    localStreamRef.current
-      .getTracks()
-      .forEach((track) => pc.addTrack(track, localStreamRef.current));
+    localStreamRef.current.getTracks().forEach((track) => {
+      const sender = pc.addTrack(track, localStreamRef.current);
+      if (track.kind !== "video" || !sender?.getParameters || !sender?.setParameters) {
+        return;
+      }
+
+      const senderParams = sender.getParameters() || {};
+      senderParams.encodings = senderParams.encodings?.length
+        ? senderParams.encodings
+        : [{}];
+      senderParams.encodings[0].maxBitrate = 6_000_000;
+      senderParams.encodings[0].maxFramerate = 60;
+      senderParams.degradationPreference = "maintain-resolution";
+      sender.setParameters(senderParams).catch(() => {});
+    });
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
@@ -1961,10 +1959,7 @@ export default function WatchMode({
       let stream;
       try {
         stream = await navigator.mediaDevices.getDisplayMedia({
-          video: {
-            displaySurface: "browser",
-            frameRate: { ideal: 30, max: 60 },
-          },
+          video: SCREEN_SHARE_VIDEO_CONSTRAINTS,
           audio: {
             echoCancellation: false,
             noiseSuppression: false,
@@ -1980,6 +1975,12 @@ export default function WatchMode({
           video: true,
           audio: false,
         });
+      }
+
+      const sharedVideoTrack = stream?.getVideoTracks?.()[0] || null;
+      if (sharedVideoTrack) {
+        sharedVideoTrack.contentHint = "detail";
+        sharedVideoTrack.applyConstraints(SCREEN_SHARE_VIDEO_CONSTRAINTS).catch(() => {});
       }
 
       destroyPeerConnection(true);

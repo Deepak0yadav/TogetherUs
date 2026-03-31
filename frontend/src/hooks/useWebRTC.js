@@ -408,6 +408,23 @@ export default function useWebRTC({
     setConnected(false);
   }, [clearRemoteStream]);
 
+  const forceCloseRealtimeSession = useCallback((emitRoomLeave = false) => {
+    const activeSocket = socketRef.current;
+    const roomIdForEvent = roomIdRef.current;
+    const activeEvents = eventsRef.current;
+
+    if (activeSocket && activeEvents?.hangup) {
+      activeSocket.emit(activeEvents.hangup, { roomId: roomIdForEvent });
+      if (emitRoomLeave) {
+        activeSocket.emit('room:leave');
+      }
+    }
+
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    remoteStreamRef.current?.getTracks().forEach((track) => track.stop());
+    pcRef.current?.close();
+  }, []);
+
   useEffect(() => {
     if (!socket) {
       debugLog('warn', 'skipping init because socket is unavailable');
@@ -908,6 +925,13 @@ export default function useWebRTC({
     socket.on(ev.hangup, onHangup);
     socket.on(ev.mediaState, onMediaState);
     socket.on('connect', onSocketConnect);
+
+    const handleBeforeUnload = () => {
+      // Explicitly tear down media + signaling so the partner UI updates on tab close/refresh.
+      forceCloseRealtimeSession(true);
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
     initCall();
 
     return () => {
@@ -921,6 +945,7 @@ export default function useWebRTC({
       socket.off(ev.hangup, onHangup);
       socket.off(ev.mediaState, onMediaState);
       socket.off('connect', onSocketConnect);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
 
       const shouldEmitHangup = !suppressCleanupHangupRef.current;
       suppressCleanupHangupRef.current = false;
