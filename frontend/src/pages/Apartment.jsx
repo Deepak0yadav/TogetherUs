@@ -30,7 +30,6 @@ import PipVideoCall from "../components/PipVideoCall";
 import TutorialOverlay from "../components/TutorialOverlay";
 import { useArcadeStore } from "../store/arcadeStore";
 import ChatNotification from "../components/ChatNotification";
-import SupportPayment from "../components/SupportPayment";
 import { getTogetherMapData } from "../game/tiledMapData";
 import { useOverlay } from "../context/OverlayContext";
 import { SOCKET_ORIGIN } from "../lib/runtimeConfig";
@@ -99,6 +98,14 @@ const AUTO_ZONE_FEATURES = {
     zone: "garden",
     backendZone: "garden",
   },
+  music: {
+    id: "music",
+    feature: "music",
+    name: "Listen Together",
+    source: "zone",
+    zone: "music",
+    backendZone: "music",
+  },
   ...MAP_ZONE_FEATURES,
 };
 
@@ -112,16 +119,14 @@ const MAP_WIDE_VIDEO_FEATURE = {
 const TUTORIAL_STORAGE_PREFIX = "togetherus-apartment-tutorial-complete:";
 
 function getTutorialStorageKey(user) {
-  const identity = user?.id || user?._id || user?.email || null;
-  if (!identity) return null;
+  const identity =
+    user?.id || user?._id || user?.email || user?.name || "guest-user";
   return `${TUTORIAL_STORAGE_PREFIX}${identity}`;
 }
 
 function hasCompletedTutorial(user) {
   try {
-    const key = getTutorialStorageKey(user);
-    if (!key) return false;
-    return localStorage.getItem(key) === "true";
+    return localStorage.getItem(getTutorialStorageKey(user)) === "true";
   } catch {
     return false;
   }
@@ -129,9 +134,7 @@ function hasCompletedTutorial(user) {
 
 function markTutorialCompleted(user) {
   try {
-    const key = getTutorialStorageKey(user);
-    if (!key) return;
-    localStorage.setItem(key, "true");
+    localStorage.setItem(getTutorialStorageKey(user), "true");
   } catch {}
 }
 
@@ -174,7 +177,10 @@ class OverlayErrorBoundary extends React.Component {
   }
   componentDidUpdate(prevProps) {
     // Auto-recover when the active overlay changes so a past crash doesn't poison future overlays.
-    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+    if (
+      this.state.hasError &&
+      prevProps.resetKey !== this.props.resetKey
+    ) {
       this.setState({ hasError: false });
     }
   }
@@ -191,18 +197,14 @@ class OverlayErrorBoundary extends React.Component {
             bottom: 100,
             right: 20,
             zIndex: 500,
-          }}
-        >
-          <span className="font-pixel text-[10px] text-alert">
-            Overlay crashed.
-          </span>{" "}
+          }}>
+          <span className="font-pixel text-[10px] text-alert">Overlay crashed.</span>{" "}
           <button
             onClick={() => {
               this.setState({ hasError: false });
               this.props.onClose?.();
             }}
-            className="font-pixel text-[8px] text-action cursor-pointer bg-transparent border-none underline"
-          >
+            className="font-pixel text-[8px] text-action cursor-pointer bg-transparent border-none underline">
             Close
           </button>
         </div>
@@ -244,16 +246,17 @@ export default function Apartment() {
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null);
   const localZoneRef = useRef(null);
+  const [mobilePrompt, setMobilePrompt] = useState(null);
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
   const dismissedZoneFeatureRef = useRef(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
-  const [studyMenuHelpOpen, setStudyMenuHelpOpen] = useState(false);
   const [roomPresenceNotice, setRoomPresenceNotice] = useState(null);
   const previousLivePartnerRef = useRef(null);
-  const roomPresenceNoticeTimeoutRef = useRef(null);
   const [watchMediaPlaying, setWatchMediaPlaying] = useState(false);
   const [musicMediaPlaying, setMusicMediaPlaying] = useState(false);
-  const chatOpenRef = useRef(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 768 : false,
+  );
 
   // UI state from context (prevents Game re-renders when UI toggles)
   const {
@@ -289,15 +292,12 @@ export default function Apartment() {
     closeAllOverlays,
   } = useOverlay();
 
-  useEffect(() => {
-    chatOpenRef.current = chatOpen;
-  }, [chatOpen]);
-
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
+  const openArcade = useArcadeStore((s) => s.openArcade);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
   const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
@@ -315,13 +315,33 @@ export default function Apartment() {
     isArcadeOpen ||
     Boolean(
       activeFeature?.feature === "watch" ||
-      activeFeature?.feature === "music" ||
-      activeFeature?.feature === "focus" ||
-      activeFeature?.feature === "study" ||
-      activeFeature?.feature === "video" ||
-      activeFeature?.feature === "garden-call" ||
-      activeFeature?.feature === "games",
+        activeFeature?.feature === "music" ||
+        activeFeature?.feature === "focus" ||
+        activeFeature?.feature === "study" ||
+        activeFeature?.feature === "video" ||
+        activeFeature?.feature === "garden-call" ||
+        activeFeature?.feature === "games"
     );
+
+  useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener("resize", onResize);
+    onResize();
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    const onMobilePrompt = (event) => {
+      setMobilePrompt(event.detail || null);
+    };
+
+    window.addEventListener("together:mobile-prompt", onMobilePrompt);
+    setMobilePrompt(window.__togetherMobilePrompt || null);
+
+    return () => {
+      window.removeEventListener("together:mobile-prompt", onMobilePrompt);
+    };
+  }, []);
 
   useEffect(() => {
     if (!user || !room || !character) {
@@ -404,6 +424,12 @@ export default function Apartment() {
     ({ notifyPartner = true, reason = "local" } = {}) => {
       setPipOpen(true);
 
+      console.log("[pip-sync] opening mini call", {
+        reason,
+        notifyPartner,
+        roomId: room?.id,
+      });
+
       if (notifyPartner) {
         socketRef.current?.emit("feature:open", {
           ...MAP_WIDE_VIDEO_FEATURE,
@@ -417,6 +443,12 @@ export default function Apartment() {
   const closePipCall = useCallback(
     ({ notifyPartner = true, reason = "local" } = {}) => {
       setPipOpen(false);
+
+      console.log("[pip-sync] closing mini call", {
+        reason,
+        notifyPartner,
+        roomId: room?.id,
+      });
 
       if (notifyPartner) {
         socketRef.current?.emit("feature:close", {
@@ -437,52 +469,89 @@ export default function Apartment() {
     openPipCall();
   }, [closePipCall, openPipCall, pipOpen]);
 
+  const openWatchTogether = useCallback(() => {
+    openSyncedZoneFeature(AUTO_ZONE_FEATURES.lounge);
+  }, []);
+
+  const openStudyTogether = useCallback(() => {
+    setStudyTool(null);
+    openSyncedZoneFeature(AUTO_ZONE_FEATURES.office);
+  }, [setStudyTool]);
+
+  const openListenTogether = useCallback(() => {
+    setActiveFeature({
+      id: "music",
+      feature: "music",
+      name: "Listen Together",
+      source: "quick-action",
+      zone: "music",
+      backendZone: "music",
+    });
+  }, []);
+
+  const openGamesPanel = useCallback(() => {
+    openArcade("");
+  }, [openArcade]);
+
   useEffect(() => {
     const onFullscreenChange = () => {
-      setIsFullscreenActive(Boolean(document.fullscreenElement));
+      setIsFullscreenActive(
+        Boolean(
+          document.fullscreenElement ||
+            document.body?.dataset?.togetherFullscreenFallback === "true",
+        ),
+      );
+    };
+    const onFullscreenFallback = (event) => {
+      setIsFullscreenActive(Boolean(event.detail?.enabled));
     };
     document.addEventListener("fullscreenchange", onFullscreenChange);
+    window.addEventListener("together:fullscreen-fallback", onFullscreenFallback);
     return () => {
       document.removeEventListener("fullscreenchange", onFullscreenChange);
+      window.removeEventListener(
+        "together:fullscreen-fallback",
+        onFullscreenFallback,
+      );
     };
   }, []);
 
-  const openSyncedZoneFeature = useCallback(
-    (featureZone, targetSocket = socketRef.current) => {
-      if (!featureZone) {
-        setActiveFeature(null);
-        return;
-      }
+  function openSyncedZoneFeature(
+    featureZone,
+    targetSocket = socketRef.current,
+  ) {
+    if (!featureZone) {
+      setActiveFeature(null);
+      return;
+    }
 
-      const zone = featureZone.backendZone || featureZone.zone || null;
-      if (zone && dismissedZoneFeatureRef.current === zone) {
-        dismissedZoneFeatureRef.current = null;
-        setDismissedZoneFeature(null);
-      }
+    const zone = featureZone.backendZone || featureZone.zone || null;
+    if (zone && dismissedZoneFeatureRef.current === zone) {
+      dismissedZoneFeatureRef.current = null;
+      setDismissedZoneFeature(null);
+    }
 
-      const payload = {
-        ...featureZone,
-        source: "zone",
+    const payload = {
+      ...featureZone,
+      source: "zone",
+      zone,
+      backendZone: zone,
+    };
+
+    setActiveFeature(payload);
+
+    if (targetSocket && isSyncedZoneFeature(payload.feature)) {
+      targetSocket.emit("feature:open", {
+        id: payload.id,
+        feature: payload.feature,
+        name: payload.name,
+        roomId: String(room?.id || ""),
         zone,
         backendZone: zone,
-      };
-
-      setActiveFeature(payload);
-
-      if (targetSocket && isSyncedZoneFeature(payload.feature)) {
-        targetSocket.emit("feature:open", {
-          id: payload.id,
-          feature: payload.feature,
-          name: payload.name,
-          roomId: String(room?.id || ""),
-          zone,
-          backendZone: zone,
-          objectId: payload.objectId ?? null,
-        });
-      }
-    },
-    [room?.id],
-  );
+        objectId: payload.objectId ?? null,
+      });
+    }
+  }
 
   useEffect(() => {
     if (!room?.id || !token) return;
@@ -550,6 +619,10 @@ export default function Apartment() {
       if (data?.users && Array.isArray(data.users)) {
         setRoomPresence(data.users);
         setRoomJoined(true);
+        console.log("room-presence updated in main effect", {
+          users: data.users.map((u) => u.userId),
+          hasOtherUser: data.users.length > 1,
+        });
       }
     };
     sock.on("room:presence", onRoomPresence);
@@ -573,6 +646,12 @@ export default function Apartment() {
         if (res?.positions && typeof res.positions === "object") {
           onRoomPositions(res.positions);
         }
+
+        console.log("[socket][apartment] room:join ack", {
+          roomId,
+          socketId: sock.id,
+          positionEntries: Object.keys(res?.positions || {}).length,
+        });
       });
     };
 
@@ -647,6 +726,10 @@ export default function Apartment() {
       const feature =
         typeof payload.feature === "string" ? payload.feature.trim() : "";
       if (feature === "video") {
+        console.log("[pip-sync] received feature:open", {
+          roomId: room?.id,
+          socketId: sock.id,
+        });
         setPipOpen(true);
         return;
       }
@@ -676,6 +759,10 @@ export default function Apartment() {
       const feature =
         typeof payload.feature === "string" ? payload.feature.trim() : "";
       if (feature === "video") {
+        console.log("[pip-sync] received feature:close", {
+          roomId: room?.id,
+          socketId: sock.id,
+        });
         setPipOpen(false);
         return;
       }
@@ -755,6 +842,14 @@ export default function Apartment() {
     sock.on("pdf-uploaded", (payload) => {
       const normalizedPayloadRoomId = String(payload?.roomId ?? "").trim();
       const normalizedLocalRoomId = String(room.id ?? "").trim();
+      console.log("[pdf-debug][apartment] received pdf-uploaded", {
+        socketId: sock.id,
+        payloadRoomId: payload?.roomId,
+        localRoomId: room.id,
+        normalizedPayloadRoomId,
+        normalizedLocalRoomId,
+        hasUrl: Boolean(payload?.url),
+      });
       if (normalizedPayloadRoomId !== normalizedLocalRoomId || !payload?.url)
         return;
       setIncomingSharedPdf({
@@ -809,8 +904,8 @@ export default function Apartment() {
         },
       ]);
 
-      // Use live chat state; this socket effect does not re-subscribe on chatOpen changes.
-      if (!chatOpenRef.current) {
+      // Increment unread count only if chat is not open
+      if (!chatOpen) {
         setUnreadCount((prev) => prev + 1);
       }
     });
@@ -856,16 +951,50 @@ export default function Apartment() {
     roomPresence.find((u) => String(u.userId) !== localUserId) || null;
   const hudPartner = liveRoomPartner
     ? { id: liveRoomPartner.userId, name: liveRoomPartner.name }
-    : null;
+    : partner;
   const hudPartnerOnline = Boolean(liveRoomPartner);
   const isWatchOverlayOpen = activeFeature?.feature === "watch";
   const isMusicOverlayOpen =
     activeFeature?.feature === "music" || Boolean(musicOpen);
+  const isStudySessionOpen =
+    activeFeature?.feature === "study" || Boolean(studyTool);
+  const isFeaturePanelOpen = Boolean(
+    activeFeature?.feature === "watch" ||
+      isStudySessionOpen ||
+      activeFeature?.feature === "music" ||
+      activeFeature?.feature === "garden-call" ||
+      activeFeature?.feature === "games",
+  );
   const mediaPlayingInPip = Boolean(
     (isWatchOverlayOpen && watchMediaPlaying) ||
-    (isMusicOverlayOpen && musicMediaPlaying) ||
-    isArcadeOpen,
+      (isMusicOverlayOpen && musicMediaPlaying) ||
+      isArcadeOpen,
   );
+  const mobileContextAction = (() => {
+    if (
+      !isMobileViewport ||
+      !mobilePrompt?.feature ||
+      isFeaturePanelOpen ||
+      Boolean(studyTool)
+    ) {
+      return null;
+    }
+
+    switch (mobilePrompt.feature) {
+      case "garden-call":
+        return { feature: "garden-call", label: "Join Garden Call" };
+      case "study":
+        return { feature: "study", label: "Open Study Tools" };
+      case "music":
+        return { feature: "music", label: "Listen Together" };
+      case "watch":
+        return { feature: "watch", label: "Watch Together" };
+      case "games":
+        return { feature: "games", label: "Switch To PC To Play Games" };
+      default:
+        return null;
+    }
+  })();
 
   useEffect(() => {
     if (!isWatchOverlayOpen) {
@@ -879,59 +1008,60 @@ export default function Apartment() {
     }
   }, [isMusicOverlayOpen]);
 
-  const showRoomPresenceNotice = useCallback((message, tone) => {
-    const noticeId = `${Date.now()}-${tone}`;
-    setRoomPresenceNotice({
-      id: noticeId,
-      message,
-      tone,
-    });
-
-    if (roomPresenceNoticeTimeoutRef.current) {
-      clearTimeout(roomPresenceNoticeTimeoutRef.current);
-    }
-
-    roomPresenceNoticeTimeoutRef.current = setTimeout(() => {
-      setRoomPresenceNotice((current) =>
-        current?.id === noticeId ? null : current,
-      );
-      roomPresenceNoticeTimeoutRef.current = null;
-    }, 5000);
-  }, []);
-
   useEffect(() => {
     const previousLivePartner = previousLivePartnerRef.current;
-    const previousPartnerId = String(previousLivePartner?.userId ?? "");
-    const currentPartnerId = String(liveRoomPartner?.userId ?? "");
 
-    if (!previousPartnerId && currentPartnerId && socketConnected && room?.id) {
+    if (
+      !previousLivePartner &&
+      liveRoomPartner &&
+      socketConnected &&
+      room?.id
+    ) {
       const partnerName = liveRoomPartner.name || "Your partner";
-      showRoomPresenceNotice(`${partnerName} joined the room.`, "joined");
+      const noticeId = `${Date.now()}-${partnerName}-joined`;
+      setRoomPresenceNotice({
+        id: noticeId,
+        message: `${partnerName} joined the room.`,
+        tone: "joined",
+      });
+
+      const timeoutId = setTimeout(() => {
+        setRoomPresenceNotice((current) =>
+          current?.id === noticeId ? null : current,
+        );
+      }, 4000);
+
+      previousLivePartnerRef.current = liveRoomPartner;
+      return () => clearTimeout(timeoutId);
     }
 
-    if (previousPartnerId && !currentPartnerId && socketConnected && room?.id) {
+    if (
+      previousLivePartner &&
+      !liveRoomPartner &&
+      socketConnected &&
+      room?.id
+    ) {
       const partnerName = previousLivePartner.name || "Your partner";
-      showRoomPresenceNotice(`${partnerName} left the room.`, "left");
+      const noticeId = `${Date.now()}-${partnerName}-left`;
+      setRoomPresenceNotice({
+        id: noticeId,
+        message: `${partnerName} left the room.`,
+        tone: "left",
+      });
+
+      const timeoutId = setTimeout(() => {
+        setRoomPresenceNotice((current) =>
+          current?.id === noticeId ? null : current,
+        );
+      }, 4000);
+
+      previousLivePartnerRef.current = liveRoomPartner;
+      return () => clearTimeout(timeoutId);
     }
 
     previousLivePartnerRef.current = liveRoomPartner;
-  }, [
-    liveRoomPartner,
-    liveRoomPartner?.name,
-    liveRoomPartner?.userId,
-    room?.id,
-    showRoomPresenceNotice,
-    socketConnected,
-  ]);
-
-  useEffect(() => {
-    return () => {
-      if (roomPresenceNoticeTimeoutRef.current) {
-        clearTimeout(roomPresenceNoticeTimeoutRef.current);
-        roomPresenceNoticeTimeoutRef.current = null;
-      }
-    };
-  }, []);
+    return undefined;
+  }, [liveRoomPartner, room?.id, socketConnected]);
 
   useEffect(() => {
     if (!socket?.on || !room?.id) return;
@@ -1032,10 +1162,10 @@ export default function Apartment() {
   ].join(":");
 
   useEffect(() => {
-    if (activeFeature?.feature !== "study") {
+    if (activeFeature?.feature !== "study" && !studyTool) {
       setStudyTool(null);
     }
-  }, [activeFeature?.feature]);
+  }, [activeFeature?.feature, studyTool]);
 
   // When this user opens music via the zone interaction, notify partner
   useEffect(() => {
@@ -1061,6 +1191,21 @@ export default function Apartment() {
 
   function setMediaStream(stream) {
     mediaStreamRef.current = stream;
+    console.log("[mic-debug][hud] media stream ref updated", {
+      hasStream: Boolean(stream),
+      audioTracks:
+        stream?.getAudioTracks?.().map((t) => ({
+          id: t.id,
+          enabled: t.enabled,
+          readyState: t.readyState,
+        })) || [],
+      videoTracks:
+        stream?.getVideoTracks?.().map((t) => ({
+          id: t.id,
+          enabled: t.enabled,
+          readyState: t.readyState,
+        })) || [],
+    });
   }
 
   const toggleMic = useCallback(async () => {
@@ -1202,25 +1347,9 @@ export default function Apartment() {
   if (loading) {
     return (
       <div className="w-screen h-screen bg-sky flex flex-col items-center justify-center gap-5">
-        <div
-          className="w-8 h-8 border-4 border-ink/20 border-t-ink"
-          style={{ animation: "spin 0.9s linear infinite" }}
-        />
-        <span
-          style={{
-            fontFamily: "Arial, sans-serif",
-            fontSize: "10px",
-            lineHeight: "10px",
-            letterSpacing: "0.08em",
-            display: "inline-block",
-            whiteSpace: "pre",
-            WebkitTextSizeAdjust: "100%",
-            textSizeAdjust: "100%",
-            fontVariantLigatures: "none",
-            color: "rgba(0, 0, 0, 0.65)",
-          }}
-        >
-          Loading space...
+        <div className="w-8 h-8 border-4 border-ink/20 border-t-ink" style={{ animation: 'spin 0.9s linear infinite' }} />
+        <span className="font-pixel text-[8px] text-ink/40 tracking-widest">
+          Loading space…
         </span>
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
@@ -1263,7 +1392,7 @@ export default function Apartment() {
                 variant="action"
                 className="w-full py-4 text-[10px]"
               >
-                {creating ? "✨ CREATING…" : "✨ CREATE NEW SPACE"}
+                {creating ? '✨ CREATING…' : '✨ CREATE NEW SPACE'}
               </PixelButton>
 
               <PixelDivider label="OR" />
@@ -1282,7 +1411,7 @@ export default function Apartment() {
                   variant="primary"
                   className="w-full sm:w-auto px-6 text-[10px]"
                 >
-                  {joining ? "JOINING…" : "JOIN"}
+                  {joining ? 'JOINING…' : 'JOIN'}
                 </PixelButton>
               </div>
             </div>
@@ -1323,7 +1452,6 @@ export default function Apartment() {
     >
       {/* Gather-style HUD (top bar + bottom toolbar) */}
       <GameHUD
-        character={character}
         spaceCode={spaceCode}
         roomName="Your Space"
         partner={hudPartner}
@@ -1333,6 +1461,7 @@ export default function Apartment() {
         onChangeSpace={handleSwitchSpaceFromHUD}
         onLeaveRoom={handleLeaveRoom}
         onLogout={handleLogout}
+        onOpenAbout={() => navigate("/aboutUs")}
         onOpenSettings={() => setSettingsOpen(true)}
         pipOpen={pipOpen}
         onTogglePip={togglePipCall}
@@ -1340,7 +1469,15 @@ export default function Apartment() {
         onToggleChat={toggleChat}
         unreadCount={unreadCount}
         hideBottomToolbar={activeFeature?.feature === "garden-call"}
-        hideBottomStrip={tutorialOpen}
+        hideBottomStrip={
+          activeFeature?.feature === "games" ||
+          isArcadeOpen
+        }
+        mobileContextAction={mobileContextAction}
+        onOpenWatch={openWatchTogether}
+        onOpenStudy={openStudyTogether}
+        onOpenMusic={openListenTogether}
+        onOpenGames={openGamesPanel}
       />
 
       {/* Copy feedback toast */}
@@ -1348,12 +1485,11 @@ export default function Apartment() {
         <div
           className="bg-action border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo"
           style={{
-            position: "fixed",
+            position: 'fixed',
             top: 64,
             right: 20,
             zIndex: 12050,
-          }}
-        >
+          }}>
           ✓ {copiedMessage}
         </div>
       )}
@@ -1383,11 +1519,10 @@ export default function Apartment() {
           top: isFullscreenActive ? 0 : 48,
           left: 0,
           right: 0,
-          bottom: isFullscreenActive ? 0 : 88,
+          bottom: isFullscreenActive ? 0 : isMobileViewport ? 76 : 88,
           minHeight: 200,
           zIndex: isFullscreenActive ? 40 : 1,
-        }}
-      >
+        }}>
         {socket && (
           <Game
             roomId={room.id}
@@ -1425,120 +1560,110 @@ export default function Apartment() {
               onClose={closeOverlay}
             />
           )}
-          {activeFeature?.feature === "study" &&
+          {isStudySessionOpen &&
             !studyTool &&
             !isDismissedActiveZone && (
               <div
-                className="fixed inset-0 z-50 flex items-center justify-center"
-                style={{
-                  top: isFullscreenActive ? 0 : 48,
-                  background: "rgba(0,0,0,0.74)",
-                  backdropFilter: "blur(6px)",
-                }}
+                className="fixed inset-0 z-[1202] flex items-center justify-center"
+                style={{ top: isFullscreenActive ? 0 : 48, background: 'rgba(0,0,0,0.74)', backdropFilter: 'blur(6px)' }}
                 onClick={(e) =>
                   e.target === e.currentTarget && closeStudyRoom()
                 }
+                onTouchStart={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
               >
                 <div className="bg-cloud border-4 border-ink shadow-neo-lg p-6 w-[90%] max-w-[440px]">
                   <div className="flex justify-between items-center mb-2">
                     <h3 className="font-pixel text-sm text-ink m-0">
                       Study Room
                     </h3>
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setStudyMenuHelpOpen(true)}
-                        className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer flex items-center justify-center hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
-                        aria-label="Open study room help"
-                        title="How to use study room"
-                      >
-                        ?
-                      </button>
-                      <button
-                        onClick={closeStudyRoom}
-                        className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
-                      >
-                        ✕
-                      </button>
-                    </div>
+                    <button
+                      onClick={closeStudyRoom}
+                      className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
+                      ✕
+                    </button>
                   </div>
                   <p className="font-sans text-ink/50 text-sm mb-4 m-0">
                     Choose how you want to collaborate.
                   </p>
                   <div className="grid gap-3">
                     <button
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
                         setStudyTool("focus");
                         socket?.emit("focus:open");
                       }}
-                      className="border-4 border-ink bg-action/10 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-action hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
-                    >
+                      onTouchEnd={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
+                        setStudyTool("focus");
+                        socket?.emit("focus:open");
+                      }}
+                      className="border-4 border-ink bg-action/10 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase shadow-neo-sm active:translate-y-0.5 md:hover:bg-action md:hover:text-cloud">
                       Pomodoro Timer
                     </button>
                     <button
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
                         setStudyTool("whiteboard");
                         socket?.emit("whiteboard:open");
                       }}
-                      className="border-4 border-ink bg-sunny/20 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
-                    >
+                      onTouchEnd={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
+                        setStudyTool("whiteboard");
+                        socket?.emit("whiteboard:open");
+                      }}
+                      className="border-4 border-ink bg-sunny/20 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase shadow-neo-sm active:translate-y-0.5 md:hover:bg-sunny">
                       Whiteboard
                     </button>
                     <button
-                      onClick={() => setStudyTool("pdf")}
-                      className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sky transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
-                    >
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
+                        setStudyTool("pdf");
+                      }}
+                      onTouchEnd={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
+                        setStudyTool("pdf");
+                      }}
+                      className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase shadow-neo-sm active:translate-y-0.5 md:hover:bg-sky">
                       PDF Study Viewer
                     </button>
                   </div>
-
-                  {studyMenuHelpOpen && (
-                    <div
-                      className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (e.target === e.currentTarget) setStudyMenuHelpOpen(false);
-                      }}
-                    >
-                      <div
-                        className="w-full max-w-xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
-                          <h3 className="font-pixel text-ink text-xs m-0">How to use</h3>
-                          <button
-                            onClick={() => setStudyMenuHelpOpen(false)}
-                            className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
-                            aria-label="Close study room help"
-                          >
-                            X
-                          </button>
-                        </div>
-
-                        <div className="px-4 py-4 space-y-3 bg-cloud font-sans text-ink text-sm leading-relaxed">
-                          <p>1. In <strong>Study Room</strong>, pick one tool from the list under <strong>Choose how you want to collaborate.</strong></p>
-                          <p>2. Select <strong>Pomodoro Timer</strong> to open the focus timer view.</p>
-                          <p>3. Select <strong>Whiteboard</strong> to open the shared whiteboard.</p>
-                          <p>4. Select <strong>PDF Study Viewer</strong> to open the PDF study panel.</p>
-                          <p>5. Use <strong>✕</strong> in the top-right to close Study Room.</p>
-                        </div>
-
-                        <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">
-                          <button
-                            onClick={() => setStudyMenuHelpOpen(false)}
-                            className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
-                          >
-                            Got it!
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
             )}
-          {activeFeature?.feature === "study" &&
-            studyTool === "focus" &&
-            !isDismissedActiveZone && (
+          {isStudySessionOpen &&
+            studyTool === "focus" && (
               <FocusMode
                 socket={socket}
                 roomId={room.id}
@@ -1546,9 +1671,8 @@ export default function Apartment() {
                 onClose={closeStudyRoom}
               />
             )}
-          {activeFeature?.feature === "study" &&
-            studyTool === "whiteboard" &&
-            !isDismissedActiveZone && (
+          {isStudySessionOpen &&
+            studyTool === "whiteboard" && (
               <Whiteboard
                 socket={socket}
                 roomId={room.id}
@@ -1561,9 +1685,8 @@ export default function Apartment() {
                 }}
               />
             )}
-          {activeFeature?.feature === "study" &&
-            studyTool === "pdf" &&
-            !isDismissedActiveZone && (
+          {isStudySessionOpen &&
+            studyTool === "pdf" && (
               <PDFStudyPanel
                 socket={socket}
                 roomId={room.id}
@@ -1623,24 +1746,16 @@ export default function Apartment() {
         />
       </Suspense>
 
-      <div className="fixed inset-0 z-[1200] pointer-events-none">
-        <div className="pointer-events-auto">
-          <ChatPanel
-            socket={socket}
-            roomId={String(room.id)}
-            peerUserId={
-              liveRoomPartner?.userId || hudPartner?.id || partner?.id || null
-            }
-            socketConnected={socketConnected}
-            roomJoined={roomJoined}
-            open={chatOpen}
-            onClose={() => setChatOpen(false)}
-            zIndex={activeFeature?.feature === "garden-call" ? 12000 : 1100}
-          />
-
-          <SupportPayment chatOpen={chatOpen} />
-        </div>
-      </div>
+      <ChatPanel
+        socket={socket}
+        roomId={String(room.id)}
+        peerUserId={liveRoomPartner?.userId || hudPartner?.id || null}
+        socketConnected={socketConnected}
+        roomJoined={roomJoined}
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        zIndex={activeFeature?.feature === "garden-call" ? 12000 : 900}
+      />
 
       {/* Emoji reactions (always mounted for receiving; picker is toggled) */}
       <EmojiReactions
@@ -1684,18 +1799,19 @@ export default function Apartment() {
 
       <GameInvitePopup />
 
+      <TutorialOverlay
+        open={tutorialOpen}
+        onComplete={completeTutorial}
+        onSkip={skipTutorial}
+        isMobile={isMobileViewport}
+      />
+
       {/* Settings */}
       <SettingsPanel
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         character={character}
         onCharacterChange={setCharacter}
-      />
-
-      <TutorialOverlay
-        open={tutorialOpen}
-        onComplete={completeTutorial}
-        onSkip={skipTutorial}
       />
 
       {/* Chat notifications */}

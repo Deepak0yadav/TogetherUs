@@ -5,6 +5,29 @@ const DEFAULT_ICE_SERVERS = [
       "stun:stun1.l.google.com:19302",
     ],
   },
+  // ── Open Relay TURN servers (free tier) ─────────────────────────────────
+  // These are required for mobile devices on cellular networks (4G/5G LTE)
+  // because STUN alone fails behind Carrier-Grade NAT (CGNAT).
+  {
+    urls: "turn:openrelay.metered.ca:80",
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
+  {
+    urls: "turn:openrelay.metered.ca:443",
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
+  {
+    urls: "turn:openrelay.metered.ca:443?transport=tcp",
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
+  {
+    urls: "turns:openrelay.metered.ca:443",
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
 ];
 
 function normalizeUrls(urls) {

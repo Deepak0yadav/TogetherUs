@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Phaser from "phaser";
 import RoomScene from "./scenes/RoomScene";
 import { useAuthStore } from "../store/authStore";
+import MobileGameControls from "../components/MobileGameControls";
 
 const GAME_W = 1216; // 38 tiles × 32px
 const GAME_H = 768; // 24 tiles × 32px
@@ -61,6 +62,7 @@ function GameComponent({
             myUserName: user.name || user.email || "You",
             positions: {},
             character: character || { gender: "male", palette: "amber" },
+            mobileInputState: window.__togetherMobileControls || null,
             onSceneReady: () => setSceneReady(true),
             onFeatureZoneChange:
               typeof onFeatureZoneChange === "function"
@@ -281,7 +283,12 @@ function GameComponent({
   }, [controlsLocked]);
 
   return (
-    <>
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+      }}
+    >
       <div
         id="phaser-container"
         ref={containerRef}
@@ -315,7 +322,11 @@ function GameComponent({
           </div>
         </div>
       )}
-    </>
+      <MobileGameControls
+        visible={true}
+        disabled={false}
+      />
+    </div>
   );
 }
 

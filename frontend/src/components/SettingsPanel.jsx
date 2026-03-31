@@ -117,8 +117,8 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
   if (!open) return null;
 
   return (
-    <div className="fixed top-12 left-0 right-0 bottom-0 z-[1050] bg-ink/60 flex items-center justify-center">
-      <PixelPanel className="w-[420px] max-h-[calc(100vh-48px-40px)] p-7 overflow-y-auto">
+    <div className="fixed top-12 left-0 right-0 bottom-0 z-[1050] bg-ink/60 flex items-start md:items-center justify-center overflow-y-auto mobile-safe-x mobile-safe-bottom">
+      <PixelPanel className="w-full max-w-[420px] max-h-[calc(100dvh-64px)] my-4 p-4 md:p-7 overflow-y-auto">
         {/* Header */}
         <div className="flex justify-between items-center mb-6">
           <span className="font-pixel text-sm text-ink">Settings</span>
@@ -192,7 +192,7 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
               </div>
             </div>
 
-            <div className="flex gap-3 mb-4">
+            <div className="flex flex-col sm:flex-row gap-3 mb-4">
               {[['male', 'Guy'], ['female', 'Girl']].map(([g, label]) => (
                 <button
                   key={g}

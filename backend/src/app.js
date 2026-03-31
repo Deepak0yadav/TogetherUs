@@ -30,11 +30,17 @@ const configuredOrigins = [
 function isAllowedOrigin(origin) {
   if (!origin) return true;
   const normalized = normalizeOrigin(origin);
+
   if (configuredOrigins.includes(normalized)) return true;
+
+  // ✅ ADD THIS LINE (ngrok support)
+  if (/^https:\/\/.*\.ngrok-free\.dev$/i.test(normalized)) return true;
+
   if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(normalized)) return true;
   if (/^https:\/\/(www\.)?togetherus\.in$/i.test(normalized)) return true;
   if (/^http:\/\/localhost:51\d{2}$/i.test(normalized)) return true;
   if (/^http:\/\/127\.0\.0\.1:51\d{2}$/i.test(normalized)) return true;
+
   return false;
 }
 

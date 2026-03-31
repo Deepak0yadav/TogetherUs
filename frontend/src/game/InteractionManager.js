@@ -231,12 +231,13 @@ export class InteractionManager {
     } else if (featureZone) {
       this.showHint(featureZone.hintText);
       if (this.isInteractKeyDown()) {
-        return { inZone: true, object: null, shouldLock: false, featureZone };
+        return { inZone: true, object: null, shouldLock: false, featureZone, nearbyFeatureZone: featureZone };
       }
+      return { inZone: false, object: null, shouldLock: false, featureZone: null, nearbyFeatureZone: featureZone };
     } else {
       this.hideHint();
     }
 
-    return { inZone, object: obj, shouldLock: false, featureZone: null };
+    return { inZone, object: obj, shouldLock: false, featureZone: null, nearbyFeatureZone: null };
   }
 }
