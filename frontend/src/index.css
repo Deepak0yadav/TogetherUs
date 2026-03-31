@@ -38,6 +38,7 @@ body {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--pixel-sky);
   color: var(--pixel-ink);
   font-family: 'Space Grotesk', system-ui, sans-serif;
@@ -46,8 +47,30 @@ body {
 
 #root {
   width: 100%;
-  height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
   overflow: hidden;
+}
+
+.viewport-game {
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  position: relative;
+}
+
+.mobile-modal-panel {
+  width: 95%;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+@media (min-width: 768px) {
+  .mobile-modal-panel {
+    width: 100%;
+    max-height: none;
+    overflow-y: visible;
+  }
 }
 
 /* ─── SCROLLBAR (Pixel Theme) ─── */

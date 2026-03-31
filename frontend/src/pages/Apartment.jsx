@@ -191,8 +191,7 @@ class OverlayErrorBoundary extends React.Component {
             bottom: 100,
             right: 20,
             zIndex: 500,
-          }}
-        >
+          }}>
           <span className="font-pixel text-[10px] text-alert">
             Overlay crashed.
           </span>{" "}
@@ -201,8 +200,7 @@ class OverlayErrorBoundary extends React.Component {
               this.setState({ hasError: false });
               this.props.onClose?.();
             }}
-            className="font-pixel text-[8px] text-action cursor-pointer bg-transparent border-none underline"
-          >
+            className="font-pixel text-[8px] text-action cursor-pointer bg-transparent border-none underline">
             Close
           </button>
         </div>
@@ -243,6 +241,7 @@ export default function Apartment() {
   const mediaStreamRef = useRef(null);
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null);
+  const [activeInteractableZone, setActiveInteractableZone] = useState(null);
   const localZoneRef = useRef(null);
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
   const dismissedZoneFeatureRef = useRef(null);
@@ -846,6 +845,7 @@ export default function Apartment() {
       setSocketConnected(false);
       setRoomJoined(false);
       setRoomPresence([]);
+      setActiveInteractableZone(null);
       setActiveFeature(null);
       setIncomingSharedPdf(null);
     };
@@ -1152,6 +1152,7 @@ export default function Apartment() {
       setChatOpen(false);
       setRoomJoined(false);
       setRoomPresence([]);
+      setActiveInteractableZone(null);
       setActiveFeature(null);
       setIncomingSharedPdf(null);
       setPartner(null);
@@ -1201,7 +1202,7 @@ export default function Apartment() {
   // ── Loading screen ─────────────────────────────────────────
   if (loading) {
     return (
-      <div className="w-screen h-screen bg-sky flex flex-col items-center justify-center gap-5">
+      <div className="w-screen h-[100dvh] bg-sky flex flex-col items-center justify-center gap-5">
         <div
           className="w-8 h-8 border-4 border-ink/20 border-t-ink"
           style={{ animation: "spin 0.9s linear infinite" }}
@@ -1218,8 +1219,7 @@ export default function Apartment() {
             textSizeAdjust: "100%",
             fontVariantLigatures: "none",
             color: "rgba(0, 0, 0, 0.65)",
-          }}
-        >
+          }}>
           Loading space...
         </span>
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -1230,7 +1230,7 @@ export default function Apartment() {
   // ── No couple yet: onboarding screen ───────────────────────
   if (!room) {
     return (
-      <div className="min-h-screen flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky page-scroll">
+      <div className="min-h-[100dvh] flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky page-scroll">
         <PixelNavBar />
         <FloatingHearts count={12} />
 
@@ -1238,8 +1238,7 @@ export default function Apartment() {
           initial={{ opacity: 0, y: 40 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
-          className="w-full max-w-lg z-10"
-        >
+          className="w-full max-w-lg z-10">
           <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center">
             <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
             <h2 className="font-pixel text-base text-ink mb-4 leading-relaxed my-3">
@@ -1261,8 +1260,7 @@ export default function Apartment() {
                 disabled={creating || joining}
                 id="create-couple-btn"
                 variant="action"
-                className="w-full py-4 text-[10px]"
-              >
+                className="w-full py-4 text-[10px]">
                 {creating ? "✨ CREATING…" : "✨ CREATE NEW SPACE"}
               </PixelButton>
 
@@ -1280,8 +1278,7 @@ export default function Apartment() {
                   onClick={handleJoinSpace}
                   disabled={joining || creating || !joinCodeInput.trim()}
                   variant="primary"
-                  className="w-full sm:w-auto px-6 text-[10px]"
-                >
+                  className="w-full sm:w-auto px-6 text-[10px]">
                   {joining ? "JOINING…" : "JOIN"}
                 </PixelButton>
               </div>
@@ -1317,10 +1314,9 @@ export default function Apartment() {
   // ── Main game view ──────────────────────────────────────────
   return (
     <div
-      className={`w-screen h-screen relative overflow-hidden ${
+      className={`w-screen h-[100dvh] relative overflow-hidden ${
         isFullscreenActive ? "bg-ink" : "bg-[#5cb8ff]"
-      }`}
-    >
+      }`}>
       {/* Gather-style HUD (top bar + bottom toolbar) */}
       <GameHUD
         character={character}
@@ -1339,6 +1335,7 @@ export default function Apartment() {
         chatOpen={chatOpen}
         onToggleChat={toggleChat}
         unreadCount={unreadCount}
+        activeZone={activeInteractableZone}
         hideBottomToolbar={activeFeature?.feature === "garden-call"}
         hideBottomStrip={tutorialOpen}
       />
@@ -1352,8 +1349,7 @@ export default function Apartment() {
             top: 64,
             right: 20,
             zIndex: 12050,
-          }}
-        >
+          }}>
           ✓ {copiedMessage}
         </div>
       )}
@@ -1369,8 +1365,7 @@ export default function Apartment() {
             right: 20,
             zIndex: 4000,
             maxWidth: 260,
-          }}
-        >
+          }}>
           {roomPresenceNotice.message}
         </div>
       )}
@@ -1386,8 +1381,7 @@ export default function Apartment() {
           bottom: isFullscreenActive ? 0 : 88,
           minHeight: 200,
           zIndex: isFullscreenActive ? 40 : 1,
-        }}
-      >
+        }}>
         {socket && (
           <Game
             roomId={room.id}
@@ -1396,12 +1390,17 @@ export default function Apartment() {
             character={character}
             controlsLocked={controlsLocked}
             onFeatureZoneChange={openSyncedZoneFeature}
+            onInteractableZoneChange={setActiveInteractableZone}
           />
         )}
       </div>
 
-      <OverlayErrorBoundary onClose={closeOverlay} resetKey={overlayResetKey}>
-        <Suspense key={overlayResetKey} fallback={null}>
+      <OverlayErrorBoundary
+        onClose={closeOverlay}
+        resetKey={overlayResetKey}>
+        <Suspense
+          key={overlayResetKey}
+          fallback={null}>
           {activeFeature?.feature === "watch" && !isDismissedActiveZone && (
             <WatchMode
               socket={socket}
@@ -1437,8 +1436,7 @@ export default function Apartment() {
                 }}
                 onClick={(e) =>
                   e.target === e.currentTarget && closeStudyRoom()
-                }
-              >
+                }>
                 <div className="bg-cloud border-4 border-ink shadow-neo-lg p-6 w-[90%] max-w-[440px]">
                   <div className="flex justify-between items-center mb-2">
                     <h3 className="font-pixel text-sm text-ink m-0">
@@ -1449,14 +1447,12 @@ export default function Apartment() {
                         onClick={() => setStudyMenuHelpOpen(true)}
                         className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer flex items-center justify-center hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
                         aria-label="Open study room help"
-                        title="How to use study room"
-                      >
+                        title="How to use study room">
                         ?
                       </button>
                       <button
                         onClick={closeStudyRoom}
-                        className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
-                      >
+                        className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
                         ✕
                       </button>
                     </div>
@@ -1470,8 +1466,7 @@ export default function Apartment() {
                         setStudyTool("focus");
                         socket?.emit("focus:open");
                       }}
-                      className="border-4 border-ink bg-action/10 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-action hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
-                    >
+                      className="border-4 border-ink bg-action/10 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-action hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
                       Pomodoro Timer
                     </button>
                     <button
@@ -1479,14 +1474,12 @@ export default function Apartment() {
                         setStudyTool("whiteboard");
                         socket?.emit("whiteboard:open");
                       }}
-                      className="border-4 border-ink bg-sunny/20 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
-                    >
+                      className="border-4 border-ink bg-sunny/20 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
                       Whiteboard
                     </button>
                     <button
                       onClick={() => setStudyTool("pdf")}
-                      className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sky transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
-                    >
+                      className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sky transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
                       PDF Study Viewer
                     </button>
                   </div>
@@ -1496,37 +1489,52 @@ export default function Apartment() {
                       className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (e.target === e.currentTarget) setStudyMenuHelpOpen(false);
-                      }}
-                    >
+                        if (e.target === e.currentTarget)
+                          setStudyMenuHelpOpen(false);
+                      }}>
                       <div
-                        className="w-full max-w-xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden"
-                        onClick={(e) => e.stopPropagation()}
-                      >
+                        className="mobile-modal-panel max-w-xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden md:max-h-[calc(100vh-120px)] md:overflow-y-auto"
+                        onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
-                          <h3 className="font-pixel text-ink text-xs m-0">How to use</h3>
+                          <h3 className="font-pixel text-ink text-xs m-0">
+                            How to use
+                          </h3>
                           <button
                             onClick={() => setStudyMenuHelpOpen(false)}
                             className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
-                            aria-label="Close study room help"
-                          >
+                            aria-label="Close study room help">
                             X
                           </button>
                         </div>
 
                         <div className="px-4 py-4 space-y-3 bg-cloud font-sans text-ink text-sm leading-relaxed">
-                          <p>1. In <strong>Study Room</strong>, pick one tool from the list under <strong>Choose how you want to collaborate.</strong></p>
-                          <p>2. Select <strong>Pomodoro Timer</strong> to open the focus timer view.</p>
-                          <p>3. Select <strong>Whiteboard</strong> to open the shared whiteboard.</p>
-                          <p>4. Select <strong>PDF Study Viewer</strong> to open the PDF study panel.</p>
-                          <p>5. Use <strong>✕</strong> in the top-right to close Study Room.</p>
+                          <p>
+                            1. In <strong>Study Room</strong>, pick one tool
+                            from the list under{" "}
+                            <strong>Choose how you want to collaborate.</strong>
+                          </p>
+                          <p>
+                            2. Select <strong>Pomodoro Timer</strong> to open
+                            the focus timer view.
+                          </p>
+                          <p>
+                            3. Select <strong>Whiteboard</strong> to open the
+                            shared whiteboard.
+                          </p>
+                          <p>
+                            4. Select <strong>PDF Study Viewer</strong> to open
+                            the PDF study panel.
+                          </p>
+                          <p>
+                            5. Use <strong>✕</strong> in the top-right to close
+                            Study Room.
+                          </p>
                         </div>
 
                         <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">
                           <button
                             onClick={() => setStudyMenuHelpOpen(false)}
-                            className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
-                          >
+                            className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all">
                             Got it!
                           </button>
                         </div>

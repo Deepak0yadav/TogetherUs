@@ -38,6 +38,7 @@ function GameComponent({
   character,
   controlsLocked,
   onFeatureZoneChange,
+  onInteractableZoneChange,
 }) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
@@ -65,6 +66,10 @@ function GameComponent({
             onFeatureZoneChange:
               typeof onFeatureZoneChange === "function"
                 ? onFeatureZoneChange
+                : null,
+            onInteractableZoneChange:
+              typeof onInteractableZoneChange === "function"
+                ? onInteractableZoneChange
                 : null,
           };
           // Store character in registry so the scene can always read it, even if init(data) fires before postBoot
@@ -260,7 +265,14 @@ function GameComponent({
       gameRef.current = null;
       window.__phaserGame = null;
     };
-  }, [roomId, user?.id, socket, character, onFeatureZoneChange]);
+  }, [
+    roomId,
+    user?.id,
+    socket,
+    character,
+    onFeatureZoneChange,
+    onInteractableZoneChange,
+  ]);
 
   useEffect(() => {
     const game = gameRef.current;

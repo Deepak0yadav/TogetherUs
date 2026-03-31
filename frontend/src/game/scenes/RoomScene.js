@@ -28,6 +28,9 @@ const MOVE_EMIT_INTERVAL_MS = 50;
 const PRESENCE_HEARTBEAT_MS = 5000;
 const SNAPSHOT_SYNC_INTERVAL_MS = 1000;
 const SNAPSHOT_SYNC_COOLDOWN_MS = 1200;
+const MOBILE_JOYSTICK_RADIUS = 52;
+const MOBILE_JOYSTICK_KNOB_RADIUS = 22;
+const MOBILE_JOYSTICK_DEAD_ZONE = 14;
 
 class RoomScene extends Phaser.Scene {
   constructor() {
@@ -37,6 +40,8 @@ class RoomScene extends Phaser.Scene {
     this.lastLocalStorageSaveAt = 0;
     this.lastPresenceEmitAt = 0;
     this.controlsLocked = false;
+    this.isMobileDevice = false;
+    this.lastInteractableZoneKey = null;
   }
 
   /**
@@ -170,6 +175,7 @@ class RoomScene extends Phaser.Scene {
   create() {
     try {
       const data = this.sceneData || {};
+      this.isMobileDevice = Boolean(this.sys?.game?.device?.os?.android || this.sys?.game?.device?.os?.iOS);
       // Fallback: if scene auto-started with empty init data, read character from Phaser registry
       if (!data.character) {
         data.character = this.game?.registry?.get('character') || { gender: 'male', palette: 'amber' };
@@ -230,6 +236,7 @@ class RoomScene extends Phaser.Scene {
         onDirectionChange: (direction, isWalking) => this.updatePlayerVisual(direction, isWalking),
       });
       this.movementController.setup();
+      this.movementController.setVirtualInputEnabled(this.isMobileDevice);
 
       this.lastMoveEmitAt = 0;
       this.lastMovePayload = null;
@@ -247,6 +254,7 @@ class RoomScene extends Phaser.Scene {
       this.cameras.main.roundPixels = true;
       this.setupCameraZoom();
       this.setupCameraDrag();
+      this.setupMobileVirtualJoystick();
       if (typeof data.onSceneReady === 'function') {
         data.onSceneReady();
       }
@@ -414,6 +422,135 @@ class RoomScene extends Phaser.Scene {
     this.lastDragPosition = null;
     this.dragStartPosition = null;
     this.dragPointerId = null;
+  }
+
+  setupMobileVirtualJoystick() {
+    if (!this.isMobileDevice) {
+      if (this.movementController) {
+        this.movementController.setVirtualInputEnabled(false);
+      }
+      return;
+    }
+
+    const base = this.add.circle(0, 0, MOBILE_JOYSTICK_RADIUS, 0x0f172a, 0.35);
+    base.setStrokeStyle(3, 0xffffff, 0.65);
+    const knob = this.add.circle(0, 0, MOBILE_JOYSTICK_KNOB_RADIUS, 0xffffff, 0.8);
+    knob.setStrokeStyle(2, 0x111827, 0.55);
+
+    const container = this.add.container(0, 0, [base, knob]);
+    container.setScrollFactor(0);
+    container.setDepth(1600);
+
+    this.virtualJoystick = {
+      base,
+      knob,
+      container,
+      pointerId: null,
+      state: { left: false, right: false, up: false, down: false },
+    };
+
+    this.positionMobileVirtualJoystick();
+
+    this.handlePointerDown = (pointer) => {
+      if (!this.virtualJoystick || this.virtualJoystick.pointerId !== null) return;
+      // Reserve left side for movement so right side can stay free for UI actions.
+      if (pointer.x > this.scale.width * 0.6) return;
+      this.virtualJoystick.pointerId = pointer.id;
+      this.updateMobileVirtualJoystick(pointer);
+    };
+
+    this.handlePointerMove = (pointer) => {
+      if (!this.virtualJoystick || this.virtualJoystick.pointerId !== pointer.id) return;
+      this.updateMobileVirtualJoystick(pointer);
+    };
+
+    this.handlePointerUp = (pointer) => {
+      if (!this.virtualJoystick || this.virtualJoystick.pointerId !== pointer.id) return;
+      this.resetMobileVirtualJoystick();
+    };
+
+    this.handleGameResize = () => {
+      this.positionMobileVirtualJoystick();
+      this.resetMobileVirtualJoystick();
+    };
+
+    this.input.on('pointerdown', this.handlePointerDown);
+    this.input.on('pointermove', this.handlePointerMove);
+    this.input.on('pointerup', this.handlePointerUp);
+    this.input.on('pointerupoutside', this.handlePointerUp);
+    this.scale.on('resize', this.handleGameResize);
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.destroyMobileVirtualJoystick();
+    });
+  }
+
+  positionMobileVirtualJoystick() {
+    if (!this.virtualJoystick?.container) return;
+    const x = MOBILE_JOYSTICK_RADIUS + 18;
+    const y = this.scale.height - (MOBILE_JOYSTICK_RADIUS + 108);
+    this.virtualJoystick.container.setPosition(x, y);
+  }
+
+  updateMobileVirtualJoystick(pointer) {
+    if (!this.virtualJoystick?.container || !this.movementController) return;
+    const centerX = this.virtualJoystick.container.x;
+    const centerY = this.virtualJoystick.container.y;
+    const dx = pointer.x - centerX;
+    const dy = pointer.y - centerY;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    const clampedDistance = Math.min(distance, MOBILE_JOYSTICK_RADIUS);
+    const angle = distance > 0 ? Math.atan2(dy, dx) : 0;
+    const joyX = Math.cos(angle) * clampedDistance;
+    const joyY = Math.sin(angle) * clampedDistance;
+
+    this.virtualJoystick.knob.setPosition(joyX, joyY);
+
+    const state = {
+      left: joyX < -MOBILE_JOYSTICK_DEAD_ZONE,
+      right: joyX > MOBILE_JOYSTICK_DEAD_ZONE,
+      up: joyY < -MOBILE_JOYSTICK_DEAD_ZONE,
+      down: joyY > MOBILE_JOYSTICK_DEAD_ZONE,
+    };
+    this.virtualJoystick.state = state;
+    this.movementController.setVirtualInputState(state);
+  }
+
+  resetMobileVirtualJoystick() {
+    if (!this.virtualJoystick || !this.movementController) return;
+    this.virtualJoystick.pointerId = null;
+    this.virtualJoystick.knob.setPosition(0, 0);
+    const state = { left: false, right: false, up: false, down: false };
+    this.virtualJoystick.state = state;
+    this.movementController.setVirtualInputState(state);
+  }
+
+  destroyMobileVirtualJoystick() {
+    if (this.input && this.handlePointerDown) {
+      this.input.off('pointerdown', this.handlePointerDown);
+      this.handlePointerDown = null;
+    }
+    if (this.input && this.handlePointerMove) {
+      this.input.off('pointermove', this.handlePointerMove);
+      this.handlePointerMove = null;
+    }
+    if (this.input && this.handlePointerUp) {
+      this.input.off('pointerup', this.handlePointerUp);
+      this.input.off('pointerupoutside', this.handlePointerUp);
+      this.handlePointerUp = null;
+    }
+    if (this.scale && this.handleGameResize) {
+      this.scale.off('resize', this.handleGameResize);
+      this.handleGameResize = null;
+    }
+    if (this.virtualJoystick?.container) {
+      this.virtualJoystick.container.destroy(true);
+    }
+    this.virtualJoystick = null;
+    if (this.movementController) {
+      this.movementController.setVirtualInputState({ left: false, right: false, up: false, down: false });
+      this.movementController.setVirtualInputEnabled(false);
+    }
   }
 
   handleControlsLockChanged(isLocked = false) {
@@ -1015,6 +1152,23 @@ class RoomScene extends Phaser.Scene {
     socket?._zoneCallback?.(featureZone.id);
   }
 
+  requestInteract() {
+    this.interactionManager?.requestInteract?.();
+  }
+
+  reportInteractableZone(payload = null, force = false) {
+    const onInteractableZoneChange = this.sceneData?.onInteractableZoneChange;
+    if (typeof onInteractableZoneChange !== 'function') return;
+
+    const key = payload
+      ? `${payload.type || 'zone'}:${payload.id || payload.zone || payload.backendZone || payload.hintText || 'unknown'}`
+      : null;
+
+    if (!force && key === this.lastInteractableZoneKey) return;
+    this.lastInteractableZoneKey = key;
+    onInteractableZoneChange(payload);
+  }
+
   emitMovementState(_time, force = false) {
     const socket = this.sceneData?.socket;
     if (!socket || !this.myAvatar) return;
@@ -1082,6 +1236,25 @@ class RoomScene extends Phaser.Scene {
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateZoneState(gx, gy);
     const result = this.interactionManager.update(gx, gy);
+
+    if (result?.featureZone) {
+      this.reportInteractableZone({
+        type: 'feature',
+        id: result.featureZone.id || null,
+        zone: result.featureZone.zone || null,
+        backendZone: result.featureZone.backendZone || null,
+        hintText: result.featureZone.hintText || null,
+      });
+    } else if (result?.inZone && result?.object) {
+      this.reportInteractableZone({
+        type: 'object',
+        id: result.object.id || null,
+        hintText: this.interactionManager.getHintText(result.object) || null,
+      });
+    } else {
+      this.reportInteractableZone(null);
+    }
+
     if (result.featureZone) {
       this.triggerFeatureZone(result.featureZone);
     }
@@ -1106,7 +1279,9 @@ class RoomScene extends Phaser.Scene {
   }
 
   shutdown() {
+    this.reportInteractableZone(null, true);
     this.events.off('controls:lock-changed', this.handleControlsLockChanged, this);
+    this.destroyMobileVirtualJoystick();
   }
 
   updateRemoteAvatarVisual(avatar, direction, emote, isWalking) {

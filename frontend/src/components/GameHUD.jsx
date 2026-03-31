@@ -125,12 +125,14 @@ export default function GameHUD({
   chatOpen,
   onToggleChat,
   unreadCount = 0,
+  activeZone = null,
   hideBottomToolbar = false,
   hideBottomStrip = false,
 }) {
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isMobileDevice, setIsMobileDevice] = useState(false);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
@@ -156,6 +158,28 @@ export default function GameHUD({
     };
   }, []);
 
+  useEffect(() => {
+    const detectMobile = () => {
+      const ua = navigator.userAgent || "";
+      const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+      const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
+      setIsMobileDevice(Boolean(mobileUa || coarsePointer));
+    };
+    detectMobile();
+    window.addEventListener("resize", detectMobile);
+    return () => {
+      window.removeEventListener("resize", detectMobile);
+    };
+  }, []);
+
+  const hasActiveZone = Boolean(activeZone);
+
+  const handleMobileInteract = useCallback(() => {
+    const g = window.__phaserGame;
+    const s = g?.scene?.getScene?.("RoomScene");
+    s?.requestInteract?.();
+  }, []);
+
   function handleSwitchSubmit() {
     if (joinCodeInput.trim() && onChangeSpace) {
       onChangeSpace(joinCodeInput.trim());
@@ -167,8 +191,9 @@ export default function GameHUD({
   const characterDisplayName =
     typeof character?.name === "string" ? character.name.trim() : "";
   const displayName = characterDisplayName || user?.name || "Adventurer";
-  const partnerLabel =
-    partner ? partner.name || partner.email?.split("@")[0] || "Partner" : "Waiting";
+  const partnerLabel = partner
+    ? partner.name || partner.email?.split("@")[0] || "Partner"
+    : "Waiting";
   const partnerNameMaxWidth = `${Math.min(160, Math.max(72, partnerLabel.length * 9))}px`;
 
   return (
@@ -184,134 +209,134 @@ export default function GameHUD({
             </span>
           </div>
 
-        {/* Right: Settings + Profile */}
-        <div className="flex items-center gap-3 min-w-[96px] justify-end">
-          {/* Two-User Profile Pill */}
-          <div className="hidden md:flex items-center bg-cloud px-2 py-1 gap-2 cursor-default">
-            {/* User 1 (Local) */}
-            <div className="flex items-center gap-1">
-              <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1">
-                Space Code
-              </span>
-              <input
-                readOnly
-                value={spaceCode}
-                className="h-7 bg-sky/20 border-2 border-ink text-ink text-[8px] md:text-[9px] font-bold px-1.5 py-0.5 w-auto min-w-fit text-center outline-none font-pixel tracking-wider"
-              />
-              <PixelButton
-                onClick={onCopyInvite}
-                id="copy-invite-btn"
-                variant="action"
-                className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm">
-                <Copy size={12} /> Copy
-              </PixelButton>
-              <PixelButton
-                onClick={onShareInviteLink}
-                id="share-invite-link-btn"
-                variant="primary"
-                className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm">
-                <Share2 size={12} /> Invite Link
-              </PixelButton>
-              <div className="w-[2px] h-4 bg-ink mx-0.5" />
-              <PixelButton
-                onClick={() => setShowSwitchModal(true)}
-                variant="secondary"
-                className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm">
-                <ArrowRightLeft size={12} /> Switch
-              </PixelButton>
-            </div>
-          </div>
-
           {/* Right: Settings + Profile */}
-          <div className="flex items-center gap-2 min-w-[96px] justify-end">
+          <div className="flex items-center gap-3 min-w-[96px] justify-end">
             {/* Two-User Profile Pill */}
-            <div className="hidden md:flex items-center bg-sky/20 border-2 border-ink px-2 py-1 gap-2 cursor-default">
+            <div className="hidden md:flex items-center bg-cloud px-2 py-1 gap-2 cursor-default">
               {/* User 1 (Local) */}
               <div className="flex items-center gap-1">
-                <div className="relative">
-                  <div className="w-6 h-6 bg-action border-2 border-ink flex items-center justify-center text-[10px] font-bold text-cloud flex-shrink-0 font-pixel">
-                    {displayName[0]?.toUpperCase()}
-                  </div>
-                  {/* Status Dot (Local always online) */}
-                  <div className="absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-grass border border-ink" />
-                </div>
-                <span className="text-ink text-[9px] font-bold whitespace-nowrap font-pixel">
-                  {displayName}
+                <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1">
+                  Space Code
                 </span>
-              </div>
-
-              {/* Divider */}
-              <div className="w-[2px] h-4 bg-ink" />
-
-              {/* User 2 (Partner) */}
-              <div className="flex items-center gap-1">
-                <div className="relative">
-                  <div
-                    className={`w-6 h-6 border-2 border-ink flex items-center justify-center text-[10px] font-bold text-cloud flex-shrink-0 font-pixel ${
-                      partner ? "bg-alert" : "bg-ink/20"
-                    }`}>
-                    {partner
-                      ? (partner.name || partner.email)?.[0]?.toUpperCase()
-                      : "?"}
-                  </div>
-                  {/* Status Dot (Partner) */}
-                  <div
-                    className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 border border-ink ${
-                      partnerOnline ? "bg-grass" : "bg-ink/30"
-                    }`}
-                  />
-                </div>
-                <span
-                  className={`text-[9px] font-bold overflow-hidden text-ellipsis whitespace-nowrap font-pixel ${
-                    partner ? "text-ink" : "text-ink/40"
-                  }`}
-                  style={{ maxWidth: partnerNameMaxWidth }}
-                  title={partnerLabel}>
-                  {partnerLabel}
-                </span>
+                <input
+                  readOnly
+                  value={spaceCode}
+                  className="h-7 bg-sky/20 border-2 border-ink text-ink text-[8px] md:text-[9px] font-bold px-1.5 py-0.5 w-auto min-w-fit text-center outline-none font-pixel tracking-wider"
+                />
+                <PixelButton
+                  onClick={onCopyInvite}
+                  id="copy-invite-btn"
+                  variant="action"
+                  className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm">
+                  <Copy size={12} /> Copy
+                </PixelButton>
+                <PixelButton
+                  onClick={onShareInviteLink}
+                  id="share-invite-link-btn"
+                  variant="primary"
+                  className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm">
+                  <Share2 size={12} /> Invite Link
+                </PixelButton>
+                <div className="w-[2px] h-4 bg-ink mx-0.5" />
+                <PixelButton
+                  onClick={() => setShowSwitchModal(true)}
+                  variant="secondary"
+                  className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm">
+                  <ArrowRightLeft size={12} /> Switch
+                </PixelButton>
               </div>
             </div>
 
-            <button
-              onClick={() => navigate("/aboutUs")}
-              title="About Us"
-              className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-6 h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
-              <Info size={13} />
-            </button>
+            {/* Right: Settings + Profile */}
+            <div className="flex items-center gap-2 min-w-[96px] justify-end">
+              {/* Two-User Profile Pill */}
+              <div className="hidden md:flex items-center bg-sky/20 border-2 border-ink px-2 py-1 gap-2 cursor-default">
+                {/* User 1 (Local) */}
+                <div className="flex items-center gap-1">
+                  <div className="relative">
+                    <div className="w-6 h-6 bg-action border-2 border-ink flex items-center justify-center text-[10px] font-bold text-cloud flex-shrink-0 font-pixel">
+                      {displayName[0]?.toUpperCase()}
+                    </div>
+                    {/* Status Dot (Local always online) */}
+                    <div className="absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-grass border border-ink" />
+                  </div>
+                  <span className="text-ink text-[9px] font-bold whitespace-nowrap font-pixel">
+                    {displayName}
+                  </span>
+                </div>
 
-            <button
-              onClick={onOpenSettings}
-              title="Settings"
-              className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-6 h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
-              <Settings size={13} />
-            </button>
+                {/* Divider */}
+                <div className="w-[2px] h-4 bg-ink" />
 
-            <PixelButton
-              onClick={onLeaveRoom}
-              title="Leave room"
-              variant="danger"
-              className="!px-0 !py-0 w-7 h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
-              <X
-                size={17}
-                strokeWidth={3}
-                className="text-cloud"
-              />
-            </PixelButton>
+                {/* User 2 (Partner) */}
+                <div className="flex items-center gap-1">
+                  <div className="relative">
+                    <div
+                      className={`w-6 h-6 border-2 border-ink flex items-center justify-center text-[10px] font-bold text-cloud flex-shrink-0 font-pixel ${
+                        partner ? "bg-alert" : "bg-ink/20"
+                      }`}>
+                      {partner
+                        ? (partner.name || partner.email)?.[0]?.toUpperCase()
+                        : "?"}
+                    </div>
+                    {/* Status Dot (Partner) */}
+                    <div
+                      className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 border border-ink ${
+                        partnerOnline ? "bg-grass" : "bg-ink/30"
+                      }`}
+                    />
+                  </div>
+                  <span
+                    className={`text-[9px] font-bold overflow-hidden text-ellipsis whitespace-nowrap font-pixel ${
+                      partner ? "text-ink" : "text-ink/40"
+                    }`}
+                    style={{ maxWidth: partnerNameMaxWidth }}
+                    title={partnerLabel}>
+                    {partnerLabel}
+                  </span>
+                </div>
+              </div>
 
-            <PixelButton
-              onClick={onLogout}
-              title="Logout"
-              variant="secondary"
-              className="!px-0 !py-0 w-7 h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
-              <LogOut
-                size={17}
-                strokeWidth={3}
-                className="text-ink"
-              />
-            </PixelButton>
+              <button
+                onClick={() => navigate("/aboutUs")}
+                title="About Us"
+                className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-6 h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
+                <Info size={13} />
+              </button>
+
+              <button
+                onClick={onOpenSettings}
+                title="Settings"
+                className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-6 h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
+                <Settings size={13} />
+              </button>
+
+              <PixelButton
+                onClick={onLeaveRoom}
+                title="Leave room"
+                variant="danger"
+                className="!px-0 !py-0 w-7 h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
+                <X
+                  size={17}
+                  strokeWidth={3}
+                  className="text-cloud"
+                />
+              </PixelButton>
+
+              <PixelButton
+                onClick={onLogout}
+                title="Logout"
+                variant="secondary"
+                className="!px-0 !py-0 w-7 h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
+                <LogOut
+                  size={17}
+                  strokeWidth={3}
+                  className="text-ink"
+                />
+              </PixelButton>
+            </div>
           </div>
         </div>
-      </div>
       )}
 
       {/* ── Switch Space Modal ───────────────────────────────── */}
@@ -435,6 +460,16 @@ export default function GameHUD({
             onClick={toggleFullscreen}
           />
         </div>
+      )}
+
+      {isMobileDevice && hasActiveZone && (
+        <button
+          type="button"
+          onClick={handleMobileInteract}
+          className="fixed bottom-20 right-8 z-[1200] px-5 py-3 bg-cloud border-4 border-ink shadow-neo font-pixel text-[10px] text-ink uppercase tracking-wide pointer-events-auto cursor-pointer active:translate-y-0.5 active:shadow-none"
+          aria-label="Tap to interact">
+          Tap to Interact
+        </button>
       )}
 
       <FeedbackWidget />
