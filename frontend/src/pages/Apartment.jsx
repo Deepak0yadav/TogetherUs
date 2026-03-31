@@ -1556,7 +1556,7 @@ export default function Apartment() {
       <ChatPanel
         socket={socket}
         roomId={String(room.id)}
-        peerUserId={liveRoomPartner?.userId || hudPartner?.id || null}
+        peerUserId={liveRoomPartner?.userId || hudPartner?.id || partner?.id || null}
         socketConnected={socketConnected}
         roomJoined={roomJoined}
         open={chatOpen}
