@@ -178,8 +178,13 @@ export default function useWebRTC({
   const attachMediaElement = useCallback((element, stream, kind) => {
     if (!element || !stream) return;
 
+    // On mobile, video elements MUST be muted for autoplay to work.
+    // Audio tracks are played via a separate Audio element (remoteAudioRef).
+    // Only mute video elements, not the audio element.
+    const isVideoElement = element.tagName === 'VIDEO';
+
     let retryBound = false;
-    const retryEvents = ['pointerdown', 'touchstart', 'keydown'];
+    const retryEvents = ['pointerdown', 'touchstart', 'keydown', 'click'];
     const detachRetryListeners = () => {
       if (!retryBound) return;
       retryEvents.forEach((eventName) => {
@@ -220,8 +225,14 @@ export default function useWebRTC({
       }
     };
 
-    element.muted = false;
+    // Video elements MUST be muted for mobile autoplay policy compliance.
+    // Audio-only elements can be unmuted.
+    element.muted = isVideoElement;
     element.autoplay = true;
+    if (isVideoElement) {
+      element.setAttribute('playsinline', '');
+      element.playsInline = true;
+    }
     element.onloadedmetadata = tryPlay;
     element.oncanplay = tryPlay;
 
@@ -240,25 +251,43 @@ export default function useWebRTC({
   const attachRemoteStream = useCallback((stream) => {
     if (!stream) return;
 
-    attachMediaElement(remoteVideoRef.current, stream, 'remote video');
-    attachMediaElement(remoteAudioRef.current, stream, 'remote audio');
-  }, [attachMediaElement]);
-
-  useEffect(() => {
-    if (!remoteAudioRef.current && typeof Audio !== 'undefined') {
-      const audioElement = new Audio();
-      audioElement.autoplay = true;
-      audioElement.muted = false;
-      remoteAudioRef.current = audioElement;
+    // The video element must stay muted (mobile autoplay policy).
+    // It receives the FULL stream so both video and audio tracks are registered,
+    // but since it's muted, no audio is heard from it.
+    if (remoteVideoRef.current && stream.getVideoTracks().length > 0) {
+      attachMediaElement(remoteVideoRef.current, stream, 'remote video');
     }
 
+    // The audio element is DOM-mounted (not via new Audio()) and unmuted.
+    // It plays the audio from the remote stream independently of the video.
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.muted = false;
+      remoteAudioRef.current.srcObject = stream;
+      const audioPlayPromise = remoteAudioRef.current.play?.();
+      if (audioPlayPromise?.catch) {
+        audioPlayPromise.catch((err) => {
+          debugLog('warn', 'remote audio autoplay blocked', { message: err?.message });
+          // Try to play on next user interaction
+          const unblock = () => {
+            remoteAudioRef.current?.play?.().catch(() => {});
+            window.removeEventListener('touchstart', unblock, true);
+            window.removeEventListener('click', unblock, true);
+          };
+          window.addEventListener('touchstart', unblock, { once: true, capture: true });
+          window.addEventListener('click', unblock, { once: true, capture: true });
+        });
+      }
+    }
+  }, [attachMediaElement, debugLog]);
+
+  useEffect(() => {
+    // Note: remoteAudioRef is now a real DOM <audio> element rendered by the
+    // consumer component (PipVideoCall, GardenVideoCall). We do NOT create a
+    // phantom `new Audio()` here because iOS Safari blocks those.
     if (localVideoRef.current && streamRef.current) {
       localVideoRef.current.srcObject = streamRef.current;
     }
-    if (remoteVideoRef.current && remoteStreamRef.current) {
-      attachRemoteStream(remoteStreamRef.current);
-    }
-    if (remoteAudioRef.current && remoteStreamRef.current) {
+    if (remoteStreamRef.current) {
       attachRemoteStream(remoteStreamRef.current);
     }
   }, [attachRemoteStream]);
@@ -298,8 +327,27 @@ export default function useWebRTC({
   }, [ensureLocalStream, syncSenderTrack]);
 
   const acquireTrack = useCallback(async (kind) => {
-    const constraints = kind === 'video' ? { video: true } : { audio: true };
-    const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+    const videoConstraints = isMobile
+      ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+      : true;
+    const constraints = kind === 'video' ? { video: videoConstraints } : { audio: true };
+
+    let mediaStream;
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (constraintError) {
+      // Fallback to bare constraint if the ideal settings are rejected (e.g. older Android)
+      if (kind === 'video') {
+        debugLog('warn', 'video with ideal constraints failed, retrying with bare {video:true}', {
+          message: constraintError?.message,
+        });
+        mediaStream = await navigator.mediaDevices.getUserMedia({ video: true });
+      } else {
+        throw constraintError;
+      }
+    }
+
     const track =
       kind === 'video'
         ? mediaStream.getVideoTracks()[0]
@@ -312,20 +360,39 @@ export default function useWebRTC({
     });
 
     return track || null;
-  }, []);
+  }, [debugLog]);
 
   const acquireInitialMedia = useCallback(async ({ audio, video }) => {
     if (!audio && !video) {
       return { stream: null, audioTrack: null, videoTrack: null };
     }
 
-    const mediaStream = await navigator.mediaDevices.getUserMedia({ audio, video });
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+    const videoConstraints = video
+      ? (isMobile ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : true)
+      : false;
+
+    let mediaStream;
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio, video: videoConstraints });
+    } catch (constraintError) {
+      if (video) {
+        // Fallback to bare video:true if the preferred mobile constraints fail
+        debugLog('warn', 'initial media with ideal constraints failed, retrying bare', {
+          message: constraintError?.message,
+        });
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio, video: true });
+      } else {
+        throw constraintError;
+      }
+    }
+
     return {
       stream: mediaStream,
       audioTrack: mediaStream.getAudioTracks?.()[0] || null,
       videoTrack: mediaStream.getVideoTracks?.()[0] || null,
     };
-  }, []);
+  }, [debugLog]);
 
   const cleanup = useCallback(() => {
     if (iceRestartTimeoutRef.current) {

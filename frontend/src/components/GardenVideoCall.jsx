@@ -1,6 +1,357 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Mic, MicOff, Video, VideoOff, MessageSquare, X, Maximize2, Minimize2, PhoneOff } from 'lucide-react';
 import useWebRTC, { GARDEN_EVENTS } from '../hooks/useWebRTC';
+
+function useMovableBox(initialPosition) {
+  const [position, setPosition] = useState(initialPosition);
+  const [dragging, setDragging] = useState(false);
+  const startRef = useRef({ x: 0, y: 0, ...initialPosition });
+
+  const onPointerDown = useCallback((event) => {
+    if (event.target.closest('button')) return;
+    event.preventDefault();
+    const clientX = event.clientX ?? event.touches?.[0]?.clientX ?? 0;
+    const clientY = event.clientY ?? event.touches?.[0]?.clientY ?? 0;
+    startRef.current = {
+      x: clientX,
+      y: clientY,
+      right: position.right ?? initialPosition.right ?? 0,
+      bottom: position.bottom ?? initialPosition.bottom ?? 0,
+    };
+    setDragging(true);
+  }, [initialPosition.bottom, initialPosition.right, position.bottom, position.right]);
+
+  useEffect(() => {
+    if (!dragging) return undefined;
+    const getCoords = (event) => ({
+      x: event.clientX ?? event.touches?.[0]?.clientX ?? 0,
+      y: event.clientY ?? event.touches?.[0]?.clientY ?? 0,
+    });
+    const onMove = (event) => {
+      event.preventDefault();
+      const { x, y } = getCoords(event);
+      const dx = x - startRef.current.x;
+      const dy = y - startRef.current.y;
+      setPosition({
+        right: Math.max(8, startRef.current.right - dx),
+        bottom: Math.max(8, startRef.current.bottom - dy),
+      });
+    };
+    const onUp = () => setDragging(false);
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onUp);
+    return () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', onUp);
+    };
+  }, [dragging]);
+
+  return { position, dragging, onPointerDown };
+}
+
+function MobileGardenStage({
+  remoteVideoRef,
+  localVideoRef,
+  partnerName,
+  myName,
+  connected,
+  remoteCamOn,
+  remoteMicOn,
+  camOn,
+  micOn,
+}) {
+  const { position, dragging, onPointerDown } = useMovableBox({ right: 14, bottom: 14 });
+
+  return (
+    <div style={styles.mobileCallStage}>
+      <VideoCard
+        videoRef={remoteVideoRef}
+        label={partnerName}
+        waiting={!connected}
+        cameraOn={remoteCamOn}
+        muted={!remoteMicOn}
+        waitingText='Waiting for partner...'
+        accent='rgba(74, 222, 128, 0.35)'
+        cardStyle={styles.mobileMainVideo}
+        videoFit='cover'
+        ariaLabel={`${partnerName}'s video feed`}
+      />
+      <div
+        style={{
+          ...styles.mobileSelfPreview,
+          right: position.right,
+          bottom: position.bottom,
+          cursor: dragging ? 'grabbing' : 'grab',
+        }}
+        onPointerDown={onPointerDown}
+      >
+        <VideoCard
+          videoRef={localVideoRef}
+          label={`${myName} (you)`}
+          cameraOn={camOn}
+          muted={!micOn}
+          waiting={false}
+          waitingText='Start your camera'
+          accent='rgba(56, 189, 248, 0.35)'
+          mutedVideo
+          compact
+          ariaLabel="Your video feed"
+        />
+      </div>
+    </div>
+  );
+}
+
+function MobileGardenCallScreen({
+  remoteVideoRef,
+  localVideoRef,
+  remoteAudioRef,
+  partnerName,
+  myName,
+  connected,
+  remoteCamOn,
+  remoteMicOn,
+  camOn,
+  micOn,
+  callDuration,
+  chatOpen,
+  onToggleChat,
+  onToggleMic,
+  onToggleCam,
+  onMinimize,
+  onClose,
+  error,
+}) {
+  const { position, dragging, onPointerDown } = useMovableBox({ right: 14, bottom: 126 });
+
+  return (
+    <div style={styles.mobileFullscreenShell}>
+      <audio
+        ref={remoteAudioRef}
+        autoPlay
+        playsInline
+        style={{ display: 'none' }}
+      />
+      <div style={styles.mobileBackdropLayer} />
+      <video
+        ref={remoteVideoRef}
+        autoPlay
+        playsInline
+        style={styles.mobileRemoteVideo}
+      />
+
+      {(!connected || !remoteCamOn) && (
+        <div style={styles.mobileRemoteFallback}>
+          <div style={styles.mobileRemoteAvatar}>
+            {(partnerName || '?').trim()[0]?.toUpperCase() || '?'}
+          </div>
+          <div style={styles.mobileRemoteFallbackName}>{partnerName}</div>
+          <div style={styles.mobileRemoteFallbackText}>
+            {!connected ? 'Waiting for partner...' : `${partnerName}'s camera is off`}
+          </div>
+        </div>
+      )}
+
+      <div style={styles.mobileTopBar}>
+        <div style={styles.mobilePartnerBadge}>
+          <span style={{
+            ...styles.mobileConnectionDot,
+            background: connected ? '#4ade80' : '#fbbf24',
+            boxShadow: `0 0 10px ${connected ? 'rgba(74, 222, 128, 0.7)' : 'rgba(251, 191, 36, 0.65)'}`,
+          }} />
+          <div>
+            <div style={styles.mobilePartnerTitle}>{partnerName}</div>
+            <div style={styles.mobilePartnerMeta}>
+              {connected ? `Garden call • ${callDuration}` : 'Connecting...'}
+            </div>
+          </div>
+        </div>
+        <div style={styles.mobileTopActions}>
+          <button
+            type='button'
+            onClick={onMinimize}
+            style={styles.mobileTopActionButton}
+            aria-label='Minimize call'
+            title='Minimize call'
+          >
+            <Minimize2 size={16} />
+          </button>
+          <button
+            type='button'
+            onClick={onClose}
+            style={{ ...styles.mobileTopActionButton, ...styles.mobileTopActionDanger }}
+            aria-label='End call'
+            title='End call'
+          >
+            <X size={16} />
+          </button>
+        </div>
+      </div>
+
+      {error && <div style={styles.mobileErrorBanner}>{error}</div>}
+
+      <div
+        style={{
+          ...styles.mobileFloatingSelfView,
+          right: position.right,
+          bottom: position.bottom,
+          cursor: dragging ? 'grabbing' : 'grab',
+        }}
+        onPointerDown={onPointerDown}
+      >
+        <VideoCard
+          videoRef={localVideoRef}
+          label={`${myName} (you)`}
+          cameraOn={camOn}
+          muted={!micOn}
+          waiting={false}
+          waitingText='Camera off'
+          accent='rgba(56, 189, 248, 0.5)'
+          mutedVideo
+          compact
+          ariaLabel='Your video feed'
+        />
+      </div>
+
+      <div style={styles.mobileBottomControls}>
+        <button
+          type='button'
+          onClick={onToggleMic}
+          style={{
+            ...styles.mobileControlButton,
+            ...(micOn ? styles.mobileControlButtonActive : styles.mobileControlButtonMuted),
+          }}
+          aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
+          title={micOn ? 'Mute microphone' : 'Unmute microphone'}
+        >
+          {micOn ? <Mic size={22} /> : <MicOff size={22} />}
+        </button>
+        <button
+          type='button'
+          onClick={onToggleCam}
+          style={{
+            ...styles.mobileControlButton,
+            ...(camOn ? styles.mobileControlButtonActive : styles.mobileControlButtonMuted),
+          }}
+          aria-label={camOn ? 'Turn off camera' : 'Turn on camera'}
+          title={camOn ? 'Turn off camera' : 'Turn on camera'}
+        >
+          {camOn ? <Video size={22} /> : <VideoOff size={22} />}
+        </button>
+        <button
+          type='button'
+          onClick={onToggleChat}
+          style={{
+            ...styles.mobileControlButton,
+            ...(chatOpen ? styles.mobileControlButtonChatActive : {}),
+          }}
+          aria-label={chatOpen ? 'Close chat' : 'Open chat'}
+          title={chatOpen ? 'Close chat' : 'Open chat'}
+        >
+          <MessageSquare size={22} />
+        </button>
+        <button
+          type='button'
+          onClick={onClose}
+          style={{ ...styles.mobileControlButton, ...styles.mobileControlButtonEnd }}
+          aria-label='End call'
+          title='End call'
+        >
+          <PhoneOff size={22} />
+        </button>
+      </div>
+
+      {!remoteMicOn && connected && (
+        <div style={styles.mobileRemoteMutedTag}>Partner mic muted</div>
+      )}
+    </div>
+  );
+}
+
+function MobileMinimizedGardenCall({
+  remoteVideoRef,
+  localVideoRef,
+  partnerName,
+  myName,
+  connected,
+  remoteCamOn,
+  remoteMicOn,
+  camOn,
+  micOn,
+  onExpand,
+  onClose,
+}) {
+  return (
+    <div style={styles.mobileMinimizedDock}>
+      <button
+        type='button'
+        onClick={onExpand}
+        style={{ ...styles.mobileMiniCardButton, ...styles.mobileMiniCardButtonLeft }}
+        aria-label='Expand video call'
+        title='Expand video call'
+      >
+        <VideoCard
+          videoRef={remoteVideoRef}
+          label={partnerName}
+          waiting={!connected}
+          cameraOn={remoteCamOn}
+          muted={!remoteMicOn}
+          waitingText='Connecting...'
+          accent='rgba(74, 222, 128, 0.35)'
+          cardStyle={styles.mobileMinimizedCard}
+          videoFit='cover'
+          compact
+          ariaLabel={`${partnerName}'s minimized video feed`}
+        />
+      </button>
+      <button
+        type='button'
+        onClick={onExpand}
+        style={{ ...styles.mobileMiniCardButton, ...styles.mobileMiniCardButtonRight }}
+        aria-label='Expand your video preview'
+        title='Expand your video preview'
+      >
+        <VideoCard
+          videoRef={localVideoRef}
+          label={`${myName} (you)`}
+          waiting={false}
+          cameraOn={camOn}
+          muted={!micOn}
+          waitingText='Camera off'
+          accent='rgba(56, 189, 248, 0.35)'
+          cardStyle={styles.mobileMinimizedCard}
+          mutedVideo
+          compact
+          ariaLabel='Your minimized video feed'
+        />
+      </button>
+      <div style={styles.mobileMinimizedActions}>
+        <button
+          type='button'
+          onClick={onExpand}
+          style={styles.mobileMiniActionButton}
+          aria-label='Expand call'
+          title='Expand call'
+        >
+          <Maximize2 size={14} />
+        </button>
+        <button
+          type='button'
+          onClick={onClose}
+          style={{ ...styles.mobileMiniActionButton, ...styles.mobileMiniActionButtonDanger }}
+          aria-label='End call'
+          title='End call'
+        >
+          <PhoneOff size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function GardenVideoCall({
   socket,
@@ -21,11 +372,16 @@ function GardenVideoCall({
   const [callStartTime, setCallStartTime] = useState(null);
   const [callDuration, setCallDuration] = useState('00:00');
   const [showKeyboardHints, setShowKeyboardHints] = useState(false);
+  const [mobileMinimized, setMobileMinimized] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
   const previousGlobalMicRef = useRef(globalMicOn);
   const previousGlobalCamRef = useRef(globalCamOn);
   const {
     localVideoRef,
     remoteVideoRef,
+    remoteAudioRef,
     remoteStreamRef,
     streamRef,
     connected,
@@ -98,6 +454,24 @@ function GardenVideoCall({
     didMountRef.current = true;
   }, [globalCamOn, globalMicOn]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    const handleResize = () => {
+      setIsMobileViewport(window.innerWidth <= 768);
+    };
+
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileViewport && mobileMinimized) {
+      setMobileMinimized(false);
+    }
+  }, [isMobileViewport, mobileMinimized]);
+
   // Keyboard shortcuts
   useEffect(() => {
     function handleKeyDown(e) {
@@ -136,15 +510,69 @@ function GardenVideoCall({
     if (remoteStreamRef.current) {
       attachRemoteStream(remoteStreamRef.current);
     }
-  }, [partnerFocusMode, attachRemoteStream, localVideoRef, remoteStreamRef, streamRef]);
+  }, [partnerFocusMode, attachRemoteStream, localVideoRef, remoteVideoRef, streamRef]);
 
   function handleClose() {
     hangup();
     onClose?.();
   }
 
+  const controlButtonSize = isMobileViewport ? 'normal' : 'large';
+
+  if (isMobileViewport && mobileMinimized) {
+    return (
+      <>
+        <MobileMinimizedGardenCall
+          remoteVideoRef={remoteVideoRef}
+          localVideoRef={localVideoRef}
+          partnerName={partnerName}
+          myName={myName}
+          connected={connected}
+          remoteCamOn={remoteCamOn}
+          remoteMicOn={remoteMicOn}
+          camOn={camOn}
+          micOn={micOn}
+          onExpand={() => setMobileMinimized(false)}
+          onClose={handleClose}
+        />
+      </>
+    );
+  }
+
+  if (isMobileViewport) {
+    return (
+      <MobileGardenCallScreen
+        remoteVideoRef={remoteVideoRef}
+        localVideoRef={localVideoRef}
+        remoteAudioRef={remoteAudioRef}
+        partnerName={partnerName}
+        myName={myName}
+        connected={connected}
+        remoteCamOn={remoteCamOn}
+        remoteMicOn={remoteMicOn}
+        camOn={camOn}
+        micOn={micOn}
+        callDuration={callDuration}
+        chatOpen={chatOpen}
+        onToggleChat={onToggleChat}
+        onToggleMic={toggleMic}
+        onToggleCam={toggleCam}
+        onMinimize={() => setMobileMinimized(true)}
+        onClose={handleClose}
+        error={error}
+      />
+    );
+  }
+
   return (
     <>
+      {/* Hidden real DOM audio element for remote call audio — required for iOS/Android autoplay */}
+      <audio
+        ref={remoteAudioRef}
+        autoPlay
+        playsInline
+        style={{ display: 'none' }}
+      />
       <style>
         {`@keyframes gardenCallPanelIn {
             0% { opacity: 0; transform: translateY(20px) scale(0.985); }
@@ -218,28 +646,48 @@ function GardenVideoCall({
         <div
           style={{
             ...styles.panel,
+            ...(isMobileViewport ? styles.panelMobile : {}),
             ...(chatOpen ? styles.panelWithChat : {}),
+            ...(chatOpen && isMobileViewport ? styles.panelWithChatMobile : {}),
             ...(partnerFocusMode
               ? (chatOpen ? styles.panelFullscreenWithChat : styles.panelFullscreen)
               : {}),
+            ...(partnerFocusMode && isMobileViewport ? styles.panelFullscreenMobile : {}),
+            ...(partnerFocusMode && chatOpen && isMobileViewport ? styles.panelFullscreenWithChatMobile : {}),
           }}
           role="dialog"
           aria-label="Video call"
           aria-modal="true"
         >
-        <div style={{...styles.header, ...(partnerFocusMode ? {display: 'none'} : {})}}>
-          <div style={styles.headerContent}>
-            <div style={styles.eyebrow}>Garden area</div>
-          </div>
-          <div style={styles.headerRight}>
-            <div style={styles.headerRightTop}>
+        <div style={{...styles.header, ...(isMobileViewport ? styles.headerMobile : {}), ...(partnerFocusMode ? {display: 'none'} : {})}}>
+            <div style={styles.headerContent}>
+              <div style={styles.eyebrow}>Garden area</div>
+            </div>
+          <div style={{...styles.headerRight, ...(isMobileViewport ? styles.headerRightMobile : {})}}>
+            <div style={{...styles.headerRightTop, ...(isMobileViewport ? styles.headerRightTopMobile : {})}}>
               <StatusChip
                 active={connected}
                 label={connected ? '● Connected' : 'Waiting for partner...'}
               />
+              {isMobileViewport && (
+                <button 
+                  onClick={() => setMobileMinimized(true)}
+                  style={{
+                    ...styles.closeButton,
+                    ...styles.mobileHeaderAction,
+                  }}
+                  aria-label="Minimize video call"
+                  title="Minimize video call"
+                >
+                  <Minimize2 size={16} />
+                </button>
+              )}
               <button 
                 onClick={handleClose} 
-                style={styles.closeButton}
+                style={{
+                  ...styles.closeButton,
+                  ...(isMobileViewport ? styles.mobileHeaderAction : {}),
+                }}
                 aria-label="Close video call (ESC)"
                 title="Close video call (ESC)"
               >
@@ -247,7 +695,7 @@ function GardenVideoCall({
               </button>
             </div>
             {connected && (
-              <div style={styles.callTimer}>
+              <div style={{...styles.callTimer, ...(isMobileViewport ? styles.callTimerMobile : {})}}>
                 <span style={styles.timerDot} />
                 <span style={{fontSize: 12, fontWeight: 600, letterSpacing: 0.3}}>Duration</span>
                 <span style={{fontWeight: 700, letterSpacing: 0.5}}>{callDuration}</span>
@@ -315,8 +763,21 @@ function GardenVideoCall({
             </div>
           </div>
         ) : (
-          <div style={styles.videoGrid}>
-            <div style={styles.videoGridItem}>
+          isMobileViewport ? (
+            <MobileGardenStage 
+              remoteVideoRef={remoteVideoRef}
+              localVideoRef={localVideoRef}
+              partnerName={partnerName}
+              myName={myName}
+              connected={connected}
+              remoteCamOn={remoteCamOn}
+              remoteMicOn={remoteMicOn}
+              camOn={camOn}
+              micOn={micOn}
+            />
+          ) : (
+          <div style={{...styles.videoGrid}}>
+            <div style={{...styles.videoGridItem}}>
               <VideoCard
                 videoRef={remoteVideoRef}
                 label={partnerName}
@@ -329,7 +790,7 @@ function GardenVideoCall({
                 ariaLabel={`${partnerName}'s video feed`}
               />
             </div>
-            <div style={styles.videoGridItem}>
+            <div style={{...styles.videoGridItem, ...(isMobileViewport ? styles.videoGridItemMobile : {})}}>
               <VideoCard
                 videoRef={localVideoRef}
                 label={`${myName} (you)`}
@@ -343,16 +804,17 @@ function GardenVideoCall({
               />
             </div>
           </div>
+          )
         )}
 
         <div style={{...styles.controlsDivider, ...(partnerFocusMode ? {display: 'none'} : {})}} />
-        <div style={{...styles.controlsContainer, ...(partnerFocusMode ? {position: 'relative', bottom: 'auto', left: 'auto', transform: 'none', background: '#FFFDF7', border: '4px solid #000', backdropFilter: 'none', padding: '10px 16px', borderRadius: 2, zIndex: 10, maxHeight: 'none', paddingBottom: 10, display: 'flex', boxShadow: '4px 4px 0px 0px #000', marginTop: 8, marginBottom: 6} : {})}}>
-          <div style={styles.controlsCenter}>
+        <div style={{...styles.controlsContainer, ...(isMobileViewport ? styles.controlsContainerMobile : {}), ...(partnerFocusMode ? {position: 'relative', bottom: 'auto', left: 'auto', transform: 'none', background: '#FFFDF7', border: '4px solid #000', backdropFilter: 'none', padding: '10px 16px', borderRadius: 2, zIndex: 10, maxHeight: 'none', paddingBottom: 10, display: 'flex', boxShadow: '4px 4px 0px 0px #000', marginTop: 8, marginBottom: 6} : {})}}>
+          <div style={{...styles.controlsCenter, ...(isMobileViewport ? styles.controlsCenterMobile : {})}}>
             <ActionButton 
               active={micOn} 
               onClick={toggleMic} 
               title={micOn ? 'Mute (Ctrl+M)' : 'Unmute (Ctrl+M)'} 
-              size='large'
+              size={controlButtonSize}
               aria-label={micOn ? 'Mute microphone (Ctrl+M)' : 'Unmute microphone (Ctrl+M)'}
               keyboardHint="Ctrl+M"
             >
@@ -362,7 +824,7 @@ function GardenVideoCall({
               active={camOn} 
               onClick={toggleCam} 
               title={camOn ? 'Turn Off Camera (Ctrl+C)' : 'Turn On Camera (Ctrl+C)'} 
-              size='large'
+              size={controlButtonSize}
               aria-label={camOn ? 'Turn off camera (Ctrl+C)' : 'Turn on camera (Ctrl+C)'}
               keyboardHint="Ctrl+C"
             >
@@ -372,7 +834,7 @@ function GardenVideoCall({
               active={chatOpen}
               onClick={onToggleChat}
               title={chatOpen ? 'Close chat' : 'Open chat'}
-              size='large'
+              size={controlButtonSize}
               aria-label={chatOpen ? 'Close chat panel' : 'Open chat panel'}
             >
               <MessageSquare size={22} />
@@ -381,7 +843,7 @@ function GardenVideoCall({
               danger 
               onClick={handleClose} 
               title='End Call (ESC)' 
-              size='large'
+              size={controlButtonSize}
               aria-label="End call (ESC)"
               keyboardHint="ESC"
             >
@@ -464,9 +926,9 @@ function VideoCard({
       <div style={{
         ...styles.nameTag,
         left: compact ? 4 : styles.nameTag.left,
-        bottom: compact ? -32 : styles.nameTag.bottom,
+        bottom: compact ? 4 : styles.nameTag.bottom,
         padding: compact ? '4px 6px' : styles.nameTag.padding,
-        fontSize: compact ? 8 : styles.nameTag.fontSize,
+        fontSize: compact ? 7 : styles.nameTag.fontSize,
         whiteSpace: compact ? 'nowrap' : undefined,
         overflow: compact ? 'hidden' : undefined,
         textOverflow: compact ? 'ellipsis' : undefined,
@@ -604,9 +1066,23 @@ const styles = {
     animation: 'gardenCallPanelIn 320ms cubic-bezier(0.22, 1, 0.36, 1)',
     transition: 'box-shadow 300ms ease-out',
   },
+  panelMobile: {
+    width: 'min(360px, calc(100vw - 16px))',
+    maxWidth: 'min(360px, calc(100vw - 16px))',
+    maxHeight: 'calc(100vh - 32px)',
+    padding: '8px 8px 12px',
+    gap: 6,
+    alignSelf: 'stretch',
+    marginTop: 0,
+  },
   panelWithChat: {
     width: 'min(560px, calc(100vw - 430px))',
     marginRight: 380,
+  },
+  panelWithChatMobile: {
+    width: 'min(336px, calc(100vw - 20px))',
+    maxWidth: 'min(336px, calc(100vw - 20px))',
+    marginRight: 0,
   },
   panelFullscreen: {
     width: 'min(1120px, 94vw)',
@@ -620,6 +1096,12 @@ const styles = {
     zIndex: 9999,
     background: '#FFFFFF',
     backdropFilter: 'none',
+  },
+  panelFullscreenMobile: {
+    width: 'calc(100vw - 12px)',
+    height: 'calc(100vh - 24px)',
+    maxHeight: 'calc(100vh - 24px)',
+    padding: '10px',
   },
   panelFullscreenWithChat: {
     width: 'min(960px, calc(100vw - 430px))',
@@ -635,6 +1117,217 @@ const styles = {
     backdropFilter: 'none',
     marginRight: 380,
   },
+  panelFullscreenWithChatMobile: {
+    width: 'calc(100vw - 12px)',
+    height: 'calc(100vh - 24px)',
+    maxHeight: 'calc(100vh - 24px)',
+    marginRight: 0,
+    padding: '10px',
+  },
+  mobileFullscreenShell: {
+    position: 'fixed',
+    inset: 0,
+    zIndex: 10000,
+    overflow: 'hidden',
+    background: '#050816',
+  },
+  mobileBackdropLayer: {
+    position: 'absolute',
+    inset: 0,
+    background: 'linear-gradient(180deg, rgba(7, 12, 30, 0.42) 0%, rgba(5, 8, 22, 0.12) 28%, rgba(5, 8, 22, 0.48) 100%)',
+    pointerEvents: 'none',
+    zIndex: 1,
+  },
+  mobileRemoteVideo: {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+    display: 'block',
+    background: '#020617',
+  },
+  mobileRemoteFallback: {
+    position: 'absolute',
+    inset: 0,
+    zIndex: 2,
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    padding: 24,
+    background: 'linear-gradient(180deg, rgba(8, 15, 34, 0.92) 0%, rgba(15, 23, 42, 0.98) 100%)',
+    textAlign: 'center',
+  },
+  mobileRemoteAvatar: {
+    width: 92,
+    height: 92,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 2,
+    border: '4px solid #000',
+    background: '#FACC15',
+    boxShadow: '4px 4px 0px 0px #000',
+    color: '#000',
+    fontSize: 34,
+    fontWeight: 800,
+    fontFamily: "'Press Start 2P', cursive",
+  },
+  mobileRemoteFallbackName: {
+    color: '#FFFDF7',
+    fontSize: 14,
+    fontWeight: 700,
+    fontFamily: "'Press Start 2P', cursive",
+  },
+  mobileRemoteFallbackText: {
+    color: '#cbd5e1',
+    fontSize: 13,
+    fontFamily: "'Space Grotesk', sans-serif",
+  },
+  mobileTopBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 3,
+    display: 'flex',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+    padding: '18px 14px 12px',
+  },
+  mobilePartnerBadge: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    maxWidth: 'calc(100% - 112px)',
+    padding: '10px 12px',
+    borderRadius: 2,
+    border: '4px solid #000',
+    background: 'rgba(255, 253, 247, 0.92)',
+    boxShadow: '4px 4px 0px 0px #000',
+  },
+  mobileConnectionDot: {
+    width: 10,
+    height: 10,
+    flexShrink: 0,
+    borderRadius: 2,
+  },
+  mobilePartnerTitle: {
+    color: '#000',
+    fontSize: 11,
+    lineHeight: 1.2,
+    fontWeight: 700,
+    fontFamily: "'Press Start 2P', cursive",
+  },
+  mobilePartnerMeta: {
+    marginTop: 4,
+    color: '#0f172a',
+    fontSize: 11,
+    lineHeight: 1.2,
+    fontFamily: "'VT323', monospace",
+  },
+  mobileTopActions: {
+    display: 'flex',
+    gap: 8,
+  },
+  mobileTopActionButton: {
+    width: 40,
+    height: 40,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 0,
+    borderRadius: 2,
+    border: '4px solid #000',
+    background: '#FACC15',
+    color: '#000',
+    boxShadow: '4px 4px 0px 0px #000',
+    cursor: 'pointer',
+  },
+  mobileTopActionDanger: {
+    background: '#FCA5A5',
+  },
+  mobileErrorBanner: {
+    position: 'absolute',
+    top: 82,
+    left: 14,
+    right: 14,
+    zIndex: 3,
+    padding: '10px 12px',
+    borderRadius: 2,
+    border: '4px solid #000',
+    background: '#FCA5A5',
+    color: '#000',
+    boxShadow: '4px 4px 0px 0px #000',
+    fontSize: 12,
+    fontWeight: 600,
+    fontFamily: "'Space Grotesk', sans-serif",
+  },
+  mobileFloatingSelfView: {
+    position: 'absolute',
+    width: 112,
+    height: 152,
+    zIndex: 3,
+    touchAction: 'none',
+  },
+  mobileBottomControls: {
+    position: 'absolute',
+    left: '50%',
+    bottom: 26,
+    transform: 'translateX(-50%)',
+    zIndex: 3,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    padding: '10px 12px',
+    borderRadius: 2,
+    border: '4px solid #000',
+    background: 'rgba(255, 253, 247, 0.92)',
+    boxShadow: '4px 4px 0px 0px #000',
+  },
+  mobileControlButton: {
+    width: 48,
+    height: 48,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 0,
+    borderRadius: 2,
+    border: '4px solid #000',
+    background: '#E5E7EB',
+    color: '#000',
+    boxShadow: '3px 3px 0px 0px #000',
+    cursor: 'pointer',
+  },
+  mobileControlButtonActive: {
+    background: '#FACC15',
+  },
+  mobileControlButtonMuted: {
+    background: '#CBD5E1',
+  },
+  mobileControlButtonChatActive: {
+    background: '#86EFAC',
+  },
+  mobileControlButtonEnd: {
+    background: '#FCA5A5',
+  },
+  mobileRemoteMutedTag: {
+    position: 'absolute',
+    left: 14,
+    bottom: 100,
+    zIndex: 3,
+    padding: '6px 10px',
+    borderRadius: 2,
+    border: '4px solid #000',
+    background: '#FFFDF7',
+    color: '#000',
+    boxShadow: '4px 4px 0px 0px #000',
+    fontSize: 11,
+    fontFamily: "'VT323', monospace",
+  },
   header: {
     display: 'flex',
     justifyContent: 'space-between',
@@ -645,6 +1338,12 @@ const styles = {
     marginBottom: 8,
     minHeight: 'auto',
   },
+  headerMobile: {
+    alignItems: 'center',
+    gap: 6,
+    paddingBottom: 5,
+    marginBottom: 5,
+  },
   headerContent: {
     flex: 1,
   },
@@ -654,10 +1353,22 @@ const styles = {
     alignItems: 'flex-end',
     gap: 10,
   },
+  headerRightMobile: {
+    gap: 4,
+  },
   headerRightTop: {
     display: 'flex',
     alignItems: 'center',
     gap: 12,
+  },
+  headerRightTopMobile: {
+    gap: 4,
+  },
+  mobileHeaderAction: {
+    width: 36,
+    height: 36,
+    padding: 0,
+    boxShadow: '3px 3px 0px 0px #000',
   },
   callTimer: {
     display: 'flex',
@@ -675,6 +1386,12 @@ const styles = {
     boxShadow: '4px 4px 0px 0px #000',
     whiteSpace: 'nowrap',
     transition: 'all 300ms ease',
+  },
+  callTimerMobile: {
+    padding: '4px 6px',
+    fontSize: 9,
+    gap: 5,
+    boxShadow: '3px 3px 0px 0px #000',
   },
   timerDot: {
     display: 'inline-block',
@@ -798,10 +1515,105 @@ const styles = {
     flex: 1,
     minHeight: 0,
   },
+  videoGridMobile: {
+    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+    gap: 5,
+    alignItems: 'start',
+    justifyItems: 'stretch',
+    justifyContent: 'space-between',
+  },
   videoGridItem: {
     aspectRatio: '1 / 1',
     minHeight: 180,
     maxHeight: 260,
+  },
+  videoGridItemMobile: {
+    aspectRatio: '0.78 / 1',
+    minHeight: 92,
+    maxHeight: 'min(24vh, 136px)',
+    width: '100%',
+    maxWidth: 'calc((min(336px, calc(100vw - 20px)) - 29px) / 2)',
+    justifySelf: 'stretch',
+  },
+  mobileCallStage: {
+    position: 'relative',
+    flex: 1,
+    minHeight: '58vh',
+    width: '100%',
+    overflow: 'hidden',
+    borderRadius: 2,
+    border: '4px solid #000',
+    background: '#0f172a',
+    boxShadow: '4px 4px 0px 0px #000',
+  },
+  mobileMainVideo: {
+    position: 'absolute',
+    inset: 0,
+    borderRadius: 0,
+    border: 'none',
+    boxShadow: 'none',
+  },
+  mobileSelfPreview: {
+    position: 'absolute',
+    width: 112,
+    height: 152,
+    zIndex: 5,
+    touchAction: 'none',
+  },
+  mobileMinimizedDock: {
+    position: 'fixed',
+    left: 0,
+    right: 0,
+    bottom: 84,
+    zIndex: 10010,
+    pointerEvents: 'none',
+  },
+  mobileMiniCardButton: {
+    position: 'fixed',
+    bottom: 84,
+    width: 112,
+    height: 152,
+    padding: 0,
+    border: 'none',
+    background: 'transparent',
+    cursor: 'pointer',
+    pointerEvents: 'auto',
+  },
+  mobileMiniCardButtonLeft: {
+    left: 12,
+  },
+  mobileMiniCardButtonRight: {
+    right: 12,
+  },
+  mobileMinimizedCard: {
+    width: '100%',
+    height: '100%',
+  },
+  mobileMinimizedActions: {
+    position: 'fixed',
+    left: '50%',
+    bottom: 94,
+    transform: 'translateX(-50%)',
+    display: 'flex',
+    gap: 8,
+    pointerEvents: 'auto',
+  },
+  mobileMiniActionButton: {
+    width: 40,
+    height: 40,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 2,
+    border: '4px solid #000',
+    background: '#FACC15',
+    color: '#000',
+    boxShadow: '4px 4px 0px 0px #000',
+    cursor: 'pointer',
+    padding: 0,
+  },
+  mobileMiniActionButtonDanger: {
+    background: '#FCA5A5',
   },
   stage: {
     position: 'relative',
@@ -1021,6 +1833,10 @@ const styles = {
     paddingBottom: 4,
     zIndex: 10,
   },
+  controlsContainerMobile: {
+    paddingTop: 4,
+    paddingBottom: 2,
+  },
   controlsFullscreenBar: {
     position: 'fixed',
     bottom: 28,
@@ -1041,6 +1857,9 @@ const styles = {
     gap: 12,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  controlsCenterMobile: {
+    gap: 6,
   },
   actionButton: {
     borderRadius: 2,

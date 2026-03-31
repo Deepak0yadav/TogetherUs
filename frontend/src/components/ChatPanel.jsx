@@ -66,8 +66,6 @@ import {
 } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 
-const DRAWER_TOP = 48;
-const DRAWER_BOTTOM = 88;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const ACCEPTED_FILE_TYPES = [
   "image/*",
@@ -637,6 +635,9 @@ export default function ChatPanel({
   const [receiptByMessageId, setReceiptByMessageId] = useState({});
   const [typingPeersById, setTypingPeersById] = useState({});
   const [typingDotCount, setTypingDotCount] = useState(1);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 768 : false,
+  );
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -650,6 +651,14 @@ export default function ChatPanel({
   const seenReceiptIdsRef = useRef(new Set());
   const typingPeerTimeoutsRef = useRef(new Map());
   const localTypingRef = useRef({ isTyping: false, lastEmitTs: 0 });
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener("resize", onResize);
+    onResize();
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const drawerTop = 48;
+  const drawerBottom = isMobile ? 76 : 88;
   const prevRoomIdRef = useRef(roomId);
   const prevPeerUserIdRef = useRef(peerUserId);
   const prevPresenceUsersRef = useRef(null);
@@ -1794,10 +1803,10 @@ export default function ChatPanel({
         className="bg-cloud border-l-4 border-ink shadow-neo flex flex-col"
         style={{
           position: "fixed",
-          top: DRAWER_TOP,
+          top: drawerTop,
           right: 0,
-          bottom: DRAWER_BOTTOM,
-          width: "min(380px, calc(100vw - 24px))",
+          bottom: drawerBottom,
+          width: isMobile ? "100vw" : "min(380px, calc(100vw - 24px))",
           zIndex: 900,
           transform: open ? "translateX(0)" : "translateX(100%)",
           opacity: open ? 1 : 0,
@@ -2042,7 +2051,11 @@ export default function ChatPanel({
                   {emojiOpen ? (
                     <div
                       className="absolute bottom-11 w-[350px] max-h-[350px] overflow-y-auto bg-cloud border-4 border-ink shadow-neo p-3 z-50"
-                      style={{ left: '50%', transform: 'translateX(-50%)' }}
+                      style={{
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        width: isMobile ? 'min(320px, calc(100vw - 32px))' : 350,
+                      }}
                     >
                       <EmojiPicker onEmojiClick={(emojiData) => insertEmoji(emojiData.emoji)} width="100%" height={320} theme="light" previewConfig={{ showPreview: false }} />
                     </div>
@@ -2068,7 +2081,7 @@ export default function ChatPanel({
                       style={{
                         position: "fixed",
                         right: 10,
-                        bottom: DRAWER_BOTTOM + 56,
+                        bottom: drawerBottom + 56,
                         width: 280,
                         maxWidth: "calc(100vw - 20px)",
                         maxHeight: 300,

@@ -1,10 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { PixelButton, PixelInput, PixelLabel, PixelPanel } from './PixelUIComponents';
 
 export default function CharacterSelect({ onSelect }) {
   const [gender, setGender] = useState('male');
   const [name, setName] = useState('');
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    onResize();
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   function handleConfirm() {
     onSelect({ gender, palette: 'amber', name });
@@ -30,9 +40,9 @@ export default function CharacterSelect({ onSelect }) {
       
       {/* ── Character Centered on Pedestal ── */}
       <div 
-        className="absolute z-20 pointer-events-none w-[180px] md:w-[240px]"
+        className="absolute z-20 pointer-events-none w-[140px] sm:w-[180px] md:w-[240px]"
         style={{
-          top: '29%',
+          top: isMobile ? '18%' : '29%',
           left: '50.5%',
           animation: 'char-float 4s ease-in-out infinite',
         }}
@@ -66,7 +76,7 @@ export default function CharacterSelect({ onSelect }) {
       </div>
 
       {/* ── Foreground UI Layer ── */}
-      <div className="relative z-30 w-full h-full max-w-4xl mx-auto flex flex-col px-4 md:px-8 py-6 pointer-events-none">
+      <div className="relative z-30 w-full h-full max-w-4xl mx-auto flex flex-col px-4 md:px-8 py-6 pt-8 sm:pt-12 pointer-events-none">
         
         {/* TOP HEADING: Pixel Banner */}
         <div className="w-full flex justify-center mb-6 pointer-events-auto">
@@ -78,7 +88,7 @@ export default function CharacterSelect({ onSelect }) {
         </div>
 
         {/* MIDDLE SECTION: Left Panel */}
-        <div className="flex-1 w-full flex flex-col justify-end md:justify-start items-center md:items-start mt-2 md:mt-8 pointer-events-auto md:-ml-24 lg:-ml-32">
+        <div className="flex-1 w-full flex flex-col justify-end md:justify-start items-center md:items-start mt-36 sm:mt-40 md:mt-8 pointer-events-auto md:-ml-24 lg:-ml-32">
           
           {/* LEFT PANEL: UI Card */}
           <PixelPanel className="w-full max-w-sm md:max-w-none md:w-[260px] p-5 md:p-6 mb-6 md:mb-0">

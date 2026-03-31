@@ -80,22 +80,36 @@ export class MovementController {
   getInputVelocity(dt) {
     let vx = 0;
     let vy = 0;
-    const leftPressed = this.cursors.left.isDown;
-    const rightPressed = this.cursors.right.isDown;
-    const upPressed = this.cursors.up.isDown;
-    const downPressed = this.cursors.down.isDown;
+    const mobileInput =
+      this.scene.mobileInputState ||
+      window.__togetherMobileControls ||
+      {};
+    const autoInput = this.scene.autoMoveInputState || {};
+    const mobileAxisX = Number.isFinite(mobileInput.axisX) ? mobileInput.axisX : 0;
+    const mobileAxisY = Number.isFinite(mobileInput.axisY) ? mobileInput.axisY : 0;
+    const keyboardLeft = this.cursors.left.isDown;
+    const keyboardRight = this.cursors.right.isDown;
+    const keyboardUp = this.cursors.up.isDown;
+    const keyboardDown = this.cursors.down.isDown;
 
-    if (leftPressed) vx -= 1;
-    if (rightPressed) vx += 1;
-    if (upPressed) vy -= 1;
-    if (downPressed) vy += 1;
+    vx += mobileAxisX;
+    vy += mobileAxisY;
+
+    if (keyboardLeft || Boolean(mobileInput.left) || Boolean(autoInput.left)) vx -= 1;
+    if (keyboardRight || Boolean(mobileInput.right) || Boolean(autoInput.right)) vx += 1;
+    if (keyboardUp || Boolean(mobileInput.up) || Boolean(autoInput.up)) vy -= 1;
+    if (keyboardDown || Boolean(mobileInput.down) || Boolean(autoInput.down)) vy += 1;
+
+    vx = Phaser.Math.Clamp(vx, -1, 1);
+    vy = Phaser.Math.Clamp(vy, -1, 1);
 
     let direction = this.lastDirection;
     if (vx !== 0 || vy !== 0) {
-      if (vy < 0) direction = 'up';
-      else if (vy > 0) direction = 'down';
-      else if (vx < 0) direction = 'left';
-      else if (vx > 0) direction = 'right';
+      if (Math.abs(vx) > Math.abs(vy)) {
+        direction = vx < 0 ? 'left' : 'right';
+      } else {
+        direction = vy < 0 ? 'up' : 'down';
+      }
     }
 
     const scale = dt / 1000 * this.speed;
@@ -198,7 +212,18 @@ export class MovementController {
 
   getIsWalking() {
     if (!this.cursors || !this.canWalk || !this.canWalk()) return false;
+    const mobileInput =
+      this.scene.mobileInputState ||
+      window.__togetherMobileControls ||
+      {};
+    const autoInput = this.scene.autoMoveInputState || {};
     return this.cursors.left.isDown || this.cursors.right.isDown ||
-      this.cursors.up.isDown || this.cursors.down.isDown;
+      this.cursors.up.isDown || this.cursors.down.isDown ||
+      Boolean(mobileInput.left) || Boolean(mobileInput.right) ||
+      Boolean(mobileInput.up) || Boolean(mobileInput.down) ||
+      Math.abs(Number(mobileInput.axisX) || 0) > 0.01 ||
+      Math.abs(Number(mobileInput.axisY) || 0) > 0.01 ||
+      Boolean(autoInput.left) || Boolean(autoInput.right) ||
+      Boolean(autoInput.up) || Boolean(autoInput.down);
   }
 }

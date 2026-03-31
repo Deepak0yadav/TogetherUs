@@ -98,6 +98,14 @@ const AUTO_ZONE_FEATURES = {
     zone: "garden",
     backendZone: "garden",
   },
+  music: {
+    id: "music",
+    feature: "music",
+    name: "Listen Together",
+    source: "zone",
+    zone: "music",
+    backendZone: "music",
+  },
   ...MAP_ZONE_FEATURES,
 };
 
@@ -238,6 +246,7 @@ export default function Apartment() {
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null);
   const localZoneRef = useRef(null);
+  const [mobilePrompt, setMobilePrompt] = useState(null);
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
   const dismissedZoneFeatureRef = useRef(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
@@ -245,6 +254,9 @@ export default function Apartment() {
   const previousLivePartnerRef = useRef(null);
   const [watchMediaPlaying, setWatchMediaPlaying] = useState(false);
   const [musicMediaPlaying, setMusicMediaPlaying] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 768 : false,
+  );
 
   // UI state from context (prevents Game re-renders when UI toggles)
   const {
@@ -285,6 +297,7 @@ export default function Apartment() {
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
+  const openArcade = useArcadeStore((s) => s.openArcade);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
   const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
@@ -309,6 +322,26 @@ export default function Apartment() {
         activeFeature?.feature === "garden-call" ||
         activeFeature?.feature === "games"
     );
+
+  useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener("resize", onResize);
+    onResize();
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    const onMobilePrompt = (event) => {
+      setMobilePrompt(event.detail || null);
+    };
+
+    window.addEventListener("together:mobile-prompt", onMobilePrompt);
+    setMobilePrompt(window.__togetherMobilePrompt || null);
+
+    return () => {
+      window.removeEventListener("together:mobile-prompt", onMobilePrompt);
+    };
+  }, []);
 
   useEffect(() => {
     if (!user || !room || !character) {
@@ -436,13 +469,50 @@ export default function Apartment() {
     openPipCall();
   }, [closePipCall, openPipCall, pipOpen]);
 
+  const openWatchTogether = useCallback(() => {
+    openSyncedZoneFeature(AUTO_ZONE_FEATURES.lounge);
+  }, []);
+
+  const openStudyTogether = useCallback(() => {
+    setStudyTool(null);
+    openSyncedZoneFeature(AUTO_ZONE_FEATURES.office);
+  }, [setStudyTool]);
+
+  const openListenTogether = useCallback(() => {
+    setActiveFeature({
+      id: "music",
+      feature: "music",
+      name: "Listen Together",
+      source: "quick-action",
+      zone: "music",
+      backendZone: "music",
+    });
+  }, []);
+
+  const openGamesPanel = useCallback(() => {
+    openArcade("");
+  }, [openArcade]);
+
   useEffect(() => {
     const onFullscreenChange = () => {
-      setIsFullscreenActive(Boolean(document.fullscreenElement));
+      setIsFullscreenActive(
+        Boolean(
+          document.fullscreenElement ||
+            document.body?.dataset?.togetherFullscreenFallback === "true",
+        ),
+      );
+    };
+    const onFullscreenFallback = (event) => {
+      setIsFullscreenActive(Boolean(event.detail?.enabled));
     };
     document.addEventListener("fullscreenchange", onFullscreenChange);
+    window.addEventListener("together:fullscreen-fallback", onFullscreenFallback);
     return () => {
       document.removeEventListener("fullscreenchange", onFullscreenChange);
+      window.removeEventListener(
+        "together:fullscreen-fallback",
+        onFullscreenFallback,
+      );
     };
   }, []);
 
@@ -886,11 +956,45 @@ export default function Apartment() {
   const isWatchOverlayOpen = activeFeature?.feature === "watch";
   const isMusicOverlayOpen =
     activeFeature?.feature === "music" || Boolean(musicOpen);
+  const isStudySessionOpen =
+    activeFeature?.feature === "study" || Boolean(studyTool);
+  const isFeaturePanelOpen = Boolean(
+    activeFeature?.feature === "watch" ||
+      isStudySessionOpen ||
+      activeFeature?.feature === "music" ||
+      activeFeature?.feature === "garden-call" ||
+      activeFeature?.feature === "games",
+  );
   const mediaPlayingInPip = Boolean(
     (isWatchOverlayOpen && watchMediaPlaying) ||
       (isMusicOverlayOpen && musicMediaPlaying) ||
       isArcadeOpen,
   );
+  const mobileContextAction = (() => {
+    if (
+      !isMobileViewport ||
+      !mobilePrompt?.feature ||
+      isFeaturePanelOpen ||
+      Boolean(studyTool)
+    ) {
+      return null;
+    }
+
+    switch (mobilePrompt.feature) {
+      case "garden-call":
+        return { feature: "garden-call", label: "Join Garden Call" };
+      case "study":
+        return { feature: "study", label: "Open Study Tools" };
+      case "music":
+        return { feature: "music", label: "Listen Together" };
+      case "watch":
+        return { feature: "watch", label: "Watch Together" };
+      case "games":
+        return { feature: "games", label: "Switch To PC To Play Games" };
+      default:
+        return null;
+    }
+  })();
 
   useEffect(() => {
     if (!isWatchOverlayOpen) {
@@ -1058,10 +1162,10 @@ export default function Apartment() {
   ].join(":");
 
   useEffect(() => {
-    if (activeFeature?.feature !== "study") {
+    if (activeFeature?.feature !== "study" && !studyTool) {
       setStudyTool(null);
     }
-  }, [activeFeature?.feature]);
+  }, [activeFeature?.feature, studyTool]);
 
   // When this user opens music via the zone interaction, notify partner
   useEffect(() => {
@@ -1357,6 +1461,7 @@ export default function Apartment() {
         onChangeSpace={handleSwitchSpaceFromHUD}
         onLeaveRoom={handleLeaveRoom}
         onLogout={handleLogout}
+        onOpenAbout={() => navigate("/aboutUs")}
         onOpenSettings={() => setSettingsOpen(true)}
         pipOpen={pipOpen}
         onTogglePip={togglePipCall}
@@ -1368,6 +1473,11 @@ export default function Apartment() {
           activeFeature?.feature === "games" ||
           isArcadeOpen
         }
+        mobileContextAction={mobileContextAction}
+        onOpenWatch={openWatchTogether}
+        onOpenStudy={openStudyTogether}
+        onOpenMusic={openListenTogether}
+        onOpenGames={openGamesPanel}
       />
 
       {/* Copy feedback toast */}
@@ -1409,7 +1519,7 @@ export default function Apartment() {
           top: isFullscreenActive ? 0 : 48,
           left: 0,
           right: 0,
-          bottom: isFullscreenActive ? 0 : 88,
+          bottom: isFullscreenActive ? 0 : isMobileViewport ? 76 : 88,
           minHeight: 200,
           zIndex: isFullscreenActive ? 40 : 1,
         }}>
@@ -1450,15 +1560,19 @@ export default function Apartment() {
               onClose={closeOverlay}
             />
           )}
-          {activeFeature?.feature === "study" &&
+          {isStudySessionOpen &&
             !studyTool &&
             !isDismissedActiveZone && (
               <div
-                className="fixed inset-0 z-[510] flex items-center justify-center"
+                className="fixed inset-0 z-[1202] flex items-center justify-center"
                 style={{ top: isFullscreenActive ? 0 : 48, background: 'rgba(0,0,0,0.74)', backdropFilter: 'blur(6px)' }}
                 onClick={(e) =>
                   e.target === e.currentTarget && closeStudyRoom()
-                }>
+                }
+                onTouchStart={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+              >
                 <div className="bg-cloud border-4 border-ink shadow-neo-lg p-6 w-[90%] max-w-[440px]">
                   <div className="flex justify-between items-center mb-2">
                     <h3 className="font-pixel text-sm text-ink m-0">
@@ -1475,33 +1589,81 @@ export default function Apartment() {
                   </p>
                   <div className="grid gap-3">
                     <button
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
                         setStudyTool("focus");
                         socket?.emit("focus:open");
                       }}
-                      className="border-4 border-ink bg-action/10 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-action hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
+                      onTouchEnd={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
+                        setStudyTool("focus");
+                        socket?.emit("focus:open");
+                      }}
+                      className="border-4 border-ink bg-action/10 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase shadow-neo-sm active:translate-y-0.5 md:hover:bg-action md:hover:text-cloud">
                       Pomodoro Timer
                     </button>
                     <button
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
                         setStudyTool("whiteboard");
                         socket?.emit("whiteboard:open");
                       }}
-                      className="border-4 border-ink bg-sunny/20 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
+                      onTouchEnd={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
+                        setStudyTool("whiteboard");
+                        socket?.emit("whiteboard:open");
+                      }}
+                      className="border-4 border-ink bg-sunny/20 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase shadow-neo-sm active:translate-y-0.5 md:hover:bg-sunny">
                       Whiteboard
                     </button>
                     <button
-                      onClick={() => setStudyTool("pdf")}
-                      className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sky transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
+                        setStudyTool("pdf");
+                      }}
+                      onTouchEnd={(e) => {
+                        e.preventDefault();
+                        setActiveFeature((current) =>
+                          current?.feature === "study"
+                            ? current
+                            : { ...AUTO_ZONE_FEATURES.office, source: "study-local" },
+                        );
+                        setStudyTool("pdf");
+                      }}
+                      className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase shadow-neo-sm active:translate-y-0.5 md:hover:bg-sky">
                       PDF Study Viewer
                     </button>
                   </div>
                 </div>
               </div>
             )}
-          {activeFeature?.feature === "study" &&
-            studyTool === "focus" &&
-            !isDismissedActiveZone && (
+          {isStudySessionOpen &&
+            studyTool === "focus" && (
               <FocusMode
                 socket={socket}
                 roomId={room.id}
@@ -1509,9 +1671,8 @@ export default function Apartment() {
                 onClose={closeStudyRoom}
               />
             )}
-          {activeFeature?.feature === "study" &&
-            studyTool === "whiteboard" &&
-            !isDismissedActiveZone && (
+          {isStudySessionOpen &&
+            studyTool === "whiteboard" && (
               <Whiteboard
                 socket={socket}
                 roomId={room.id}
@@ -1524,9 +1685,8 @@ export default function Apartment() {
                 }}
               />
             )}
-          {activeFeature?.feature === "study" &&
-            studyTool === "pdf" &&
-            !isDismissedActiveZone && (
+          {isStudySessionOpen &&
+            studyTool === "pdf" && (
               <PDFStudyPanel
                 socket={socket}
                 roomId={room.id}
@@ -1638,6 +1798,13 @@ export default function Apartment() {
       )}
 
       <GameInvitePopup />
+
+      <TutorialOverlay
+        open={tutorialOpen}
+        onComplete={completeTutorial}
+        onSkip={skipTutorial}
+        isMobile={isMobileViewport}
+      />
 
       {/* Settings */}
       <SettingsPanel

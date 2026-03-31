@@ -11,7 +11,7 @@ const overlayStyle = {
   left: 0,
   right: 0,
   bottom: 0,
-  zIndex: 1000,
+  zIndex: 1203,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -291,7 +291,13 @@ export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClos
   const canGoNext = numPages > 0 && page < numPages;
 
   return (
-    <div style={{ ...overlayStyle, top: isFullscreen ? 0 : 48 }} onClick={(event) => event.target === event.currentTarget && onClose?.()}>
+    <div 
+      style={{ ...overlayStyle, top: isFullscreen ? 0 : 48 }} 
+      onClick={(event) => event.target === event.currentTarget && onClose?.()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
       <div style={panelStyle} className="font-pixel">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, borderBottom: '4px solid #000', paddingBottom: 8 }}>
           <div>
@@ -317,8 +323,16 @@ export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClos
         </div>
 
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
-          <label
+          <button
             className="font-pixel"
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById('pdf-upload-input')?.click();
+            }}
+            onTouchEnd={(e) => {
+              e.preventDefault();
+              document.getElementById('pdf-upload-input')?.click();
+            }}
             style={{
               border: '3px solid #000',
               background: '#4CA8FF',
@@ -331,8 +345,15 @@ export default function PDFStudyPanel({ socket, roomId, initialSharedPdf, onClos
               opacity: uploading ? 0.7 : 1,
             }}>
             {uploading ? 'Uploading…' : 'Upload PDF'}
-            <input type="file" accept="application/pdf,.pdf" onChange={onFilePicked} disabled={uploading} hidden />
-          </label>
+          </button>
+          <input 
+            id="pdf-upload-input"
+            type="file" 
+            accept="application/pdf,.pdf" 
+            onChange={onFilePicked} 
+            disabled={uploading} 
+            style={{ display: 'none' }} 
+          />
 
           {pendingUrl && (
             <>

@@ -12,7 +12,7 @@ const PRESETS = [
 
 const overlayStyle = {
   position: 'fixed', top: 48, left: 0, right: 0, bottom: 0,
-  zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center',
+  zIndex: 1203, display: 'flex', alignItems: 'center', justifyContent: 'center',
   background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)',
 };
 
@@ -284,7 +284,13 @@ export default function FocusMode({ socket, roomId, onClose, isFullscreen = fals
   };
 
   return (
-    <div style={{ ...overlayStyle, top: isFullscreen ? 0 : 48 }} onClick={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div
+      style={{ ...overlayStyle, top: isFullscreen ? 0 : 48 }}
+      onClick={(e) => e.target === e.currentTarget && onClose?.()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
       <div className="bg-cloud border-4 border-ink shadow-neo-lg px-6 pt-4 pb-6" style={panelStyle}>
         <div className="flex justify-between items-center mb-2">
           <h3 className="font-pixel text-sm text-ink m-0">

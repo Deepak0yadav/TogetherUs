@@ -1382,7 +1382,7 @@ const panelStyle = {
   padding: 0,
   width: "100%",
   maxWidth: 1100,
-  height: "calc(100vh - 48px - 24px)",
+  height: "auto",
   maxHeight: "calc(100vh - 48px - 24px)",
   overflow: "hidden",
   border: "4px solid #000000",
@@ -1460,7 +1460,7 @@ export default function WatchMode({ socket, roomId, onClose, isFullscreen = fals
   };
   const resolvedPanelStyle = {
     ...panelStyle,
-    height: `calc(100vh - ${topOffset}px - ${panelBottomOffset}px - 12px)`,
+    height: "auto",
     maxHeight: `calc(100vh - ${topOffset}px - ${panelBottomOffset}px - 12px)`,
   };
 
@@ -2466,6 +2466,10 @@ export default function WatchMode({ socket, roomId, onClose, isFullscreen = fals
                     {isHost && !sharing && (
                       <button
                         onClick={handleOpenNetMirrorAndShare}
+                        onTouchEnd={(e) => {
+                          e.preventDefault();
+                          handleOpenNetMirrorAndShare();
+                        }}
                         style={{
                           background: "#dbeafe",
                           color: "#0f172a",
@@ -2482,6 +2486,10 @@ export default function WatchMode({ socket, roomId, onClose, isFullscreen = fals
                     {isHost && !sharing && (
                       <button
                         onClick={handleStartNetMirrorTabShare}
+                        onTouchEnd={(e) => {
+                          e.preventDefault();
+                          handleStartNetMirrorTabShare();
+                        }}
                         style={{
                           background: "#3b82f6",
                           color: "#fff",
@@ -2499,6 +2507,10 @@ export default function WatchMode({ socket, roomId, onClose, isFullscreen = fals
                     {isHost && sharing && (
                       <button
                         onClick={handleStopSharing}
+                        onTouchEnd={(e) => {
+                          e.preventDefault();
+                          handleStopSharing();
+                        }}
                         style={{
                           background: "#fee2e2",
                           color: "#991b1b",
@@ -2515,6 +2527,10 @@ export default function WatchMode({ socket, roomId, onClose, isFullscreen = fals
                     {!isHost && remoteStream && (
                       <button
                         onClick={handleFullscreenRemote}
+                        onTouchEnd={(e) => {
+                          e.preventDefault();
+                          handleFullscreenRemote();
+                        }}
                         style={{
                           background: "#bfdbfe",
                           color: "#0f172a",
@@ -2531,6 +2547,10 @@ export default function WatchMode({ socket, roomId, onClose, isFullscreen = fals
                     {!isController && hasJoined && (
                       <button
                         onClick={handleRequestControl}
+                        onTouchEnd={(e) => {
+                          e.preventDefault();
+                          handleRequestControl();
+                        }}
                         style={{
                           background: "#fef9c3",
                           color: "#111827",
@@ -2548,62 +2568,74 @@ export default function WatchMode({ socket, roomId, onClose, isFullscreen = fals
 
                   <div
                     style={{
-                      minHeight: 420,
+                      width: "100%",
+                      paddingTop: "56.25%", // 16:9 Aspect Ratio
                       overflow: "hidden",
                       background: "#05070d",
                       border: "3px solid #000",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
                       position: "relative",
                     }}>
-                    {sharing ? (
-                      <video
-                        ref={localVideoRef}
-                        autoPlay
-                        muted
-                        playsInline
-                        style={{
-                          width: "100%",
-                          maxHeight: 520,
-                          background: "#000",
-                        }}
-                      />
-                    ) : remoteStream ? (
-                      <video
-                        ref={remoteVideoRef}
-                        autoPlay
-                        playsInline
-                        style={{
-                          width: "100%",
-                          maxHeight: 520,
-                          background: "#000",
-                        }}
-                      />
-                    ) : (
-                      <div style={{ padding: 24, textAlign: "center" }}>
-                        <div style={{ fontSize: 48, marginBottom: 12 }}>N</div>
-                        <div
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}>
+                      {sharing ? (
+                        <video
+                          ref={localVideoRef}
+                          autoPlay
+                          muted
+                          playsInline
                           style={{
-                            color: "#e8e8f0",
-                            fontSize: 16,
-                            fontWeight: 600,
-                          }}>
-                          NetMirror room is ready
-                        </div>
-                        <div
+                            width: "100%",
+                            height: "100%",
+                            objectFit: "contain",
+                            background: "#000",
+                          }}
+                        />
+                      ) : remoteStream ? (
+                        <video
+                          ref={remoteVideoRef}
+                          autoPlay
+                          playsInline
                           style={{
-                            color: "#6b7280",
-                            fontSize: 13,
-                            marginTop: 8,
-                            lineHeight: 1.6,
-                          }}>
-                          {isHost
-                            ? "Open NetMirror in a normal tab, sign in there, then share that NetMirror tab with tab audio."
-                            : "Waiting for the host to share the NetMirror window."}
+                            width: "100%",
+                            height: "100%",
+                            objectFit: "contain",
+                            background: "#000",
+                          }}
+                        />
+                      ) : (
+                        <div style={{ padding: 24, textAlign: "center" }}>
+                          <div style={{ fontSize: 48, marginBottom: 12 }}>N</div>
+                          <div
+                            style={{
+                              color: "#e8e8f0",
+                              fontSize: 16,
+                              fontWeight: 600,
+                            }}>
+                            NetMirror room is ready
+                          </div>
+                          <div
+                            style={{
+                              color: "#6b7280",
+                              fontSize: 13,
+                              marginTop: 8,
+                              lineHeight: 1.6,
+                            }}>
+                            {isHost
+                              ? "Open NetMirror in a normal tab, sign in there, then share that NetMirror tab with tab audio."
+                              : "Waiting for the host to share the NetMirror window."}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
 
                   {isHost && pendingControlRequest && (

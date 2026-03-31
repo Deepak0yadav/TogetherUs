@@ -23,11 +23,13 @@ const CAMERA_ZOOM_STEP = 0.12;
 const CAMERA_FOLLOW_LERP = 0.12;
 const CAMERA_DRAG_START_THRESHOLD = 6;
 const PLAYER_MOVE_SPEED = 160;
+const PLAYER_RUN_MULTIPLIER = 1.6;
 const REMOTE_WALK_FRAME_PERIOD_MS = 200;
 const MOVE_EMIT_INTERVAL_MS = 50;
 const PRESENCE_HEARTBEAT_MS = 5000;
 const SNAPSHOT_SYNC_INTERVAL_MS = 1000;
 const SNAPSHOT_SYNC_COOLDOWN_MS = 1200;
+const TAP_MOVE_REACH_THRESHOLD = 6;
 
 class RoomScene extends Phaser.Scene {
   constructor() {
@@ -37,6 +39,10 @@ class RoomScene extends Phaser.Scene {
     this.lastLocalStorageSaveAt = 0;
     this.lastPresenceEmitAt = 0;
     this.controlsLocked = false;
+    this.mobileInputState = null;
+    this.autoMoveInputState = null;
+    this.tapMovePath = [];
+    this.tapMoveRun = false;
   }
 
   /**
@@ -180,6 +186,29 @@ class RoomScene extends Phaser.Scene {
       this.controlsLocked = Boolean(
         data.controlsLocked ?? this.game?.registry?.get('controlsLocked')
       );
+      const mobileControls = window.__togetherMobileControls || {};
+      Object.assign(mobileControls, {
+        up: false,
+        down: false,
+        left: false,
+        right: false,
+        axisX: 0,
+        axisY: 0,
+        active: false,
+        ...mobileControls,
+      });
+      window.__togetherMobileControls = mobileControls;
+      this.mobileInputState =
+        data.mobileInputState || mobileControls || null;
+      this.autoMoveInputState =
+        window.__togetherAutoMoveControls ||
+        (window.__togetherAutoMoveControls = {
+          up: false,
+          down: false,
+          left: false,
+          right: false,
+        });
+      this.tapMovePath = [];
       console.log('[RoomScene] create', {
         roomId: data.roomId,
         myUserId: data.myUserId,
@@ -256,6 +285,7 @@ class RoomScene extends Phaser.Scene {
       this.cameras.main.roundPixels = true;
       this.setupCameraZoom();
       this.setupCameraDrag();
+      this.registerMobileSceneApi();
       if (typeof data.onSceneReady === 'function') {
         data.onSceneReady();
       }
@@ -412,6 +442,7 @@ class RoomScene extends Phaser.Scene {
       if (this.handlePointerUp) {
         this.handlePointerUp = null;
       }
+      this.unregisterMobileSceneApi();
     });
   }
 
@@ -439,8 +470,55 @@ class RoomScene extends Phaser.Scene {
 
   handleControlsLockChanged(isLocked = false) {
     this.controlsLocked = Boolean(isLocked);
+    if (this.controlsLocked) {
+      this.cancelTapMove();
+    }
     if (this.movementController && this.avatarDirection) {
       this.updatePlayerVisual(this.avatarDirection, false);
+    }
+  }
+
+  registerMobileSceneApi() {
+    window.__togetherRoomSceneApi = {
+      cancelTapMove: () => this.cancelTapMove(),
+      // moveToClientPoint(clientX, clientY, run?) — run true will make the character run
+      moveToClientPoint: (clientX, clientY, run) => this.moveToClientPoint(clientX, clientY, run),
+    };
+  }
+
+  publishMobilePrompt(featureZone = null) {
+    const detail = featureZone
+      ? {
+          id: featureZone.id || null,
+          feature: featureZone.feature || null,
+          hintText: featureZone.hintText || "",
+          zone: featureZone.backendZone || featureZone.zone || null,
+        }
+      : null;
+
+    const prev = window.__togetherMobilePrompt || null;
+    const samePrompt =
+      prev?.id === detail?.id &&
+      prev?.feature === detail?.feature &&
+      prev?.zone === detail?.zone &&
+      prev?.hintText === detail?.hintText;
+
+    if (samePrompt) return;
+
+    window.__togetherMobilePrompt = detail;
+    window.dispatchEvent(
+      new CustomEvent('together:mobile-prompt', {
+        detail,
+      }),
+    );
+  }
+
+  unregisterMobileSceneApi() {
+    if (window.__togetherRoomSceneApi?.moveToClientPoint) {
+      delete window.__togetherRoomSceneApi;
+    }
+    if (window.__togetherMobilePrompt) {
+      delete window.__togetherMobilePrompt;
     }
   }
 
@@ -835,9 +913,203 @@ class RoomScene extends Phaser.Scene {
     };
   }
 
+  toTilePoint(worldX, worldY) {
+    return {
+      x: Math.floor(worldX / this.tileSize),
+      y: Math.floor(worldY / this.tileSize),
+    };
+  }
+
   canMoveTo(gx, gy) {
     if (gx < 0 || gx >= this.mapWidth || gy < 0 || gy >= this.mapHeight) return false;
     return !(this.blocked[gy]?.[gx]);
+  }
+
+  clearAutoMoveInput() {
+    if (!this.autoMoveInputState) return;
+    this.autoMoveInputState.up = false;
+    this.autoMoveInputState.down = false;
+    this.autoMoveInputState.left = false;
+    this.autoMoveInputState.right = false;
+  }
+
+  cancelTapMove() {
+    this.tapMovePath = [];
+    this.clearAutoMoveInput();
+    this.tapMoveRun = false;
+    if (this.movementController) {
+      this.movementController.speed = PLAYER_MOVE_SPEED;
+    }
+  }
+
+  getManualMobileInputActive() {
+    const input =
+      this.mobileInputState ||
+      window.__togetherMobileControls ||
+      {};
+    return Boolean(
+      input.up ||
+      input.down ||
+      input.left ||
+      input.right ||
+      Math.abs(Number(input.axisX) || 0) > 0.01 ||
+      Math.abs(Number(input.axisY) || 0) > 0.01 ||
+      input.active
+    );
+  }
+
+  getWorldPointFromClient(clientX, clientY) {
+    const canvas = this.game?.canvas;
+    const camera = this.cameras?.main;
+    if (!canvas || !camera) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const normalizedX = Phaser.Math.Clamp((clientX - rect.left) / rect.width, 0, 1);
+    const normalizedY = Phaser.Math.Clamp((clientY - rect.top) / rect.height, 0, 1);
+    const gameWidth = this.scale.gameSize?.width || this.scale.width;
+    const gameHeight = this.scale.gameSize?.height || this.scale.height;
+    return camera.getWorldPoint(normalizedX * gameWidth, normalizedY * gameHeight);
+  }
+
+  findNearestWalkableTile(targetX, targetY, maxRadius = 3) {
+    if (this.canMoveTo(targetX, targetY)) return { x: targetX, y: targetY };
+    for (let radius = 1; radius <= maxRadius; radius++) {
+      for (let gy = targetY - radius; gy <= targetY + radius; gy++) {
+        for (let gx = targetX - radius; gx <= targetX + radius; gx++) {
+          const isOnRing =
+            gx === targetX - radius ||
+            gx === targetX + radius ||
+            gy === targetY - radius ||
+            gy === targetY + radius;
+          if (!isOnRing) continue;
+          if (this.canMoveTo(gx, gy)) {
+            return { x: gx, y: gy };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  findPath(start, end) {
+    if (!start || !end) return null;
+    if (!this.canMoveTo(start.x, start.y) || !this.canMoveTo(end.x, end.y)) {
+      return null;
+    }
+
+    const queue = [start];
+    const visited = new Set([`${start.x},${start.y}`]);
+    const parent = new Map();
+    const directions = [
+      { x: 0, y: -1 },
+      { x: 1, y: 0 },
+      { x: 0, y: 1 },
+      { x: -1, y: 0 },
+    ];
+
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (current.x === end.x && current.y === end.y) {
+        const path = [current];
+        let parentKey = parent.get(`${current.x},${current.y}`);
+        while (parentKey) {
+          const [px, py] = parentKey.split(',').map(Number);
+          path.push({ x: px, y: py });
+          parentKey = parent.get(parentKey);
+        }
+        return path.reverse();
+      }
+
+      for (const direction of directions) {
+        const next = {
+          x: current.x + direction.x,
+          y: current.y + direction.y,
+        };
+        const nextKey = `${next.x},${next.y}`;
+        if (visited.has(nextKey) || !this.canMoveTo(next.x, next.y)) continue;
+        visited.add(nextKey);
+        parent.set(nextKey, `${current.x},${current.y}`);
+        queue.push(next);
+      }
+    }
+
+    return null;
+  }
+
+  startTapMoveToTile(targetX, targetY) {
+    const start = this.toTilePoint(this.myAvatar.x, this.myAvatar.y);
+    const nearestTarget = this.findNearestWalkableTile(targetX, targetY, 4);
+    if (!nearestTarget) return false;
+    const path = this.findPath(start, nearestTarget);
+    if (!path || path.length < 2) return false;
+    this.tapMovePath = path.slice(1);
+    // Apply run speed if a run was requested before starting tap-move
+    if (this.movementController) {
+      this.movementController.speed = this.tapMoveRun ? PLAYER_MOVE_SPEED * PLAYER_RUN_MULTIPLIER : PLAYER_MOVE_SPEED;
+    }
+    return true;
+  }
+
+  moveToClientPoint(clientX, clientY, run = false) {
+    if (!this.myAvatar || this.controlsLocked) return false;
+    const worldPoint = this.getWorldPointFromClient(clientX, clientY);
+    if (!worldPoint) return false;
+    const tilePoint = this.toTilePoint(worldPoint.x, worldPoint.y);
+    // store run intent, then start tap move
+    this.tapMoveRun = Boolean(run);
+    return this.startTapMoveToTile(tilePoint.x, tilePoint.y);
+  }
+
+  updateTapMove() {
+    if (!this.tapMovePath?.length) {
+      this.clearAutoMoveInput();
+      return;
+    }
+
+    if (this.controlsLocked || !this.stateMachine?.canWalk?.()) {
+      this.cancelTapMove();
+      return;
+    }
+
+    if (this.getManualMobileInputActive()) {
+      this.cancelTapMove();
+      return;
+    }
+
+    const nextTile = this.tapMovePath[0];
+    if (!nextTile || !this.canMoveTo(nextTile.x, nextTile.y)) {
+      this.cancelTapMove();
+      return;
+    }
+
+    const targetWorld = this.toWorldPoint(nextTile.x, nextTile.y);
+    const dx = targetWorld.x - this.myAvatar.x;
+    const dy = targetWorld.y - this.myAvatar.y;
+
+    this.clearAutoMoveInput();
+
+    if (Math.abs(dx) <= TAP_MOVE_REACH_THRESHOLD && Math.abs(dy) <= TAP_MOVE_REACH_THRESHOLD) {
+      this.myAvatar.x = targetWorld.x;
+      this.myAvatar.y = targetWorld.y;
+      this.tapMovePath.shift();
+      if (!this.tapMovePath.length) {
+        this.clearAutoMoveInput();
+        // finished tap-move: restore normal speed
+        this.tapMoveRun = false;
+        if (this.movementController) {
+          this.movementController.speed = PLAYER_MOVE_SPEED;
+        }
+      }
+      return;
+    }
+
+    if (Math.abs(dx) > Math.abs(dy)) {
+      if (dx < -1) this.autoMoveInputState.left = true;
+      if (dx > 1) this.autoMoveInputState.right = true;
+    } else {
+      if (dy < -1) this.autoMoveInputState.up = true;
+      if (dy > 1) this.autoMoveInputState.down = true;
+    }
   }
 
   getZoneAt(gx, gy) {
@@ -981,10 +1253,12 @@ class RoomScene extends Phaser.Scene {
   update(time, delta) {
     if (!this.myAvatar || !this.movementController || !this.interactionManager) return;
     this.updateCameraDrag();
+    this.updateTapMove();
     const gx = Math.floor(this.myAvatar.x / this.tileSize);
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateZoneState(gx, gy);
     const result = this.interactionManager.update(gx, gy);
+    this.publishMobilePrompt(result.nearbyFeatureZone || result.featureZone || null);
     if (result.featureZone) {
       this.triggerFeatureZone(result.featureZone);
     }
@@ -1009,6 +1283,9 @@ class RoomScene extends Phaser.Scene {
   }
 
   shutdown() {
+    this.publishMobilePrompt(null);
+    this.unregisterMobileSceneApi();
+    this.cancelTapMove();
     this.events.off('controls:lock-changed', this.handleControlsLockChanged, this);
   }
 

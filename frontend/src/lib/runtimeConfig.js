@@ -21,9 +21,11 @@ function isLocalDevOrigin(value = "") {
 function resolveApiOrigin() {
       const envOrigin = trimTrailingSlash(import.meta.env.VITE_API_URL || "");
       if (envOrigin) {
-            // In local dev, prefer same-origin requests so Vite proxy handles
-            // API + socket traffic and avoids flaky CORS/network mismatches.
-            if (isLocalHost() && isLocalDevOrigin(envOrigin)) return "";
+            // If the configured API points at localhost/127.0.0.1, always use
+            // same-origin requests so the active frontend origin can proxy them.
+            // This keeps mobile/LAN/ngrok sessions from trying to reach the
+            // phone's own localhost, which breaks login and API calls.
+            if (isLocalDevOrigin(envOrigin)) return "";
             return envOrigin;
       }
 

@@ -7,7 +7,7 @@ const panelStyle = {
   left: 0,
   right: 0,
   bottom: 0,
-  zIndex: 1000,
+  zIndex: 1203,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
@@ -329,7 +329,8 @@ export default function Whiteboard({
   return (
     <div
       style={{ ...panelStyle, top: isFullscreen ? 0 : 48 }}
-      onClick={(event) => event.target === event.currentTarget && onClose?.()}>
+      onClick={(event) => event.target === event.currentTarget && onClose?.()}
+    >
       <div
         style={{
           ...boardShellStyle,

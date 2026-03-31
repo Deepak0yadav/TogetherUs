@@ -341,7 +341,7 @@ export default function MusicPlayer({ socket, onClose }) {
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <div
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-ink/80"
+      className="fixed inset-0 z-[1000] flex items-start md:items-center justify-center bg-ink/80 pt-16 md:pt-0"
       style={{ top: 48 }}
       onClick={(e) => e.target === e.currentTarget && onClose?.()}>
       {/* Off-screen YouTube player — needs real dimensions to load audio */}
@@ -363,7 +363,10 @@ export default function MusicPlayer({ socket, onClose }) {
           width: "96%",
           maxWidth: 620,
           maxHeight: "90vh",
-        }}>
+        }}
+        onTouchStart={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}>
         {/* ── Header ────────────────────────────────────────────────────── */}
         <div
           className="flex items-center justify-between px-5 py-3 bg-sunny border-b-4 border-ink flex-shrink-0">
@@ -436,18 +439,26 @@ export default function MusicPlayer({ socket, onClose }) {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
                       e.stopPropagation();
-                      if (e.key === "Enter") handleSearch();
+                      if (e.key === "Enter" || e.keyCode === 13 || e.key === "Go") {
+                        e.preventDefault();
+                        handleSearch();
+                      }
+                    }}
+                    onClick={(e) => e.target.focus()}
+                    onTouchEnd={(e) => {
+                      e.stopPropagation();
+                      e.target.focus();
                     }}
                     onFocus={(e) => {
                       disablePhaser();
-                      e.target.parentNode.style.borderColor = "#065fd4";
+                      e.target.style.borderColor = "#3b82f6";
                     }}
                     onBlur={(e) => {
                       enablePhaser();
-                      e.target.parentNode.style.borderColor =
-                        "rgba(255,255,255,0.15)";
+                      e.target.style.borderColor = "";
                     }}
-                    className="w-full box-border bg-cloud border-4 border-ink border-r-0 rounded-none py-2.5 pl-10 pr-3 text-ink font-sans text-sm outline-none transition-colors focus:bg-sky/10"
+                    className="w-full box-border bg-cloud border-4 border-ink border-r-0 rounded-none py-2.5 pl-10 pr-3 text-ink font-sans text-sm outline-none transition-colors"
+                    enterKeyHint="search"
                   />
                 </div>
                 <button
