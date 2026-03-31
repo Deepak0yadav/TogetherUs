@@ -262,23 +262,14 @@ export default function GameHUD({
                   />
                 </div>
                 <span
-                  className={`text-[9px] font-bold whitespace-nowrap font-pixel ${
+                  className={`text-[9px] font-bold overflow-hidden text-ellipsis whitespace-nowrap font-pixel ${
                     partner ? "text-ink" : "text-ink/40"
-                  }`}>
-                  {partner
-                    ? partner.name || partner.email?.split("@")[0] || "Partner"
-                    : ""}
+                  }`}
+                  style={{ maxWidth: partnerNameMaxWidth }}
+                  title={partnerLabel}>
+                  {partnerLabel}
                 </span>
               </div>
-              <span
-                className={`text-[9px] font-bold overflow-hidden text-ellipsis whitespace-nowrap font-pixel ${
-                  partner ? "text-ink" : "text-ink/40"
-                }`}
-                style={{ maxWidth: partnerNameMaxWidth }}
-                title={partnerLabel}
-              >
-                {partnerLabel}
-              </span>
             </div>
 
             <button
