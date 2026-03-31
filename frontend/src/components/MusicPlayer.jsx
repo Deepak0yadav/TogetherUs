@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Loader2,
   Meh,
@@ -63,6 +64,7 @@ function enablePhaser() {
 export default function MusicPlayer({ socket, onClose }) {
   const [videoId, setVideoId] = useState(null);
   const [nowPlaying, setNowPlaying] = useState(null); // { videoId, title, channel, thumbnail }
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
@@ -404,11 +406,20 @@ export default function MusicPlayer({ socket, onClose }) {
               </div>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="w-9 h-9 bg-cloud border-4 border-ink rounded-sm shadow-neo-sm font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo active:translate-y-1 active:translate-x-1 active:shadow-none transition-all">
-            <X className="w-4 h-4" strokeWidth={3} />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsHelpOpen(true)}
+              className="w-9 h-9 bg-cloud border-4 border-ink rounded-sm shadow-neo-sm font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+              aria-label="Open music help"
+              title="How to use music">
+              ?
+            </button>
+            <button
+              onClick={onClose}
+              className="w-9 h-9 bg-cloud border-4 border-ink rounded-sm shadow-neo-sm font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo active:translate-y-1 active:translate-x-1 active:shadow-none transition-all">
+              <X className="w-4 h-4" strokeWidth={3} />
+            </button>
+          </div>
         </div>
 
         {/* ── Tabs ──────────────────────────────────────────────────────── */}
@@ -772,6 +783,43 @@ export default function MusicPlayer({ socket, onClose }) {
           )}
         </div>
       </div>
+
+      {isHelpOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
+            onClick={(e) => e.target === e.currentTarget && setIsHelpOpen(false)}>
+            <div className="w-full max-w-xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
+                <h3 className="font-pixel text-ink text-xs">How to use</h3>
+                <button
+                  onClick={() => setIsHelpOpen(false)}
+                  className="w-8 h-8 bg-cloud border-4 border-ink rounded-sm shadow-neo-sm font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                  aria-label="Close music help">
+                  X
+                </button>
+              </div>
+
+              <div className="px-4 py-4 space-y-3 text-ink font-sans text-sm leading-relaxed bg-cloud">
+                <p>1. Open the <strong>Search</strong> tab and type in the field labeled <strong>Search YouTube…</strong>.</p>
+                <p>2. Press <strong>Enter</strong> or click the search button. During request, it shows <strong>Searching…</strong>.</p>
+                <p>3. Pick any result card and click <strong>PLAY</strong>. The player switches to <strong>Now Playing</strong>.</p>
+                <p>4. In <strong>Now Playing</strong>, use back/forward buttons for <strong>5s</strong> jumps, use the center button for play/pause, or drag the seek bar.</p>
+                <p>5. Keyboard shortcuts work when not typing: <strong>Space</strong> for play/pause, <strong>ArrowLeft</strong> for back 5s, <strong>ArrowRight</strong> for forward 5s.</p>
+                <p>6. If nothing is loaded yet, you will see <strong>Nothing playing yet — search for a song</strong>.</p>
+              </div>
+
+              <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">
+                <button
+                  onClick={() => setIsHelpOpen(false)}
+                  className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all">
+                  Got it!
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

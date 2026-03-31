@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { CircleHelp, X } from "lucide-react";
 import CrazyGamesPlayer from "./CrazyGamesPlayer";
 import { useArcadeStore } from "../store/arcadeStore";
 
@@ -160,6 +161,7 @@ export default function GamePortal({ open = false, onClose, onShareScreen, socke
   const currentGameSlug = useArcadeStore((s) => s.currentGameSlug);
   const setCurrentGameSlug = useArcadeStore((s) => s.setCurrentGameSlug);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const featuredGames = useMemo(() => mockGames.slice(0, 6), []);
 
   const activeGame = useMemo(
@@ -214,16 +216,30 @@ export default function GamePortal({ open = false, onClose, onShareScreen, socke
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              closeArcade();
-              onClose?.();
-            }}
-            className="absolute right-4 sm:right-6 top-1/2 -translate-y-1/2 border-2 border-ink bg-alert text-cloud px-3 py-1 text-[9px] font-pixel uppercase shadow-neo-sm hover:translate-y-[-52%] transition-none"
-          >
-            Close
-          </button>
+          <div className="absolute right-4 sm:right-6 top-1/2 -translate-y-1/2 flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsHelpOpen(true)}
+              className="w-9 h-9 border-4 border-ink bg-cloud text-ink shadow-neo flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+              aria-label="Open game zone help"
+              title="How to use game zone"
+            >
+              <CircleHelp size={16} strokeWidth={3} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                closeArcade();
+                onClose?.();
+              }}
+              className="w-9 h-9 border-4 border-ink bg-alert text-cloud shadow-neo flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+              aria-label="Close game section"
+              title="Close"
+            >
+              <X size={16} strokeWidth={3} />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 pb-5 pt-4 sm:px-6 sm:pb-6 sm:pt-5 bg-cloud">
@@ -262,6 +278,51 @@ export default function GamePortal({ open = false, onClose, onShareScreen, socke
             </div>
           </section>
         </div>
+
+        {isHelpOpen && (
+          <div
+            className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (e.target === e.currentTarget) setIsHelpOpen(false);
+            }}
+          >
+            <div
+              className="w-full max-w-2xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
+                <h3 className="font-pixel text-ink text-xs m-0">How to play</h3>
+                <button
+                  type="button"
+                  onClick={() => setIsHelpOpen(false)}
+                  className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                  aria-label="Close game zone help"
+                >
+                  X
+                </button>
+              </div>
+
+              <div className="px-4 py-4 space-y-3 bg-cloud font-sans text-ink text-sm leading-relaxed">
+                <p>1. Pick a game from <strong>TogetherUs Picks</strong> or <strong>All Games</strong>.</p>
+                <p>2. Click a game card to open that game in the in-game player.</p>
+                <p>3. Use <strong>Featured</strong> and <strong>Browse</strong> sections to discover options.</p>
+                <p>4. Use <strong>Close</strong> in the top-right to exit Game Zone.</p>
+                <p>5. Turn-taking, scoring, and winning are handled inside each selected game after it opens.</p>
+              </div>
+
+              <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setIsHelpOpen(false)}
+                  className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                >
+                  Got it!
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { uploadPdf } from "../api/client";
@@ -49,6 +50,7 @@ export default function PDFStudyPanel({
   onClose,
   isFullscreen = false,
 }) {
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [pendingUrl, setPendingUrl] = useState(null);
   const [pdfUrl, setPdfUrl] = useState(null);
   const [mode, setMode] = useState(null);
@@ -275,20 +277,29 @@ export default function PDFStudyPanel({
               Upload once, then choose private view or synchronized shared mode.
             </div>
           </div>
-          <button
-            className="font-pixel"
-            onClick={onClose}
-            style={{
-              border: "3px solid #000",
-              background: "red",
-              color: "#000",
-              fontSize: 10,
-              padding: "8px 10px",
-              boxShadow: "2px 2px 0 rgba(0,0,0,1)",
-              cursor: "pointer",
-            }}>
-            Close
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button
+              className="bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs w-9 h-9 flex items-center justify-center hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+              onClick={() => setIsHelpOpen(true)}
+              aria-label="Open study help"
+              title="How to use study room">
+              ?
+            </button>
+            <button
+              className="font-pixel"
+              onClick={onClose}
+              style={{
+                border: "3px solid #000",
+                background: "red",
+                color: "#000",
+                fontSize: 10,
+                padding: "8px 10px",
+                boxShadow: "2px 2px 0 rgba(0,0,0,1)",
+                cursor: "pointer",
+              }}>
+              Close
+            </button>
+          </div>
         </div>
 
         <div
@@ -454,6 +465,45 @@ export default function PDFStudyPanel({
           </>
         )}
       </div>
+
+      {isHelpOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
+            onClick={(event) =>
+              event.target === event.currentTarget && setIsHelpOpen(false)
+            }>
+            <div className="w-full max-w-2xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
+                <h3 className="font-pixel text-ink text-xs">How to use</h3>
+                <button
+                  className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                  onClick={() => setIsHelpOpen(false)}
+                  aria-label="Close study help">
+                  X
+                </button>
+              </div>
+
+              <div className="px-4 py-4 space-y-3 bg-cloud font-sans text-ink text-sm leading-relaxed">
+                <p>1. Click <strong>Upload PDF</strong> and choose a file with <strong>.pdf</strong> format.</p>
+                <p>2. If the file is not valid, you will see <strong>Please select a PDF file.</strong></p>
+                <p>3. After upload, choose <strong>Open for me only</strong> for private mode or <strong>Share with partner</strong> for synchronized shared mode.</p>
+                <p>4. Confirm the active state from the label <strong>Mode: Private</strong> or <strong>Mode: Shared</strong>.</p>
+                <p>5. Use <strong>Previous</strong> and <strong>Next</strong> to move between pages and watch the counter <strong>Page X / Y</strong>.</p>
+                <p>6. While document data is loading, the panel shows <strong>Loading…</strong>.</p>
+              </div>
+
+              <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">
+                <button
+                  className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                  onClick={() => setIsHelpOpen(false)}>
+                  Got it!
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

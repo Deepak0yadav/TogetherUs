@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Loader2, Search } from "lucide-react";
 import { createSession } from "../api/client";
 import { API_ORIGIN } from "../lib/runtimeConfig";
@@ -1511,6 +1512,7 @@ export default function WatchMode({
   );
   const [watchSource, setWatchSource] = useState("youtube");
   const [netMirrorOpened, setNetMirrorOpened] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
 
   useEffect(() => {
     hasJoinedRef.current = hasJoined;
@@ -2189,31 +2191,41 @@ export default function WatchMode({
                 </h3>
               </div>
             </div>
-            <button
-              onClick={handleClose}
-              style={{
-                background: "#fff",
-                border: "3px solid #000",
-                color: "#000",
-                width: 36,
-                height: 36,
-                cursor: "pointer",
-                fontSize: 15,
-                fontWeight: 800,
-                flexShrink: 0,
-                boxShadow: "2px 2px 0 rgba(0,0,0,0.9)",
-                transition: "transform 0.1s, box-shadow 0.1s",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = "translate(-1px, -1px)";
-                e.currentTarget.style.boxShadow = "4px 4px 0 rgba(0,0,0,0.9)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = "translate(0, 0)";
-                e.currentTarget.style.boxShadow = "2px 2px 0 rgba(0,0,0,0.9)";
-              }}>
-              ✕
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setIsHelpOpen(true)}
+                className="w-9 h-9 bg-sunny border-4 border-ink shadow-neo text-ink font-pixel text-[12px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                aria-label="Open help"
+                title="How to use">
+                ?
+              </button>
+              <button
+                onClick={handleClose}
+                style={{
+                  background: "#fff",
+                  border: "3px solid #000",
+                  color: "#000",
+                  width: 36,
+                  height: 36,
+                  cursor: "pointer",
+                  fontSize: 15,
+                  fontWeight: 800,
+                  flexShrink: 0,
+                  boxShadow: "2px 2px 0 rgba(0,0,0,0.9)",
+                  transition: "transform 0.1s, box-shadow 0.1s",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.transform = "translate(-1px, -1px)";
+                  e.currentTarget.style.boxShadow = "4px 4px 0 rgba(0,0,0,0.9)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.transform = "translate(0, 0)";
+                  e.currentTarget.style.boxShadow = "2px 2px 0 rgba(0,0,0,0.9)";
+                }}>
+                ✕
+              </button>
+            </div>
           </div>
 
           {/* ── Source tabs ─────────────────────────────────────── */}
@@ -2587,6 +2599,64 @@ export default function WatchMode({
         {/* body */}
       </div>
       {/* panel */}
+
+      {isHelpOpen
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[13000] flex items-center justify-center bg-ink/60 backdrop-blur-sm p-4"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) setIsHelpOpen(false);
+              }}>
+              <div className="w-full max-w-lg bg-cloud border-4 border-ink shadow-neo p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-3 mb-3">
+                  <h4 className="m-0 font-pixel text-[10px] text-ink uppercase">
+                    How To Use Movie Area
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setIsHelpOpen(false)}
+                    className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo text-ink font-pixel text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                    aria-label="Close help">
+                    X
+                  </button>
+                </div>
+
+                <div className="font-sans text-sm text-ink leading-relaxed">
+                  <p className="mt-0 mb-2">
+                    <strong>YouTube:</strong>
+                  </p>
+                  <ol className="m-0 mb-3 pl-5">
+                    <li>Open the <strong>YouTube</strong> tab.</li>
+                    <li>Use: <strong>Search for video or paste YouTube link...</strong></li>
+                    <li>Click <strong>Go</strong> (or press Enter) to load/sync.</li>
+                    <li>If needed, use a full watch URL or video ID.</li>
+                  </ol>
+
+                  <p className="mt-0 mb-2">
+                    <strong>NetMirror:</strong>
+                  </p>
+                  <ol className="m-0 pl-5">
+                    <li>Open the <strong>NetMirror</strong> tab.</li>
+                    <li>Host clicks <strong>Open NetMirror Tab</strong>.</li>
+                    <li>Then click <strong>Start Sharing NetMirror Tab</strong>.</li>
+                    <li>In picker: choose NetMirror browser tab and enable tab audio.</li>
+                    <li>Log in/play from the shared NetMirror tab.</li>
+                  </ol>
+                </div>
+
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setIsHelpOpen(false)}
+                    className="bg-sunny border-4 border-ink shadow-neo px-3 py-2 text-ink font-pixel text-[9px] uppercase cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all">
+                    Got It
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

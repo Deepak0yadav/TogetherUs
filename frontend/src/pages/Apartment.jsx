@@ -247,11 +247,13 @@ export default function Apartment() {
   const [dismissedZoneFeature, setDismissedZoneFeature] = useState(null);
   const dismissedZoneFeatureRef = useRef(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [studyMenuHelpOpen, setStudyMenuHelpOpen] = useState(false);
   const [roomPresenceNotice, setRoomPresenceNotice] = useState(null);
   const previousLivePartnerRef = useRef(null);
   const roomPresenceNoticeTimeoutRef = useRef(null);
   const [watchMediaPlaying, setWatchMediaPlaying] = useState(false);
   const [musicMediaPlaying, setMusicMediaPlaying] = useState(false);
+  const chatOpenRef = useRef(false);
 
   // UI state from context (prevents Game re-renders when UI toggles)
   const {
@@ -286,6 +288,10 @@ export default function Apartment() {
     toggleChat,
     closeAllOverlays,
   } = useOverlay();
+
+  useEffect(() => {
+    chatOpenRef.current = chatOpen;
+  }, [chatOpen]);
 
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
@@ -803,8 +809,8 @@ export default function Apartment() {
         },
       ]);
 
-      // Increment unread count only if chat is not open
-      if (!chatOpen) {
+      // Use live chat state; this socket effect does not re-subscribe on chatOpen changes.
+      if (!chatOpenRef.current) {
         setUnreadCount((prev) => prev + 1);
       }
     });
@@ -1334,7 +1340,7 @@ export default function Apartment() {
         onToggleChat={toggleChat}
         unreadCount={unreadCount}
         hideBottomToolbar={activeFeature?.feature === "garden-call"}
-        hideBottomStrip={activeFeature?.feature === "games" || isArcadeOpen}
+        hideBottomStrip={tutorialOpen}
       />
 
       {/* Copy feedback toast */}
@@ -1438,12 +1444,22 @@ export default function Apartment() {
                     <h3 className="font-pixel text-sm text-ink m-0">
                       Study Room
                     </h3>
-                    <button
-                      onClick={closeStudyRoom}
-                      className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
-                    >
-                      ✕
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setStudyMenuHelpOpen(true)}
+                        className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer flex items-center justify-center hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                        aria-label="Open study room help"
+                        title="How to use study room"
+                      >
+                        ?
+                      </button>
+                      <button
+                        onClick={closeStudyRoom}
+                        className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
+                      >
+                        ✕
+                      </button>
+                    </div>
                   </div>
                   <p className="font-sans text-ink/50 text-sm mb-4 m-0">
                     Choose how you want to collaborate.
@@ -1474,6 +1490,49 @@ export default function Apartment() {
                       PDF Study Viewer
                     </button>
                   </div>
+
+                  {studyMenuHelpOpen && (
+                    <div
+                      className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (e.target === e.currentTarget) setStudyMenuHelpOpen(false);
+                      }}
+                    >
+                      <div
+                        className="w-full max-w-xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
+                          <h3 className="font-pixel text-ink text-xs m-0">How to use</h3>
+                          <button
+                            onClick={() => setStudyMenuHelpOpen(false)}
+                            className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                            aria-label="Close study room help"
+                          >
+                            X
+                          </button>
+                        </div>
+
+                        <div className="px-4 py-4 space-y-3 bg-cloud font-sans text-ink text-sm leading-relaxed">
+                          <p>1. In <strong>Study Room</strong>, pick one tool from the list under <strong>Choose how you want to collaborate.</strong></p>
+                          <p>2. Select <strong>Pomodoro Timer</strong> to open the focus timer view.</p>
+                          <p>3. Select <strong>Whiteboard</strong> to open the shared whiteboard.</p>
+                          <p>4. Select <strong>PDF Study Viewer</strong> to open the PDF study panel.</p>
+                          <p>5. Use <strong>✕</strong> in the top-right to close Study Room.</p>
+                        </div>
+
+                        <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">
+                          <button
+                            onClick={() => setStudyMenuHelpOpen(false)}
+                            className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                          >
+                            Got it!
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

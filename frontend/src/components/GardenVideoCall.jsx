@@ -18,6 +18,7 @@ function GardenVideoCall({
   partnerName = 'Partner',
 }) {
   const [partnerFocusMode, setPartnerFocusMode] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [callStartTime, setCallStartTime] = useState(null);
   const [callDuration, setCallDuration] = useState('00:00');
   const [showKeyboardHints, setShowKeyboardHints] = useState(false);
@@ -237,6 +238,14 @@ function GardenVideoCall({
                 active={connected}
                 label={connected ? '● Connected' : 'Waiting for partner...'}
               />
+              <button
+                onClick={() => setIsHelpOpen(true)}
+                className="w-10 h-10 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                aria-label="Open garden call help"
+                title="How to use garden call"
+              >
+                ?
+              </button>
               <button 
                 onClick={handleClose} 
                 style={styles.closeButton}
@@ -266,6 +275,51 @@ function GardenVideoCall({
               <div style={styles.hint}><kbd>Ctrl + C</kbd> Toggle Camera</div>
               <div style={styles.hint}><kbd>ESC</kbd> Close Call</div>
               <div style={styles.hint}><kbd>Ctrl + ?</kbd> Toggle Help</div>
+            </div>
+          </div>
+        )}
+
+        {isHelpOpen && (
+          <div
+            className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (e.target === e.currentTarget) setIsHelpOpen(false);
+            }}
+          >
+            <div
+              className="w-full max-w-2xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
+                <h3 className="font-pixel text-ink text-xs m-0">How to use</h3>
+                <button
+                  onClick={() => setIsHelpOpen(false)}
+                  className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                  aria-label="Close garden call help"
+                >
+                  X
+                </button>
+              </div>
+
+              <div className="px-4 py-4 space-y-3 bg-cloud font-sans text-ink text-sm leading-relaxed">
+                <p>1. Check the status chip: <strong>Waiting for partner...</strong> changes to <strong>● Connected</strong> when your partner joins.</p>
+                <p>2. If your partner video is not ready yet, the card shows <strong>Waiting for partner...</strong>.</p>
+                <p>3. Your own preview appears in <strong>{myName} (you)</strong>. If camera is off, you will see <strong>Start your camera to preview yourself here.</strong></p>
+                <p>4. Use the microphone control to switch between <strong>Mute (Ctrl+M)</strong> and <strong>Unmute (Ctrl+M)</strong>.</p>
+                <p>5. Use the camera control to switch between <strong>Turn Off Camera (Ctrl+C)</strong> and <strong>Turn On Camera (Ctrl+C)</strong>.</p>
+                <p>6. Click the expand button on a video card (<strong>Toggle fullscreen view</strong>) for partner focus mode, then use <strong>Exit fullscreen (ESC)</strong> to return.</p>
+                <p>7. Use <strong>End Call (ESC)</strong> or the top-right close button to leave the call.</p>
+              </div>
+
+              <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">
+                <button
+                  onClick={() => setIsHelpOpen(false)}
+                  className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                >
+                  Got it!
+                </button>
+              </div>
             </div>
           </div>
         )}

@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 const DEFAULT_DURATION = 25 * 60;
 const TIMER_MUSIC_SRC = '/audio/together-us-music.mp3';
@@ -56,6 +57,7 @@ function TimerRing({ remaining, total }) {
 }
 
 export default function FocusMode({ socket, roomId, onClose, isFullscreen = false }) {
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [remaining, setRemaining] = useState(DEFAULT_DURATION);
   const [total, setTotal] = useState(DEFAULT_DURATION);
   const [running, setRunning] = useState(false);
@@ -284,10 +286,19 @@ export default function FocusMode({ socket, roomId, onClose, isFullscreen = fals
           <h3 className="font-pixel text-sm text-ink m-0">
             Focus Together
           </h3>
-          <button
-            onClick={onClose}
-            className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
-          >✕</button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsHelpOpen(true)}
+              className="bg-cloud border-4 border-ink shadow-neo w-8 h-8 font-pixel text-ink text-[10px] cursor-pointer flex items-center justify-center hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+              aria-label="Open focus help"
+              title="How to use focus timer"
+            >?
+            </button>
+            <button
+              onClick={onClose}
+              className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
+            >✕</button>
+          </div>
         </div>
 
         {!soundReady && (
@@ -426,6 +437,47 @@ export default function FocusMode({ socket, roomId, onClose, isFullscreen = fals
 
         <style>{`@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.7; } }`}</style>
       </div>
+
+      {isHelpOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
+            onClick={(e) => e.target === e.currentTarget && setIsHelpOpen(false)}
+          >
+            <div className="w-full max-w-2xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
+                <h3 className="font-pixel text-ink text-xs">How to use</h3>
+                <button
+                  onClick={() => setIsHelpOpen(false)}
+                  className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                  aria-label="Close focus help"
+                >
+                  X
+                </button>
+              </div>
+
+              <div className="px-4 py-4 space-y-3 bg-cloud font-sans text-ink text-sm leading-relaxed">
+                <p>1. If prompted, click <strong>Enable Timer Sound</strong> once to allow browser audio.</p>
+                <p>2. Optional: toggle <strong>Timer Music: On</strong> / <strong>Timer Music: Off</strong>.</p>
+                <p>3. Pick a preset (<strong>15 min</strong>, <strong>25 min</strong>, <strong>45 min</strong>, <strong>60 min</strong>) or enter your own value in the <strong>minutes</strong> field and press <strong>Set Custom</strong>.</p>
+                <p>4. Click <strong>Start Focus</strong> to begin the shared timer.</p>
+                <p>5. During a session, use <strong>Pause</strong>, <strong>Resume</strong>, or <strong>Cancel</strong>.</p>
+                <p>6. At completion, you will see <strong>Session complete! Great work together.</strong></p>
+                <p>7. If audio is blocked, follow the hint: <strong>Sound was blocked by browser. Click Enable Timer Sound once.</strong></p>
+              </div>
+
+              <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">
+                <button
+                  onClick={() => setIsHelpOpen(false)}
+                  className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                >
+                  Got it!
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

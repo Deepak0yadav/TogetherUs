@@ -178,6 +178,7 @@ export default function CrazyGamesPlayer({
   socket,
 }: CrazyGamesPlayerProps) {
   const [chatOpen, setChatOpen] = useState(true);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const src = directUrl ?? `${CRAZYGAMES_EMBED}/${activeGameSlug}`;
 
   return (
@@ -202,6 +203,15 @@ export default function CrazyGamesPlayer({
           </div>
 
           <div className="ml-auto flex gap-2">
+            <button
+              type="button"
+              onClick={() => setIsHelpOpen(true)}
+              className="border-4 border-ink bg-cloud px-3 py-2 text-[9px] font-pixel text-ink uppercase shadow-neo transition-all hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none"
+              aria-label="Open game help"
+              title="How to play"
+            >
+              ?
+            </button>
             {/* Chat toggle */}
             <button
               type="button"
@@ -257,6 +267,53 @@ export default function CrazyGamesPlayer({
             </div>
           )}
         </div>
+
+        {isHelpOpen && (
+          <div
+            className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (e.target === e.currentTarget) setIsHelpOpen(false);
+            }}
+          >
+            <div
+              className="w-full max-w-2xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
+                <h3 className="font-pixel text-ink text-xs m-0">How to play</h3>
+                <button
+                  type="button"
+                  onClick={() => setIsHelpOpen(false)}
+                  className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                  aria-label="Close game help"
+                >
+                  X
+                </button>
+              </div>
+
+              <div className="px-4 py-4 space-y-3 bg-cloud font-sans text-ink text-sm leading-relaxed">
+                <p>1. Use <strong>Back</strong> to return to game selection, or <strong>Close</strong> to exit the game section.</p>
+                <p>2. The selected game runs inside the main embedded frame under the current <strong>{title}</strong> header.</p>
+                <p>3. Use <strong>Chat</strong> to show or hide the <strong>Game Chat</strong> sidebar.</p>
+                <p>4. In <strong>Game Chat</strong>, share join details using <strong>Type or paste room code...</strong> and press <strong>Send</strong>.</p>
+                <p>5. For game links, the chat can detect and highlight <strong>Room code:</strong> with a <strong>Copy</strong> action.</p>
+                <p>6. If no code is detected from a link, follow the in-app tip: <strong>Open in new tab · copy the room code · paste in game&apos;s Join dialog</strong>.</p>
+                <p>7. Turns, scoring, and win conditions are handled by the selected embedded game UI itself.</p>
+              </div>
+
+              <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setIsHelpOpen(false)}
+                  className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                >
+                  Got it!
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
       </div>
     </div>

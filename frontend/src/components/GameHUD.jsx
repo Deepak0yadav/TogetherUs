@@ -364,7 +364,14 @@ export default function GameHUD({
       )}
 
       {!isFullscreen && !hideBottomStrip && (
-        <div className="fixed left-0 right-0 bottom-0 h-[88px] bg-white border-t-4 border-black z-[1000] pointer-events-none" />
+        <div
+          className="fixed left-0 right-0 bottom-0 h-[88px] border-t-4 border-black z-[40] pointer-events-none"
+          style={{
+            background: "rgba(255, 255, 255, 0.58)",
+            backdropFilter: "blur(12px)",
+            WebkitBackdropFilter: "blur(12px)",
+          }}
+        />
       )}
 
       {/* ── Bottom HUD — draggable: Video · Chat · Fullscreen ── */}
