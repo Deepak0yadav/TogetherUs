@@ -1927,6 +1927,19 @@ export default function ChatPanel({
           )}
 
           {messages.map((m) => {
+            const messageTime = new Date(m.ts).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            });
+
+            if (m.kind === "system") {
+              return (
+                <div key={m.id} className="flex justify-center my-2 w-full text-center">
+                  <span className="font-pixel text-[8px] text-ink/50 whitespace-pre-wrap leading-relaxed">{m.text}</span>
+                </div>
+              );
+            }
+
             const isSelf = String(m.userId) === String(selfUserId);
             const receiptStatus = receiptByMessageId[m.id] || "sent";
             const receiptText =
@@ -1937,10 +1950,7 @@ export default function ChatPanel({
                   : "✔";
             const receiptColor =
               receiptStatus === "seen" ? "#1d9bf0" : "rgba(0,0,0,0.45)";
-            const messageTime = new Date(m.ts).toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-            });
+            
             return (
               <div
                 key={m.id}
