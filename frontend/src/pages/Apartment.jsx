@@ -191,7 +191,8 @@ class OverlayErrorBoundary extends React.Component {
             bottom: 100,
             right: 20,
             zIndex: 500,
-          }}>
+          }}
+        >
           <span className="font-pixel text-[10px] text-alert">
             Overlay crashed.
           </span>{" "}
@@ -200,7 +201,8 @@ class OverlayErrorBoundary extends React.Component {
               this.setState({ hasError: false });
               this.props.onClose?.();
             }}
-            className="font-pixel text-[8px] text-action cursor-pointer bg-transparent border-none underline">
+            className="font-pixel text-[8px] text-action cursor-pointer bg-transparent border-none underline"
+          >
             Close
           </button>
         </div>
@@ -1210,7 +1212,8 @@ export default function Apartment() {
             textSizeAdjust: "100%",
             fontVariantLigatures: "none",
             color: "rgba(0, 0, 0, 0.65)",
-          }}>
+          }}
+        >
           Loading space...
         </span>
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -1229,7 +1232,8 @@ export default function Apartment() {
           initial={{ opacity: 0, y: 40 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
-          className="w-full max-w-lg z-10">
+          className="w-full max-w-lg z-10"
+        >
           <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center">
             <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
             <h2 className="font-pixel text-base text-ink mb-4 leading-relaxed my-3">
@@ -1251,7 +1255,8 @@ export default function Apartment() {
                 disabled={creating || joining}
                 id="create-couple-btn"
                 variant="action"
-                className="w-full py-4 text-[10px]">
+                className="w-full py-4 text-[10px]"
+              >
                 {creating ? "✨ CREATING…" : "✨ CREATE NEW SPACE"}
               </PixelButton>
 
@@ -1269,7 +1274,8 @@ export default function Apartment() {
                   onClick={handleJoinSpace}
                   disabled={joining || creating || !joinCodeInput.trim()}
                   variant="primary"
-                  className="w-full sm:w-auto px-6 text-[10px]">
+                  className="w-full sm:w-auto px-6 text-[10px]"
+                >
                   {joining ? "JOINING…" : "JOIN"}
                 </PixelButton>
               </div>
@@ -1307,7 +1313,8 @@ export default function Apartment() {
     <div
       className={`w-screen h-screen relative overflow-hidden ${
         isFullscreenActive ? "bg-ink" : "bg-[#5cb8ff]"
-      }`}>
+      }`}
+    >
       {/* Gather-style HUD (top bar + bottom toolbar) */}
       <GameHUD
         character={character}
@@ -1339,7 +1346,8 @@ export default function Apartment() {
             top: 64,
             right: 20,
             zIndex: 12050,
-          }}>
+          }}
+        >
           ✓ {copiedMessage}
         </div>
       )}
@@ -1355,7 +1363,8 @@ export default function Apartment() {
             right: 20,
             zIndex: 4000,
             maxWidth: 260,
-          }}>
+          }}
+        >
           {roomPresenceNotice.message}
         </div>
       )}
@@ -1371,7 +1380,8 @@ export default function Apartment() {
           bottom: isFullscreenActive ? 0 : 88,
           minHeight: 200,
           zIndex: isFullscreenActive ? 40 : 1,
-        }}>
+        }}
+      >
         {socket && (
           <Game
             roomId={room.id}
@@ -1384,12 +1394,8 @@ export default function Apartment() {
         )}
       </div>
 
-      <OverlayErrorBoundary
-        onClose={closeOverlay}
-        resetKey={overlayResetKey}>
-        <Suspense
-          key={overlayResetKey}
-          fallback={null}>
+      <OverlayErrorBoundary onClose={closeOverlay} resetKey={overlayResetKey}>
+        <Suspense key={overlayResetKey} fallback={null}>
           {activeFeature?.feature === "watch" && !isDismissedActiveZone && (
             <WatchMode
               socket={socket}
@@ -1425,7 +1431,8 @@ export default function Apartment() {
                 }}
                 onClick={(e) =>
                   e.target === e.currentTarget && closeStudyRoom()
-                }>
+                }
+              >
                 <div className="bg-cloud border-4 border-ink shadow-neo-lg p-6 w-[90%] max-w-[440px]">
                   <div className="flex justify-between items-center mb-2">
                     <h3 className="font-pixel text-sm text-ink m-0">
@@ -1433,7 +1440,8 @@ export default function Apartment() {
                     </h3>
                     <button
                       onClick={closeStudyRoom}
-                      className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
+                      className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
+                    >
                       ✕
                     </button>
                   </div>
@@ -1446,7 +1454,8 @@ export default function Apartment() {
                         setStudyTool("focus");
                         socket?.emit("focus:open");
                       }}
-                      className="border-4 border-ink bg-action/10 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-action hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
+                      className="border-4 border-ink bg-action/10 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-action hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
+                    >
                       Pomodoro Timer
                     </button>
                     <button
@@ -1454,12 +1463,14 @@ export default function Apartment() {
                         setStudyTool("whiteboard");
                         socket?.emit("whiteboard:open");
                       }}
-                      className="border-4 border-ink bg-sunny/20 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
+                      className="border-4 border-ink bg-sunny/20 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
+                    >
                       Whiteboard
                     </button>
                     <button
                       onClick={() => setStudyTool("pdf")}
-                      className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sky transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
+                      className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sky transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
+                    >
                       PDF Study Viewer
                     </button>
                   </div>
@@ -1558,7 +1569,9 @@ export default function Apartment() {
           <ChatPanel
             socket={socket}
             roomId={String(room.id)}
-            peerUserId={liveRoomPartner?.userId || hudPartner?.id || null}
+            peerUserId={
+              liveRoomPartner?.userId || hudPartner?.id || partner?.id || null
+            }
             socketConnected={socketConnected}
             roomJoined={roomJoined}
             open={chatOpen}

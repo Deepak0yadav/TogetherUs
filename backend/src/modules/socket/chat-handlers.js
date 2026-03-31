@@ -379,6 +379,20 @@ export async function loadRecentChatHistory(roomId, limit = 50, options = {}) {
       FROM chat_messages
       WHERE room_id = $1
         AND ($3::bigint IS NULL OR created_at >= to_timestamp($3::bigint / 1000.0))
+        AND user_id IN (
+            SELECT user_id FROM couple_members 
+            WHERE couple_id = (SELECT couple_id FROM rooms WHERE id = $1)
+        )
+        AND (
+            is_encrypted = false 
+            OR (
+                encrypted_payload IS NOT NULL 
+                AND (encrypted_payload::json->>'peerUserId') IN (
+                    SELECT user_id::text FROM couple_members 
+                    WHERE couple_id = (SELECT couple_id FROM rooms WHERE id = $1)
+                )
+            )
+        )
       ORDER BY created_at DESC
       LIMIT $2
     `,

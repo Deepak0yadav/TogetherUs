@@ -608,6 +608,24 @@ export default function ChatPanel({
               "[chat] (history) could not restore keypair, decryption may fail",
             );
           }
+
+          // Hydrate peer keys so we can decrypt our OWN historical messages
+          const storedPeers = loadStoredPeerKeys(selfUserId, roomId);
+          for (const [peerId, publicKey] of Object.entries(storedPeers)) {
+            if (!peerId || !publicKey || peerId === String(selfUserId)) continue;
+            try {
+              if (!peerPublicKeysRef.current.has(peerId)) {
+                const imported = await window.crypto.subtle.importKey(
+                  "raw",
+                  base64ToArrayBuffer(publicKey),
+                  { name: "ECDH", namedCurve: "P-256" },
+                  false,
+                  []
+                );
+                peerPublicKeysRef.current.set(String(peerId), imported);
+              }
+            } catch (err) {}
+          }
         }
         const data = await getChatHistory(roomId);
         // Support both array and object response for backward compatibility
@@ -1909,6 +1927,20 @@ export default function ChatPanel({
           )}
 
           {messages.map((m) => {
+            if (m.kind === "system") {
+              return (
+                <div
+                  key={m.id}
+                  className="self-center font-pixel text-[8px] text-ink/70 uppercase text-center leading-relaxed"
+                  style={{
+                    fontFamily: "'Press Start 2P', monospace",
+                    letterSpacing: "0.02em",
+                  }}>
+                  {m.text}
+                </div>
+              );
+            }
+
             const isSelf = String(m.userId) === String(selfUserId);
             const receiptStatus = receiptByMessageId[m.id] || "sent";
             const receiptText =
