@@ -6,19 +6,11 @@ const router = Router();
 
 let resendClient = null;
 
-// Helper to get or create transporter lazily
-function getTransporter() {
-  if (transporter) return transporter;
-
-  if (process.env.NODEMAILER_EMAIL && process.env.NODEMAILER_PASS) {
-    transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user: process.env.NODEMAILER_EMAIL,
-        pass: process.env.NODEMAILER_PASS,
-      },
-    });
-    return transporter;
+function getResend() {
+  if (resendClient) return resendClient;
+  if (process.env.RESEND_API_KEY) {
+    resendClient = new Resend(process.env.RESEND_API_KEY);
+    return resendClient;
   }
   return null;
 }
@@ -70,8 +62,10 @@ router.post('/', requireAuth, async (req, res) => {
       `,
     });
 
-    const info = await transporter.sendMail(mailOptions);
-    void info;
+    if (error) {
+      console.error('[feedback] Resend API Error:', error);
+      return res.status(500).json({ error: 'Failed to send feedback', details: error.message });
+    }
 
     console.log('[feedback] Email sent perfectly via Resend!', data);
     res.status(200).json({ ok: true, message: 'Feedback sent successfully' });
