@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { changePassword, leaveCouple, logoutAllDevices } from "../api/client";
+import {
+  changePassword,
+  leaveCouple,
+  logoutAllDevices,
+  updateProfile,
+} from "../api/client";
 import { useAuthStore } from "../store/authStore";
 import { PixelButton, PixelPanel } from "./PixelUIComponents";
 
@@ -19,6 +24,7 @@ export default function SettingsPanel({
   );
   const [gender, setGender] = useState(character?.gender || "male");
   const [saved, setSaved] = useState(false);
+  const [profileError, setProfileError] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -52,12 +58,13 @@ export default function SettingsPanel({
       setConfirmPassword("");
       setSecurityMessage("");
       setSecurityError("");
+      setProfileError("");
       setChangingPassword(false);
       setLoggingOutAll(false);
     }
   }, [open]);
 
-  function handleSave() {
+  async function handleSave() {
     const trimmedName =
       username.trim() ||
       character?.name ||
@@ -70,7 +77,21 @@ export default function SettingsPanel({
       name: trimmedName,
     };
 
-    updateUser({ name: trimmedName });
+    setProfileError("");
+
+    try {
+      const profile = await updateProfile({ name: trimmedName });
+      const { token: nextToken, ...nextUser } = profile || {};
+      if (nextUser?.id) {
+        setAuth(nextUser, nextToken || token);
+      } else {
+        updateUser({ name: trimmedName });
+      }
+    } catch (error) {
+      setProfileError(error?.message || "Failed to update profile name.");
+      return;
+    }
+
     localStorage.setItem("togetheros-character", JSON.stringify(c));
     onCharacterChange?.(c);
     setUsername(trimmedName);
@@ -245,6 +266,11 @@ export default function SettingsPanel({
               className="w-full text-[10px]">
               {saved ? "Profile Updated!" : "Update Profile"}
             </PixelButton>
+            {profileError ? (
+              <div className="mt-3 border-2 border-alert bg-alert/10 px-3 py-2 font-sans text-xs text-alert">
+                {profileError}
+              </div>
+            ) : null}
           </div>
         </div>
 

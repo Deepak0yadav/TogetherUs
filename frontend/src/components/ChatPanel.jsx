@@ -266,6 +266,15 @@ function formatFileSize(size = 0) {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function toChatFirstName(value, fallback = "User") {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return fallback;
+
+  const withoutEmailDomain = raw.includes("@") ? raw.split("@")[0] : raw;
+  const first = withoutEmailDomain.split(/\s+/).filter(Boolean)[0];
+  return first || fallback;
+}
+
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -1344,7 +1353,7 @@ export default function ChatPanel({
         ...prev,
         [peerId]: {
           userId: peerId,
-          userName: userName || "Partner",
+          userName: toChatFirstName(userName, "Partner"),
           updatedAt: Date.now(),
         },
       }));
@@ -1449,14 +1458,14 @@ export default function ChatPanel({
       currentUsers.forEach((user, userId) => {
         if (userId === String(selfUserId)) return;
         if (!previousUsers.has(userId)) {
-          appendSystemMessage(`${user.name || "User"} has joined`);
+          appendSystemMessage(`${toChatFirstName(user.name, "User")} has joined`);
         }
       });
 
       previousUsers.forEach((user, userId) => {
         if (userId === String(selfUserId)) return;
         if (!currentUsers.has(userId)) {
-          appendSystemMessage(`${user.name || "User"} has left`);
+          appendSystemMessage(`${toChatFirstName(user.name, "User")} has left`);
         }
       });
 
@@ -1803,7 +1812,7 @@ export default function ChatPanel({
     typingPeers.length === 0
       ? ""
       : typingPeers.length === 1
-        ? `${typingPeers[0].userName || "Partner"} is typing${".".repeat(typingDotCount)}`
+        ? `${toChatFirstName(typingPeers[0].userName, "Partner")} is typing${".".repeat(typingDotCount)}`
         : `Someone is typing${".".repeat(typingDotCount)}`;
 
   return (
@@ -1891,7 +1900,7 @@ export default function ChatPanel({
                 }`}>
                 <div className="flex gap-2 items-baseline mb-1">
                   <span className="font-pixel text-[9px] text-ink">
-                    {m.userName}
+                    {toChatFirstName(m.userName, isSelf ? selfUserName : "Partner")}
                   </span>
                 </div>
                 {m.text ? (

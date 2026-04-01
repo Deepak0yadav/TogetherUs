@@ -132,6 +132,17 @@ export async function updateUserPassword(userId, password_hash) {
   return rows[0];
 }
 
+export async function updateUserName(userId, name) {
+  const { rows } = await withUsersSchemaRepair(() => query(
+    `UPDATE users
+     SET name = $2
+     WHERE id = $1
+     RETURNING id, email, name, password_hash, google_id, token_version`,
+    [userId, name]
+  ));
+  return rows[0];
+}
+
 export async function incrementTokenVersion(userId) {
   const { rows } = await withUsersSchemaRepair(() => query(
     `UPDATE users

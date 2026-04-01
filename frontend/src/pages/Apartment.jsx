@@ -13,6 +13,7 @@ import {
   createCouple,
   joinCouple,
   leaveCouple,
+  updateProfile,
 } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 import { io } from "socket.io-client";
@@ -292,6 +293,7 @@ export default function Apartment() {
 
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
+  const setAuth = useAuthStore((s) => s.setAuth);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
@@ -319,6 +321,31 @@ export default function Apartment() {
       activeFeature?.feature === "garden-call" ||
       activeFeature?.feature === "games",
     );
+
+  useEffect(() => {
+    const desiredName =
+      typeof character?.name === "string" ? character.name.trim() : "";
+    const currentName = typeof user?.name === "string" ? user.name.trim() : "";
+
+    if (!token || !desiredName || desiredName === currentName) return;
+
+    let cancelled = false;
+    updateProfile({ name: desiredName })
+      .then((profile) => {
+        if (cancelled) return;
+        const { token: profileToken, ...nextUser } = profile || {};
+        if (nextUser?.id) {
+          setAuth(nextUser, profileToken || token);
+        }
+      })
+      .catch(() => {
+        // Keep local name even if profile sync fails.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [character?.name, user?.name, token, setAuth]);
 
   useEffect(() => {
     if (!user || !room || !character) {
@@ -782,11 +809,20 @@ export default function Apartment() {
       if (msg.userId === user?.id) return;
 
       const notifId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const senderNameRaw = String(msg.userName || "").trim();
+      const senderName = (
+        (senderNameRaw.includes("@")
+          ? senderNameRaw.split("@")[0]
+          : senderNameRaw
+        )
+          .split(/\s+/)
+          .filter(Boolean)[0] || "Partner"
+      );
       setNotifications((prev) => [
         ...prev,
         {
           id: notifId,
-          userName: msg.userName,
+          userName: senderName,
           text: msg.text || "",
           ts: msg.ts,
         },
@@ -1292,9 +1328,18 @@ export default function Apartment() {
   if (!character) {
     return (
       <CharacterSelect
-        onSelect={(c) => {
+        onSelect={async (c) => {
           localStorage.setItem("togetheros-character", JSON.stringify(c));
           setCharacter(c);
+          try {
+            const profile = await updateProfile({ name: c?.name || "" });
+            const { token: profileToken, ...nextUser } = profile || {};
+            if (nextUser?.id) {
+              setAuth(nextUser, profileToken || token);
+            }
+          } catch {
+            // Keep local character selection even if profile sync fails.
+          }
         }}
       />
     );

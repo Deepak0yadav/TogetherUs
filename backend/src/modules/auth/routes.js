@@ -7,10 +7,33 @@ import { requireAuth } from './auth-middleware.js';
 
 const router = Router();
 const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
+const MAX_DISPLAY_NAME_LENGTH = 48;
 
 function normalizeEmail(value) {
   if (typeof value !== 'string') return '';
   return value.trim().toLowerCase();
+}
+
+function getEmailPrefix(email) {
+  const normalizedEmail = normalizeEmail(email);
+  if (!normalizedEmail.includes('@')) return '';
+  return normalizedEmail.split('@')[0] || '';
+}
+
+function normalizeDisplayName(name, email, fallback = 'User') {
+  const trimmedName = typeof name === 'string' ? name.trim() : '';
+  const normalizedEmail = normalizeEmail(email);
+  const fallbackPrefix = getEmailPrefix(normalizedEmail);
+
+  if (!trimmedName) {
+    return (fallbackPrefix || fallback || 'User').slice(0, MAX_DISPLAY_NAME_LENGTH);
+  }
+
+  if (normalizedEmail && trimmedName.toLowerCase() === normalizedEmail) {
+    return (fallbackPrefix || fallback || 'User').slice(0, MAX_DISPLAY_NAME_LENGTH);
+  }
+
+  return trimmedName.slice(0, MAX_DISPLAY_NAME_LENGTH);
 }
 
 function readAuthPayload(body) {
@@ -65,7 +88,11 @@ router.post('/register', async (req, res) => {
     const existing = await authService.findUserByEmail(email);
     if (existing) return res.status(409).json({ error: 'Email already registered' });
     const password_hash = await authService.hashPassword(password);
-    const user = await authService.createUser({ email, name: name || email, password_hash });
+    const user = await authService.createUser({
+      email,
+      name: normalizeDisplayName(name, email, 'Adventurer'),
+      password_hash,
+    });
     res.status(201).json({
       id: user.id,
       email: user.email,
@@ -114,7 +141,7 @@ router.post('/firebase/google', async (req, res) => {
     const decoded = await verifyFirebaseIdToken(idToken);
     const firebaseUid = decoded.uid;
     const email = decoded.email;
-    const name = decoded.name || email;
+    const name = decoded.name || '';
 
     if (!email) {
       return res.status(400).json({ error: 'Google account has no email' });
@@ -130,7 +157,7 @@ router.post('/firebase/google', async (req, res) => {
       } else {
         user = await authService.createUser({
           email,
-          name: name || email,
+          name: normalizeDisplayName(name, email, 'Adventurer'),
           google_id: firebaseUid,
         });
       }
@@ -148,6 +175,36 @@ router.post('/firebase/google', async (req, res) => {
         : String(e?.code || '').startsWith('auth/') ? 401
           : 500;
     res.status(status).json({ error: toSafeAuthErrorMessage(e) });
+  }
+});
+
+router.patch('/profile', requireAuth, async (req, res) => {
+  try {
+    const nextNameInput = typeof req.body?.name === 'string' ? req.body.name : '';
+    const nextName = normalizeDisplayName(
+      nextNameInput,
+      req.user?.email,
+      req.user?.name || getEmailPrefix(req.user?.email) || 'Adventurer'
+    );
+
+    if (!nextName) {
+      return res.status(400).json({ error: 'Name is required' });
+    }
+
+    const updatedUser = await authService.updateUserName(req.user.id, nextName);
+    if (!updatedUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json({
+      id: updatedUser.id,
+      email: updatedUser.email,
+      name: updatedUser.name,
+      hasPassword: Boolean(updatedUser.password_hash),
+      token: createToken(updatedUser),
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message || 'Failed to update profile' });
   }
 });
 
