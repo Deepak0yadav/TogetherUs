@@ -31,6 +31,7 @@ const SNAPSHOT_SYNC_COOLDOWN_MS = 1200;
 const MOBILE_JOYSTICK_RADIUS = 52;
 const MOBILE_JOYSTICK_KNOB_RADIUS = 22;
 const MOBILE_JOYSTICK_DEAD_ZONE = 14;
+const MOBILE_JOYSTICK_FADE_MS = 120;
 
 class RoomScene extends Phaser.Scene {
   constructor() {
@@ -175,7 +176,24 @@ class RoomScene extends Phaser.Scene {
   create() {
     try {
       const data = this.sceneData || {};
-      this.isMobileDevice = Boolean(this.sys?.game?.device?.os?.android || this.sys?.game?.device?.os?.iOS);
+      const device = this.sys?.game?.device;
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+      const coarsePointer =
+        typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+          ? window.matchMedia('(pointer: coarse)').matches
+          : false;
+      const hasTouchPoints = typeof navigator !== 'undefined' && Number(navigator.maxTouchPoints || 0) > 0;
+      const hasTouchEvent = typeof window !== 'undefined' && 'ontouchstart' in window;
+      const phaserTouchEnabled = Boolean(this.input?.manager?.touch?.enabled);
+      this.isMobileDevice = Boolean(
+        mobileUa ||
+        Boolean(device?.os?.android || device?.os?.iOS) ||
+        coarsePointer ||
+        hasTouchPoints ||
+        hasTouchEvent ||
+        phaserTouchEnabled
+      );
       // Fallback: if scene auto-started with empty init data, read character from Phaser registry
       if (!data.character) {
         data.character = this.game?.registry?.get('character') || { gender: 'male', palette: 'amber' };
@@ -434,29 +452,40 @@ class RoomScene extends Phaser.Scene {
       return;
     }
 
-    const base = this.add.circle(0, 0, MOBILE_JOYSTICK_RADIUS, 0x0f172a, 0.35);
-    base.setStrokeStyle(3, 0xffffff, 0.65);
-    const knob = this.add.circle(0, 0, MOBILE_JOYSTICK_KNOB_RADIUS, 0xffffff, 0.8);
+    const base = this.add.circle(0, 0, MOBILE_JOYSTICK_RADIUS, 0x0f172a, 0.22);
+    base.setStrokeStyle(2, 0xffffff, 0.45);
+    const knob = this.add.circle(0, 0, MOBILE_JOYSTICK_KNOB_RADIUS, 0xffffff, 0.55);
     knob.setStrokeStyle(2, 0x111827, 0.55);
 
     const container = this.add.container(0, 0, [base, knob]);
     container.setScrollFactor(0);
     container.setDepth(1600);
+    container.setAlpha(0);
+    container.setVisible(false);
 
     this.virtualJoystick = {
       base,
       knob,
       container,
+      fadeTween: null,
       pointerId: null,
       state: { left: false, right: false, up: false, down: false },
     };
 
-    this.positionMobileVirtualJoystick();
-
     this.handlePointerDown = (pointer) => {
       if (!this.virtualJoystick || this.virtualJoystick.pointerId !== null) return;
-      // Reserve left side for movement so right side can stay free for UI actions.
-      if (pointer.x > this.scale.width * 0.6) return;
+      if (this.virtualJoystick.fadeTween) {
+        this.virtualJoystick.fadeTween.stop();
+        this.virtualJoystick.fadeTween = null;
+      }
+      this.virtualJoystick.container.setPosition(pointer.x, pointer.y);
+      this.virtualJoystick.container.setVisible(true);
+      this.virtualJoystick.container.setAlpha(0);
+      this.virtualJoystick.fadeTween = this.tweens.add({
+        targets: this.virtualJoystick.container,
+        alpha: 1,
+        duration: MOBILE_JOYSTICK_FADE_MS,
+      });
       this.virtualJoystick.pointerId = pointer.id;
       this.updateMobileVirtualJoystick(pointer);
     };
@@ -471,27 +500,14 @@ class RoomScene extends Phaser.Scene {
       this.resetMobileVirtualJoystick();
     };
 
-    this.handleGameResize = () => {
-      this.positionMobileVirtualJoystick();
-      this.resetMobileVirtualJoystick();
-    };
-
     this.input.on('pointerdown', this.handlePointerDown);
     this.input.on('pointermove', this.handlePointerMove);
     this.input.on('pointerup', this.handlePointerUp);
     this.input.on('pointerupoutside', this.handlePointerUp);
-    this.scale.on('resize', this.handleGameResize);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.destroyMobileVirtualJoystick();
     });
-  }
-
-  positionMobileVirtualJoystick() {
-    if (!this.virtualJoystick?.container) return;
-    const x = MOBILE_JOYSTICK_RADIUS + 18;
-    const y = this.scale.height - (MOBILE_JOYSTICK_RADIUS + 108);
-    this.virtualJoystick.container.setPosition(x, y);
   }
 
   updateMobileVirtualJoystick(pointer) {
@@ -525,6 +541,19 @@ class RoomScene extends Phaser.Scene {
     const state = { left: false, right: false, up: false, down: false };
     this.virtualJoystick.state = state;
     this.movementController.setVirtualInputState(state);
+    if (this.virtualJoystick.fadeTween) {
+      this.virtualJoystick.fadeTween.stop();
+      this.virtualJoystick.fadeTween = null;
+    }
+    this.virtualJoystick.fadeTween = this.tweens.add({
+      targets: this.virtualJoystick.container,
+      alpha: 0,
+      duration: MOBILE_JOYSTICK_FADE_MS,
+      onComplete: () => {
+        if (!this.virtualJoystick?.container) return;
+        this.virtualJoystick.container.setVisible(false);
+      },
+    });
   }
 
   destroyMobileVirtualJoystick() {
@@ -541,9 +570,10 @@ class RoomScene extends Phaser.Scene {
       this.input.off('pointerupoutside', this.handlePointerUp);
       this.handlePointerUp = null;
     }
-    if (this.scale && this.handleGameResize) {
-      this.scale.off('resize', this.handleGameResize);
-      this.handleGameResize = null;
+    this.handleGameResize = null;
+    if (this.virtualJoystick?.fadeTween) {
+      this.virtualJoystick.fadeTween.stop();
+      this.virtualJoystick.fadeTween = null;
     }
     if (this.virtualJoystick?.container) {
       this.virtualJoystick.container.destroy(true);
@@ -693,7 +723,7 @@ class RoomScene extends Phaser.Scene {
       for (let x = 0; x < this.mapWidth; x++) {
         const tileIndex = layerData.rows[y]?.[x] ?? 0;
         if (!tileIndex) continue;
-          if (!this.resolveTilesetByGid(tileIndex)) continue;
+        if (!this.resolveTilesetByGid(tileIndex)) continue;
         if (!isFloorOrLabel(tileIndex)) {
           const key = `${x},${y}`;
           solidSet.add(key);
