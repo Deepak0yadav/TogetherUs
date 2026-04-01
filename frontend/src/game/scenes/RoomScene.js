@@ -17,12 +17,10 @@ import {
 import { getTogetherMapData, TOGETHER_LAYOUT } from '../tiledMapData.js';
 
 const CAMERA_ZOOM_DEFAULT = 1.5;
-const CAMERA_ZOOM_MOBILE_DEFAULT = 2.25;
-const CAMERA_ZOOM_MIN = 1;
-const CAMERA_ZOOM_MAX = 3;
-const CAMERA_ZOOM_STEP = 0.25;
-const CAMERA_FOLLOW_LERP = 1;
-const TILE_LAYER_SEAM_OVERDRAW = 0.001;
+const CAMERA_ZOOM_MIN = 0.8;
+const CAMERA_ZOOM_MAX = 2.5;
+const CAMERA_ZOOM_STEP = 0.12;
+const CAMERA_FOLLOW_LERP = 0.12;
 const CAMERA_DRAG_START_THRESHOLD = 6;
 const PLAYER_MOVE_SPEED = 160;
 const REMOTE_WALK_FRAME_PERIOD_MS = 200;
@@ -197,12 +195,6 @@ class RoomScene extends Phaser.Scene {
       this.stateMachine = new PlayerStateMachine();
       this.layerData = new Map(this.mapData.layers.map((layer) => [layer.name, layer]));
       this.validTilesets = (this.mapData.tilesets || []).filter((tileset) => tileset.imageUrl);
-      this.validTilesets.forEach((tileset) => {
-        const texture = this.textures.get(tileset.key);
-        if (texture?.setFilter) {
-          texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
-        }
-      });
       this.interactiveObjects = this.buildInteractionObjects();
       this.featureZones = this.mapData.featureZones || [];
       this.renderTilemap();
@@ -263,14 +255,12 @@ class RoomScene extends Phaser.Scene {
       const worldHeight = this.mapHeight * this.tileSize;
       this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
 
-      this.cameras.main.roundPixels = true;
-      // Keep zoom on quarter steps so each 32px tile lands on whole-number screen pixels.
-      const defaultZoom = this.getSafeZoom(
-        this.isMobileDevice ? CAMERA_ZOOM_MOBILE_DEFAULT : CAMERA_ZOOM_DEFAULT
-      );
+      // Increased zoom for mobile to make the map larger
+      const defaultZoom = this.isMobileDevice ? 2.3 : CAMERA_ZOOM_DEFAULT;
       this.cameras.main.setZoom(defaultZoom);
+
       this.startCameraFollow();
-      this.applyCameraPixelSnap();
+      this.cameras.main.roundPixels = true;
       this.setupCameraZoom();
       this.setupCameraDrag();
       this.setupMobileVirtualJoystick();
@@ -416,12 +406,13 @@ class RoomScene extends Phaser.Scene {
   adjustCameraZoomFromWheel(deltaY) {
     const camera = this.cameras.main;
     if (!camera || !Number.isFinite(deltaY)) return;
-    const nextZoom = this.getSafeZoom(
-      camera.zoom + (deltaY > 0 ? -CAMERA_ZOOM_STEP : CAMERA_ZOOM_STEP)
+    const nextZoom = Phaser.Math.Clamp(
+      camera.zoom + (deltaY > 0 ? -CAMERA_ZOOM_STEP : CAMERA_ZOOM_STEP),
+      CAMERA_ZOOM_MIN,
+      CAMERA_ZOOM_MAX
     );
     if (nextZoom !== camera.zoom) {
       camera.setZoom(nextZoom);
-      this.applyCameraPixelSnap();
     }
   }
 
@@ -593,40 +584,6 @@ class RoomScene extends Phaser.Scene {
     }
   }
 
-  getSafeZoom(value) {
-    const snapped = Math.round(value / CAMERA_ZOOM_STEP) * CAMERA_ZOOM_STEP;
-    return Phaser.Math.Clamp(Number(snapped.toFixed(2)), CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX);
-  }
-
-  snapCameraScrollValue(value, zoom = this.cameras.main?.zoom || 1) {
-    const step = zoom > 0 ? 1 / zoom : 1;
-    return Math.round(value / step) * step;
-  }
-
-  getClampedCameraScroll(scrollX, scrollY, camera = this.cameras.main) {
-    if (!camera?.bounds) {
-      return { x: scrollX, y: scrollY };
-    }
-
-    const maxScrollX = Math.max(camera.bounds.x, camera.bounds.width - camera.displayWidth);
-    const maxScrollY = Math.max(camera.bounds.y, camera.bounds.height - camera.displayHeight);
-    return {
-      x: Phaser.Math.Clamp(scrollX, camera.bounds.x, maxScrollX),
-      y: Phaser.Math.Clamp(scrollY, camera.bounds.y, maxScrollY),
-    };
-  }
-
-  applyCameraPixelSnap() {
-    const camera = this.cameras.main;
-    if (!camera) return;
-
-    const snappedX = this.snapCameraScrollValue(camera.scrollX, camera.zoom);
-    const snappedY = this.snapCameraScrollValue(camera.scrollY, camera.zoom);
-    const clamped = this.getClampedCameraScroll(snappedX, snappedY, camera);
-    camera.scrollX = clamped.x;
-    camera.scrollY = clamped.y;
-  }
-
   startCameraFollow() {
     if (!this.myAvatar) return;
     this.cameras.main.startFollow(this.myAvatar, true, CAMERA_FOLLOW_LERP, CAMERA_FOLLOW_LERP);
@@ -635,11 +592,10 @@ class RoomScene extends Phaser.Scene {
 
   clampCameraScroll(scrollX, scrollY) {
     const camera = this.cameras.main;
-    const snappedX = this.snapCameraScrollValue(scrollX, camera.zoom);
-    const snappedY = this.snapCameraScrollValue(scrollY, camera.zoom);
-    const clamped = this.getClampedCameraScroll(snappedX, snappedY, camera);
-    camera.scrollX = clamped.x;
-    camera.scrollY = clamped.y;
+    const maxScrollX = Math.max(camera.bounds.x, camera.bounds.width - camera.displayWidth);
+    const maxScrollY = Math.max(camera.bounds.y, camera.bounds.height - camera.displayHeight);
+    camera.scrollX = Phaser.Math.Clamp(scrollX, camera.bounds.x, maxScrollX);
+    camera.scrollY = Phaser.Math.Clamp(scrollY, camera.bounds.y, maxScrollY);
   }
 
   updateCameraDrag() {
@@ -708,34 +664,21 @@ class RoomScene extends Phaser.Scene {
       const layerData = this.layerData.get(layerName);
       if (!layerData) return;
       const layer = map.createBlankLayer(layerName, tilesets, 0, 0, this.mapWidth, this.mapHeight);
-      for (let y = 0; y < layerData.height; y++) {
-        for (let x = 0; x < layerData.width; x++) {
-          const tileIndex = layerData.rows[y]?.[x] ?? 0;
-          if (!tileIndex) continue;
-          if (!this.resolveTilesetByGid(tileIndex)) continue;
-          layer.putTileAt(tileIndex, x, y);
+      // The objects layer is rendered with per-tile sprites for Y-sorting.
+      // Skip writing all object tiles into the hidden tilemap layer to reduce startup work.
+      if (layerName !== 'objects') {
+        for (let y = 0; y < layerData.height; y++) {
+          for (let x = 0; x < layerData.width; x++) {
+            const tileIndex = layerData.rows[y]?.[x] ?? 0;
+            if (!tileIndex) continue;
+            if (!this.resolveTilesetByGid(tileIndex)) continue;
+            layer.putTileAt(tileIndex, x, y);
+          }
         }
       }
-      this.applyTileLayerSeamFix(layer);
       layer.setDepth(index === layerOrder.length - 1 ? this.mapHeight * this.tileSize + 100 : index * 10);
       this.layers[layerName] = layer;
     });
-
-    const objectFlatLayer = map.createBlankLayer('objects-flat', tilesets, 0, 0, this.mapWidth, this.mapHeight);
-    const objectLayerData = this.layerData.get('objects');
-    if (objectLayerData) {
-      for (let y = 0; y < objectLayerData.height; y++) {
-        for (let x = 0; x < objectLayerData.width; x++) {
-          const tileIndex = objectLayerData.rows[y]?.[x] ?? 0;
-          if (!tileIndex || !this.isFloorOrLabelTile(tileIndex)) continue;
-          if (!this.resolveTilesetByGid(tileIndex)) continue;
-          objectFlatLayer.putTileAt(tileIndex, x, y);
-        }
-      }
-    }
-    this.applyTileLayerSeamFix(objectFlatLayer);
-    objectFlatLayer.setDepth(1);
-    this.layers['objects-flat'] = objectFlatLayer;
 
     // Hide the objects tilemap layer — visual rendering is handled by
     // depth-sorted individual sprites created below. The hidden layer stays
@@ -760,6 +703,11 @@ class RoomScene extends Phaser.Scene {
     const layerData = this.layerData.get('objects');
     if (!layerData) return;
 
+    const isFloorOrLabel = (id) =>
+      (id >= 1 && id <= 1024) ||
+      (id >= 9401 && id <= 11448) ||
+      (id >= 18505);
+
     // Pass 1 — collect all solid object tiles and record their tile IDs.
     const solidSet = new Set();
     const solidTileIds = new Map(); // `x,y` -> tileIndex
@@ -768,7 +716,7 @@ class RoomScene extends Phaser.Scene {
         const tileIndex = layerData.rows[y]?.[x] ?? 0;
         if (!tileIndex) continue;
         if (!this.resolveTilesetByGid(tileIndex)) continue;
-        if (!this.isFloorOrLabelTile(tileIndex)) {
+        if (!isFloorOrLabel(tileIndex)) {
           const key = `${x},${y}`;
           solidSet.add(key);
           solidTileIds.set(key, tileIndex);
@@ -821,7 +769,6 @@ class RoomScene extends Phaser.Scene {
       for (let x = 0; x < this.mapWidth; x++) {
         const tileIndex = layerData.rows[y]?.[x] ?? 0;
         if (!tileIndex) continue;
-        if (this.isFloorOrLabelTile(tileIndex)) continue;
         const ts = this.resolveTilesetByGid(tileIndex);
         if (!ts) continue;
 
@@ -848,20 +795,6 @@ class RoomScene extends Phaser.Scene {
 
   rebuildWallCollision() {
     this.blocked = this.buildBlockedMap();
-  }
-
-  applyTileLayerSeamFix(layer) {
-    if (!layer || TILE_LAYER_SEAM_OVERDRAW <= 0) return;
-    const scale = 1 + TILE_LAYER_SEAM_OVERDRAW;
-    layer.setScale(scale);
-  }
-
-  isFloorOrLabelTile(id) {
-    return (
-      (id >= 1 && id <= 1024) ||
-      (id >= 9401 && id <= 11448) ||
-      (id >= 18505)
-    );
   }
 
   resolveTilesetByGid(gid) {
@@ -915,6 +848,11 @@ class RoomScene extends Phaser.Scene {
     // on every row so the character cannot walk into them from any direction.
     //
     // NOT solid: ground.tsx (1-1024), floors.tsx (9401-11448), labels (18505+)
+    const isFloorOrLabel = (id) =>
+      (id >= 1 && id <= 1024) ||
+      (id >= 9401 && id <= 11448) ||
+      (id >= 18505);
+
     // Movie-room tilesets that must be fully solid on every row.
     // movie=12243-12260  sofa=12261-12270
     // movie_room_decor1=18416-18422  movie_room_decor2=18423-18428
@@ -930,7 +868,7 @@ class RoomScene extends Phaser.Scene {
       for (let y = 0; y < this.mapHeight; y++) {
         for (let x = 0; x < this.mapWidth; x++) {
           const tileIndex = objectsLayerData.rows[y]?.[x] ?? 0;
-          if (tileIndex > 0 && !this.isFloorOrLabelTile(tileIndex) && this.resolveTilesetByGid(tileIndex)) {
+          if (tileIndex > 0 && !isFloorOrLabel(tileIndex) && this.resolveTilesetByGid(tileIndex)) {
             const key = `${x},${y}`;
             solidSet.add(key);
             solidTileIds.set(key, tileIndex);
@@ -1329,16 +1267,15 @@ class RoomScene extends Phaser.Scene {
     const gx = Math.floor(this.myAvatar.x / this.tileSize);
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateZoneState(gx, gy);
-    const nearbyFeatureZone = this.interactionManager.getFeatureZoneAt(gx, gy);
     const result = this.interactionManager.update(gx, gy);
 
-    if (nearbyFeatureZone) {
+    if (result?.featureZone) {
       this.reportInteractableZone({
         type: 'feature',
-        id: nearbyFeatureZone.id || null,
-        zone: nearbyFeatureZone.zone || null,
-        backendZone: nearbyFeatureZone.backendZone || null,
-        hintText: nearbyFeatureZone.hintText || null,
+        id: result.featureZone.id || null,
+        zone: result.featureZone.zone || null,
+        backendZone: result.featureZone.backendZone || null,
+        hintText: result.featureZone.hintText || null,
       });
     } else if (result?.inZone && result?.object) {
       this.reportInteractableZone({
@@ -1368,7 +1305,6 @@ class RoomScene extends Phaser.Scene {
     if (!this.isCameraDragging && this.isCameraPinned && this.movementController.getIsWalking()) {
       this.startCameraFollow();
     }
-    this.applyCameraPixelSnap();
     this.applyAvatarDepth(this.myAvatar);
     this.updateLocalVisualOverlapNudge();
     this.emitMovementState(time);
