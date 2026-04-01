@@ -17,9 +17,10 @@ import {
 import { getTogetherMapData, TOGETHER_LAYOUT } from '../tiledMapData.js';
 
 const CAMERA_ZOOM_DEFAULT = 1.5;
-const CAMERA_ZOOM_MIN = 0.8;
-const CAMERA_ZOOM_MAX = 2.5;
-const CAMERA_ZOOM_STEP = 0.12;
+const CAMERA_ZOOM_MOBILE_DEFAULT = 2.25;
+const CAMERA_ZOOM_MIN = 1;
+const CAMERA_ZOOM_MAX = 3;
+const CAMERA_ZOOM_STEP = 0.25;
 const CAMERA_FOLLOW_LERP = 0.12;
 const CAMERA_DRAG_START_THRESHOLD = 6;
 const PLAYER_MOVE_SPEED = 160;
@@ -198,6 +199,12 @@ class RoomScene extends Phaser.Scene {
       this.stateMachine = new PlayerStateMachine();
       this.layerData = new Map(this.mapData.layers.map((layer) => [layer.name, layer]));
       this.validTilesets = (this.mapData.tilesets || []).filter((tileset) => tileset.imageUrl);
+      this.validTilesets.forEach((tileset) => {
+        const texture = this.textures.get(tileset.key);
+        if (texture?.setFilter) {
+          texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+        }
+      });
       this.interactiveObjects = this.buildInteractionObjects();
       this.featureZones = this.mapData.featureZones || [];
       this.renderTilemap();
@@ -258,12 +265,14 @@ class RoomScene extends Phaser.Scene {
       const worldHeight = this.mapHeight * this.tileSize;
       this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
 
-      // Increased zoom for mobile (to 1.9)
-      const defaultZoom = this.isMobileDevice ? 1.9 : CAMERA_ZOOM_DEFAULT;
-      this.cameras.main.setZoom(defaultZoom);
-
-      this.startCameraFollow();
       this.cameras.main.roundPixels = true;
+      // Keep zoom on quarter steps so each 32px tile lands on whole-number screen pixels.
+      const defaultZoom = this.getSafeZoom(
+        this.isMobileDevice ? CAMERA_ZOOM_MOBILE_DEFAULT : CAMERA_ZOOM_DEFAULT
+      );
+      this.cameras.main.setZoom(defaultZoom);
+      this.startCameraFollow();
+      this.applyCameraPixelSnap();
       this.setupCameraZoom();
       this.setupCameraDrag();
       this.setupMobileVirtualJoystick();
@@ -417,13 +426,12 @@ class RoomScene extends Phaser.Scene {
   adjustCameraZoomFromWheel(deltaY) {
     const camera = this.cameras.main;
     if (!camera || !Number.isFinite(deltaY)) return;
-    const nextZoom = Phaser.Math.Clamp(
-      camera.zoom + (deltaY > 0 ? -CAMERA_ZOOM_STEP : CAMERA_ZOOM_STEP),
-      CAMERA_ZOOM_MIN,
-      CAMERA_ZOOM_MAX
+    const nextZoom = this.getSafeZoom(
+      camera.zoom + (deltaY > 0 ? -CAMERA_ZOOM_STEP : CAMERA_ZOOM_STEP)
     );
     if (nextZoom !== camera.zoom) {
       camera.setZoom(nextZoom);
+      this.applyCameraPixelSnap();
     }
   }
 
@@ -595,6 +603,40 @@ class RoomScene extends Phaser.Scene {
     }
   }
 
+  getSafeZoom(value) {
+    const snapped = Math.round(value / CAMERA_ZOOM_STEP) * CAMERA_ZOOM_STEP;
+    return Phaser.Math.Clamp(Number(snapped.toFixed(2)), CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX);
+  }
+
+  snapCameraScrollValue(value, zoom = this.cameras.main?.zoom || 1) {
+    const step = zoom > 0 ? 1 / zoom : 1;
+    return Math.round(value / step) * step;
+  }
+
+  getClampedCameraScroll(scrollX, scrollY, camera = this.cameras.main) {
+    if (!camera?.bounds) {
+      return { x: scrollX, y: scrollY };
+    }
+
+    const maxScrollX = Math.max(camera.bounds.x, camera.bounds.width - camera.displayWidth);
+    const maxScrollY = Math.max(camera.bounds.y, camera.bounds.height - camera.displayHeight);
+    return {
+      x: Phaser.Math.Clamp(scrollX, camera.bounds.x, maxScrollX),
+      y: Phaser.Math.Clamp(scrollY, camera.bounds.y, maxScrollY),
+    };
+  }
+
+  applyCameraPixelSnap() {
+    const camera = this.cameras.main;
+    if (!camera) return;
+
+    const snappedX = this.snapCameraScrollValue(camera.scrollX, camera.zoom);
+    const snappedY = this.snapCameraScrollValue(camera.scrollY, camera.zoom);
+    const clamped = this.getClampedCameraScroll(snappedX, snappedY, camera);
+    camera.scrollX = clamped.x;
+    camera.scrollY = clamped.y;
+  }
+
   startCameraFollow() {
     if (!this.myAvatar) return;
     this.cameras.main.startFollow(this.myAvatar, true, CAMERA_FOLLOW_LERP, CAMERA_FOLLOW_LERP);
@@ -603,10 +645,11 @@ class RoomScene extends Phaser.Scene {
 
   clampCameraScroll(scrollX, scrollY) {
     const camera = this.cameras.main;
-    const maxScrollX = Math.max(camera.bounds.x, camera.bounds.width - camera.displayWidth);
-    const maxScrollY = Math.max(camera.bounds.y, camera.bounds.height - camera.displayHeight);
-    camera.scrollX = Phaser.Math.Clamp(scrollX, camera.bounds.x, maxScrollX);
-    camera.scrollY = Phaser.Math.Clamp(scrollY, camera.bounds.y, maxScrollY);
+    const snappedX = this.snapCameraScrollValue(scrollX, camera.zoom);
+    const snappedY = this.snapCameraScrollValue(scrollY, camera.zoom);
+    const clamped = this.getClampedCameraScroll(snappedX, snappedY, camera);
+    camera.scrollX = clamped.x;
+    camera.scrollY = clamped.y;
   }
 
   updateCameraDrag() {
@@ -1316,6 +1359,7 @@ class RoomScene extends Phaser.Scene {
     if (!this.isCameraDragging && this.isCameraPinned && this.movementController.getIsWalking()) {
       this.startCameraFollow();
     }
+    this.applyCameraPixelSnap();
     this.applyAvatarDepth(this.myAvatar);
     this.updateLocalVisualOverlapNudge();
     this.emitMovementState(time);
