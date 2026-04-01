@@ -1829,7 +1829,7 @@ export default function ChatPanel({
           right: 0,
           bottom: DRAWER_BOTTOM,
           width: isMobileViewport
-            ? "50vw"
+            ? "60vw"
             : "min(380px, calc(100vw - 24px))",
           zIndex,
           transform: open ? "translateX(0)" : "translateX(100%)",
@@ -2324,7 +2324,14 @@ export default function ChatPanel({
                         : "bg-action text-cloud cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none"
                   }`}>
                   {sendingFile ? (
-                    "Sending..."
+                    isMobileViewport ? (
+                      <span
+                        aria-label="Sending"
+                        className="inline-block w-3 h-3 border-2 border-ink border-t-transparent rounded-full animate-spin"
+                      />
+                    ) : (
+                      "Sending..."
+                    )
                   ) : isMobileViewport ? (
                     <Send size={12} />
                   ) : (
