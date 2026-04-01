@@ -24,6 +24,7 @@ const tutorialSlides = [
       "Head to the garden sitting area and press X to start your cozy garden call together.",
     hintText: "Press X to Start Garden Video Call",
     imageSrc: "/tutorial/garden-video-call.png",
+    mobileImageSrc: "/tutorial/mobile-garden-video-call.png",
     fallbackLabel: "Garden call",
     accentClass: "bg-grass/20",
   },
@@ -35,6 +36,7 @@ const tutorialSlides = [
       "Walk into the music room and press X to start listening together in sync.",
     hintText: "Press X to Listen Together",
     imageSrc: "/tutorial/listen-together.png",
+    mobileImageSrc: "/tutorial/mobile-listen-together.png",
     fallbackLabel: "Music room",
     accentClass: "bg-action/15",
   },
@@ -46,6 +48,7 @@ const tutorialSlides = [
       "Visit the games room and press X to jump into a shared play session.",
     hintText: "Press X to Play Together",
     imageSrc: "/tutorial/play-together.png",
+    mobileImageSrc: "/tutorial/mobile-play-together.png",
     fallbackLabel: "Games room",
     accentClass: "bg-sunny/25",
   },
@@ -57,6 +60,7 @@ const tutorialSlides = [
       "Go to the movie room and press X to open your shared watch-together setup.",
     hintText: "Press X to Watch Together",
     imageSrc: "/tutorial/watch-together.png",
+    mobileImageSrc: "/tutorial/mobile-watch-together.png",
     fallbackLabel: "Movie room",
     accentClass: "bg-[#c7befb]",
   },
@@ -68,6 +72,7 @@ const tutorialSlides = [
       "Open the study room with X to access whiteboard, PDF, and focus tools.",
     hintText: "Press X to Open Study Tools",
     imageSrc: "/tutorial/study-tools.png",
+    mobileImageSrc: "/tutorial/mobile-study-together.png",
     fallbackLabel: "Study room",
     accentClass: "bg-[#b7efe6]",
   },
@@ -185,8 +190,109 @@ function KeyCap({ children, className = "" }) {
   );
 }
 
+function MobileJoystickDemo() {
+  return (
+    <div className="w-full h-full flex items-center justify-center border-4 border-ink bg-[#c9f0ff] p-2">
+      <div className="w-full max-w-[230px] border-4 border-ink bg-cloud p-1.5 shadow-neo-sm">
+        <div className="w-full border-4 border-ink bg-[#86df71] p-2">
+          <div className="h-[112px]">
+            <MobileGestureCard variant="drag" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MobileGestureCard({ variant }) {
+  return (
+    <div className="w-full h-full border-4 border-ink bg-cloud p-2 flex flex-col gap-2">
+      <div className="relative flex-1 min-h-0 border-4 border-ink bg-[#82dc6a] overflow-hidden">
+        {variant === "drag" ? <JoystickDragAnimation /> : null}
+      </div>
+      <div className="text-center font-pixel text-[8px] uppercase text-ink leading-relaxed">
+        Hold and drag on map
+      </div>
+    </div>
+  );
+}
+
+function JoystickDragAnimation() {
+  return (
+    <div className="absolute inset-0">
+      <div className="absolute left-[18%] top-[48%] w-12 h-12 rounded-full border-4 border-white/35 bg-white/10" />
+      <div className="absolute left-[24%] top-[38%] w-9 h-9 rounded-full border-4 border-[#2d4d7a] bg-[#79b9ff] animate-[mobileJoystickPulse_1.6s_ease-in-out_infinite]" />
+      <div className="absolute left-[20%] top-[43%] w-10 h-10 rounded-full border-4 border-[#a87c58] bg-[#f1ddc1] animate-[mobileHandDrag_1.6s_ease-in-out_infinite]" />
+    </div>
+  );
+}
+
+function MobileTutorialPreview({ slide }) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [slide.id]);
+
+  if (slide.category === "movement") {
+    return (
+      <div className="w-full h-full border-4 border-ink bg-[#0c0d14] p-2">
+        <div className="w-full h-full border-x-4 border-cloud bg-ink p-1.5">
+          <div className="w-full h-full border-4 border-ink bg-cloud p-1.5">
+            <MobileJoystickDemo />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if ((slide.mobileImageSrc || slide.imageSrc) && !imageFailed) {
+    return (
+      <div className="w-full h-full border-4 border-ink bg-[#0c0d14] p-2">
+        <div className="w-full h-full border-x-4 border-cloud bg-ink p-1.5">
+          <div className="w-full h-full border-4 border-ink overflow-hidden bg-black">
+            <img
+              src={slide.mobileImageSrc || slide.imageSrc}
+              alt={slide.title}
+              className="block w-full h-full object-contain object-center pixelated"
+              onError={() => setImageFailed(true)}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full h-full border-4 border-ink bg-[#0c0d14] p-2">
+      <div className="w-full h-full border-x-4 border-cloud bg-ink p-1.5">
+        <div className="w-full h-full border-4 border-ink bg-cloud p-5 flex items-center justify-center">
+          <div className="font-pixel text-[10px] text-ink uppercase text-center leading-relaxed">
+            {slide.fallbackLabel}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function TutorialOverlay({ open, onComplete, onSkip }) {
   const [stepIndex, setStepIndex] = useState(0);
+  const [isMobileDevice, setIsMobileDevice] = useState(false);
+
+  useEffect(() => {
+    const detectMobile = () => {
+      const compactViewport = window.innerWidth < 768;
+      const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
+      setIsMobileDevice(Boolean(compactViewport || coarsePointer));
+    };
+
+    detectMobile();
+    window.addEventListener("resize", detectMobile);
+    return () => window.removeEventListener("resize", detectMobile);
+  }, []);
+
+  const currentSlides = useMemo(() => tutorialSlides, []);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -211,26 +317,173 @@ export default function TutorialOverlay({ open, onComplete, onSkip }) {
       }
       if (event.key === "Enter") {
         event.preventDefault();
-        if (stepIndex === tutorialSlides.length - 1) {
+        if (stepIndex === currentSlides.length - 1) {
           onComplete?.();
           return;
         }
-        setStepIndex((current) => Math.min(current + 1, tutorialSlides.length - 1));
+        setStepIndex((current) => Math.min(current + 1, currentSlides.length - 1));
       }
     };
 
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
-  }, [onComplete, onSkip, open, stepIndex]);
+  }, [currentSlides.length, onComplete, onSkip, open, stepIndex]);
 
-  const slide = tutorialSlides[stepIndex];
-  const isLastStep = stepIndex === tutorialSlides.length - 1;
+  useEffect(() => {
+    setStepIndex((current) => Math.min(current, currentSlides.length - 1));
+  }, [currentSlides.length]);
+
+  const slide = currentSlides[stepIndex];
+  const isLastStep = stepIndex === currentSlides.length - 1;
   const progressLabel = useMemo(
-    () => `Step ${stepIndex + 1} of ${tutorialSlides.length}`,
-    [stepIndex],
+    () => `Step ${stepIndex + 1} of ${currentSlides.length}`,
+    [currentSlides.length, stepIndex],
   );
+  const mobileHintText = useMemo(() => {
+    if (slide.id === "garden-call") return "Tap Join Garden Call";
+    if (slide.id === "music") return "Tap Listen Together";
+    if (slide.id === "games") return "Tap Play Together";
+    if (slide.id === "watch") return "Tap Watch Together";
+    if (slide.id === "study") return "Tap Study Together";
+    return slide.hintText;
+  }, [slide]);
 
   if (!open) return null;
+
+  if (isMobileDevice) {
+    return (
+      <div
+        className="fixed inset-0 z-[1200] flex items-center justify-center p-4"
+        style={{
+          background: "rgba(8, 12, 18, 0.36)",
+          backdropFilter: "blur(18px)",
+          WebkitBackdropFilter: "blur(18px)",
+        }}
+      >
+        <div
+          className="absolute inset-0 opacity-10 pointer-events-none"
+          style={{
+            backgroundImage:
+              "radial-gradient(rgba(255,255,255,0.85) 1px, transparent 1px)",
+            backgroundSize: "6px 6px",
+          }}
+        />
+
+        <div className="relative z-[1] w-full max-w-[420px] h-[min(78vh,620px)] border-4 border-ink bg-cloud shadow-neo overflow-hidden flex flex-col">
+          <style>{`
+            @keyframes mobileJoystickPulse {
+              0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.95; }
+              50% { transform: translate(10px, -8px) scale(1.02); opacity: 1; }
+            }
+            @keyframes mobileHandDrag {
+              0%, 100% { transform: translate(0, 0) rotate(0deg); }
+              50% { transform: translate(16px, -10px) rotate(-8deg); }
+            }
+          `}</style>
+
+          <div className="border-b-4 border-ink bg-sunny px-4 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="m-0 font-pixel text-[13px] text-ink leading-relaxed">
+                  {slide.id === "movement"
+                    ? "Move With Touch Controls"
+                    : slide.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={onSkip}
+                className="bg-cloud border-4 border-ink text-ink cursor-pointer text-sm w-10 h-10 flex items-center justify-center shadow-neo-sm active:translate-y-0.5 active:shadow-none shrink-0"
+                aria-label="Skip tutorial"
+                title="Skip tutorial"
+              >
+                X
+              </button>
+            </div>
+          </div>
+
+          <div className="border-b-4 border-ink bg-[#0c0d14] h-[236px] shrink-0">
+            <MobileTutorialPreview slide={slide} />
+          </div>
+
+          <div className="p-3 bg-cloud flex-1 flex flex-col min-h-0">
+            <p className="m-0 font-sans text-[13px] text-ink leading-[1.55]">
+              {slide.category === "movement"
+                ? "Touch anywhere on the map to spawn the transparent joystick under your finger, then drag to move."
+                : slide.id === "garden-call"
+                  ? "Go near the garden sitting area to start a cozy video call together."
+                  : slide.id === "music"
+                    ? "Go near the music room setup to start listening together."
+                    : slide.id === "games"
+                      ? "Go near the games setup to open play together."
+                      : slide.id === "watch"
+                        ? "Go near the sofa area to open watch together."
+                        : "Go near the study table to open your study tools."}
+            </p>
+
+            {slide.hintText && (
+              <div className="mt-3 border-4 border-ink bg-action/10 px-3 py-3 shadow-neo-sm">
+                <div className="font-pixel text-[8px] text-action uppercase mb-1.5">
+                  In-game prompt
+                </div>
+                <div className="font-pixel text-[9px] text-ink leading-relaxed">
+                  {mobileHintText}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-3 border-4 border-ink bg-sky/10 px-3 py-3 shadow-neo-sm">
+              <div className="font-pixel text-[8px] text-ink uppercase mb-1.5">
+                Quick note
+              </div>
+              <p className="m-0 font-sans text-[12px] text-ink/70 leading-relaxed">
+                {slide.category === "movement"
+                  ? "Hold and drag to steer with the joystick."
+                  : "When you walk near this place, the mobile action button will appear just above the map."}
+              </p>
+            </div>
+
+            <div className="mt-auto pt-3 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={onSkip}
+                className="font-pixel text-[9px] uppercase text-ink/60 bg-transparent border-none cursor-pointer underline underline-offset-4 p-0 shrink-0"
+              >
+                Skip tutorial
+              </button>
+              <div className="flex gap-2 flex-1 justify-end">
+                <PixelButton
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setStepIndex((current) => Math.max(current - 1, 0))}
+                  disabled={stepIndex === 0}
+                  className="min-w-[84px] max-w-[112px] flex-1"
+                >
+                  Back
+                </PixelButton>
+                <PixelButton
+                  type="button"
+                  variant={isLastStep ? "action" : "primary"}
+                  onClick={() => {
+                    if (isLastStep) {
+                      onComplete?.();
+                      return;
+                    }
+                    setStepIndex((current) =>
+                      Math.min(current + 1, currentSlides.length - 1),
+                    );
+                  }}
+                  className="min-w-[92px] max-w-[124px] flex-1"
+                >
+                  {isLastStep ? "Finish" : "Next"}
+                </PixelButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
