@@ -27,10 +27,31 @@ const baseConfig = {
   physics: { default: "arcade" },
 };
 
+function isMobileViewport() {
+  if (typeof window === "undefined") return false;
+
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
+  const touchCapable =
+    "ontouchstart" in window ||
+    (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0);
+  const viewportWidth = Math.min(
+    window.innerWidth || Number.MAX_SAFE_INTEGER,
+    window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
+  );
+
+  return Boolean(mobileUa || coarsePointer || touchCapable || viewportWidth < 768);
+}
+
 function getScaleModeForViewport() {
   if (typeof window === "undefined") return Phaser.Scale.FIT;
   const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
-  const compactWidth = window.innerWidth <= 1024;
+  const viewportWidth = Math.min(
+    window.innerWidth || Number.MAX_SAFE_INTEGER,
+    window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
+  );
+  const compactWidth = viewportWidth <= 1024;
   const portrait = window.innerHeight > window.innerWidth;
   return coarsePointer || (compactWidth && portrait)
     ? Phaser.Scale.ENVELOP
@@ -38,7 +59,7 @@ function getScaleModeForViewport() {
 }
 
 function createGameConfig() {
-  const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+  const isMobile = isMobileViewport();
   const dynamicHeight = isMobile ? 1216 : GAME_H;
 
   return {

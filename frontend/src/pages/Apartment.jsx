@@ -112,6 +112,23 @@ const MAP_WIDE_VIDEO_FEATURE = {
 const MOBILE_BOTTOM_UI_HEIGHT = 116;
 const MOBILE_ACTION_BUTTON_BOTTOM = 92;
 
+function detectMobileViewport() {
+  if (typeof window === "undefined") return false;
+
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
+  const touchCapable =
+    "ontouchstart" in window ||
+    (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0);
+  const viewportWidth = Math.min(
+    window.innerWidth || Number.MAX_SAFE_INTEGER,
+    window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
+  );
+
+  return Boolean(mobileUa || coarsePointer || touchCapable || viewportWidth < 768);
+}
+
 const TUTORIAL_STORAGE_PREFIX = "togetherus-apartment-tutorial-complete:";
 
 function getTutorialStorageKey(user) {
@@ -934,11 +951,17 @@ export default function Apartment() {
   const [isMobileDevice, setIsMobileDevice] = useState(false);
   useEffect(() => {
     const detectMobile = () => {
-      setIsMobileDevice(window.innerWidth < 768);
+      setIsMobileDevice(detectMobileViewport());
     };
     detectMobile();
     window.addEventListener("resize", detectMobile);
-    return () => window.removeEventListener("resize", detectMobile);
+    window.visualViewport?.addEventListener("resize", detectMobile);
+    window.addEventListener("orientationchange", detectMobile);
+    return () => {
+      window.removeEventListener("resize", detectMobile);
+      window.visualViewport?.removeEventListener("resize", detectMobile);
+      window.removeEventListener("orientationchange", detectMobile);
+    };
   }, []);
 
   const mobileZoneAction = activeInteractableZone || null;
@@ -1410,7 +1433,9 @@ export default function Apartment() {
           right: 0,
           bottom: isFullscreenActive
             ? 0
-            : (isMobileDevice ? MOBILE_BOTTOM_UI_HEIGHT : 88),
+            : (isMobileDevice
+                ? `calc(${MOBILE_BOTTOM_UI_HEIGHT}px + env(safe-area-inset-bottom, 0px))`
+                : 88),
           minHeight: 200,
           zIndex: isFullscreenActive ? 40 : 1,
         }}>
@@ -1434,7 +1459,7 @@ export default function Apartment() {
           <div
             className="fixed left-0 right-0 flex justify-center px-3 pointer-events-none"
             style={{
-              bottom: MOBILE_ACTION_BUTTON_BOTTOM,
+              bottom: `calc(${MOBILE_ACTION_BUTTON_BOTTOM}px + env(safe-area-inset-bottom, 0px))`,
               zIndex: 1105,
             }}>
             <button
