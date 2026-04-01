@@ -1620,7 +1620,7 @@ export default function Apartment() {
         />
       </Suspense>
 
-      <div className="fixed inset-0 z-[45] pointer-events-none">
+      <div className="fixed inset-0 z-[20000] pointer-events-none">
         <div className="pointer-events-auto">
           <ChatPanel
             socket={socket}
@@ -1632,7 +1632,7 @@ export default function Apartment() {
             roomJoined={roomJoined}
             open={chatOpen}
             onClose={() => setChatOpen(false)}
-            zIndex={activeFeature?.feature === "garden-call" ? 12000 : 1100}
+            zIndex={20010}
           />
 
           <SupportPayment chatOpen={chatOpen} />

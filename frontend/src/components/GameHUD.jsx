@@ -460,7 +460,7 @@ export default function GameHUD({
         <div
           className="fixed left-0 right-0 bottom-0 h-[60px] sm:h-[72px] md:h-[88px] border-t-4 border-black z-[40] pointer-events-none"
           style={{
-            background: "rgba(255, 255, 255, 0.58)",
+            background: "#ffffff",
             backdropFilter: "blur(12px)",
             WebkitBackdropFilter: "blur(12px)",
           }}
