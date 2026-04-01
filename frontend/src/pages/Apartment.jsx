@@ -186,24 +186,33 @@ class OverlayErrorBoundary extends React.Component {
     if (this.state.hasError) {
       return (
         <div
-          className="bg-cloud border-4 border-ink shadow-neo p-5"
+          className="bg-cloud border-4 border-ink shadow-neo p-5 max-w-[300px]"
           style={{
             position: "fixed",
             bottom: 100,
             right: 20,
             zIndex: 500,
           }}>
-          <span className="font-pixel text-[10px] text-alert">
+          <div className="font-pixel text-[10px] text-alert uppercase leading-relaxed">
             Overlay crashed.
-          </span>{" "}
-          <button
-            onClick={() => {
-              this.setState({ hasError: false });
-              this.props.onClose?.();
-            }}
-            className="font-pixel text-[8px] text-action cursor-pointer bg-transparent border-none underline">
-            Close
-          </button>
+            <br />
+            Please refresh the page.
+          </div>
+          <div className="flex gap-2 mt-3">
+            <button
+              onClick={() => window.location.reload()}
+              className="font-pixel text-[9px] px-3 py-2 bg-sunny border-2 border-ink text-ink cursor-pointer">
+              Refresh
+            </button>
+            <button
+              onClick={() => {
+                this.setState({ hasError: false });
+                this.props.onClose?.();
+              }}
+              className="font-pixel text-[9px] px-3 py-2 bg-cloud border-2 border-ink text-action cursor-pointer">
+              Close
+            </button>
+          </div>
         </div>
       );
     }
