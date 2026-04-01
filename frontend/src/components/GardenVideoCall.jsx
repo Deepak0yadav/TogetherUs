@@ -32,6 +32,10 @@ function GardenVideoCall({
   const [callStartTime, setCallStartTime] = useState(null);
   const [callDuration, setCallDuration] = useState("00:00");
   const [showKeyboardHints, setShowKeyboardHints] = useState(false);
+  const [viewport, setViewport] = useState({
+    width: typeof window !== "undefined" ? window.innerWidth : 390,
+    height: typeof window !== "undefined" ? window.innerHeight : 844,
+  });
   const previousGlobalMicRef = useRef(globalMicOn);
   const previousGlobalCamRef = useRef(globalCamOn);
   const {
@@ -109,6 +113,19 @@ function GardenVideoCall({
     didMountRef.current = true;
   }, [globalCamOn, globalMicOn]);
 
+  useEffect(() => {
+    const handleResize = () => {
+      setViewport({
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+    };
+
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
   // Keyboard shortcuts
   useEffect(() => {
     function handleKeyDown(e) {
@@ -160,6 +177,32 @@ function GardenVideoCall({
     hangup();
     onClose?.();
   }
+
+  const isMobileViewport = viewport.width < 768;
+  const isNarrowMobile = viewport.width <= 390;
+  const isShortMobile = viewport.height <= 760;
+  const mobileVideoGridStyle = isMobileViewport
+    ? { gap: isNarrowMobile ? 6 : 8 }
+    : {};
+  const mobileVideoGridItemStyle = isMobileViewport
+    ? {
+        minHeight: isShortMobile ? 124 : 140,
+        maxHeight: isShortMobile ? 176 : 198,
+      }
+    : {};
+  const mobileLocalPreviewWrapStyle = isMobileViewport
+    ? {
+        right: isNarrowMobile ? 10 : 12,
+        bottom: isShortMobile ? 86 : 92,
+        width: isShortMobile ? "min(26vw, 100px)" : "min(28vw, 116px)",
+        minWidth: isShortMobile ? 80 : 90,
+      }
+    : {};
+  const mobileLocalPreviewCardStyle = isMobileViewport
+    ? {
+        minHeight: isShortMobile ? 86 : 100,
+      }
+    : {};
 
   return (
     <>
@@ -414,13 +457,14 @@ function GardenVideoCall({
                 cameraOn={remoteCamOn}
                 muted={!remoteMicOn}
                 waitingText={`Waiting for partner...`}
+                mobileTextCompact={isMobileViewport}
                 accent="rgba(74, 222, 128, 0.35)"
                 cardStyle={styles.heroCard}
                 videoFit="contain"
                 onExpand={() => setPartnerFocusMode(false)}
                 ariaLabel={`${partnerName}'s video feed`}
               />
-              <div style={styles.localPreviewWrap}>
+              <div style={{ ...styles.localPreviewWrap, ...mobileLocalPreviewWrapStyle }}>
                 <VideoCard
                   videoRef={localVideoRef}
                   label={`${myName} (you)`}
@@ -428,9 +472,11 @@ function GardenVideoCall({
                   muted={!micOn}
                   waiting={false}
                   waitingText="Start your camera to preview yourself here."
+                  mobileTextCompact={isMobileViewport}
+                  hidePlaceholderText={isMobileViewport}
                   accent="rgba(56, 189, 248, 0.45)"
                   mutedVideo
-                  cardStyle={styles.localPreviewCard}
+                  cardStyle={{ ...styles.localPreviewCard, ...mobileLocalPreviewCardStyle }}
                   compact
                   onExpand={() => setPartnerFocusMode(false)}
                   ariaLabel="Your video feed"
@@ -443,8 +489,8 @@ function GardenVideoCall({
               </div>
             </div>
           ) : (
-            <div style={styles.videoGrid}>
-              <div style={styles.videoGridItem}>
+            <div style={{ ...styles.videoGrid, ...mobileVideoGridStyle }}>
+              <div style={{ ...styles.videoGridItem, ...mobileVideoGridItemStyle }}>
                 <VideoCard
                   videoRef={remoteVideoRef}
                   label={partnerName}
@@ -452,12 +498,13 @@ function GardenVideoCall({
                   cameraOn={remoteCamOn}
                   muted={!remoteMicOn}
                   waitingText="Waiting for partner..."
+                  mobileTextCompact={isMobileViewport}
                   accent="rgba(74, 222, 128, 0.35)"
                   onExpand={() => setPartnerFocusMode(true)}
                   ariaLabel={`${partnerName}'s video feed`}
                 />
               </div>
-              <div style={styles.videoGridItem}>
+              <div style={{ ...styles.videoGridItem, ...mobileVideoGridItemStyle }}>
                 <VideoCard
                   videoRef={localVideoRef}
                   label={`${myName} (you)`}
@@ -465,6 +512,7 @@ function GardenVideoCall({
                   muted={!micOn}
                   waiting={false}
                   waitingText="Start your camera to preview yourself here."
+                  mobileTextCompact={isMobileViewport}
                   accent="rgba(56, 189, 248, 0.35)"
                   mutedVideo
                   ariaLabel="Your video feed"
@@ -509,6 +557,7 @@ function GardenVideoCall({
                 onClick={toggleMic}
                 title={micOn ? "Mute (Ctrl+M)" : "Unmute (Ctrl+M)"}
                 size="large"
+                compact={isMobileViewport}
                 aria-label={
                   micOn
                     ? "Mute microphone (Ctrl+M)"
@@ -524,6 +573,7 @@ function GardenVideoCall({
                   camOn ? "Turn Off Camera (Ctrl+C)" : "Turn On Camera (Ctrl+C)"
                 }
                 size="large"
+                compact={isMobileViewport}
                 aria-label={
                   camOn ? "Turn off camera (Ctrl+C)" : "Turn on camera (Ctrl+C)"
                 }
@@ -535,6 +585,7 @@ function GardenVideoCall({
                 onClick={onToggleChat}
                 title={chatOpen ? "Close chat" : "Open chat"}
                 size="large"
+                compact={isMobileViewport}
                 aria-label={chatOpen ? "Close chat panel" : "Open chat panel"}>
                 <MessageSquare size={22} />
               </ActionButton>
@@ -543,6 +594,7 @@ function GardenVideoCall({
                 onClick={handleClose}
                 title="End Call (ESC)"
                 size="large"
+                compact={isMobileViewport}
                 aria-label="End call (ESC)"
                 keyboardHint="ESC">
                 <PhoneOff size={22} />
@@ -567,6 +619,8 @@ function VideoCard({
   videoFit,
   cardStyle,
   compact = false,
+  mobileTextCompact = false,
+  hidePlaceholderText = false,
   onExpand,
   ariaLabel,
 }) {
@@ -608,7 +662,7 @@ function VideoCard({
           style={{
             ...styles.placeholder,
             padding: compact ? 16 : styles.placeholder.padding,
-            gap: compact ? 8 : styles.placeholder.gap,
+            gap: hidePlaceholderText ? 0 : compact ? 8 : styles.placeholder.gap,
           }}>
           <div
             style={{
@@ -620,31 +674,20 @@ function VideoCard({
             {initial}
           </div>
 
-          <div
-            style={{
-              ...styles.placeholderText,
-              fontSize: compact ? 11 : styles.placeholderText.fontSize,
-              maxWidth: compact ? 160 : styles.placeholderText.maxWidth,
-            }}>
-            {waitingText}
-          </div>
+          {!hidePlaceholderText && (
+            <div
+              style={{
+                ...styles.placeholderText,
+                fontSize: compact ? 10 : mobileTextCompact ? 10 : styles.placeholderText.fontSize,
+                maxWidth: compact ? 132 : mobileTextCompact ? 140 : styles.placeholderText.maxWidth,
+                lineHeight: mobileTextCompact ? 1.28 : styles.placeholderText.lineHeight,
+              }}>
+              {waitingText}
+            </div>
+          )}
         </div>
       )}
 
-      <div
-        style={{
-          ...styles.nameTag,
-          left: compact ? 4 : styles.nameTag.left,
-          bottom: compact ? -32 : styles.nameTag.bottom,
-          padding: compact ? "4px 6px" : styles.nameTag.padding,
-          fontSize: compact ? 8 : styles.nameTag.fontSize,
-          whiteSpace: compact ? "nowrap" : undefined,
-          overflow: compact ? "hidden" : undefined,
-          textOverflow: compact ? "ellipsis" : undefined,
-          maxWidth: compact ? "calc(100% - 8px)" : undefined,
-        }}>
-        {label}
-      </div>
       {onExpand && (
         <button
           type="button"
@@ -723,6 +766,7 @@ function ActionButton({
   danger = false,
   title,
   size = "normal",
+  compact = false,
   ariaLabel,
   keyboardHint,
 }) {
@@ -739,6 +783,15 @@ function ActionButton({
         style={{
           ...styles.actionButton,
           ...(isLarge && styles.actionButtonLarge),
+          ...(compact
+            ? {
+                minWidth: isLarge ? 40 : 32,
+                height: isLarge ? 40 : 32,
+                padding: isLarge ? "4px 6px" : "4px 5px",
+                fontSize: isLarge ? 16 : 12,
+                boxShadow: "3px 3px 0px 0px #000",
+              }
+            : {}),
           background: danger ? "#FCA5A5" : active ? "#FACC15" : "#e5e5e5",
           color: "#000",
           transform: isHovered ? "translateY(-2px)" : "translateY(0)",

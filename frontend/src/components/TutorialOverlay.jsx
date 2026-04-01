@@ -190,13 +190,20 @@ function KeyCap({ children, className = "" }) {
   );
 }
 
-function MobileJoystickDemo() {
+function MobileJoystickDemo({ compact = false }) {
   return (
-    <div className="w-full h-full flex items-center justify-center border-4 border-ink bg-[#c9f0ff] p-2">
-      <div className="w-full max-w-[230px] border-4 border-ink bg-cloud p-1.5 shadow-neo-sm">
-        <div className="w-full border-4 border-ink bg-[#86df71] p-2">
-          <div className="h-[112px]">
-            <MobileGestureCard variant="drag" />
+    <div className="w-full h-full flex items-center justify-center border-4 border-ink bg-[#c9f0ff] p-1.5">
+      <div
+        className="w-full border-4 border-ink bg-cloud p-1 shadow-neo-sm"
+        style={{ maxWidth: compact ? 168 : 196 }}>
+        <div
+          className="w-full border-4 border-ink bg-[#86df71]"
+          style={{ padding: compact ? 4 : 6 }}>
+          <div style={{ height: compact ? 84 : 96 }}>
+            <MobileGestureCard
+              variant="drag"
+              compact={compact}
+            />
           </div>
         </div>
       </div>
@@ -204,30 +211,58 @@ function MobileJoystickDemo() {
   );
 }
 
-function MobileGestureCard({ variant }) {
+function MobileGestureCard({ variant, compact = false }) {
   return (
-    <div className="w-full h-full border-4 border-ink bg-cloud p-2 flex flex-col gap-2">
+    <div
+      className="w-full h-full border-4 border-ink bg-cloud flex flex-col"
+      style={{ padding: compact ? 4 : 6, gap: compact ? 4 : 6 }}>
       <div className="relative flex-1 min-h-0 border-4 border-ink bg-[#82dc6a] overflow-hidden">
-        {variant === "drag" ? <JoystickDragAnimation /> : null}
+        {variant === "drag" ? <JoystickDragAnimation compact={compact} /> : null}
       </div>
-      <div className="text-center font-pixel text-[8px] uppercase text-ink leading-relaxed">
+      <div
+        className="text-center font-pixel uppercase text-ink leading-relaxed"
+        style={{ fontSize: compact ? 6.5 : 7 }}>
         Hold and drag on map
       </div>
     </div>
   );
 }
 
-function JoystickDragAnimation() {
+function JoystickDragAnimation({ compact = false }) {
   return (
     <div className="absolute inset-0">
-      <div className="absolute left-[18%] top-[48%] w-12 h-12 rounded-full border-4 border-white/35 bg-white/10" />
-      <div className="absolute left-[24%] top-[38%] w-9 h-9 rounded-full border-4 border-[#2d4d7a] bg-[#79b9ff] animate-[mobileJoystickPulse_1.6s_ease-in-out_infinite]" />
-      <div className="absolute left-[20%] top-[43%] w-10 h-10 rounded-full border-4 border-[#a87c58] bg-[#f1ddc1] animate-[mobileHandDrag_1.6s_ease-in-out_infinite]" />
+      <div
+        className="absolute rounded-full border-4 border-white/35 bg-white/10"
+        style={{
+          left: compact ? "24%" : "22%",
+          top: compact ? "52%" : "50%",
+          width: compact ? 34 : 40,
+          height: compact ? 34 : 40,
+        }}
+      />
+      <div
+        className="absolute rounded-full border-4 border-[#2d4d7a] bg-[#79b9ff] animate-[mobileJoystickPulse_1.6s_ease-in-out_infinite]"
+        style={{
+          left: compact ? "29%" : "28%",
+          top: compact ? "43%" : "40%",
+          width: compact ? 28 : 32,
+          height: compact ? 28 : 32,
+        }}
+      />
+      <div
+        className="absolute rounded-full border-4 border-[#a87c58] bg-[#f1ddc1] animate-[mobileHandDrag_1.6s_ease-in-out_infinite]"
+        style={{
+          left: compact ? "25%" : "24%",
+          top: compact ? "46%" : "45%",
+          width: compact ? 30 : 36,
+          height: compact ? 30 : 36,
+        }}
+      />
     </div>
   );
 }
 
-function MobileTutorialPreview({ slide }) {
+function MobileTutorialPreview({ slide, compact = false }) {
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => {
@@ -236,10 +271,16 @@ function MobileTutorialPreview({ slide }) {
 
   if (slide.category === "movement") {
     return (
-      <div className="w-full h-full border-4 border-ink bg-[#0c0d14] p-2">
-        <div className="w-full h-full border-x-4 border-cloud bg-ink p-1.5">
-          <div className="w-full h-full border-4 border-ink bg-cloud p-1.5">
-            <MobileJoystickDemo />
+      <div
+        className="w-full h-full border-4 border-ink bg-[#0c0d14]"
+        style={{ padding: compact ? 4 : 6 }}>
+        <div
+          className="w-full h-full border-x-4 border-cloud bg-ink"
+          style={{ padding: compact ? 3 : 4 }}>
+          <div
+            className="w-full h-full border-4 border-ink bg-cloud"
+            style={{ padding: compact ? 3 : 4 }}>
+            <MobileJoystickDemo compact={compact} />
           </div>
         </div>
       </div>
@@ -279,12 +320,16 @@ function MobileTutorialPreview({ slide }) {
 export default function TutorialOverlay({ open, onComplete, onSkip }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
+  const [mobileViewport, setMobileViewport] = useState({ width: 390, height: 844 });
 
   useEffect(() => {
     const detectMobile = () => {
-      const compactViewport = window.innerWidth < 768;
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      const compactViewport = width < 768;
       const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
       setIsMobileDevice(Boolean(compactViewport || coarsePointer));
+      setMobileViewport({ width, height });
     };
 
     detectMobile();
@@ -347,6 +392,10 @@ export default function TutorialOverlay({ open, onComplete, onSkip }) {
     if (slide.id === "study") return "Tap Study Together";
     return slide.hintText;
   }, [slide]);
+  const isNarrowMobile = mobileViewport.width <= 360;
+  const isShortMobile = mobileViewport.height <= 740;
+  const isVeryShortMobile = mobileViewport.height <= 680;
+  const compactMobileLayout = isNarrowMobile || isShortMobile;
 
   if (!open) return null;
 
@@ -369,7 +418,13 @@ export default function TutorialOverlay({ open, onComplete, onSkip }) {
           }}
         />
 
-        <div className="relative z-[1] w-full max-w-[420px] h-[min(78vh,620px)] border-4 border-ink bg-cloud shadow-neo overflow-hidden flex flex-col">
+        <div
+          className="relative z-[1] w-full border-4 border-ink bg-cloud shadow-neo overflow-hidden flex flex-col"
+          style={{
+            width: `min(${isNarrowMobile ? "92vw" : "88vw"}, ${isNarrowMobile ? "360px" : "390px"})`,
+            height: `min(calc(100dvh - ${isVeryShortMobile ? "32px" : "48px"}), ${isShortMobile ? "520px" : "560px"})`,
+            maxHeight: `min(calc(100dvh - ${isVeryShortMobile ? "32px" : "48px"}), ${isShortMobile ? "520px" : "560px"})`,
+          }}>
           <style>{`
             @keyframes mobileJoystickPulse {
               0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.95; }
@@ -381,10 +436,14 @@ export default function TutorialOverlay({ open, onComplete, onSkip }) {
             }
           `}</style>
 
-          <div className="border-b-4 border-ink bg-sunny px-4 py-3">
+          <div
+            className="border-b-4 border-ink bg-sunny"
+            style={{ padding: compactMobileLayout ? "8px 10px" : "10px 12px" }}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="m-0 font-pixel text-[13px] text-ink leading-relaxed">
+                <h2
+                  className="m-0 font-pixel text-ink leading-relaxed"
+                  style={{ fontSize: compactMobileLayout ? 10 : 11 }}>
                   {slide.id === "movement"
                     ? "Move With Touch Controls"
                     : slide.title}
@@ -393,7 +452,11 @@ export default function TutorialOverlay({ open, onComplete, onSkip }) {
               <button
                 type="button"
                 onClick={onSkip}
-                className="bg-cloud border-4 border-ink text-ink cursor-pointer text-sm w-10 h-10 flex items-center justify-center shadow-neo-sm active:translate-y-0.5 active:shadow-none shrink-0"
+                className="bg-cloud border-4 border-ink text-ink cursor-pointer text-sm flex items-center justify-center shadow-neo-sm active:translate-y-0.5 active:shadow-none shrink-0"
+                style={{
+                  width: compactMobileLayout ? 34 : 36,
+                  height: compactMobileLayout ? 34 : 36,
+                }}
                 aria-label="Skip tutorial"
                 title="Skip tutorial"
               >
@@ -402,12 +465,26 @@ export default function TutorialOverlay({ open, onComplete, onSkip }) {
             </div>
           </div>
 
-          <div className="border-b-4 border-ink bg-[#0c0d14] h-[236px] shrink-0">
-            <MobileTutorialPreview slide={slide} />
+          <div
+            className="border-b-4 border-ink bg-[#0c0d14] shrink-0"
+            style={{
+              height: `clamp(${isVeryShortMobile ? "118px" : "132px"}, ${isVeryShortMobile ? "22vh" : "24vh"}, ${isShortMobile ? "176px" : "200px"})`,
+            }}>
+            <MobileTutorialPreview
+              slide={slide}
+              compact={compactMobileLayout}
+            />
           </div>
 
-          <div className="p-3 bg-cloud flex-1 flex flex-col min-h-0">
-            <p className="m-0 font-sans text-[13px] text-ink leading-[1.55]">
+          <div
+            className="bg-cloud flex-1 flex flex-col min-h-0"
+            style={{ padding: compactMobileLayout ? 10 : 12 }}>
+            <p
+              className="m-0 font-sans text-ink"
+              style={{
+                fontSize: compactMobileLayout ? 11 : 12,
+                lineHeight: compactMobileLayout ? 1.4 : 1.5,
+              }}>
               {slide.category === "movement"
                 ? "Touch anywhere on the map to spawn the transparent joystick under your finger, then drag to move."
                 : slide.id === "garden-call"
@@ -422,42 +499,75 @@ export default function TutorialOverlay({ open, onComplete, onSkip }) {
             </p>
 
             {slide.hintText && (
-              <div className="mt-3 border-4 border-ink bg-action/10 px-3 py-3 shadow-neo-sm">
-                <div className="font-pixel text-[8px] text-action uppercase mb-1.5">
+              <div
+                className="border-4 border-ink bg-action/10 shadow-neo-sm"
+                style={{
+                  marginTop: compactMobileLayout ? 6 : 8,
+                  padding: compactMobileLayout ? "8px" : "10px",
+                }}>
+                <div
+                  className="font-pixel text-action uppercase"
+                  style={{
+                    fontSize: compactMobileLayout ? 6.5 : 7,
+                    marginBottom: compactMobileLayout ? 3 : 4,
+                  }}>
                   In-game prompt
                 </div>
-                <div className="font-pixel text-[9px] text-ink leading-relaxed">
+                <div
+                  className="font-pixel text-ink leading-relaxed"
+                  style={{ fontSize: compactMobileLayout ? 7.5 : 8 }}>
                   {mobileHintText}
                 </div>
               </div>
             )}
 
-            <div className="mt-3 border-4 border-ink bg-sky/10 px-3 py-3 shadow-neo-sm">
-              <div className="font-pixel text-[8px] text-ink uppercase mb-1.5">
+            <div
+              className="border-4 border-ink bg-sky/10 shadow-neo-sm"
+              style={{
+                marginTop: compactMobileLayout ? 6 : 8,
+                padding: compactMobileLayout ? "8px" : "10px",
+              }}>
+              <div
+                className="font-pixel text-ink uppercase"
+                style={{
+                  fontSize: compactMobileLayout ? 6.5 : 7,
+                  marginBottom: compactMobileLayout ? 3 : 4,
+                }}>
                 Quick note
               </div>
-              <p className="m-0 font-sans text-[12px] text-ink/70 leading-relaxed">
+              <p
+                className="m-0 font-sans text-ink/70 leading-relaxed"
+                style={{ fontSize: compactMobileLayout ? 10.5 : 11 }}>
                 {slide.category === "movement"
                   ? "Hold and drag to steer with the joystick."
                   : "When you walk near this place, the mobile action button will appear just above the map."}
               </p>
             </div>
 
-            <div className="mt-auto pt-3 flex items-center justify-between gap-2">
+            <div
+              className="mt-auto flex flex-col"
+              style={{
+                paddingTop: compactMobileLayout ? 6 : 8,
+                gap: compactMobileLayout ? 6 : 8,
+              }}>
               <button
                 type="button"
                 onClick={onSkip}
-                className="font-pixel text-[9px] uppercase text-ink/60 bg-transparent border-none cursor-pointer underline underline-offset-4 p-0 shrink-0"
+                className="self-start font-pixel uppercase text-ink/60 bg-transparent border-none cursor-pointer underline underline-offset-4 p-0 shrink-0"
+                style={{ fontSize: compactMobileLayout ? 7.5 : 8 }}
               >
                 Skip tutorial
               </button>
-              <div className="flex gap-2 flex-1 justify-end">
+              <div
+                className="grid grid-cols-2 w-full"
+                style={{ gap: compactMobileLayout ? 6 : 8 }}>
                 <PixelButton
                   type="button"
                   variant="secondary"
                   onClick={() => setStepIndex((current) => Math.max(current - 1, 0))}
                   disabled={stepIndex === 0}
-                  className="min-w-[84px] max-w-[112px] flex-1"
+                  className="w-full min-w-0 px-0"
+                  style={{ fontSize: compactMobileLayout ? 8.5 : 9 }}
                 >
                   Back
                 </PixelButton>
@@ -473,7 +583,8 @@ export default function TutorialOverlay({ open, onComplete, onSkip }) {
                       Math.min(current + 1, currentSlides.length - 1),
                     );
                   }}
-                  className="min-w-[92px] max-w-[124px] flex-1"
+                  className="w-full min-w-0 px-0"
+                  style={{ fontSize: compactMobileLayout ? 8.5 : 9 }}
                 >
                   {isLastStep ? "Finish" : "Next"}
                 </PixelButton>
