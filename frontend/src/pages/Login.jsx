@@ -84,7 +84,7 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky">
+    <div className="min-h-[100dvh] sm:min-h-screen flex items-center justify-center px-2 sm:px-4 py-1.5 sm:py-8 relative overflow-x-hidden overflow-y-auto bg-sky">
       <FloatingHearts count={12} />
 
       {/* Split card container */}
@@ -93,9 +93,8 @@ export default function Login() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6 }}
         className="w-full">
-        <PixelPanel className="w-full max-w-4xl mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)]">
-          {/* Left: Pixel Scene */}
-          <div className="flex flex-col items-center justify-center overflow-hidden relative aspect-[4/3] md:aspect-auto md:min-h-[420px] border-b-4 md:border-b-0 md:border-r-4 border-ink">
+        <PixelPanel className="w-[92vw] max-w-[330px] sm:w-[90%] sm:max-w-[400px] md:w-full md:max-w-4xl max-h-[calc(100dvh-12px)] sm:max-h-none mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)]">
+          <div className="hidden md:flex flex-col items-center justify-center overflow-hidden relative md:aspect-auto md:min-h-[420px] md:border-r-4 border-ink">
             <PixelScene style={{ borderRadius: 0 }} />
             <div className="absolute bottom-6 left-0 right-0 text-center z-[2] bg-ink/50 py-2">
               <p className="font-pixel text-[10px] text-sunny leading-relaxed opacity-90">
@@ -105,26 +104,26 @@ export default function Login() {
           </div>
 
           {/* Right: Form */}
-          <div className="p-6 md:p-8 flex flex-col justify-center">
+          <div className="p-2.5 sm:p-5 md:p-8 flex flex-col justify-center">
             {/* Logo */}
-            <div className="text-center mb-6">
-              <h2 className="font-pixel text-base text-ink my-3">
+            <div className="text-center mb-2 sm:mb-3 md:mb-6">
+              <h2 className="font-pixel text-[11px] sm:text-sm md:text-base text-ink my-0.5 sm:my-1 md:my-3">
                 Welcome Back
               </h2>
-              <p className="font-sans text-ink/70 text-sm">
+              <p className="font-sans text-ink/70 text-[11px] sm:text-sm">
                 Sign in to enter your shared space
               </p>
             </div>
 
             {error && (
-              <div className="bg-alert/15 border-4 border-alert text-alert px-4 py-3 text-sm mb-4 font-sans">
+              <div className="bg-alert/15 border-4 border-alert text-alert px-2.5 py-2 text-[11px] sm:px-4 sm:py-3 sm:text-sm mb-2 sm:mb-4 font-sans">
                 {error}
               </div>
             )}
 
             <form
               onSubmit={handleSubmit}
-              className="flex flex-col gap-3">
+              className="flex flex-col gap-1.5 sm:gap-2 md:gap-3">
               <div>
                 <PixelLabel>Email</PixelLabel>
                 <PixelInput
@@ -152,28 +151,31 @@ export default function Login() {
                 variant="primary"
                 disabled={loading}
                 id="login-submit"
-                className="mt-2 w-full">
+                className="mt-1 sm:mt-2 w-full text-[9px] sm:text-[10px] md:text-xs">
                 {loading ? "WAIT..." : "ENTER OUR WORLD"}
               </PixelButton>
             </form>
 
-            <div className="mt-3 text-right">
+            <div className="mt-1.5 sm:mt-2 md:mt-3 text-right">
               <Link
                 to="/forgot-password"
-                className="font-sans text-xs text-action font-bold hover:underline">
+                className="font-sans text-[9px] sm:text-[10px] md:text-xs text-action font-bold hover:underline">
                 Forgot password?
               </Link>
             </div>
 
             {/* Divider */}
-            <PixelDivider label="OR" />
+            <PixelDivider
+              label="OR"
+              className="my-2 sm:my-4"
+            />
 
             <PixelButton
               type="button"
               variant="action"
               onClick={handleGoogleLogin}
               disabled={googleLoading}
-              className="w-full">
+              className="w-full text-[8px] sm:text-[10px] md:text-xs">
               <svg
                 width="16"
                 height="16"
@@ -198,7 +200,7 @@ export default function Login() {
               {googleLoading ? "CONNECTING..." : "CONTINUE WITH GOOGLE"}
             </PixelButton>
 
-            <p className="font-sans text-center mt-4 text-ink/70 text-sm">
+            <p className="font-sans text-center mt-2 sm:mt-3 md:mt-4 text-ink/70 text-[11px] sm:text-xs md:text-sm">
               No account?{" "}
               <Link
                 to="/register"

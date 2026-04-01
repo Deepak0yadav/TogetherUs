@@ -78,7 +78,7 @@ export default function Register() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky">
+    <div className="min-h-screen flex items-center justify-center px-4 py-2 sm:py-8 relative overflow-y-auto bg-sky">
       <FloatingHearts count={12} />
 
       <motion.div
@@ -88,12 +88,9 @@ export default function Register() {
         className="w-full"
       >
         <PixelPanel
-          className="w-full max-w-4xl mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)]"
+          className="w-[92vw] max-w-[330px] sm:w-[90%] sm:max-w-[400px] md:w-full md:max-w-4xl mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)]"
         >
-          {/* Left: Pixel Scene */}
-          <div
-            className="flex flex-col items-center justify-center overflow-hidden relative aspect-[4/3] md:aspect-auto md:min-h-[420px] border-b-4 md:border-b-0 md:border-r-4 border-ink"
-          >
+          <div className="hidden md:flex flex-col items-center justify-center overflow-hidden relative md:aspect-auto md:min-h-[420px] md:border-r-4 border-ink">
             <PixelScene style={{ borderRadius: 0 }} />
             <div className="absolute bottom-6 left-0 right-0 text-center z-[2] bg-ink/50 py-2">
               <p className="font-pixel text-[10px] text-sunny leading-relaxed opacity-90">
@@ -103,9 +100,9 @@ export default function Register() {
           </div>
 
           {/* Right: Form */}
-          <div className="p-6 md:p-8 flex flex-col justify-center">
-            <div className="text-center mb-5">
-              <h2 className="font-pixel text-base text-ink my-3">
+          <div className="p-3 sm:p-5 md:p-8 flex flex-col justify-center">
+            <div className="text-center mb-3 md:mb-5">
+              <h2 className="font-pixel text-sm md:text-base text-ink my-1 md:my-3">
                 Create Your Space
               </h2>
               <p className="font-sans text-ink/70 text-sm">
@@ -119,7 +116,7 @@ export default function Register() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-2 md:gap-3">
               <div>
                 <PixelLabel>Email</PixelLabel>
                 <PixelInput
@@ -172,7 +169,7 @@ export default function Register() {
               {googleLoading ? 'CONNECTING...' : 'CONTINUE WITH GOOGLE'}
             </PixelButton>
 
-            <p className="font-sans text-center mt-4 text-ink/70 text-sm">
+            <p className="font-sans text-center mt-3 md:mt-4 text-ink/70 text-xs md:text-sm">
               Already have an account?{' '}
               <Link to="/login" className="text-action font-bold hover:underline">
                 Log in
