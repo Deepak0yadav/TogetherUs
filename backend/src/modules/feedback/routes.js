@@ -26,7 +26,6 @@ router.post('/', requireAuth, async (req, res) => {
     const resend = getResend();
 
     if (!resend) {
-      console.warn('[feedback] Received feedback, but RESEND_API_KEY is not configured in .env');
       return res.status(503).json({ error: 'Email service is not configured on the server yet' });
     }
 
@@ -40,7 +39,6 @@ router.post('/', requireAuth, async (req, res) => {
     const targetEmailConfig = process.env.RESEND_TO_EMAILS || process.env.NODEMAILER_TO_EMAILS || process.env.NODEMAILER_EMAIL;
 
     if (!targetEmailConfig) {
-      console.warn('[feedback] Received feedback, but target email is missing');
       return res.status(503).json({ error: 'Target email is not configured on the server' });
     }
 
@@ -63,14 +61,11 @@ router.post('/', requireAuth, async (req, res) => {
     });
 
     if (error) {
-      console.error('[feedback] Resend API Error:', error);
       return res.status(500).json({ error: 'Failed to send feedback', details: error.message });
     }
 
-    console.log('[feedback] Email sent perfectly via Resend!', data);
     res.status(200).json({ ok: true, message: 'Feedback sent successfully' });
   } catch (error) {
-    console.error('[feedback] Unexpected Error sending email:', error);
     res.status(500).json({ error: 'Failed to send feedback', details: error.message });
   }
 });

@@ -21,7 +21,6 @@ router.get('/search', async (req, res) => {
       }));
     res.json(videos);
   } catch (e) {
-    console.error('[music search]', e.message);
     res.status(500).json({ error: 'Search failed' });
   }
 });

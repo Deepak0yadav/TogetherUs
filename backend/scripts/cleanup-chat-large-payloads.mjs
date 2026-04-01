@@ -11,8 +11,6 @@ async function main() {
       FROM chat_messages
     `);
 
-    console.log('[cleanup] before:', before.rows[0]);
-
     const clearedAttachmentData = await query(`
       UPDATE chat_messages
       SET attachment_data_url = NULL
@@ -35,12 +33,7 @@ async function main() {
         COUNT(*) FILTER (WHERE encrypted_payload IS NOT NULL AND length(encrypted_payload::text) > 500000)::int AS huge_encrypted_payloads
       FROM chat_messages
     `);
-
-    console.log('[cleanup] cleared attachment_data_url rows:', clearedAttachmentData.rowCount);
-    console.log('[cleanup] cleared huge encrypted_payload rows:', clearedHugeEncrypted.rowCount);
-    console.log('[cleanup] after:', after.rows[0]);
   } catch (error) {
-    console.error('[cleanup] failed:', error.message);
     process.exitCode = 1;
   } finally {
     await pool.end();

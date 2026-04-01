@@ -15,16 +15,14 @@ export default function Layout() {
   async function handleLogout() {
     try {
       await leaveCouple();
-    } catch (error) {
-      console.warn("[auth] leave room on logout failed", error?.message || error);
-    } finally {
+    } catch (error) {} finally {
       useAuthStore.getState().logout();
     }
   }
 
   if (isGameRoute) {
     return (
-      <div style={{ width: "100vw", height: "100vh", overflow: "hidden", position: "relative" }}>
+      <div className="viewport-game">
         <Outlet />
       </div>
     );

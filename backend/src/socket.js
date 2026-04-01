@@ -46,7 +46,7 @@ export function initSocket(server) {
     cors: {
       origin: (origin, cb) => {
         const allowed = isAllowedOrigin(origin);
-        if (!allowed) console.warn('[socket] CORS rejected origin:', origin);
+        !allowed;
         cb(null, allowed);
       },
       credentials: true,
@@ -64,9 +64,7 @@ export function initSocket(server) {
       const pubClient = getRedis();
       const subClient = pubClient.duplicate();
       io.adapter(createAdapter(pubClient, subClient));
-    } catch (error) {
-      console.warn('[socket] Redis adapter disabled, falling back to single-instance mode:', error?.message || error);
-    }
+    } catch (error) {}
   })();
 
   io.on('connection', (socket) => {

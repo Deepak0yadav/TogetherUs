@@ -31,6 +31,8 @@ export class MovementController {
     this.cursors = null;
     this.lastDirection = 'down';
     this.walkFrameCounter = 0;
+    this.virtualInputEnabled = false;
+    this.virtualInputState = { left: false, right: false, up: false, down: false };
   }
 
   /** Call from scene create() after player exists. */
@@ -39,6 +41,22 @@ export class MovementController {
     if (this.onDirectionChange) {
       this.onDirectionChange('down', false);
     }
+  }
+
+  setVirtualInputEnabled(enabled = false) {
+    this.virtualInputEnabled = Boolean(enabled);
+    if (!this.virtualInputEnabled) {
+      this.virtualInputState = { left: false, right: false, up: false, down: false };
+    }
+  }
+
+  setVirtualInputState(state = {}) {
+    this.virtualInputState = {
+      left: Boolean(state.left),
+      right: Boolean(state.right),
+      up: Boolean(state.up),
+      down: Boolean(state.down),
+    };
   }
 
   getMapMetrics() {
@@ -82,10 +100,10 @@ export class MovementController {
   getInputVelocity(dt) {
     let vx = 0;
     let vy = 0;
-    const leftPressed = this.cursors.left.isDown;
-    const rightPressed = this.cursors.right.isDown;
-    const upPressed = this.cursors.up.isDown;
-    const downPressed = this.cursors.down.isDown;
+    const leftPressed = Boolean(this.cursors?.left?.isDown || (this.virtualInputEnabled && this.virtualInputState.left));
+    const rightPressed = Boolean(this.cursors?.right?.isDown || (this.virtualInputEnabled && this.virtualInputState.right));
+    const upPressed = Boolean(this.cursors?.up?.isDown || (this.virtualInputEnabled && this.virtualInputState.up));
+    const downPressed = Boolean(this.cursors?.down?.isDown || (this.virtualInputEnabled && this.virtualInputState.down));
 
     if (leftPressed) vx -= 1;
     if (rightPressed) vx += 1;
@@ -207,8 +225,19 @@ export class MovementController {
   }
 
   getIsWalking() {
-    if (!this.cursors || !this.canWalk || !this.canWalk()) return false;
-    return this.cursors.left.isDown || this.cursors.right.isDown ||
-      this.cursors.up.isDown || this.cursors.down.isDown;
+    if (!this.canWalk || !this.canWalk()) return false;
+    const keyboardWalking = Boolean(
+      this.cursors?.left?.isDown ||
+      this.cursors?.right?.isDown ||
+      this.cursors?.up?.isDown ||
+      this.cursors?.down?.isDown
+    );
+    const virtualWalking = this.virtualInputEnabled && (
+      this.virtualInputState.left ||
+      this.virtualInputState.right ||
+      this.virtualInputState.up ||
+      this.virtualInputState.down
+    );
+    return Boolean(keyboardWalking || virtualWalking);
   }
 }

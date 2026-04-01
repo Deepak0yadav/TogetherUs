@@ -92,7 +92,7 @@ export default function Register() {
         >
           {/* Left: Pixel Scene */}
           <div
-            className="hidden-mobile md:flex flex-col items-center justify-center overflow-hidden relative min-h-[420px] border-b-4 md:border-b-0 md:border-r-4 border-ink"
+            className="flex flex-col items-center justify-center overflow-hidden relative aspect-[4/3] md:aspect-auto md:min-h-[420px] border-b-4 md:border-b-0 md:border-r-4 border-ink"
           >
             <PixelScene style={{ borderRadius: 0 }} />
             <div className="absolute bottom-6 left-0 right-0 text-center z-[2] bg-ink/50 py-2">

@@ -5,8 +5,10 @@ import { createSession } from "../api/client";
 import { API_ORIGIN } from "../lib/runtimeConfig";
 
 const API = API_ORIGIN;
-const NETFLIX_ICON_URL = "https://cdn-icons-png.flaticon.com/512/2504/2504929.png";
-const YOUTUBE_ICON_URL = "https://cdn-icons-png.flaticon.com/512/1384/1384060.png";
+const NETFLIX_ICON_URL =
+  "https://cdn-icons-png.flaticon.com/512/2504/2504929.png";
+const YOUTUBE_ICON_URL =
+  "https://cdn-icons-png.flaticon.com/512/1384/1384060.png";
 
 // ─── YouTube IFrame API loader (shared singleton) ──────────────────────────
 let _ytState = "idle";
@@ -214,6 +216,15 @@ function YouTubeWatchPlayer({ socket }) {
         },
       },
     });
+
+    return () => {
+      try {
+        ytRef.current?.destroy?.();
+      } catch (_) {}
+      ytRef.current = null;
+      playerReadyRef.current = false;
+      pendingSyncRef.current = null;
+    };
   }, [ytReady, applySyncState]);
 
   // Poll time
@@ -250,9 +261,7 @@ function YouTubeWatchPlayer({ socket }) {
           }, SUPPRESS_MS);
           try {
             ytRef.current?.seekTo?.(roomTime, true);
-          } catch (err) {
-            console.error("[watch] seekTo failed:", err);
-          }
+          } catch (err) {}
         }
       });
     }, HEARTBEAT_INTERVAL_MS);
@@ -277,9 +286,7 @@ function YouTubeWatchPlayer({ socket }) {
       try {
         ytRef.current?.seekTo?.(time, true);
         ytRef.current?.playVideo?.();
-      } catch (err) {
-        console.error("[watch] play failed:", err);
-      }
+      } catch (err) {}
     };
     const onPause = ({ time }) => {
       if (suppressRef.current) return;
@@ -290,9 +297,7 @@ function YouTubeWatchPlayer({ socket }) {
       try {
         ytRef.current?.seekTo?.(time, true);
         ytRef.current?.pauseVideo?.();
-      } catch (err) {
-        console.error("[watch] pause failed:", err);
-      }
+      } catch (err) {}
     };
     const onSeek = ({ time }) => {
       if (suppressRef.current) return;
@@ -302,9 +307,7 @@ function YouTubeWatchPlayer({ socket }) {
       }, SUPPRESS_MS);
       try {
         ytRef.current?.seekTo?.(time, true);
-      } catch (err) {
-        console.error("[watch] seek failed:", err);
-      }
+      } catch (err) {}
     };
     const onSpeed = ({ rate }) => {
       if (typeof rate !== "number" || rate < 0.25 || rate > 2) return;
@@ -441,7 +444,9 @@ function YouTubeWatchPlayer({ socket }) {
 
     if (looksLikeYouTubeLink) {
       setSearchResults([]);
-      setSearchError("Invalid YouTube link. Paste a full watch URL or video ID.");
+      setSearchError(
+        "Invalid YouTube link. Paste a full watch URL or video ID.",
+      );
       return;
     }
 
@@ -510,9 +515,7 @@ function YouTubeWatchPlayer({ socket }) {
       const target = e.target;
       const tag = target?.tagName?.toLowerCase?.();
       const isTypingContext =
-        tag === "input" ||
-        tag === "textarea" ||
-        target?.isContentEditable;
+        tag === "input" || tag === "textarea" || target?.isContentEditable;
 
       if (isTypingContext || !hasVideo) return;
 
@@ -597,6 +600,12 @@ function YouTubeWatchPlayer({ socket }) {
     if (s?.input?.keyboard) s.input.keyboard.enabled = true;
   }
 
+  useEffect(() => {
+    return () => {
+      enablePhaser();
+    };
+  }, []);
+
   return (
     <div
       style={{
@@ -644,6 +653,7 @@ function YouTubeWatchPlayer({ socket }) {
         />
         {!hasVideo && (
           <div
+            className="relative"
             style={{
               position: "absolute",
               inset: 0,
@@ -656,28 +666,6 @@ function YouTubeWatchPlayer({ socket }) {
               pointerEvents: "none",
               background: "#000",
             }}>
-            <div
-              style={{
-                width: 68,
-                height: 48,
-                borderRadius: 12,
-                background: "#ff0000",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}>
-              <svg
-                width="28"
-                height="28"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="M8 5v14l11-7L8 5z"
-                  fill="#fff"
-                />
-              </svg>
-            </div>
             <span style={{ fontSize: 14, color: "#6b7280", fontWeight: 500 }}>
               Search or paste a link to start watching
             </span>
@@ -866,9 +854,7 @@ function YouTubeWatchPlayer({ socket }) {
             disabled={!hasVideo}
             title="Fullscreen"
             style={{
-              background: hasVideo
-                ? "#ffffff"
-                : "#e2e8f0",
+              background: hasVideo ? "#ffffff" : "#e2e8f0",
               border: "3px solid #000",
               width: 38,
               height: 38,
@@ -891,9 +877,7 @@ function YouTubeWatchPlayer({ socket }) {
               disabled={!hasVideo}
               title="Playback speed"
               style={{
-                background: hasVideo
-                  ? "#ffffff"
-                  : "#e2e8f0",
+                background: hasVideo ? "#ffffff" : "#e2e8f0",
                 border: "3px solid #000",
                 minWidth: 46,
                 height: 38,
@@ -937,9 +921,7 @@ function YouTubeWatchPlayer({ socket }) {
                       onClick={() => handleSpeedChange(r)}
                       style={{
                         background:
-                          playbackRate === r
-                            ? "#dbeafe"
-                            : "transparent",
+                          playbackRate === r ? "#dbeafe" : "transparent",
                         border: "2px solid #000",
                         padding: "8px 14px",
                         cursor: "pointer",
@@ -964,9 +946,7 @@ function YouTubeWatchPlayer({ socket }) {
               disabled={!hasVideo}
               title="Video quality"
               style={{
-                background: hasVideo
-                  ? "#ffffff"
-                  : "#e2e8f0",
+                background: hasVideo ? "#ffffff" : "#e2e8f0",
                 border: "3px solid #000",
                 minWidth: 40,
                 height: 38,
@@ -1035,9 +1015,7 @@ function YouTubeWatchPlayer({ socket }) {
                         key={q.value}
                         onClick={() => handleQualityChange(q.value)}
                         style={{
-                          background: isActive
-                            ? "#dbeafe"
-                            : "transparent",
+                          background: isActive ? "#dbeafe" : "transparent",
                           border: isActive
                             ? "2px solid #1d4ed8"
                             : "2px solid transparent",
@@ -1078,8 +1056,9 @@ function YouTubeWatchPlayer({ socket }) {
       </div>
 
       {/* ── YouTube Search bar ── */}
-      <div style={{ display: "flex", gap: 8, order: -1 }}>
-        <div style={{ flex: 1, position: "relative" }}>
+      <div
+        style={{ display: "flex", gap: 8, order: -1, pointerEvents: "auto" }}>
+        <div style={{ flex: 1, position: "relative", pointerEvents: "auto" }}>
           <span
             style={{
               position: "absolute",
@@ -1355,7 +1334,6 @@ function YouTubeWatchPlayer({ socket }) {
             </div>
           </div>
         )}
-
     </div>
   );
 }
@@ -1372,6 +1350,13 @@ const ICE_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" },
 ];
+
+const SCREEN_SHARE_VIDEO_CONSTRAINTS = {
+  displaySurface: "browser",
+  frameRate: { ideal: 30, max: 60 },
+  width: { ideal: 1920, max: 3840 },
+  height: { ideal: 1080, max: 2160 },
+};
 
 const overlayStyle = {
   position: "fixed",
@@ -1593,9 +1578,7 @@ export default function WatchMode({
     for (const candidate of pending) {
       try {
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
-      } catch (error) {
-        console.error("[watch-together] queued ice error", error);
-      }
+      } catch (error) {}
     }
   }, []);
 
@@ -1646,9 +1629,25 @@ export default function WatchMode({
     if (!socket || !localStreamRef.current) return;
 
     const pc = createPeerConnection(false);
-    localStreamRef.current
-      .getTracks()
-      .forEach((track) => pc.addTrack(track, localStreamRef.current));
+    localStreamRef.current.getTracks().forEach((track) => {
+      const sender = pc.addTrack(track, localStreamRef.current);
+      if (
+        track.kind !== "video" ||
+        !sender?.getParameters ||
+        !sender?.setParameters
+      ) {
+        return;
+      }
+
+      const senderParams = sender.getParameters() || {};
+      senderParams.encodings = senderParams.encodings?.length
+        ? senderParams.encodings
+        : [{}];
+      senderParams.encodings[0].maxBitrate = 6_000_000;
+      senderParams.encodings[0].maxFramerate = 60;
+      senderParams.degradationPreference = "maintain-resolution";
+      sender.setParameters(senderParams).catch(() => {});
+    });
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
@@ -1767,12 +1766,7 @@ export default function WatchMode({
         data.host === socket.id &&
         (data.users || []).length > 1
       ) {
-        offerCurrentShare().catch((error) => {
-          console.error(
-            "[watch-together] re-offer after room join failed",
-            error,
-          );
-        });
+        offerCurrentShare().catch((error) => {});
       }
     };
 
@@ -1796,23 +1790,21 @@ export default function WatchMode({
         "Both users are here. Mark ready, then share the NetMirror tab.",
       );
       if (localStreamRef.current && isHost) {
-        offerCurrentShare().catch((error) => {
-          console.error(
-            "[watch-together] re-offer after user join failed",
-            error,
-          );
-        });
+        offerCurrentShare().catch((error) => {});
       }
     };
 
     const onUserLeft = (data) => {
       if (data.roomId !== watchRoomId) return;
-      const nextUsers = users.filter((userId) => userId !== data.userId);
-      syncRoleState(
-        data.host || hostId,
-        data.controller || controllerId,
-        nextUsers,
-      );
+      setUsers((prev) => {
+        const nextUsers = prev.filter((userId) => userId !== data.userId);
+        syncRoleState(
+          data.host || hostId,
+          data.controller || controllerId,
+          nextUsers,
+        );
+        return nextUsers;
+      });
       setAllReady(false);
       setLocalReady(false);
       setStatusMessage("Your partner left the NetMirror watch room.");
@@ -1843,8 +1835,9 @@ export default function WatchMode({
       );
     };
 
-    const onOffer = async ({ data }) => {
+    const onOffer = async ({ roomId: eventRoomId, data }) => {
       try {
+        if (eventRoomId && eventRoomId !== watchRoomId) return;
         if (!data?.sdp) return;
         pendingIceCandidatesRef.current = [];
         const pc = createPeerConnection(true);
@@ -1857,26 +1850,26 @@ export default function WatchMode({
           data: pc.localDescription,
         });
       } catch (error) {
-        console.error("[watch-together] offer error", error);
         setJoinError("Failed to receive shared NetMirror stream.");
       }
     };
 
-    const onAnswer = async ({ data }) => {
+    const onAnswer = async ({ roomId: eventRoomId, data }) => {
       try {
+        if (eventRoomId && eventRoomId !== watchRoomId) return;
         if (!data?.sdp || !peerConnectionRef.current) return;
         await peerConnectionRef.current.setRemoteDescription(
           new RTCSessionDescription(data),
         );
         await flushPendingIceCandidates();
       } catch (error) {
-        console.error("[watch-together] answer error", error);
         setJoinError("Failed to connect the shared NetMirror stream.");
       }
     };
 
-    const onIceCandidate = async ({ data }) => {
+    const onIceCandidate = async ({ roomId: eventRoomId, data }) => {
       try {
+        if (eventRoomId && eventRoomId !== watchRoomId) return;
         if (!data) return;
         if (
           !peerConnectionRef.current ||
@@ -1888,9 +1881,7 @@ export default function WatchMode({
         await peerConnectionRef.current.addIceCandidate(
           new RTCIceCandidate(data),
         );
-      } catch (error) {
-        console.error("[watch-together] ice error", error);
-      }
+      } catch (error) {}
     };
 
     socket.on(WATCH_TOGETHER_EVENTS.ROOM_JOINED, onRoomJoined);
@@ -1961,10 +1952,7 @@ export default function WatchMode({
       let stream;
       try {
         stream = await navigator.mediaDevices.getDisplayMedia({
-          video: {
-            displaySurface: "browser",
-            frameRate: { ideal: 30, max: 60 },
-          },
+          video: SCREEN_SHARE_VIDEO_CONSTRAINTS,
           audio: {
             echoCancellation: false,
             noiseSuppression: false,
@@ -1980,6 +1968,14 @@ export default function WatchMode({
           video: true,
           audio: false,
         });
+      }
+
+      const sharedVideoTrack = stream?.getVideoTracks?.()[0] || null;
+      if (sharedVideoTrack) {
+        sharedVideoTrack.contentHint = "detail";
+        sharedVideoTrack
+          .applyConstraints(SCREEN_SHARE_VIDEO_CONSTRAINTS)
+          .catch(() => {});
       }
 
       destroyPeerConnection(true);
@@ -2002,7 +1998,6 @@ export default function WatchMode({
       await offerCurrentShare();
       return stream;
     } catch (error) {
-      console.error("[watch-together] start share error", error);
       setJoinError("Screen sharing was cancelled or blocked.");
       setSharing(false);
       return null;
@@ -2062,7 +2057,6 @@ export default function WatchMode({
         video.webkitRequestFullscreen();
       }
     } catch (error) {
-      console.error("[watch-together] fullscreen failed", error);
       setJoinError("Failed to open fullscreen mode.");
     }
   }, []);
@@ -2116,9 +2110,7 @@ export default function WatchMode({
           },
         }).catch(() => {});
       }
-    } catch (error) {
-      console.error("[watch-together] close failed", error);
-    } finally {
+    } catch (error) {} finally {
       onClose?.();
     }
   }, [
@@ -2137,7 +2129,9 @@ export default function WatchMode({
       onClick={(event) =>
         event.target === event.currentTarget && handleClose()
       }>
-      <div style={resolvedPanelStyle}>
+      <div
+        className="feature-mobile-compact"
+        style={resolvedPanelStyle}>
         {/* ── Pixel header ─────────────────────────────────────── */}
         <div
           style={{
@@ -2588,7 +2582,6 @@ export default function WatchMode({
                       </div>
                     )}
                   </div>
-
                 </div>
               </div>
             </>
@@ -2607,7 +2600,7 @@ export default function WatchMode({
               onClick={(event) => {
                 if (event.target === event.currentTarget) setIsHelpOpen(false);
               }}>
-              <div className="w-full max-w-lg bg-cloud border-4 border-ink shadow-neo p-4 sm:p-5">
+              <div className="mobile-modal-panel max-w-lg bg-cloud border-4 border-ink shadow-neo p-4 sm:p-5 md:max-h-[calc(100vh-120px)] md:overflow-y-auto">
                 <div className="flex items-center justify-between gap-3 mb-3">
                   <h4 className="m-0 font-pixel text-[10px] text-ink uppercase">
                     How To Use Movie Area
@@ -2626,9 +2619,16 @@ export default function WatchMode({
                     <strong>YouTube:</strong>
                   </p>
                   <ol className="m-0 mb-3 pl-5">
-                    <li>Open the <strong>YouTube</strong> tab.</li>
-                    <li>Use: <strong>Search for video or paste YouTube link...</strong></li>
-                    <li>Click <strong>Go</strong> (or press Enter) to load/sync.</li>
+                    <li>
+                      Open the <strong>YouTube</strong> tab.
+                    </li>
+                    <li>
+                      Use:{" "}
+                      <strong>Search for video or paste YouTube link...</strong>
+                    </li>
+                    <li>
+                      Click <strong>Go</strong> (or press Enter) to load/sync.
+                    </li>
                     <li>If needed, use a full watch URL or video ID.</li>
                   </ol>
 
@@ -2636,10 +2636,19 @@ export default function WatchMode({
                     <strong>NetMirror:</strong>
                   </p>
                   <ol className="m-0 pl-5">
-                    <li>Open the <strong>NetMirror</strong> tab.</li>
-                    <li>Host clicks <strong>Open NetMirror Tab</strong>.</li>
-                    <li>Then click <strong>Start Sharing NetMirror Tab</strong>.</li>
-                    <li>In picker: choose NetMirror browser tab and enable tab audio.</li>
+                    <li>
+                      Open the <strong>NetMirror</strong> tab.
+                    </li>
+                    <li>
+                      Host clicks <strong>Open NetMirror Tab</strong>.
+                    </li>
+                    <li>
+                      Then click <strong>Start Sharing NetMirror Tab</strong>.
+                    </li>
+                    <li>
+                      In picker: choose NetMirror browser tab and enable tab
+                      audio.
+                    </li>
                     <li>Log in/play from the shared NetMirror tab.</li>
                   </ol>
                 </div>

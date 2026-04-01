@@ -11,9 +11,7 @@ try {
     initialUser = parsed.user || null;
     initialToken = parsed.token || null;
   }
-} catch (e) {
-  console.warn('Failed to parse auth from localStorage', e);
-}
+} catch (e) {}
 
 export const useAuthStore = create((set) => ({
   user: initialUser,
@@ -21,9 +19,7 @@ export const useAuthStore = create((set) => ({
   setAuth: (user, token) => {
     try {
       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user, token }));
-    } catch (e) {
-      console.warn('Failed to save auth to localStorage', e);
-    }
+    } catch (e) {}
     set({ user, token });
   },
   updateUser: (patch) =>
@@ -35,9 +31,7 @@ export const useAuthStore = create((set) => ({
 
       try {
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: nextUser, token: state.token }));
-      } catch (e) {
-        console.warn('Failed to save updated user to localStorage', e);
-      }
+      } catch (e) {}
 
       return { user: nextUser };
     }),

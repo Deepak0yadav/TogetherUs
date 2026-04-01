@@ -66,7 +66,6 @@ router.post('/create', async (req, res) => {
       room_id: roomId,
     });
   } catch (e) {
-    console.error('[couples/create] error:', e.message);
     res.status(500).json({ error: e.message });
   }
 });

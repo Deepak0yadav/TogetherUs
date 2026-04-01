@@ -28,12 +28,10 @@ cloudinary.config({
 router.post('/upload-pdf', requireAuth, upload.single('file'), async (req, res) => {
   try {
     if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
-      console.warn('[pdf-debug][upload] cloudinary config missing');
       return res.status(500).json({ error: 'Cloudinary is not configured on server' });
     }
 
     if (!req.file) {
-      console.warn('[pdf-debug][upload] missing file in request body');
       return res.status(400).json({ error: 'PDF file is required' });
     }
 
@@ -55,10 +53,6 @@ router.post('/upload-pdf', requireAuth, upload.single('file'), async (req, res) 
       size: req.file.size,
     });
   } catch (error) {
-    console.error('[pdf-debug][upload] failed', {
-      message: error.message,
-      stack: error.stack,
-    });
     return res.status(500).json({ error: error.message || 'Upload failed' });
   }
 });

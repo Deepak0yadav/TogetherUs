@@ -18,32 +18,15 @@ export function registerWebRTCHandlers(io, socket) {
       );
 
       if (!authorizedRoomId) {
-        console.warn('[webrtc][relay] dropped event: user has no authorized room', {
-          socketId: socket.id,
-          userId: socket.user?.id,
-          requestedRoomId,
-        });
         return null;
       }
 
       if (authorizedRoomId !== requestedRoomId) {
-        console.warn('[webrtc][relay] dropped event: unauthorized roomId', {
-          socketId: socket.id,
-          userId: socket.user?.id,
-          requestedRoomId,
-          authorizedRoomId,
-        });
         return null;
       }
 
       return authorizedRoomId;
     } catch (error) {
-      console.error('[webrtc][relay] failed to resolve authorized room', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-        requestedRoomId,
-        message: error?.message || error,
-      });
       return null;
     }
   };

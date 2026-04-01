@@ -107,7 +107,6 @@ Use in component:
 
 ```jsx
 socket.emit('watch-together:join-room', { roomId }, (resp) => {
-  console.log('Joined as host:', resp.isHost);
 });
 
 socket.on('watch-together:control', (data) => {
@@ -247,23 +246,19 @@ watchTogetherRoomManager.getStats()
 ```javascript
 // User 1: Join as host
 socket.emit('watch-together:join-room', { roomId: 'test' }, (r) => {
-  console.log('Host:', r.isHost);  // true
 });
 
 // User 2 (different browser): Join as viewer
 socket.emit('watch-together:join-room', { roomId: 'test' }, (r) => {
-  console.log('Viewer:', r.isController);  // false
 });
 
 // Host sends control
 socket.emit('watch-together:control', {
   roomId: 'test',
   action: { type: 'PLAY' }
-}, (r) => console.log('Sent:', r.ok));
 
 // Viewer receives (automatic)
 socket.on('watch-together:control', (d) => {
-  console.log('Action:', d.action.type);  // PLAY
 });
 ```
 

@@ -428,7 +428,6 @@ const socket = io('http://localhost:4000', {
 
 // Join same room as browser
 socket.emit('watch-together:join-room', { roomId }, (response) => {
-  console.log('Extension joined room', response);
 });
 
 // Listen for control events
@@ -461,7 +460,6 @@ All errors returned via callback:
 ```javascript
 socket.emit('watch-together:control', data, (response) => {
   if (response.error) {
-    console.error('Control failed:', response.error);
   }
 });
 ```

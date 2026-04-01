@@ -55,7 +55,6 @@ export default function Login() {
       setAuth(user, token);
       await finishLogin();
     } catch (e) {
-      console.error("[login] failed:", e.message);
       setError(e.message || "Login failed");
     } finally {
       setLoading(false);
@@ -78,7 +77,6 @@ export default function Login() {
       setAuth(user, token);
       await finishLogin();
     } catch (e) {
-      console.error("[login] Google login failed:", e.code, e.message);
       setError(e.message || "Google login failed");
     } finally {
       setGoogleLoading(false);
@@ -97,7 +95,7 @@ export default function Login() {
         className="w-full">
         <PixelPanel className="w-full max-w-4xl mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)]">
           {/* Left: Pixel Scene */}
-          <div className="hidden-mobile md:flex flex-col items-center justify-center overflow-hidden relative min-h-[420px] border-b-4 md:border-b-0 md:border-r-4 border-ink">
+          <div className="flex flex-col items-center justify-center overflow-hidden relative aspect-[4/3] md:aspect-auto md:min-h-[420px] border-b-4 md:border-b-0 md:border-r-4 border-ink">
             <PixelScene style={{ borderRadius: 0 }} />
             <div className="absolute bottom-6 left-0 right-0 text-center z-[2] bg-ink/50 py-2">
               <p className="font-pixel text-[10px] text-sunny leading-relaxed opacity-90">

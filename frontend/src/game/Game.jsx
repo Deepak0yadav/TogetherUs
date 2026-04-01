@@ -5,10 +5,11 @@ import { useAuthStore } from "../store/authStore";
 
 const GAME_W = 1216; // 38 tiles × 32px
 const GAME_H = 768; // 24 tiles × 32px
-const config = {
+const baseConfig = {
   // Use Canvas renderer — avoids WebGL sub-pixel UV precision issues that
   // cause 1px black seams between tiles when FIT scaling is non-integer.
   type: Phaser.CANVAS,
+  banner: false,
   parent: "phaser-container",
   pixelArt: true,
   roundPixels: true,
@@ -21,15 +22,34 @@ const config = {
     // Nearest-neighbour canvas scaling — no blending across tile edges
     imageSmoothingEnabled: false,
   },
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-    width: GAME_W,
-    height: GAME_H,
-  },
   scene: [],
   physics: { default: "arcade" },
 };
+
+function getScaleModeForViewport() {
+  if (typeof window === "undefined") return Phaser.Scale.FIT;
+  const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
+  const compactWidth = window.innerWidth <= 1024;
+  const portrait = window.innerHeight > window.innerWidth;
+  return coarsePointer || (compactWidth && portrait)
+    ? Phaser.Scale.ENVELOP
+    : Phaser.Scale.FIT;
+}
+
+function createGameConfig() {
+  const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+  const dynamicHeight = isMobile ? 1216 : GAME_H;
+
+  return {
+    ...baseConfig,
+    scale: {
+      mode: getScaleModeForViewport(),
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+      width: GAME_W,
+      height: dynamicHeight,
+    },
+  };
+}
 
 function GameComponent({
   roomId,
@@ -38,6 +58,7 @@ function GameComponent({
   character,
   controlsLocked,
   onFeatureZoneChange,
+  onInteractableZoneChange,
 }) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
@@ -50,7 +71,7 @@ function GameComponent({
     if (!containerRef.current || !roomId || !user?.id) return;
     setSceneReady(false);
     const game = new Phaser.Game({
-      ...config,
+      ...createGameConfig(),
       callbacks: {
         postBoot: (gameInstance) => {
           const sceneData = {
@@ -65,6 +86,10 @@ function GameComponent({
             onFeatureZoneChange:
               typeof onFeatureZoneChange === "function"
                 ? onFeatureZoneChange
+                : null,
+            onInteractableZoneChange:
+              typeof onInteractableZoneChange === "function"
+                ? onInteractableZoneChange
                 : null,
           };
           // Store character in registry so the scene can always read it, even if init(data) fires before postBoot
@@ -189,12 +214,7 @@ function GameComponent({
           };
           const onJoin = (res) => {
             if (fallbackId) clearTimeout(fallbackId);
-            if (res?.error)
-              console.error("[Game] room:join error", {
-                roomId,
-                socketId: socket?.id,
-                error: res.error,
-              });
+            res?.error;
             if (!started) {
               startScene(res?.positions ?? {});
             } else {
@@ -203,13 +223,7 @@ function GameComponent({
           };
           if (socket) {
             socket.on("connect", joinRoom);
-            socket.on("disconnect", (reason) => {
-              console.warn("[Game] socket disconnected", {
-                roomId,
-                socketId: socket?.id,
-                reason,
-              });
-            });
+            socket.on("disconnect", (reason) => {});
             if (socket.connected) {
               joinRoom();
             }
@@ -223,8 +237,17 @@ function GameComponent({
 
             const onWheel = (e) => {
               e.preventDefault();
-              const roomScene = gameInstance.scene.getScene("RoomScene");
-              if (!roomScene || !roomScene.scene?.isActive?.()) return;
+              let roomScene = null;
+              try {
+                roomScene = gameInstance.scene.getScene("RoomScene");
+              } catch {
+                return;
+              }
+
+              // During rapid mount/unmount or scene restarts, Phaser can briefly
+              // return a scene shell where plugin-backed isActive checks throw.
+              // Guard with sys-level checks only.
+              if (!roomScene?.sys?.isActive?.()) return;
               roomScene.adjustCameraZoomFromWheel?.(e.deltaY);
             };
 
@@ -260,7 +283,14 @@ function GameComponent({
       gameRef.current = null;
       window.__phaserGame = null;
     };
-  }, [roomId, user?.id, socket, character, onFeatureZoneChange]);
+  }, [
+    roomId,
+    user?.id,
+    socket,
+    character,
+    onFeatureZoneChange,
+    onInteractableZoneChange,
+  ]);
 
   useEffect(() => {
     const game = gameRef.current;
@@ -292,6 +322,7 @@ function GameComponent({
           minHeight: 300,
           position: "absolute",
           inset: 0,
+          touchAction: "none",
         }}
       />
       {!sceneReady && (

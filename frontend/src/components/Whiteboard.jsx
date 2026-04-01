@@ -138,7 +138,9 @@ function pickPreferredElement(currentElement, nextElement) {
   const currentVersionNonce = numericOrZero(currentElement.versionNonce);
   const nextVersionNonce = numericOrZero(nextElement.versionNonce);
   if (nextVersionNonce !== currentVersionNonce) {
-    return nextVersionNonce > currentVersionNonce ? nextElement : currentElement;
+    return nextVersionNonce > currentVersionNonce
+      ? nextElement
+      : currentElement;
   }
 
   const currentUpdated = numericOrZero(currentElement.updated);
@@ -237,7 +239,6 @@ export default function Whiteboard({
             )
           : nextScene.elements || [];
       } catch (err) {
-        console.error("[whiteboard] reconcileElements failed:", err);
         nextElements = nextScene.elements || [];
       }
 
@@ -275,7 +276,6 @@ export default function Whiteboard({
           appState: nextAppState,
         });
       } catch (err) {
-        console.error("[whiteboard] updateScene failed:", err);
         applyingRemoteSceneRef.current = false;
         releaseRemoteLockRef.current = null;
         return;
@@ -317,9 +317,7 @@ export default function Whiteboard({
           merge: false,
           resetHistory: true,
         });
-      } catch (err) {
-        console.error("[whiteboard] failed to load board:", err);
-      }
+      } catch (err) {}
     };
 
     const onBoardScene = (payload = {}) => {
@@ -331,9 +329,7 @@ export default function Whiteboard({
         return;
       try {
         applyScene(payload.scene, { merge: true });
-      } catch (err) {
-        console.error("[whiteboard] failed to apply remote scene:", err);
-      }
+      } catch (err) {}
     };
 
     const onBoardCleared = (payload = {}) => {
@@ -355,9 +351,7 @@ export default function Whiteboard({
           },
           { merge: false, resetHistory: true },
         );
-      } catch (err) {
-        console.error("[whiteboard] failed to clear board:", err);
-      }
+      } catch (err) {}
     };
 
     socket.on("load-board", onBoardLoaded);
@@ -427,6 +421,7 @@ export default function Whiteboard({
       style={{ ...panelStyle, top: isFullscreen ? 0 : 48 }}
       onClick={(event) => event.target === event.currentTarget && onClose?.()}>
       <div
+        className="feature-mobile-compact"
         style={{
           ...boardShellStyle,
           height: isFullscreen ? "calc(100vh - 24px)" : "calc(100vh - 96px)",
@@ -499,12 +494,7 @@ export default function Whiteboard({
                 pendingSceneRef.current = null;
                 try {
                   applyScene(pending.scene, pending.options);
-                } catch (err) {
-                  console.error(
-                    "[whiteboard] failed to apply pending scene:",
-                    err,
-                  );
-                }
+                } catch (err) {}
               }
             }}
             onChange={handleChange}

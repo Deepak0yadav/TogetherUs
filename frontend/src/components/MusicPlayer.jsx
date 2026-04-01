@@ -90,6 +90,12 @@ export default function MusicPlayer({ socket, onClose }) {
   } = useMusicSync(socket);
 
   useEffect(() => {
+    return () => {
+      enablePhaser();
+    };
+  }, []);
+
+  useEffect(() => {
     videoIdRef.current = videoId;
   }, [videoId]);
 
@@ -136,7 +142,6 @@ export default function MusicPlayer({ socket, onClose }) {
           },
         });
       } catch (err) {
-        console.error("[music] failed to create YouTube player:", err);
         setPlayerReady(false);
       }
     });
@@ -202,9 +207,7 @@ export default function MusicPlayer({ socket, onClose }) {
           payload.isPlaying
             ? playerRef.current?.playVideo()
             : playerRef.current?.pauseVideo();
-        } catch (err) {
-          console.error("[music] sync playback failed:", err);
-        }
+        } catch (err) {}
       }
     } else if (type === "play" && playerReady) {
       try {
@@ -215,25 +218,19 @@ export default function MusicPlayer({ socket, onClose }) {
         );
         playerRef.current?.playVideo();
         setIsPlaying(true);
-      } catch (err) {
-        console.error("[music] play command failed:", err);
-      }
+      } catch (err) {}
     } else if (type === "pause" && playerReady) {
       try {
         playerRef.current?.pauseVideo();
         playerRef.current?.seekTo(payload.position / 1000, true);
         setIsPlaying(false);
         setPosition(payload.position);
-      } catch (err) {
-        console.error("[music] pause command failed:", err);
-      }
+      } catch (err) {}
     } else if (type === "seek" && playerReady) {
       try {
         playerRef.current?.seekTo(payload.position / 1000, true);
         setPosition(payload.position);
-      } catch (err) {
-        console.error("[music] seek command failed:", err);
-      }
+      } catch (err) {}
     }
     clearRemoteEvent();
   }, [remoteEvent, playerReady, clearRemoteEvent]);
@@ -381,28 +378,26 @@ export default function MusicPlayer({ socket, onClose }) {
       />
 
       <div
-        className="bg-cloud border-4 border-ink rounded-sm shadow-neo-lg flex flex-col overflow-hidden"
+        className="feature-mobile-compact mobile-modal-panel max-w-[620px] bg-cloud border-4 border-ink rounded-sm shadow-neo-lg flex flex-col overflow-hidden md:max-h-[90vh]"
         style={{
           width: "96%",
-          maxWidth: 620,
-          maxHeight: "90vh",
         }}>
         {/* ── Header ────────────────────────────────────────────────────── */}
-        <div
-          className="flex items-center justify-between px-5 py-3 bg-sunny border-b-4 border-ink flex-shrink-0">
+        <div className="flex items-center justify-between px-5 py-3 bg-sunny border-b-4 border-ink flex-shrink-0">
           <div className="flex items-center gap-3">
             {/* Music icon */}
             <div
               className="w-10 h-10 rounded-sm border-4 border-ink bg-action flex items-center justify-center shadow-neo-sm"
               style={{ fontSize: 18 }}>
-              <Music2 className="w-5 h-5 text-ink" strokeWidth={2.5} />
+              <Music2
+                className="w-5 h-5 text-ink"
+                strokeWidth={2.5}
+              />
             </div>
             <div>
-              <div className="font-pixel text-ink text-xs">
-                Listen Together
-              </div>
+              <div className="font-pixel text-ink text-xs">Listen Together</div>
               <div className="font-sans text-ink/60 text-xs mt-0.5">
-                YouTube Music 
+                YouTube Music
               </div>
             </div>
           </div>
@@ -417,14 +412,16 @@ export default function MusicPlayer({ socket, onClose }) {
             <button
               onClick={onClose}
               className="w-9 h-9 bg-cloud border-4 border-ink rounded-sm shadow-neo-sm font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo active:translate-y-1 active:translate-x-1 active:shadow-none transition-all">
-              <X className="w-4 h-4" strokeWidth={3} />
+              <X
+                className="w-4 h-4"
+                strokeWidth={3}
+              />
             </button>
           </div>
         </div>
 
         {/* ── Tabs ──────────────────────────────────────────────────────── */}
-        <div
-          className="flex border-b-4 border-ink flex-shrink-0">
+        <div className="flex border-b-4 border-ink flex-shrink-0">
           {["search", "playing"].map((t) => (
             <button
               key={t}
@@ -437,11 +434,19 @@ export default function MusicPlayer({ socket, onClose }) {
               <span className="inline-flex items-center justify-center gap-1.5">
                 {t === "search" ? (
                   <>
-                    <Search className="w-3 h-3" strokeWidth={2.5} /> Search
+                    <Search
+                      className="w-3 h-3"
+                      strokeWidth={2.5}
+                    />{" "}
+                    Search
                   </>
                 ) : (
                   <>
-                    <Play className="w-3 h-3" strokeWidth={2.5} /> Now Playing
+                    <Play
+                      className="w-3 h-3"
+                      strokeWidth={2.5}
+                    />{" "}
+                    Now Playing
                   </>
                 )}
               </span>
@@ -455,11 +460,13 @@ export default function MusicPlayer({ socket, onClose }) {
           {tab === "search" && (
             <div className="grid gap-4">
               {/* Search bar — Neobrutalist style */}
-              <div className="flex gap-0">
-                <div className="flex-1 relative">
-                  <span
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/40 text-sm pointer-events-none">
-                    <Search className="w-4 h-4" strokeWidth={2.5} />
+              <div className="flex gap-0 pointer-events-auto">
+                <div className="flex-1 relative pointer-events-auto">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/40 text-sm pointer-events-none">
+                    <Search
+                      className="w-4 h-4"
+                      strokeWidth={2.5}
+                    />
                   </span>
                   <input
                     type="text"
@@ -486,22 +493,26 @@ export default function MusicPlayer({ socket, onClose }) {
                   onClick={handleSearch}
                   disabled={searching}
                   className={`bg-sunny border-4 border-ink border-l-0 rounded-none px-5 py-2.5 text-ink font-pixel text-xs flex items-center gap-1.5 hover:-translate-y-0.5 active:translate-y-0.5 transition-all ${
-                    searching ? "cursor-not-allowed opacity-70" : "cursor-pointer"
+                    searching
+                      ? "cursor-not-allowed opacity-70"
+                      : "cursor-pointer"
                   }`}>
                   {searching ? (
                     <span className="font-sans text-xs text-ink/60">
                       Searching…
                     </span>
                   ) : (
-                    <Search className="w-4 h-4" strokeWidth={2.5} />
+                    <Search
+                      className="w-4 h-4"
+                      strokeWidth={2.5}
+                    />
                   )}
                 </button>
               </div>
 
               {/* Search error */}
               {searchError && (
-                <div
-                  className="bg-alert/10 border-4 border-alert text-alert font-sans text-xs text-center py-2 px-3 rounded-sm">
+                <div className="bg-alert/10 border-4 border-alert text-alert font-sans text-xs text-center py-2 px-3 rounded-sm">
                   {searchError}
                 </div>
               )}
@@ -538,8 +549,7 @@ export default function MusicPlayer({ socket, onClose }) {
                           }}
                         />
                         {/* Play overlay on hover */}
-                        <div
-                          className="yt-play-overlay absolute inset-0 bg-ink/50 flex items-center justify-center opacity-0 transition-opacity">
+                        <div className="yt-play-overlay absolute inset-0 bg-ink/50 flex items-center justify-center opacity-0 transition-opacity">
                           <div
                             className="w-9 h-9 rounded-sm bg-red-500 border-2 border-ink flex items-center justify-center text-cloud text-sm"
                             style={{ paddingLeft: 3 }}>
@@ -552,8 +562,7 @@ export default function MusicPlayer({ socket, onClose }) {
                         </div>
                         {/* Duration badge */}
                         {r.duration && (
-                          <span
-                            className="absolute bottom-1 right-1 bg-ink text-cloud font-pixel text-[8px] px-1.5 py-0.5 rounded-sm">
+                          <span className="absolute bottom-1 right-1 bg-ink text-cloud font-pixel text-[8px] px-1.5 py-0.5 rounded-sm">
                             {r.duration}
                           </span>
                         )}
@@ -571,8 +580,7 @@ export default function MusicPlayer({ socket, onClose }) {
                           }}>
                           {r.title}
                         </div>
-                        <div
-                          className="text-ink/60 font-sans text-xs mt-1.5 flex items-center gap-1">
+                        <div className="text-ink/60 font-sans text-xs mt-1.5 flex items-center gap-1">
                           {/* Channel icon */}
                           <span
                             className="w-4 h-4 rounded-sm bg-red-500 border-2 border-ink inline-flex items-center justify-center text-cloud flex-shrink-0"
@@ -583,8 +591,7 @@ export default function MusicPlayer({ socket, onClose }) {
                               fill="currentColor"
                             />
                           </span>
-                          <span
-                            className="overflow-hidden text-ellipsis whitespace-nowrap">
+                          <span className="overflow-hidden text-ellipsis whitespace-nowrap">
                             {r.channel}
                           </span>
                         </div>
@@ -605,37 +612,35 @@ export default function MusicPlayer({ socket, onClose }) {
                   {searchQuery && !searching ? (
                     <>
                       <div className="mb-3 flex justify-center">
-                        <Meh className="w-10 h-10 text-ink/60" strokeWidth={2} />
+                        <Meh
+                          className="w-10 h-10 text-ink/60"
+                          strokeWidth={2}
+                        />
                       </div>
                       <div className="text-ink/60 font-sans text-sm">
                         No results for "{searchQuery}"
                       </div>
-                      <div
-                        className="text-ink/40 font-sans text-xs mt-1.5">
+                      <div className="text-ink/40 font-sans text-xs mt-1.5">
                         Try different keywords
                       </div>
                     </>
                   ) : (
                     <>
                       {/* Music icon block */}
-                      <div
-                        className="w-16 h-16 rounded-sm border-4 border-ink bg-red-500 shadow-neo mx-auto mb-4 flex items-center justify-center text-cloud text-2xl">
+                      <div className="w-16 h-16 rounded-sm border-4 border-ink bg-red-500 shadow-neo mx-auto mb-4 flex items-center justify-center text-cloud text-2xl">
                         <Play
                           className="w-8 h-8 text-cloud"
                           strokeWidth={2.5}
                           fill="currentColor"
                         />
                       </div>
-                      <div
-                        className="text-ink font-pixel text-xs">
+                      <div className="text-ink font-pixel text-xs">
                         Search YouTube
                       </div>
-                      <div
-                        className="text-ink/50 font-sans text-sm mt-2">
+                      <div className="text-ink/50 font-sans text-sm mt-2">
                         Find any song, music video, or playlist
                       </div>
-                      <div
-                        className="text-ink/50 font-sans text-sm mt-0.5">
+                      <div className="text-ink/50 font-sans text-sm mt-0.5">
                         and listen together in sync
                       </div>
                     </>
@@ -651,8 +656,7 @@ export default function MusicPlayer({ socket, onClose }) {
               {videoId ? (
                 <>
                   {/* Track card */}
-                  <div
-                    className="border-4 border-ink rounded-sm overflow-hidden bg-cloud shadow-neo">
+                  <div className="border-4 border-ink rounded-sm overflow-hidden bg-cloud shadow-neo">
                     {/* Thumbnail */}
                     <div className="relative border-b-4 border-ink">
                       <img
@@ -678,16 +682,12 @@ export default function MusicPlayer({ socket, onClose }) {
 
                     {/* Info + controls */}
                     <div className="p-4">
-                      <div
-                        className="text-ink font-pixel text-[10px] leading-relaxed whitespace-nowrap overflow-hidden text-ellipsis">
+                      <div className="text-ink font-pixel text-[10px] leading-relaxed whitespace-nowrap overflow-hidden text-ellipsis">
                         {nowPlaying?.title || "Loading…"}
                       </div>
-                      <div
-                        className="text-ink/50 font-sans text-xs mt-1">
+                      <div className="text-ink/50 font-sans text-xs mt-1">
                         {nowPlaying?.channel || "YouTube"}
                       </div>
-
-                     
 
                       {/* Seek bar */}
                       <div className="mt-4">
@@ -704,8 +704,7 @@ export default function MusicPlayer({ socket, onClose }) {
                             cursor: playerReady ? "pointer" : "default",
                           }}
                         />
-                        <div
-                          className="flex justify-between mt-1">
+                        <div className="flex justify-between mt-1">
                           <span className="text-ink/40 font-retro text-xs">
                             {fmtMs(position)}
                           </span>
@@ -716,8 +715,7 @@ export default function MusicPlayer({ socket, onClose }) {
                       </div>
 
                       {/* Playback controls */}
-                      <div
-                        className="flex items-center justify-center gap-3 mt-4">
+                      <div className="flex items-center justify-center gap-3 mt-4">
                         <button
                           onClick={handleSeekBackward}
                           disabled={!playerReady}
@@ -728,7 +726,10 @@ export default function MusicPlayer({ socket, onClose }) {
                           }`}
                           aria-label="Skip backward 5 seconds"
                           title="Back 5s">
-                          <SkipBack className="w-5 h-5" strokeWidth={2.5} />
+                          <SkipBack
+                            className="w-5 h-5"
+                            strokeWidth={2.5}
+                          />
                         </button>
                         <button
                           onClick={handlePlayPause}
@@ -740,7 +741,10 @@ export default function MusicPlayer({ socket, onClose }) {
                           }`}>
                           {playerReady ? (
                             isPlaying ? (
-                              <Pause className="w-5 h-5" strokeWidth={2.5} />
+                              <Pause
+                                className="w-5 h-5"
+                                strokeWidth={2.5}
+                              />
                             ) : (
                               <Play
                                 className="w-5 h-5"
@@ -749,7 +753,10 @@ export default function MusicPlayer({ socket, onClose }) {
                               />
                             )
                           ) : (
-                            <Loader2 className="w-5 h-5 animate-spin" strokeWidth={2.5} />
+                            <Loader2
+                              className="w-5 h-5 animate-spin"
+                              strokeWidth={2.5}
+                            />
                           )}
                         </button>
                         <button
@@ -762,17 +769,22 @@ export default function MusicPlayer({ socket, onClose }) {
                           }`}
                           aria-label="Skip forward 5 seconds"
                           title="Forward 5s">
-                          <SkipForward className="w-5 h-5" strokeWidth={2.5} />
+                          <SkipForward
+                            className="w-5 h-5"
+                            strokeWidth={2.5}
+                          />
                         </button>
                       </div>
                     </div>
                   </div>
                 </>
               ) : (
-                <div
-                  className="text-center py-12">
+                <div className="text-center py-12">
                   <div className="mb-3 flex justify-center">
-                    <Music2 className="w-12 h-12 text-ink/50" strokeWidth={2} />
+                    <Music2
+                      className="w-12 h-12 text-ink/50"
+                      strokeWidth={2}
+                    />
                   </div>
                   <div className="text-ink/50 font-sans text-sm">
                     Nothing playing yet — search for a song
@@ -788,8 +800,10 @@ export default function MusicPlayer({ socket, onClose }) {
         createPortal(
           <div
             className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
-            onClick={(e) => e.target === e.currentTarget && setIsHelpOpen(false)}>
-            <div className="w-full max-w-xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden">
+            onClick={(e) =>
+              e.target === e.currentTarget && setIsHelpOpen(false)
+            }>
+            <div className="mobile-modal-panel max-w-xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden md:max-h-[calc(100vh-120px)] md:overflow-y-auto">
               <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
                 <h3 className="font-pixel text-ink text-xs">How to use</h3>
                 <button
@@ -801,12 +815,33 @@ export default function MusicPlayer({ socket, onClose }) {
               </div>
 
               <div className="px-4 py-4 space-y-3 text-ink font-sans text-sm leading-relaxed bg-cloud">
-                <p>1. Open the <strong>Search</strong> tab and type in the field labeled <strong>Search YouTube…</strong>.</p>
-                <p>2. Press <strong>Enter</strong> or click the search button. During request, it shows <strong>Searching…</strong>.</p>
-                <p>3. Pick any result card and click <strong>PLAY</strong>. The player switches to <strong>Now Playing</strong>.</p>
-                <p>4. In <strong>Now Playing</strong>, use back/forward buttons for <strong>5s</strong> jumps, use the center button for play/pause, or drag the seek bar.</p>
-                <p>5. Keyboard shortcuts work when not typing: <strong>Space</strong> for play/pause, <strong>ArrowLeft</strong> for back 5s, <strong>ArrowRight</strong> for forward 5s.</p>
-                <p>6. If nothing is loaded yet, you will see <strong>Nothing playing yet — search for a song</strong>.</p>
+                <p>
+                  1. Open the <strong>Search</strong> tab and type in the field
+                  labeled <strong>Search YouTube…</strong>.
+                </p>
+                <p>
+                  2. Press <strong>Enter</strong> or click the search button.
+                  During request, it shows <strong>Searching…</strong>.
+                </p>
+                <p>
+                  3. Pick any result card and click <strong>PLAY</strong>. The
+                  player switches to <strong>Now Playing</strong>.
+                </p>
+                <p>
+                  4. In <strong>Now Playing</strong>, use back/forward buttons
+                  for <strong>5s</strong> jumps, use the center button for
+                  play/pause, or drag the seek bar.
+                </p>
+                <p>
+                  5. Keyboard shortcuts work when not typing:{" "}
+                  <strong>Space</strong> for play/pause,{" "}
+                  <strong>ArrowLeft</strong> for back 5s,{" "}
+                  <strong>ArrowRight</strong> for forward 5s.
+                </p>
+                <p>
+                  6. If nothing is loaded yet, you will see{" "}
+                  <strong>Nothing playing yet — search for a song</strong>.
+                </p>
               </div>
 
               <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">

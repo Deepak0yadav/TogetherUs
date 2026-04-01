@@ -185,9 +185,7 @@ function parseCsvRows(csv, width, height, layerName) {
         })
     );
 
-  if (parsedRows.length !== height) {
-    console.warn(`[TMX] Layer "${layerName}" row count mismatch: expected ${height}, got ${parsedRows.length}. Auto-normalizing.`);
-  }
+  if (parsedRows.length !== height) {}
 
   const normalizedRows = parsedRows.slice(0, height);
   while (normalizedRows.length < height) {
@@ -195,9 +193,7 @@ function parseCsvRows(csv, width, height, layerName) {
   }
 
   return normalizedRows.map((row, index) => {
-    if (row.length !== width) {
-      console.warn(`[TMX] Layer "${layerName}" column count mismatch at row ${index}: expected ${width}, got ${row.length}. Auto-normalizing.`);
-    }
+    if (row.length !== width) {}
 
     if (row.length > width) {
       return row.slice(0, width);
@@ -316,8 +312,9 @@ function parseTmx(xml) {
   };
 }
 
-const parsedMap = parseTmx(togetherFinalTmx);
-
 export function getTogetherMapData() {
-  return parsedMap;
+  if (!getTogetherMapData._cache) {
+    getTogetherMapData._cache = parseTmx(togetherFinalTmx);
+  }
+  return getTogetherMapData._cache;
 }

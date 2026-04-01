@@ -16,9 +16,7 @@ const pool = new Pool({
 });
 
 // Do not crash process on idle client network hiccups.
-pool.on('error', (err) => {
-  console.error('[backend] Postgres pool error:', err?.message || err);
-});
+pool.on('error', (err) => {});
 
 export async function initDb() {
   const maxInitAttempts = 3;
@@ -29,7 +27,6 @@ export async function initDb() {
     let clientError = null;
     const onClientError = (err) => {
       clientError = err;
-      console.error('[backend] Postgres client error:', err?.message || err);
     };
     client.on('error', onClientError);
 
@@ -45,9 +42,7 @@ export async function initDb() {
       const tableCheck = await client.query(
         "SELECT to_regclass('public.chat_messages')::text as tbl"
       );
-      if (!tableCheck.rows?.[0]?.tbl) {
-        console.warn('[backend] chat_messages table missing — chat persistence will fail');
-      }
+      if (!tableCheck.rows?.[0]?.tbl) {}
 
       if (clientError) {
         throw clientError;
@@ -62,11 +57,6 @@ export async function initDb() {
         error?.code === '08006' ||
         error?.code === '08001' ||
         error?.code === 'ETIMEDOUT';
-
-      console.warn(
-        `[backend] initDb attempt ${attempt}/${maxInitAttempts} failed:`,
-        error?.message || error,
-      );
 
       if (!isRetryable || attempt === maxInitAttempts) {
         throw error;

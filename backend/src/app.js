@@ -41,9 +41,7 @@ function isAllowedOrigin(origin) {
 const corsOptions = {
   origin: (origin, cb) => {
     const allowed = isAllowedOrigin(origin);
-    if (!allowed) {
-      console.warn('[cors] rejected origin:', origin, 'configured:', configuredOrigins);
-    }
+    if (!allowed) {}
     cb(null, allowed);
   },
   credentials: true,

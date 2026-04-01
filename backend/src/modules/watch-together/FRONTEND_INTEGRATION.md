@@ -144,7 +144,6 @@ export function MovieRoom() {
         );
       });
     } catch (err) {
-      console.error('Ready error:', err);
     }
   }, [socket, roomId]);
 
@@ -155,7 +154,6 @@ export function MovieRoom() {
   const sendControl = useCallback(
     (actionType, time) => {
       if (!isController) {
-        console.warn('Not controller - use requestControl instead');
         return;
       }
 
@@ -164,7 +162,6 @@ export function MovieRoom() {
 
       socket.emit(WATCH_EVENTS.CONTROL, { roomId, action }, (response) => {
         if (response?.error) {
-          console.error('Control rejected:', response.error);
         }
       });
     },
@@ -201,7 +198,6 @@ export function MovieRoom() {
   const grantControl = useCallback(
     (userSocketId) => {
       if (!isHost) {
-        console.warn('Only host can grant control');
         return;
       }
 
@@ -228,7 +224,6 @@ export function MovieRoom() {
     // User joined
     socket.on(WATCH_EVENTS.USER_JOINED, (data) => {
       setUsers(data.users || []);
-      console.log('User joined:', data);
     });
 
     // All ready - start playback
@@ -247,12 +242,10 @@ export function MovieRoom() {
     socket.on(WATCH_EVENTS.CONTROL_UPDATED, (data) => {
       setCurrentController(data.controller);
       setIsController(data.controller === socket.id);
-      console.log('Controller updated:', data);
     });
 
     // Control request (host only)
     socket.on(WATCH_EVENTS.CONTROL_REQUEST_RECEIVED, (data) => {
-      console.log('Control request from:', data.requestFrom);
       // Show UI to host for accepting/rejecting
       // showControlRequestUI(data.requestFrom);
     });
@@ -261,7 +254,6 @@ export function MovieRoom() {
     socket.on(WATCH_EVENTS.USER_LEFT, (data) => {
       setUsers(data.users || []);
       if (data.controller) setCurrentController(data.controller);
-      console.log('User left:', data);
     });
 
     // WebRTC - Offer
@@ -336,7 +328,6 @@ export function MovieRoom() {
         data: { type: 'answer', sdp: answer.sdp },
       });
     } catch (err) {
-      console.error('WebRTC offer error:', err);
     }
   };
 
@@ -348,7 +339,6 @@ export function MovieRoom() {
         );
       }
     } catch (err) {
-      console.error('WebRTC answer error:', err);
     }
   };
 
@@ -360,7 +350,6 @@ export function MovieRoom() {
         );
       }
     } catch (err) {
-      console.error('ICE candidate error:', err);
     }
   };
 
@@ -718,7 +707,6 @@ Add to your React DevTools:
 ```javascript
 // In browser console
 socket.on('watch-together:*', (data) => {
-  console.log('[Watch Together]', data);
 });
 ```
 

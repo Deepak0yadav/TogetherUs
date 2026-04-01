@@ -21,9 +21,7 @@ export default defineConfig({
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on('error', (err) => {
-            if (err.code === 'ECONNREFUSED') {
-              console.warn('[vite] Backend not running at localhost:4001 — start it with: npm run dev (from project root)');
-            }
+            if (err.code === 'ECONNREFUSED') {}
             // ECONNRESET = backend restarted mid-request (e.g. node --watch); avoid log spam
             if (err.code === 'ECONNRESET') return;
           });

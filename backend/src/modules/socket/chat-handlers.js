@@ -47,11 +47,6 @@ export async function getChatHistoryVisibleSince(roomId, userId) {
     const ts = Number.parseInt(String(raw || ''), 10);
     return Number.isFinite(ts) && ts > 0 ? ts : null;
   } catch (error) {
-    console.warn('[chat] failed to load visible-since marker', {
-      roomId,
-      userId,
-      message: error.message,
-    });
     return null;
   }
 }
@@ -217,7 +212,6 @@ function toSocketMessage(row) {
 async function uploadImageAttachmentToCloudinary(attachment, roomId, userId) {
   if (!attachment) return attachment;
   if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
-    console.warn('[chat] cloudinary env missing, storing inline attachment dataUrl');
     return { ...attachment, storage: 'inline' };
   }
 
@@ -242,12 +236,6 @@ async function uploadImageAttachmentToCloudinary(attachment, roomId, userId) {
       cloudinaryPublicId: uploadResult.public_id,
     };
   } catch (error) {
-    console.error('[chat] cloudinary upload failed, falling back to inline attachment', {
-      roomId,
-      userId,
-      kind: attachment.kind,
-      message: error.message,
-    });
     return { ...attachment, storage: 'inline' };
   }
 }
@@ -260,7 +248,6 @@ export async function processPersistAndBroadcastMessage(io, roomId, userId, user
   const media = normalizeMedia(payload.media);
   const encrypted = normalizeEncryptedPayload(payload.encrypted);
   if (!text && !attachment && !media && !encrypted) {
-    console.warn('[chat][debug] Message rejected as empty:', { payload });
     return { error: 'Empty payload' };
   }
 
@@ -292,13 +279,6 @@ export async function processPersistAndBroadcastMessage(io, roomId, userId, user
   try {
     await persistChatMessage(roomId, msg);
   } catch (error) {
-    console.error('[chat] failed to persist message', {
-      roomId,
-      userId,
-      messageId: msg.id,
-      error: error.message,
-      code: error.code,
-    });
     return { error: 'Failed to save message', msg };
   }
 
@@ -509,12 +489,6 @@ export function registerChatHandlers(io, socket) {
     try {
       await persistChatMessage(roomId, msg);
     } catch (error) {
-      console.error('[chat] failed to persist message', {
-        roomId,
-        userId: socket.user.id,
-        messageId: msg.id,
-        error: error.message,
-      });
       socket.emit('chat:error', { message: 'Failed to save message.' });
     }
 

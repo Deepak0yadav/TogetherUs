@@ -46,26 +46,16 @@ function parseConfiguredIceServers(rawValue) {
   try {
     const parsed = JSON.parse(trimmed);
     if (!Array.isArray(parsed)) {
-      console.warn(
-        "[webrtc] VITE_WEBRTC_ICE_SERVERS must be a JSON array. Falling back to defaults.",
-      );
       return DEFAULT_ICE_SERVERS;
     }
 
     const normalized = parsed.map(normalizeIceServer).filter(Boolean);
     if (normalized.length === 0) {
-      console.warn(
-        "[webrtc] VITE_WEBRTC_ICE_SERVERS did not contain any valid ICE server entries. Falling back to defaults.",
-      );
       return DEFAULT_ICE_SERVERS;
     }
 
     return normalized;
   } catch (error) {
-    console.warn(
-      "[webrtc] Failed to parse VITE_WEBRTC_ICE_SERVERS. Falling back to defaults.",
-      error,
-    );
     return DEFAULT_ICE_SERVERS;
   }
 }

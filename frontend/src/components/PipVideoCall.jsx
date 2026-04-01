@@ -225,9 +225,6 @@ export default function PipVideoCall({
 
       await setCamEnabled(true);
       if (!isLocalCameraActive()) {
-        console.warn(
-          "[pip-call][camera-request] local camera did not start after enable",
-        );
         return;
       }
 
@@ -294,9 +291,7 @@ export default function PipVideoCall({
       }
 
       if (micOn) {
-        setMicEnabled(false).catch((error) => {
-          console.error("[PipVideoCall] auto-mute failed", error);
-        });
+        setMicEnabled(false).catch((error) => {});
       }
       return;
     }
@@ -304,9 +299,7 @@ export default function PipVideoCall({
     const shouldRestore = micRestoreAfterMediaRef.current;
     micRestoreAfterMediaRef.current = null;
     if (shouldRestore) {
-      setMicEnabled(true).catch((error) => {
-        console.error("[PipVideoCall] mic restore failed", error);
-      });
+      setMicEnabled(true).catch((error) => {});
     }
   }, [mediaPlaying, micOn, setMicEnabled]);
 

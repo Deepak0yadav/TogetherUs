@@ -436,14 +436,6 @@ export function registerAiHandlers(io, socket) {
       appendRoomMessage(roomId, assistantMessage);
       io.to(roomId).emit('ai:assistant-done', assistantMessage);
     } catch (error) {
-      console.error('[ai:prompt] failed', {
-        roomId,
-        userId: socket.user?.id,
-        status: error?.status,
-        upstreamCode: error?.upstreamCode,
-        message: error.message,
-      });
-
       io.to(roomId).emit('ai:error', {
         replyToId: userMessageId,
         message: toClientErrorMessage(error),

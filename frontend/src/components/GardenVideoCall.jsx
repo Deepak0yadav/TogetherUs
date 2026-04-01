@@ -1,6 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Video, VideoOff, MessageSquare, X, Maximize2, Minimize2, PhoneOff } from 'lucide-react';
-import useWebRTC, { GARDEN_EVENTS } from '../hooks/useWebRTC';
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  MessageSquare,
+  X,
+  Maximize2,
+  Minimize2,
+  PhoneOff,
+} from "lucide-react";
+import useWebRTC, { GARDEN_EVENTS } from "../hooks/useWebRTC";
 
 function GardenVideoCall({
   socket,
@@ -14,13 +24,13 @@ function GardenVideoCall({
   onControlsReady,
   chatOpen = false,
   onToggleChat,
-  myName = 'You',
-  partnerName = 'Partner',
+  myName = "You",
+  partnerName = "Partner",
 }) {
   const [partnerFocusMode, setPartnerFocusMode] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [callStartTime, setCallStartTime] = useState(null);
-  const [callDuration, setCallDuration] = useState('00:00');
+  const [callDuration, setCallDuration] = useState("00:00");
   const [showKeyboardHints, setShowKeyboardHints] = useState(false);
   const previousGlobalMicRef = useRef(globalMicOn);
   const previousGlobalCamRef = useRef(globalCamOn);
@@ -50,7 +60,7 @@ function GardenVideoCall({
     onStreamReady,
     onMicStateChange,
     onCamStateChange,
-    debugLabel: 'garden-call',
+    debugLabel: "garden-call",
   });
 
   const didMountRef = useRef(false);
@@ -58,7 +68,7 @@ function GardenVideoCall({
   useEffect(() => {
     if (!connected) {
       setCallStartTime(null);
-      setCallDuration('00:00');
+      setCallDuration("00:00");
       return;
     }
     if (callStartTime === null) {
@@ -73,7 +83,7 @@ function GardenVideoCall({
       const mins = Math.floor(elapsed / 60);
       const secs = elapsed % 60;
       setCallDuration(
-        `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+        `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`,
       );
     }, 250);
     return () => clearInterval(timer);
@@ -103,26 +113,27 @@ function GardenVideoCall({
   useEffect(() => {
     function handleKeyDown(e) {
       // Only handle shortcuts when not typing in an input
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-      
-      if (e.code === 'KeyM' && e.ctrlKey) {
+      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")
+        return;
+
+      if (e.code === "KeyM" && e.ctrlKey) {
         e.preventDefault();
         toggleMic();
-      } else if (e.code === 'KeyC' && e.ctrlKey) {
+      } else if (e.code === "KeyC" && e.ctrlKey) {
         e.preventDefault();
         toggleCam();
-      } else if (e.code === 'Escape') {
+      } else if (e.code === "Escape") {
         e.preventDefault();
         handleClose();
-      } else if (e.code === 'Slash' && e.shiftKey) {
+      } else if (e.code === "Slash" && e.shiftKey) {
         // Ctrl+? to show hints
         e.preventDefault();
         setShowKeyboardHints(!showKeyboardHints);
       }
     }
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleMic, toggleCam]);
 
   useEffect(() => {
@@ -137,7 +148,13 @@ function GardenVideoCall({
     if (remoteStreamRef.current) {
       attachRemoteStream(remoteStreamRef.current);
     }
-  }, [partnerFocusMode, attachRemoteStream, localVideoRef, remoteStreamRef, streamRef]);
+  }, [
+    partnerFocusMode,
+    attachRemoteStream,
+    localVideoRef,
+    remoteStreamRef,
+    streamRef,
+  ]);
 
   function handleClose() {
     hangup();
@@ -217,232 +234,321 @@ function GardenVideoCall({
         <div style={styles.ambientOrbRight} />
         <div style={styles.grainLayer} />
         <div
+          className="feature-mobile-compact"
           style={{
             ...styles.panel,
             ...(chatOpen ? styles.panelWithChat : {}),
             ...(partnerFocusMode
-              ? (chatOpen ? styles.panelFullscreenWithChat : styles.panelFullscreen)
+              ? chatOpen
+                ? styles.panelFullscreenWithChat
+                : styles.panelFullscreen
               : {}),
           }}
           role="dialog"
           aria-label="Video call"
-          aria-modal="true"
-        >
-        <div style={{...styles.header, ...(partnerFocusMode ? {display: 'none'} : {})}}>
-          <div style={styles.headerContent}>
-            <div style={styles.eyebrow}>Garden area</div>
-          </div>
-          <div style={styles.headerRight}>
-            <div style={styles.headerRightTop}>
-              <StatusChip
-                active={connected}
-                label={connected ? '● Connected' : 'Waiting for partner...'}
-              />
-              <button
-                onClick={() => setIsHelpOpen(true)}
-                className="w-10 h-10 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
-                aria-label="Open garden call help"
-                title="How to use garden call"
-              >
-                ?
-              </button>
-              <button 
-                onClick={handleClose} 
-                style={styles.closeButton}
-                aria-label="Close video call (ESC)"
-                title="Close video call (ESC)"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            {connected && (
-              <div style={styles.callTimer}>
-                <span style={styles.timerDot} />
-                <span style={{fontSize: 12, fontWeight: 600, letterSpacing: 0.3}}>Duration</span>
-                <span style={{fontWeight: 700, letterSpacing: 0.5}}>{callDuration}</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {error && <div style={{...styles.errorBanner, ...(partnerFocusMode ? {display: 'none'} : {})}} role="alert">{error}</div>}
-
-        {showKeyboardHints && !partnerFocusMode && (
-          <div style={styles.keyboardHints}>
-            <div style={styles.hintsTitle}>Keyboard Shortcuts</div>
-            <div style={styles.hintsList}>
-              <div style={styles.hint}><kbd>Ctrl + M</kbd> Toggle Microphone</div>
-              <div style={styles.hint}><kbd>Ctrl + C</kbd> Toggle Camera</div>
-              <div style={styles.hint}><kbd>ESC</kbd> Close Call</div>
-              <div style={styles.hint}><kbd>Ctrl + ?</kbd> Toggle Help</div>
-            </div>
-          </div>
-        )}
-
-        {isHelpOpen && (
+          aria-modal="true">
           <div
-            className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (e.target === e.currentTarget) setIsHelpOpen(false);
-            }}
-          >
+            style={{
+              ...styles.header,
+              ...(partnerFocusMode ? { display: "none" } : {}),
+            }}>
+            <div style={styles.headerContent}>
+              <div style={styles.eyebrow}>Garden area</div>
+            </div>
+            <div style={styles.headerRight}>
+              <div style={styles.headerRightTop}>
+                <StatusChip
+                  active={connected}
+                  label={connected ? "● Connected" : "Waiting for partner..."}
+                />
+                <button
+                  onClick={() => setIsHelpOpen(true)}
+                  className="w-10 h-10 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                  aria-label="Open garden call help"
+                  title="How to use garden call">
+                  ?
+                </button>
+                <button
+                  onClick={handleClose}
+                  style={styles.closeButton}
+                  aria-label="Close video call (ESC)"
+                  title="Close video call (ESC)">
+                  <X size={16} />
+                </button>
+              </div>
+              {connected && (
+                <div style={styles.callTimer}>
+                  <span style={styles.timerDot} />
+                  <span
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 600,
+                      letterSpacing: 0.3,
+                    }}>
+                    Duration
+                  </span>
+                  <span style={{ fontWeight: 700, letterSpacing: 0.5 }}>
+                    {callDuration}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {error && (
             <div
-              className="w-full max-w-2xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
-                <h3 className="font-pixel text-ink text-xs m-0">How to use</h3>
-                <button
-                  onClick={() => setIsHelpOpen(false)}
-                  className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
-                  aria-label="Close garden call help"
-                >
-                  X
-                </button>
-              </div>
+              style={{
+                ...styles.errorBanner,
+                ...(partnerFocusMode ? { display: "none" } : {}),
+              }}
+              role="alert">
+              {error}
+            </div>
+          )}
 
-              <div className="px-4 py-4 space-y-3 bg-cloud font-sans text-ink text-sm leading-relaxed">
-                <p>1. Check the status chip: <strong>Waiting for partner...</strong> changes to <strong>● Connected</strong> when your partner joins.</p>
-                <p>2. If your partner video is not ready yet, the card shows <strong>Waiting for partner...</strong>.</p>
-                <p>3. Your own preview appears in <strong>{myName} (you)</strong>. If camera is off, you will see <strong>Start your camera to preview yourself here.</strong></p>
-                <p>4. Use the microphone control to switch between <strong>Mute (Ctrl+M)</strong> and <strong>Unmute (Ctrl+M)</strong>.</p>
-                <p>5. Use the camera control to switch between <strong>Turn Off Camera (Ctrl+C)</strong> and <strong>Turn On Camera (Ctrl+C)</strong>.</p>
-                <p>6. Click the expand button on a video card (<strong>Toggle fullscreen view</strong>) for partner focus mode, then use <strong>Exit fullscreen (ESC)</strong> to return.</p>
-                <p>7. Use <strong>End Call (ESC)</strong> or the top-right close button to leave the call.</p>
-              </div>
-
-              <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">
-                <button
-                  onClick={() => setIsHelpOpen(false)}
-                  className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
-                >
-                  Got it!
-                </button>
+          {showKeyboardHints && !partnerFocusMode && (
+            <div style={styles.keyboardHints}>
+              <div style={styles.hintsTitle}>Keyboard Shortcuts</div>
+              <div style={styles.hintsList}>
+                <div style={styles.hint}>
+                  <kbd>Ctrl + M</kbd> Toggle Microphone
+                </div>
+                <div style={styles.hint}>
+                  <kbd>Ctrl + C</kbd> Toggle Camera
+                </div>
+                <div style={styles.hint}>
+                  <kbd>ESC</kbd> Close Call
+                </div>
+                <div style={styles.hint}>
+                  <kbd>Ctrl + ?</kbd> Toggle Help
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {partnerFocusMode ? (
-          <div style={{...styles.stage, ...styles.stageFullscreen}}>
-            <div style={styles.stageGlow} />
-            <button
-              onClick={() => setPartnerFocusMode(false)}
-              style={styles.fullscreenCloseButton}
-              aria-label="Exit fullscreen"
-              title="Exit fullscreen (ESC)"
-            >
-              <X size={18} />
-            </button>
-            <VideoCard
-              videoRef={remoteVideoRef}
-              label={partnerName}
-              waiting={!connected}
-              cameraOn={remoteCamOn}
-              muted={!remoteMicOn}
-              waitingText={`Waiting for partner...`}
-              accent='rgba(74, 222, 128, 0.35)'
-              cardStyle={styles.heroCard}
-              videoFit='contain'
-              onExpand={() => setPartnerFocusMode(false)}
-              ariaLabel={`${partnerName}'s video feed`}
-            />
-            <div style={styles.localPreviewWrap}>
-              <VideoCard
-                videoRef={localVideoRef}
-                label={`${myName} (you)`}
-                cameraOn={camOn}
-                muted={!micOn}
-                waiting={false}
-                waitingText='Start your camera to preview yourself here.'
-                accent='rgba(56, 189, 248, 0.45)'
-                mutedVideo
-                cardStyle={styles.localPreviewCard}
-                compact
-                onExpand={() => setPartnerFocusMode(false)}
-                ariaLabel="Your video feed"
-              />
+          {isHelpOpen && (
+            <div
+              className="fixed inset-0 z-[13000] bg-ink/70 flex items-center justify-center p-4"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (e.target === e.currentTarget) setIsHelpOpen(false);
+              }}>
+              <div
+                className="mobile-modal-panel max-w-2xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden md:max-h-[calc(100vh-120px)] md:overflow-y-auto"
+                onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
+                  <h3 className="font-pixel text-ink text-xs m-0">
+                    How to use
+                  </h3>
+                  <button
+                    onClick={() => setIsHelpOpen(false)}
+                    className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                    aria-label="Close garden call help">
+                    X
+                  </button>
+                </div>
+
+                <div className="px-4 py-4 space-y-3 bg-cloud font-sans text-ink text-sm leading-relaxed">
+                  <p>
+                    1. Check the status chip:{" "}
+                    <strong>Waiting for partner...</strong> changes to{" "}
+                    <strong>● Connected</strong> when your partner joins.
+                  </p>
+                  <p>
+                    2. If your partner video is not ready yet, the card shows{" "}
+                    <strong>Waiting for partner...</strong>.
+                  </p>
+                  <p>
+                    3. Your own preview appears in{" "}
+                    <strong>{myName} (you)</strong>. If camera is off, you will
+                    see{" "}
+                    <strong>Start your camera to preview yourself here.</strong>
+                  </p>
+                  <p>
+                    4. Use the microphone control to switch between{" "}
+                    <strong>Mute (Ctrl+M)</strong> and{" "}
+                    <strong>Unmute (Ctrl+M)</strong>.
+                  </p>
+                  <p>
+                    5. Use the camera control to switch between{" "}
+                    <strong>Turn Off Camera (Ctrl+C)</strong> and{" "}
+                    <strong>Turn On Camera (Ctrl+C)</strong>.
+                  </p>
+                  <p>
+                    6. Click the expand button on a video card (
+                    <strong>Toggle fullscreen view</strong>) for partner focus
+                    mode, then use <strong>Exit fullscreen (ESC)</strong> to
+                    return.
+                  </p>
+                  <p>
+                    7. Use <strong>End Call (ESC)</strong> or the top-right
+                    close button to leave the call.
+                  </p>
+                </div>
+
+                <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">
+                  <button
+                    onClick={() => setIsHelpOpen(false)}
+                    className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all">
+                    Got it!
+                  </button>
+                </div>
+              </div>
             </div>
-            <div style={styles.focusPill} aria-live="polite">
-              {partnerName}'s view
-            </div>
-          </div>
-        ) : (
-          <div style={styles.videoGrid}>
-            <div style={styles.videoGridItem}>
+          )}
+
+          {partnerFocusMode ? (
+            <div style={{ ...styles.stage, ...styles.stageFullscreen }}>
+              <div style={styles.stageGlow} />
+              <button
+                onClick={() => setPartnerFocusMode(false)}
+                style={styles.fullscreenCloseButton}
+                aria-label="Exit fullscreen"
+                title="Exit fullscreen (ESC)">
+                <X size={18} />
+              </button>
               <VideoCard
                 videoRef={remoteVideoRef}
                 label={partnerName}
                 waiting={!connected}
                 cameraOn={remoteCamOn}
                 muted={!remoteMicOn}
-                waitingText='Waiting for partner...'
-                accent='rgba(74, 222, 128, 0.35)'
-                onExpand={() => setPartnerFocusMode(true)}
+                waitingText={`Waiting for partner...`}
+                accent="rgba(74, 222, 128, 0.35)"
+                cardStyle={styles.heroCard}
+                videoFit="contain"
+                onExpand={() => setPartnerFocusMode(false)}
                 ariaLabel={`${partnerName}'s video feed`}
               />
+              <div style={styles.localPreviewWrap}>
+                <VideoCard
+                  videoRef={localVideoRef}
+                  label={`${myName} (you)`}
+                  cameraOn={camOn}
+                  muted={!micOn}
+                  waiting={false}
+                  waitingText="Start your camera to preview yourself here."
+                  accent="rgba(56, 189, 248, 0.45)"
+                  mutedVideo
+                  cardStyle={styles.localPreviewCard}
+                  compact
+                  onExpand={() => setPartnerFocusMode(false)}
+                  ariaLabel="Your video feed"
+                />
+              </div>
+              <div
+                style={styles.focusPill}
+                aria-live="polite">
+                {partnerName}'s view
+              </div>
             </div>
-            <div style={styles.videoGridItem}>
-              <VideoCard
-                videoRef={localVideoRef}
-                label={`${myName} (you)`}
-                cameraOn={camOn}
-                muted={!micOn}
-                waiting={false}
-                waitingText='Start your camera to preview yourself here.'
-                accent='rgba(56, 189, 248, 0.35)'
-                mutedVideo
-                ariaLabel="Your video feed"
-              />
+          ) : (
+            <div style={styles.videoGrid}>
+              <div style={styles.videoGridItem}>
+                <VideoCard
+                  videoRef={remoteVideoRef}
+                  label={partnerName}
+                  waiting={!connected}
+                  cameraOn={remoteCamOn}
+                  muted={!remoteMicOn}
+                  waitingText="Waiting for partner..."
+                  accent="rgba(74, 222, 128, 0.35)"
+                  onExpand={() => setPartnerFocusMode(true)}
+                  ariaLabel={`${partnerName}'s video feed`}
+                />
+              </div>
+              <div style={styles.videoGridItem}>
+                <VideoCard
+                  videoRef={localVideoRef}
+                  label={`${myName} (you)`}
+                  cameraOn={camOn}
+                  muted={!micOn}
+                  waiting={false}
+                  waitingText="Start your camera to preview yourself here."
+                  accent="rgba(56, 189, 248, 0.35)"
+                  mutedVideo
+                  ariaLabel="Your video feed"
+                />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        <div style={{...styles.controlsDivider, ...(partnerFocusMode ? {display: 'none'} : {})}} />
-        <div style={{...styles.controlsContainer, ...(partnerFocusMode ? {position: 'relative', bottom: 'auto', left: 'auto', transform: 'none', background: '#FFFDF7', border: '4px solid #000', backdropFilter: 'none', padding: '10px 16px', borderRadius: 2, zIndex: 10, maxHeight: 'none', paddingBottom: 10, display: 'flex', boxShadow: '4px 4px 0px 0px #000', marginTop: 8, marginBottom: 6} : {})}}>
-          <div style={styles.controlsCenter}>
-            <ActionButton 
-              active={micOn} 
-              onClick={toggleMic} 
-              title={micOn ? 'Mute (Ctrl+M)' : 'Unmute (Ctrl+M)'} 
-              size='large'
-              aria-label={micOn ? 'Mute microphone (Ctrl+M)' : 'Unmute microphone (Ctrl+M)'}
-              keyboardHint="Ctrl+M"
-            >
-              {micOn ? <Mic size={22} /> : <MicOff size={22} />}
-            </ActionButton>
-            <ActionButton 
-              active={camOn} 
-              onClick={toggleCam} 
-              title={camOn ? 'Turn Off Camera (Ctrl+C)' : 'Turn On Camera (Ctrl+C)'} 
-              size='large'
-              aria-label={camOn ? 'Turn off camera (Ctrl+C)' : 'Turn on camera (Ctrl+C)'}
-              keyboardHint="Ctrl+C"
-            >
-              {camOn ? <Video size={22} /> : <VideoOff size={22} />}
-            </ActionButton>
-            <ActionButton
-              active={chatOpen}
-              onClick={onToggleChat}
-              title={chatOpen ? 'Close chat' : 'Open chat'}
-              size='large'
-              aria-label={chatOpen ? 'Close chat panel' : 'Open chat panel'}
-            >
-              <MessageSquare size={22} />
-            </ActionButton>
-            <ActionButton 
-              danger 
-              onClick={handleClose} 
-              title='End Call (ESC)' 
-              size='large'
-              aria-label="End call (ESC)"
-              keyboardHint="ESC"
-            >
-              <PhoneOff size={22} />
-            </ActionButton>
+          <div
+            style={{
+              ...styles.controlsDivider,
+              ...(partnerFocusMode ? { display: "none" } : {}),
+            }}
+          />
+          <div
+            style={{
+              ...styles.controlsContainer,
+              ...(partnerFocusMode
+                ? {
+                    position: "relative",
+                    bottom: "auto",
+                    left: "auto",
+                    transform: "none",
+                    background: "#FFFDF7",
+                    border: "4px solid #000",
+                    backdropFilter: "none",
+                    padding: "10px 16px",
+                    borderRadius: 2,
+                    zIndex: 10,
+                    maxHeight: "none",
+                    paddingBottom: 10,
+                    display: "flex",
+                    boxShadow: "4px 4px 0px 0px #000",
+                    marginTop: 8,
+                    marginBottom: 6,
+                  }
+                : {}),
+            }}>
+            <div style={styles.controlsCenter}>
+              <ActionButton
+                active={micOn}
+                onClick={toggleMic}
+                title={micOn ? "Mute (Ctrl+M)" : "Unmute (Ctrl+M)"}
+                size="large"
+                aria-label={
+                  micOn
+                    ? "Mute microphone (Ctrl+M)"
+                    : "Unmute microphone (Ctrl+M)"
+                }
+                keyboardHint="Ctrl+M">
+                {micOn ? <Mic size={22} /> : <MicOff size={22} />}
+              </ActionButton>
+              <ActionButton
+                active={camOn}
+                onClick={toggleCam}
+                title={
+                  camOn ? "Turn Off Camera (Ctrl+C)" : "Turn On Camera (Ctrl+C)"
+                }
+                size="large"
+                aria-label={
+                  camOn ? "Turn off camera (Ctrl+C)" : "Turn on camera (Ctrl+C)"
+                }
+                keyboardHint="Ctrl+C">
+                {camOn ? <Video size={22} /> : <VideoOff size={22} />}
+              </ActionButton>
+              <ActionButton
+                active={chatOpen}
+                onClick={onToggleChat}
+                title={chatOpen ? "Close chat" : "Open chat"}
+                size="large"
+                aria-label={chatOpen ? "Close chat panel" : "Open chat panel"}>
+                <MessageSquare size={22} />
+              </ActionButton>
+              <ActionButton
+                danger
+                onClick={handleClose}
+                title="End Call (ESC)"
+                size="large"
+                aria-label="End call (ESC)"
+                keyboardHint="ESC">
+                <PhoneOff size={22} />
+              </ActionButton>
+            </div>
           </div>
-        </div>
         </div>
       </div>
     </>
@@ -465,7 +571,7 @@ function VideoCard({
   ariaLabel,
 }) {
   const [isHovered, setIsHovered] = useState(false);
-  const initial = (label || '?').trim()[0]?.toUpperCase() || '?';
+  const initial = (label || "?").trim()[0]?.toUpperCase() || "?";
 
   return (
     <div
@@ -473,16 +579,19 @@ function VideoCard({
         ...styles.videoCard,
         ...cardStyle,
         borderColor: accent,
-        transform: isHovered && onExpand && cardStyle !== styles.heroCard ? 'translateY(-2px)' : 'translateY(0)',
-        boxShadow: isHovered && onExpand && cardStyle !== styles.heroCard
-          ? '6px 6px 0px 0px #000'
-          : '4px 4px 0px 0px #000',
+        transform:
+          isHovered && onExpand && cardStyle !== styles.heroCard
+            ? "translateY(-2px)"
+            : "translateY(0)",
+        boxShadow:
+          isHovered && onExpand && cardStyle !== styles.heroCard
+            ? "6px 6px 0px 0px #000"
+            : "4px 4px 0px 0px #000",
       }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       role="region"
-      aria-label={ariaLabel || label}
-    >
+      aria-label={ariaLabel || label}>
       <video
         ref={videoRef}
         autoPlay
@@ -490,62 +599,94 @@ function VideoCard({
         muted={mutedVideo}
         style={{
           ...styles.video,
-          objectFit: videoFit || (compact ? 'cover' : styles.video.objectFit),
+          objectFit: videoFit || (compact ? "cover" : styles.video.objectFit),
         }}
       />
 
       {(waiting || !cameraOn) && (
-        <div style={{
-          ...styles.placeholder,
-          padding: compact ? 16 : styles.placeholder.padding,
-          gap: compact ? 8 : styles.placeholder.gap,
-        }}>
-          <div style={{
-            ...styles.avatar,
-            width: compact ? 48 : styles.avatar.width,
-            height: compact ? 48 : styles.avatar.height,
-            fontSize: compact ? 20 : styles.avatar.fontSize,
-          }}>{initial}</div>
+        <div
+          style={{
+            ...styles.placeholder,
+            padding: compact ? 16 : styles.placeholder.padding,
+            gap: compact ? 8 : styles.placeholder.gap,
+          }}>
+          <div
+            style={{
+              ...styles.avatar,
+              width: compact ? 48 : styles.avatar.width,
+              height: compact ? 48 : styles.avatar.height,
+              fontSize: compact ? 20 : styles.avatar.fontSize,
+            }}>
+            {initial}
+          </div>
 
-          <div style={{
-            ...styles.placeholderText,
-            fontSize: compact ? 11 : styles.placeholderText.fontSize,
-            maxWidth: compact ? 160 : styles.placeholderText.maxWidth,
-          }}>{waitingText}</div>
+          <div
+            style={{
+              ...styles.placeholderText,
+              fontSize: compact ? 11 : styles.placeholderText.fontSize,
+              maxWidth: compact ? 160 : styles.placeholderText.maxWidth,
+            }}>
+            {waitingText}
+          </div>
         </div>
       )}
 
-      <div style={{
-        ...styles.nameTag,
-        left: compact ? 4 : styles.nameTag.left,
-        bottom: compact ? -32 : styles.nameTag.bottom,
-        padding: compact ? '4px 6px' : styles.nameTag.padding,
-        fontSize: compact ? 8 : styles.nameTag.fontSize,
-        whiteSpace: compact ? 'nowrap' : undefined,
-        overflow: compact ? 'hidden' : undefined,
-        textOverflow: compact ? 'ellipsis' : undefined,
-        maxWidth: compact ? 'calc(100% - 8px)' : undefined,
-      }}>{label}</div>
+      <div
+        style={{
+          ...styles.nameTag,
+          left: compact ? 4 : styles.nameTag.left,
+          bottom: compact ? -32 : styles.nameTag.bottom,
+          padding: compact ? "4px 6px" : styles.nameTag.padding,
+          fontSize: compact ? 8 : styles.nameTag.fontSize,
+          whiteSpace: compact ? "nowrap" : undefined,
+          overflow: compact ? "hidden" : undefined,
+          textOverflow: compact ? "ellipsis" : undefined,
+          maxWidth: compact ? "calc(100% - 8px)" : undefined,
+        }}>
+        {label}
+      </div>
       {onExpand && (
         <button
-          type='button'
+          type="button"
           onClick={onExpand}
-          title='Toggle fullscreen view'
-          aria-label='Toggle fullscreen view'
+          title="Toggle fullscreen view"
+          aria-label="Toggle fullscreen view"
           style={{
             ...styles.expandButton,
-            right: compact ? 4 : (cardStyle === styles.heroCard ? 70 : styles.expandButton.right),
-            bottom: compact ? undefined : (cardStyle === styles.heroCard ? undefined : styles.expandButton.bottom),
-            top: compact ? 4 : (cardStyle === styles.heroCard ? 16 : undefined),
+            right: compact
+              ? 4
+              : cardStyle === styles.heroCard
+                ? 70
+                : styles.expandButton.right,
+            bottom: compact
+              ? undefined
+              : cardStyle === styles.heroCard
+                ? undefined
+                : styles.expandButton.bottom,
+            top: compact ? 4 : cardStyle === styles.heroCard ? 16 : undefined,
             opacity: 1,
-            width: compact ? 28 : (cardStyle === styles.heroCard ? 44 : styles.expandButton.width),
-            height: compact ? 28 : (cardStyle === styles.heroCard ? 44 : styles.expandButton.height),
+            width: compact
+              ? 28
+              : cardStyle === styles.heroCard
+                ? 44
+                : styles.expandButton.width,
+            height: compact
+              ? 28
+              : cardStyle === styles.heroCard
+                ? 44
+                : styles.expandButton.height,
             borderWidth: cardStyle === styles.heroCard ? 4 : undefined,
-            boxShadow: cardStyle === styles.heroCard ? '4px 4px 0px 0px #000' : undefined,
-            display: compact ? 'none' : 'flex',
-          }}
-        >
-          {cardStyle === styles.heroCard ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            boxShadow:
+              cardStyle === styles.heroCard
+                ? "4px 4px 0px 0px #000"
+                : undefined,
+            display: compact ? "none" : "flex",
+          }}>
+          {cardStyle === styles.heroCard ? (
+            <Minimize2 size={16} />
+          ) : (
+            <Maximize2 size={16} />
+          )}
         </button>
       )}
       {muted && <div style={styles.mutedBadge}>Muted</div>}
@@ -558,15 +699,16 @@ function StatusChip({ active, label }) {
     <div
       style={{
         ...styles.statusChip,
-        borderColor: active ? 'rgba(74, 222, 128, 0.4)' : 'rgba(148, 163, 184, 0.18)',
-        color: active ? '#dcfce7' : '#cbd5e1',
-      }}
-    >
+        borderColor: active
+          ? "rgba(74, 222, 128, 0.4)"
+          : "rgba(148, 163, 184, 0.18)",
+        color: active ? "#dcfce7" : "#cbd5e1",
+      }}>
       <span
         style={{
           ...styles.statusDot,
-          background: active ? '#4ade80' : '#f59e0b',
-          boxShadow: `0 0 10px ${active ? 'rgba(74, 222, 128, 0.75)' : 'rgba(245, 158, 11, 0.7)'}`,
+          background: active ? "#4ade80" : "#f59e0b",
+          boxShadow: `0 0 10px ${active ? "rgba(74, 222, 128, 0.75)" : "rgba(245, 158, 11, 0.7)"}`,
         }}
       />
       {label}
@@ -574,9 +716,18 @@ function StatusChip({ active, label }) {
   );
 }
 
-function ActionButton({ children, onClick, active = true, danger = false, title, size = 'normal', ariaLabel, keyboardHint }) {
+function ActionButton({
+  children,
+  onClick,
+  active = true,
+  danger = false,
+  title,
+  size = "normal",
+  ariaLabel,
+  keyboardHint,
+}) {
   const [isHovered, setIsHovered] = useState(false);
-  const isLarge = size === 'large';
+  const isLarge = size === "large";
   return (
     <div style={styles.actionButtonWrapper}>
       <button
@@ -588,20 +739,15 @@ function ActionButton({ children, onClick, active = true, danger = false, title,
         style={{
           ...styles.actionButton,
           ...(isLarge && styles.actionButtonLarge),
-          background: danger
-            ? '#FCA5A5'
-            : active
-              ? '#FACC15'
-              : '#e5e5e5',
-          color: '#000',
-          transform: isHovered ? 'translateY(-2px)' : 'translateY(0)',
+          background: danger ? "#FCA5A5" : active ? "#FACC15" : "#e5e5e5",
+          color: "#000",
+          transform: isHovered ? "translateY(-2px)" : "translateY(0)",
           boxShadow: isHovered
-            ? '6px 6px 0px 0px #000'
+            ? "6px 6px 0px 0px #000"
             : danger
-              ? '4px 4px 0px 0px #000'
-              : '4px 4px 0px 0px #000',
-        }}
-      >
+              ? "4px 4px 0px 0px #000"
+              : "4px 4px 0px 0px #000",
+        }}>
         {children}
       </button>
       {keyboardHint && isHovered && (
@@ -613,156 +759,155 @@ function ActionButton({ children, onClick, active = true, danger = false, title,
 
 const styles = {
   overlay: {
-    position: 'fixed',
+    position: "fixed",
     top: 0,
     right: 0,
     bottom: 0,
     left: 0,
     zIndex: 9999,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
     padding: 16,
-    background: 'rgba(0, 0, 0, 0.5)',
-    backdropFilter: 'blur(8px)',
-    animation: 'fadeInScale 300ms ease-out',
+    background: "rgba(0, 0, 0, 0.5)",
+    backdropFilter: "blur(8px)",
+    animation: "fadeInScale 300ms ease-out",
   },
   ambientOrbLeft: {
-    display: 'none',
+    display: "none",
   },
   ambientOrbRight: {
-    display: 'none',
+    display: "none",
   },
   grainLayer: {
-    position: 'absolute',
+    position: "absolute",
     inset: 0,
-    pointerEvents: 'none',
+    pointerEvents: "none",
     opacity: 0.06,
-    backgroundImage:
-      'radial-gradient(#000 1px, transparent 1px)',
-    backgroundSize: '4px 4px',
+    backgroundImage: "radial-gradient(#000 1px, transparent 1px)",
+    backgroundSize: "4px 4px",
   },
   panel: {
-    position: 'relative',
-    width: 'min(620px, 100%)',
-    maxHeight: 'calc(100vh - 100px)',
-    overflow: 'hidden',
+    position: "relative",
+    width: "min(620px, 100%)",
+    maxHeight: "calc(100vh - 100px)",
+    overflow: "hidden",
     borderRadius: 2,
-    border: '4px solid #000',
-    background: '#FFFFFF',
-    boxShadow: '8px 8px 0px 0px #000',
-    padding: '16px 16px',
-    display: 'flex',
-    flexDirection: 'column',
+    border: "4px solid #000",
+    background: "#FFFFFF",
+    boxShadow: "8px 8px 0px 0px #000",
+    padding: "16px 16px",
+    display: "flex",
+    flexDirection: "column",
     gap: 8,
-    animation: 'gardenCallPanelIn 320ms cubic-bezier(0.22, 1, 0.36, 1)',
-    transition: 'box-shadow 300ms ease-out',
+    animation: "gardenCallPanelIn 320ms cubic-bezier(0.22, 1, 0.36, 1)",
+    transition: "box-shadow 300ms ease-out",
   },
   panelWithChat: {
-    width: 'min(560px, calc(100vw - 430px))',
+    width: "min(560px, calc(100vw - 430px))",
     marginRight: 380,
   },
   panelFullscreen: {
-    width: 'min(1120px, 94vw)',
-    height: 'min(88vh, 860px)',
-    maxHeight: '88vh',
-    overflow: 'hidden',
+    width: "min(1120px, 94vw)",
+    height: "min(88vh, 860px)",
+    maxHeight: "88vh",
+    overflow: "hidden",
     borderRadius: 2,
-    border: '4px solid #000',
-    boxShadow: '8px 8px 0px 0px #000',
-    padding: '16px',
+    border: "4px solid #000",
+    boxShadow: "8px 8px 0px 0px #000",
+    padding: "16px",
     zIndex: 9999,
-    background: '#FFFFFF',
-    backdropFilter: 'none',
+    background: "#FFFFFF",
+    backdropFilter: "none",
   },
   panelFullscreenWithChat: {
-    width: 'min(960px, calc(100vw - 430px))',
-    height: 'min(88vh, 860px)',
-    maxHeight: '88vh',
-    overflow: 'hidden',
+    width: "min(960px, calc(100vw - 430px))",
+    height: "min(88vh, 860px)",
+    maxHeight: "88vh",
+    overflow: "hidden",
     borderRadius: 2,
-    border: '4px solid #000',
-    boxShadow: '8px 8px 0px 0px #000',
-    padding: '16px',
+    border: "4px solid #000",
+    boxShadow: "8px 8px 0px 0px #000",
+    padding: "16px",
     zIndex: 9999,
-    background: '#FFFFFF',
-    backdropFilter: 'none',
+    background: "#FFFFFF",
+    backdropFilter: "none",
     marginRight: 380,
   },
   header: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
     gap: 10,
     paddingBottom: 8,
-    borderBottom: '4px solid #000',
+    borderBottom: "4px solid #000",
     marginBottom: 8,
-    minHeight: 'auto',
+    minHeight: "auto",
   },
   headerContent: {
     flex: 1,
   },
   headerRight: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'flex-end',
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-end",
     gap: 10,
   },
   headerRightTop: {
-    display: 'flex',
-    alignItems: 'center',
+    display: "flex",
+    alignItems: "center",
     gap: 12,
   },
   callTimer: {
-    display: 'flex',
-    alignItems: 'center',
+    display: "flex",
+    alignItems: "center",
     gap: 10,
     borderRadius: 2,
-    padding: '8px 14px',
-    background: '#FACC15',
-    border: '4px solid #000',
-    color: '#000',
+    padding: "8px 14px",
+    background: "#FACC15",
+    border: "4px solid #000",
+    color: "#000",
     fontSize: 13,
     fontWeight: 700,
     letterSpacing: 0.4,
     fontFamily: "'VT323', monospace",
-    boxShadow: '4px 4px 0px 0px #000',
-    whiteSpace: 'nowrap',
-    transition: 'all 300ms ease',
+    boxShadow: "4px 4px 0px 0px #000",
+    whiteSpace: "nowrap",
+    transition: "all 300ms ease",
   },
   timerDot: {
-    display: 'inline-block',
+    display: "inline-block",
     width: 8,
     height: 8,
     borderRadius: 0,
-    background: '#000',
-    animation: 'gardenTimerDot 1.4s ease-in-out infinite',
+    background: "#000",
+    animation: "gardenTimerDot 1.4s ease-in-out infinite",
   },
   eyebrow: {
-    color: '#000',
+    color: "#000",
     fontSize: 9,
     fontWeight: 800,
     letterSpacing: 1.2,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
     marginBottom: 4,
     opacity: 0.96,
-    display: 'flex',
-    alignItems: 'center',
+    display: "flex",
+    alignItems: "center",
     gap: 4,
     fontFamily: "'Press Start 2P', cursive",
   },
   title: {
     margin: 0,
-    color: '#000',
-    fontSize: 'clamp(14px, 2.4vw, 18px)',
+    color: "#000",
+    fontSize: "clamp(14px, 2.4vw, 18px)",
     lineHeight: 1.3,
     fontWeight: 800,
     fontFamily: "'Press Start 2P', cursive",
   },
   subtitle: {
-    margin: '4px 0 0',
-    color: '#000',
-    fontSize: 'clamp(12px, 1.2vw, 14px)',
+    margin: "4px 0 0",
+    color: "#000",
+    fontSize: "clamp(12px, 1.2vw, 14px)",
     maxWidth: 400,
     lineHeight: 1.4,
     opacity: 0.7,
@@ -770,73 +915,73 @@ const styles = {
     fontFamily: "'Space Grotesk', sans-serif",
   },
   closeButton: {
-    border: '4px solid #000',
-    background: '#FACC15',
-    color: '#000',
+    border: "4px solid #000",
+    background: "#FACC15",
+    color: "#000",
     borderRadius: 2,
-    padding: '6px 10px',
-    cursor: 'pointer',
+    padding: "6px 10px",
+    cursor: "pointer",
     fontWeight: 600,
     fontSize: 14,
     width: 40,
     height: 40,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: '4px 4px 0px 0px #000',
-    transition: 'all 100ms ease',
-    outline: 'none',
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    boxShadow: "4px 4px 0px 0px #000",
+    transition: "all 100ms ease",
+    outline: "none",
     fontFamily: "'Press Start 2P', cursive",
   },
   fullscreenCloseButton: {
-    position: 'absolute',
+    position: "absolute",
     top: 16,
     right: 16,
     zIndex: 10,
-    border: '4px solid #000',
-    background: '#FACC15',
-    color: '#000',
+    border: "4px solid #000",
+    background: "#FACC15",
+    color: "#000",
     borderRadius: 2,
-    padding: '8px 12px',
-    cursor: 'pointer',
+    padding: "8px 12px",
+    cursor: "pointer",
     fontWeight: 700,
     fontSize: 16,
     width: 44,
     height: 44,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: '4px 4px 0px 0px #000',
-    transition: 'all 100ms ease',
-    outline: 'none',
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    boxShadow: "4px 4px 0px 0px #000",
+    transition: "all 100ms ease",
+    outline: "none",
     fontFamily: "'Press Start 2P', cursive",
   },
   errorBanner: {
     borderRadius: 2,
-    padding: '10px 14px',
-    background: '#FCA5A5',
-    border: '4px solid #000',
-    color: '#000',
+    padding: "10px 14px",
+    background: "#FCA5A5",
+    border: "4px solid #000",
+    color: "#000",
     fontSize: 14,
     fontFamily: "'Space Grotesk', sans-serif",
     fontWeight: 600,
-    boxShadow: '4px 4px 0px 0px #000',
+    boxShadow: "4px 4px 0px 0px #000",
   },
   statusChip: {
-    display: 'inline-flex',
-    alignItems: 'center',
+    display: "inline-flex",
+    alignItems: "center",
     gap: 6,
     borderRadius: 2,
-    padding: '6px 11px',
-    border: '3px solid #000',
-    background: '#FFFDF7',
+    padding: "6px 11px",
+    border: "3px solid #000",
+    background: "#FFFDF7",
     fontSize: 11,
     fontWeight: 600,
     letterSpacing: 0.2,
-    color: '#000',
-    boxShadow: '3px 3px 0px 0px #000',
+    color: "#000",
+    boxShadow: "3px 3px 0px 0px #000",
     fontFamily: "'VT323', monospace",
-    transition: 'all 300ms ease',
+    transition: "all 300ms ease",
   },
   statusDot: {
     width: 8,
@@ -845,356 +990,356 @@ const styles = {
     flexShrink: 0,
   },
   videoGrid: {
-    display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
     gap: 10,
-    maxWidth: '100%',
+    maxWidth: "100%",
     flex: 1,
     minHeight: 0,
   },
   videoGridItem: {
-    aspectRatio: '1 / 1',
+    aspectRatio: "1 / 1",
     minHeight: 180,
     maxHeight: 260,
   },
   stage: {
-    position: 'relative',
+    position: "relative",
     flex: 1,
     minHeight: 0,
     borderRadius: 2,
-    overflow: 'hidden',
-    border: '4px solid #000',
-    background: '#FFFDF7',
-    boxShadow: '4px 4px 0px 0px #000',
-    width: '100%',
-    height: '100%',
+    overflow: "hidden",
+    border: "4px solid #000",
+    background: "#FFFDF7",
+    boxShadow: "4px 4px 0px 0px #000",
+    width: "100%",
+    height: "100%",
   },
   stageFullscreen: {
-    position: 'relative',
-    inset: 'auto',
-    width: '100%',
-    height: '100%',
+    position: "relative",
+    inset: "auto",
+    width: "100%",
+    height: "100%",
     borderRadius: 2,
-    border: '4px solid #000',
-    boxShadow: '4px 4px 0px 0px #000',
-    background: '#0a0a0a',
-    overflow: 'hidden',
-    flex: 'unset',
+    border: "4px solid #000",
+    boxShadow: "4px 4px 0px 0px #000",
+    background: "#0a0a0a",
+    overflow: "hidden",
+    flex: "unset",
   },
   stageGlow: {
-    display: 'none',
+    display: "none",
   },
   localPreviewWrap: {
-    position: 'absolute',
+    position: "absolute",
     right: 16,
     bottom: 100,
-    width: 'min(18vw, 180px)',
+    width: "min(18vw, 180px)",
     minWidth: 130,
-    maxWidth: '28%',
+    maxWidth: "28%",
     zIndex: 3,
-    overflow: 'visible',
+    overflow: "visible",
   },
   videoCard: {
-    position: 'relative',
-    width: '100%',
-    height: '100%',
-    overflow: 'hidden',
+    position: "relative",
+    width: "100%",
+    height: "100%",
+    overflow: "hidden",
     borderRadius: 2,
-    border: '4px solid #000',
-    background: '#1a1a2e',
-    boxShadow: '4px 4px 0px 0px #000',
-    transition: 'transform 100ms ease, box-shadow 100ms ease',
-    animation: 'fadeInScale 400ms ease-out',
+    border: "4px solid #000",
+    background: "#1a1a2e",
+    boxShadow: "4px 4px 0px 0px #000",
+    transition: "transform 100ms ease, box-shadow 100ms ease",
+    animation: "fadeInScale 400ms ease-out",
   },
   heroCard: {
-    position: 'absolute',
+    position: "absolute",
     inset: 0,
     borderRadius: 0,
-    border: 'none',
+    border: "none",
   },
   localPreviewCard: {
-    aspectRatio: '1 / 1',
+    aspectRatio: "1 / 1",
     minHeight: 150,
     borderRadius: 2,
     borderWidth: 4,
-    background: '#1a1a2e',
-    boxShadow: '4px 4px 0px 0px #000',
-    animation: 'fadeInScale 400ms ease-out',
+    background: "#1a1a2e",
+    boxShadow: "4px 4px 0px 0px #000",
+    animation: "fadeInScale 400ms ease-out",
   },
   focusPill: {
-    display: 'none',
+    display: "none",
   },
   video: {
-    width: '100%',
-    height: '100%',
-    objectFit: 'cover',
-    display: 'block',
-    background: '#020617',
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    display: "block",
+    background: "#020617",
   },
   placeholder: {
-    position: 'absolute',
+    position: "absolute",
     inset: 0,
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 10,
     padding: 24,
-    textAlign: 'center',
-    background: '#1a1a2e',
+    textAlign: "center",
+    background: "#1a1a2e",
   },
   avatar: {
     width: 64,
     height: 64,
     borderRadius: 2,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    background: '#FACC15',
-    border: '4px solid #000',
-    color: '#000',
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    background: "#FACC15",
+    border: "4px solid #000",
+    color: "#000",
     fontSize: 28,
     fontWeight: 800,
     fontFamily: "'Press Start 2P', cursive",
-    boxShadow: '3px 3px 0px 0px #000',
+    boxShadow: "3px 3px 0px 0px #000",
   },
   placeholderTitle: {
-    color: '#f8fafc',
+    color: "#f8fafc",
     fontWeight: 700,
     fontSize: 14,
     fontFamily: "'Press Start 2P', cursive",
   },
   placeholderText: {
-    color: '#94a3b8',
+    color: "#94a3b8",
     fontSize: 13,
     lineHeight: 1.5,
     maxWidth: 260,
     fontFamily: "'Space Grotesk', sans-serif",
   },
   nameTag: {
-    position: 'absolute',
+    position: "absolute",
     left: 10,
     bottom: 10,
     borderRadius: 2,
-    padding: '5px 8px',
-    background: '#FACC15',
-    border: '3px solid #000',
-    color: '#000',
+    padding: "5px 8px",
+    background: "#FACC15",
+    border: "3px solid #000",
+    color: "#000",
     fontSize: 10,
     fontWeight: 700,
-    boxShadow: '2px 2px 0px 0px #000',
+    boxShadow: "2px 2px 0px 0px #000",
     fontFamily: "'Press Start 2P', cursive",
   },
   mutedBadge: {
-    position: 'absolute',
+    position: "absolute",
     top: 10,
     left: 10,
     borderRadius: 2,
-    padding: '4px 8px',
-    background: '#FCA5A5',
-    border: '3px solid #000',
-    color: '#000',
+    padding: "4px 8px",
+    background: "#FCA5A5",
+    border: "3px solid #000",
+    color: "#000",
     fontSize: 10,
     fontWeight: 700,
-    boxShadow: '2px 2px 0px 0px #000',
+    boxShadow: "2px 2px 0px 0px #000",
     fontFamily: "'Press Start 2P', cursive",
   },
   expandButton: {
-    position: 'absolute',
+    position: "absolute",
     right: 10,
     bottom: 10,
     width: 36,
     height: 36,
     borderRadius: 2,
-    border: '3px solid #000',
-    background: '#FACC15',
-    color: '#000',
-    cursor: 'pointer',
-    boxShadow: '2px 2px 0px 0px #000',
+    border: "3px solid #000",
+    background: "#FACC15",
+    color: "#000",
+    cursor: "pointer",
+    boxShadow: "2px 2px 0px 0px #000",
     padding: 0,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    transition: 'transform 100ms ease, background 100ms ease',
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    transition: "transform 100ms ease, background 100ms ease",
   },
   expandCornerTopLeft: {
-    position: 'absolute',
+    position: "absolute",
     top: 8,
     left: 8,
     width: 8,
     height: 8,
-    borderLeft: '2px solid #000',
-    borderTop: '2px solid #000',
+    borderLeft: "2px solid #000",
+    borderTop: "2px solid #000",
   },
   expandCornerTopRight: {
-    position: 'absolute',
+    position: "absolute",
     top: 8,
     right: 8,
     width: 8,
     height: 8,
-    borderRight: '2px solid #000',
-    borderTop: '2px solid #000',
+    borderRight: "2px solid #000",
+    borderTop: "2px solid #000",
   },
   expandCornerBottomLeft: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 8,
     left: 8,
     width: 8,
     height: 8,
-    borderLeft: '2px solid #000',
-    borderBottom: '2px solid #000',
+    borderLeft: "2px solid #000",
+    borderBottom: "2px solid #000",
   },
   expandCornerBottomRight: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 8,
     right: 8,
     width: 8,
     height: 8,
-    borderRight: '2px solid #000',
-    borderBottom: '2px solid #000',
+    borderRight: "2px solid #000",
+    borderBottom: "2px solid #000",
   },
   controlsDivider: {
     height: 4,
-    background: '#000',
-    margin: '8px 0',
+    background: "#000",
+    margin: "8px 0",
     flexShrink: 0,
   },
   controls: {
-    display: 'flex',
+    display: "flex",
     gap: 8,
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingTop: 1,
     flexShrink: 0,
   },
   controlsContainer: {
-    display: 'flex',
-    justifyContent: 'center',
-    alignItems: 'center',
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
     paddingTop: 6,
     paddingBottom: 4,
     zIndex: 10,
   },
   controlsFullscreenBar: {
-    position: 'fixed',
+    position: "fixed",
     bottom: 28,
-    left: '50%',
-    transform: 'translateX(-50%)',
-    background: '#FFFFFF',
-    border: '4px solid #000',
-    padding: '10px 18px',
+    left: "50%",
+    transform: "translateX(-50%)",
+    background: "#FFFFFF",
+    border: "4px solid #000",
+    padding: "10px 18px",
     borderRadius: 2,
-    boxShadow: '4px 4px 0px 0px #000',
+    boxShadow: "4px 4px 0px 0px #000",
     zIndex: 100,
-    display: 'flex',
-    justifyContent: 'center',
-    alignItems: 'center',
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
   },
   controlsCenter: {
-    display: 'flex',
+    display: "flex",
     gap: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   actionButton: {
     borderRadius: 2,
-    border: '4px solid #000',
-    padding: '8px 12px',
+    border: "4px solid #000",
+    padding: "8px 12px",
     fontSize: 18,
     fontWeight: 600,
-    cursor: 'pointer',
-    transition: 'all 100ms ease',
-    whiteSpace: 'nowrap',
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
+    cursor: "pointer",
+    transition: "all 100ms ease",
+    whiteSpace: "nowrap",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 0,
     letterSpacing: 0,
     minWidth: 44,
     height: 44,
-    background: '#FFFFFF',
-    color: '#000',
-    boxShadow: '4px 4px 0px 0px #000',
+    background: "#FFFFFF",
+    color: "#000",
+    boxShadow: "4px 4px 0px 0px #000",
   },
   actionButtonLarge: {
-    padding: '12px 16px',
+    padding: "12px 16px",
     fontSize: 28,
     minWidth: 64,
     height: 64,
     borderRadius: 2,
-    boxShadow: '4px 4px 0px 0px #000',
+    boxShadow: "4px 4px 0px 0px #000",
   },
   actionButtonWrapper: {
-    position: 'relative',
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
+    position: "relative",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
   },
   keyboardHint: {
-    position: 'absolute',
-    bottom: 'calc(100% + 8px)',
-    left: '50%',
-    transform: 'translateX(-50%)',
+    position: "absolute",
+    bottom: "calc(100% + 8px)",
+    left: "50%",
+    transform: "translateX(-50%)",
     borderRadius: 2,
-    padding: '4px 8px',
-    background: '#FACC15',
-    border: '3px solid #000',
-    color: '#000',
+    padding: "4px 8px",
+    background: "#FACC15",
+    border: "3px solid #000",
+    color: "#000",
     fontSize: 10,
     fontWeight: 600,
     fontFamily: "'VT323', monospace",
-    whiteSpace: 'nowrap',
+    whiteSpace: "nowrap",
     zIndex: 10,
-    animation: 'keyboardHintFade 200ms ease',
-    boxShadow: '2px 2px 0px 0px #000',
+    animation: "keyboardHintFade 200ms ease",
+    boxShadow: "2px 2px 0px 0px #000",
   },
   keyboardHints: {
     borderRadius: 2,
-    padding: '12px 16px',
-    background: '#FFFDF7',
-    border: '4px solid #000',
-    color: '#000',
+    padding: "12px 16px",
+    background: "#FFFDF7",
+    border: "4px solid #000",
+    color: "#000",
     fontSize: 12,
-    boxShadow: '4px 4px 0px 0px #000',
+    boxShadow: "4px 4px 0px 0px #000",
     fontFamily: "'Space Grotesk', sans-serif",
   },
   hintsTitle: {
     fontWeight: 700,
     marginBottom: 8,
     fontSize: 12,
-    color: '#000',
+    color: "#000",
     fontFamily: "'Press Start 2P', cursive",
   },
   hintsList: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
     gap: 8,
   },
   hint: {
-    display: 'flex',
-    alignItems: 'center',
+    display: "flex",
+    alignItems: "center",
     gap: 8,
     fontSize: 11,
     fontFamily: "'VT323', monospace",
-    color: '#000',
+    color: "#000",
   },
   helpButton: {
     borderRadius: 2,
-    border: '4px solid #000',
-    background: '#FFFFFF',
-    color: '#000',
-    padding: '8px 12px',
+    border: "4px solid #000",
+    background: "#FFFFFF",
+    color: "#000",
+    padding: "8px 12px",
     fontSize: 16,
     fontWeight: 600,
-    cursor: 'pointer',
-    transition: 'all 100ms ease',
+    cursor: "pointer",
+    transition: "all 100ms ease",
     width: 44,
     height: 44,
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
     minWidth: 44,
-    boxShadow: '4px 4px 0px 0px #000',
+    boxShadow: "4px 4px 0px 0px #000",
     fontFamily: "'Press Start 2P', cursive",
   },
 };

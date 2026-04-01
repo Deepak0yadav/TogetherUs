@@ -29,6 +29,11 @@ export class InteractionManager {
     this.hintActionText = null;
     this.hintKeyText = null;
     this.hintBg = null;
+    this.pendingInteractRequest = false;
+  }
+
+  requestInteract() {
+    this.pendingInteractRequest = true;
   }
 
   /** Resolve hint text (doors have dynamic hint). */
@@ -164,7 +169,9 @@ export class InteractionManager {
    */
   isInteractKeyDown() {
     const key = this.scene.interactKey;
-    return key && Phaser.Input.Keyboard.JustDown(key);
+    const requested = this.pendingInteractRequest;
+    this.pendingInteractRequest = false;
+    return Boolean(requested || (key && Phaser.Input.Keyboard.JustDown(key)));
   }
 
   hasDirectionalInput() {
