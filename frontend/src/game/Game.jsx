@@ -5,7 +5,7 @@ import { useAuthStore } from "../store/authStore";
 
 const GAME_W = 1216; // 38 tiles × 32px
 const GAME_H = 768; // 24 tiles × 32px
-const config = {
+const baseConfig = {
   // Use Canvas renderer — avoids WebGL sub-pixel UV precision issues that
   // cause 1px black seams between tiles when FIT scaling is non-integer.
   type: Phaser.CANVAS,
@@ -21,15 +21,31 @@ const config = {
     // Nearest-neighbour canvas scaling — no blending across tile edges
     imageSmoothingEnabled: false,
   },
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-    width: GAME_W,
-    height: GAME_H,
-  },
   scene: [],
   physics: { default: "arcade" },
 };
+
+function getScaleModeForViewport() {
+  if (typeof window === "undefined") return Phaser.Scale.FIT;
+  const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
+  const compactWidth = window.innerWidth <= 1024;
+  const portrait = window.innerHeight > window.innerWidth;
+  return coarsePointer || (compactWidth && portrait)
+    ? Phaser.Scale.ENVELOP
+    : Phaser.Scale.FIT;
+}
+
+function createGameConfig() {
+  return {
+    ...baseConfig,
+    scale: {
+      mode: getScaleModeForViewport(),
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+      width: GAME_W,
+      height: GAME_H,
+    },
+  };
+}
 
 function GameComponent({
   roomId,
@@ -51,7 +67,7 @@ function GameComponent({
     if (!containerRef.current || !roomId || !user?.id) return;
     setSceneReady(false);
     const game = new Phaser.Game({
-      ...config,
+      ...createGameConfig(),
       callbacks: {
         postBoot: (gameInstance) => {
           const sceneData = {

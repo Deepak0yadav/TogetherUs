@@ -100,10 +100,15 @@ function useDraggableBar() {
   }, [dragging]);
 
   // Build the position style — centered at bottom by default, free-placed after drag
+  const isSmallScreen = typeof window !== "undefined" && window.innerWidth < 640;
   const posStyle =
     pos.left != null
       ? { left: pos.left, top: pos.top }
-      : { bottom: pos.bottom, left: "50%", transform: "translateX(-50%)" };
+      : {
+          bottom: pos.bottom,
+          left: isSmallScreen ? "42%" : "50%",
+          transform: "translateX(-50%)",
+        };
 
   return { barRef, posStyle, onGripDown, dragging };
 }
@@ -200,7 +205,7 @@ export default function GameHUD({
     <>
       {/* ── Top bar ─────────────────────────────────────────── */}
       {!isFullscreen && (
-        <div className="fixed top-0 left-0 right-0 h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-3 md:px-4 z-[1001] pointer-events-auto box-border">
+        <div className="fixed top-0 left-0 right-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 z-[1001] pointer-events-auto box-border">
           {/* Left: room name */}
           <div className="flex items-center gap-1.5 min-w-[96px]">
             <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
@@ -212,7 +217,7 @@ export default function GameHUD({
           {/* Right: Settings + Profile */}
           <div className="flex items-center gap-3 min-w-[96px] justify-end">
             {/* Two-User Profile Pill */}
-            <div className="hidden md:flex items-center bg-cloud px-2 py-1 gap-2 cursor-default">
+            <div className="hidden xl:flex items-center bg-cloud px-2 py-1 gap-2 cursor-default">
               {/* User 1 (Local) */}
               <div className="flex items-center gap-1">
                 <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1">
@@ -250,7 +255,7 @@ export default function GameHUD({
             {/* Right: Settings + Profile */}
             <div className="flex items-center gap-2 min-w-[96px] justify-end">
               {/* Two-User Profile Pill */}
-              <div className="hidden md:flex items-center bg-sky/20 border-2 border-ink px-2 py-1 gap-2 cursor-default">
+              <div className="hidden lg:flex items-center bg-sky/20 border-2 border-ink px-2 py-1 gap-2 cursor-default">
                 {/* User 1 (Local) */}
                 <div className="flex items-center gap-1">
                   <div className="relative">
@@ -300,24 +305,24 @@ export default function GameHUD({
               <button
                 onClick={() => navigate("/aboutUs")}
                 title="About Us"
-                className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-6 h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
-                <Info size={13} />
+                className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
+                <Info size={12} />
               </button>
 
               <button
                 onClick={onOpenSettings}
                 title="Settings"
-                className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-6 h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
-                <Settings size={13} />
+                className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
+                <Settings size={12} />
               </button>
 
               <PixelButton
                 onClick={onLeaveRoom}
                 title="Leave room"
                 variant="danger"
-                className="!px-0 !py-0 w-7 h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
+                className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
                 <X
-                  size={17}
+                  size={15}
                   strokeWidth={3}
                   className="text-cloud"
                 />
@@ -327,9 +332,9 @@ export default function GameHUD({
                 onClick={onLogout}
                 title="Logout"
                 variant="secondary"
-                className="!px-0 !py-0 w-7 h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
+                className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
                 <LogOut
-                  size={17}
+                  size={15}
                   strokeWidth={3}
                   className="text-ink"
                 />
@@ -390,7 +395,7 @@ export default function GameHUD({
 
       {!isFullscreen && !hideBottomStrip && (
         <div
-          className="fixed left-0 right-0 bottom-0 h-[88px] border-t-4 border-black z-[40] pointer-events-none"
+          className="fixed left-0 right-0 bottom-0 h-[60px] sm:h-[72px] md:h-[88px] border-t-4 border-black z-[40] pointer-events-none"
           style={{
             background: "rgba(255, 255, 255, 0.58)",
             backdropFilter: "blur(12px)",
@@ -418,7 +423,7 @@ export default function GameHUD({
             display: "flex",
             alignItems: "center",
             gap: 6,
-            padding: "8px 8px 8px 4px",
+            padding: isMobileDevice ? "6px 6px 6px 3px" : "8px 8px 8px 4px",
             userSelect: "none",
           }}>
           {/* Drag grip */}
@@ -427,7 +432,7 @@ export default function GameHUD({
               onMouseDown={onGripDown}
               onTouchStart={onGripDown}
               title="Drag to move"
-              className="flex items-center justify-center w-6 h-9 flex-shrink-0 border-r-2 border-ink mr-0.5 text-ink/30"
+              className="flex items-center justify-center w-5 sm:w-6 h-8 sm:h-9 flex-shrink-0 border-r-2 border-ink mr-0.5 text-ink/30"
               style={{
                 cursor: dragging ? "grabbing" : "grab",
               }}>

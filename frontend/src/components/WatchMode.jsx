@@ -2157,7 +2157,9 @@ export default function WatchMode({
       onClick={(event) =>
         event.target === event.currentTarget && handleClose()
       }>
-      <div style={resolvedPanelStyle}>
+      <div
+        className="feature-mobile-compact"
+        style={resolvedPanelStyle}>
         {/* ── Pixel header ─────────────────────────────────────── */}
         <div
           style={{

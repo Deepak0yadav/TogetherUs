@@ -250,7 +250,7 @@ export default function PDFStudyPanel({
       onClick={(event) => event.target === event.currentTarget && onClose?.()}>
       <div
         style={panelStyle}
-        className="font-pixel">
+        className="feature-mobile-compact font-pixel">
         <div
           style={{
             display: "flex",

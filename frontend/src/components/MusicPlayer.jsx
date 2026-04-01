@@ -387,7 +387,7 @@ export default function MusicPlayer({ socket, onClose }) {
       />
 
       <div
-        className="mobile-modal-panel max-w-[620px] bg-cloud border-4 border-ink rounded-sm shadow-neo-lg flex flex-col overflow-hidden md:max-h-[90vh]"
+        className="feature-mobile-compact mobile-modal-panel max-w-[620px] bg-cloud border-4 border-ink rounded-sm shadow-neo-lg flex flex-col overflow-hidden md:max-h-[90vh]"
         style={{
           width: "96%",
         }}>

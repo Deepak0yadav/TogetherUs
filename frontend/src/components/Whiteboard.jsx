@@ -138,7 +138,9 @@ function pickPreferredElement(currentElement, nextElement) {
   const currentVersionNonce = numericOrZero(currentElement.versionNonce);
   const nextVersionNonce = numericOrZero(nextElement.versionNonce);
   if (nextVersionNonce !== currentVersionNonce) {
-    return nextVersionNonce > currentVersionNonce ? nextElement : currentElement;
+    return nextVersionNonce > currentVersionNonce
+      ? nextElement
+      : currentElement;
   }
 
   const currentUpdated = numericOrZero(currentElement.updated);
@@ -427,6 +429,7 @@ export default function Whiteboard({
       style={{ ...panelStyle, top: isFullscreen ? 0 : 48 }}
       onClick={(event) => event.target === event.currentTarget && onClose?.()}>
       <div
+        className="feature-mobile-compact"
         style={{
           ...boardShellStyle,
           height: isFullscreen ? "calc(100vh - 24px)" : "calc(100vh - 96px)",

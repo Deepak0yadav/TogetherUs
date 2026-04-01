@@ -116,7 +116,7 @@ body {
 .page-scroll {
   overflow-y: auto;
   overflow-x: hidden;
-  height: 100vh;
+  height: 100dvh;
   scroll-behavior: smooth;
 }
 
@@ -334,6 +334,61 @@ body {
 
 .hud-btn:hover .tooltip {
   opacity: 1;
+}
+
+/* ─── Support button tooltip fix ───────────────────────────────
+   #hud-support does NOT use .hud-btn class, so its .tooltip span
+   renders as visible inline text. These rules mirror .hud-btn
+   behaviour: hide by default, reveal on hover as a floating tip.
+─────────────────────────────────────────────────────────────── */
+#hud-support {
+  position: relative;
+}
+
+#hud-support .tooltip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--pixel-ink);
+  color: var(--pixel-cloud);
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  white-space: nowrap;
+  padding: 6px 10px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 50;
+  border: 2px solid var(--pixel-ink);
+}
+
+#hud-support:hover .tooltip {
+  opacity: 1;
+}
+
+@media (max-width: 640px) {
+  .hud-btn {
+    width: 40px;
+    height: 40px;
+    border-width: 2px;
+  }
+
+  .hud-btn .tooltip {
+    font-size: 7px;
+    padding: 5px 8px;
+
+    .feature-mobile-compact {
+      transform: scale(0.9);
+      transform-origin: top center;
+    }
+
+    .feature-mobile-compact button,
+    .feature-mobile-compact input,
+    .feature-mobile-compact select,
+    .feature-mobile-compact textarea {
+      font-size: 11px;
+    }
+  }
 }
 
 /* ─── LEGACY COMPAT — keep old class names working ─── */
@@ -1241,5 +1296,282 @@ body {
   .pixel-love-scene__character,
   .pixel-love-scene__flower {
     animation: none !important;
+  }
+
+  #phaser-container.game-animated-bg {
+    animation: none;
+    background-position: 50% 50%;
+    filter: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   MOBILE RESPONSIVE ADDITIONS
+   Pure CSS only — no JSX changes.
+   Breakpoints: ≤480px (xs), ≤640px (sm), ≤768px (md)
+══════════════════════════════════════════════════════════════ */
+
+/* ─── Auth pages (Login / Register / ForgotPassword) ─── */
+@media (max-width: 640px) {
+  /* Card fills the viewport with small side padding */
+  .bg-sky.min-h-screen {
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 32px;
+    padding-bottom: 32px;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  /* Make the two-col grid stack to single column */
+  .grid.md\:grid-cols-\[minmax\(280px\,1fr\)_minmax\(360px\,1\.15fr\)\] {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+  }
+
+  /* Form panel: tighter padding on small screens */
+  .p-6.md\:p-8.flex.flex-col.justify-center {
+    padding: 20px 16px !important;
+  }
+
+  /* Heading sizes in auth forms */
+  .font-pixel.text-base.text-ink.my-3 {
+    font-size: 10px !important;
+    margin-top: 8px;
+    margin-bottom: 8px;
+  }
+
+  /* Sub-text */
+  .font-sans.text-ink\/70.text-sm {
+    font-size: 12px;
+  }
+
+  /* Buttons full-width, slightly shorter */
+  .btn-love,
+  .auth-pixel-button {
+    font-size: 9px !important;
+    min-height: 44px !important;
+    padding: 10px 12px !important;
+  }
+
+  /* Input fields */
+  .auth-pixel-input {
+    font-size: 8px !important;
+    padding: 9px 10px !important;
+  }
+
+  /* Error banner */
+  .auth-error-banner {
+    font-size: 7px !important;
+    padding: 8px 10px !important;
+  }
+}
+
+/* ─── ForgotPassword page — narrow card on mobile ─── */
+@media (max-width: 640px) {
+  /* max-w-lg card in forgot-password */
+  .w-full.max-w-lg {
+    padding: 0 !important;
+  }
+}
+
+/* ─── GameHUD top bar — compact on mobile ─── */
+@media (max-width: 640px) {
+  /* Top bar height already sm:h-12 but ensure text doesn't overflow */
+  .fixed.top-0.left-0.right-0 .font-pixel {
+    font-size: 6px !important;
+  }
+
+  /* Leave / Logout buttons */
+  .fixed.top-0.left-0.right-0 .shadow-neo-sm {
+    padding: 0 !important;
+  }
+}
+
+/* ─── Switch Space Modal ─── */
+@media (max-width: 640px) {
+  /* The w-[380px] panel becomes full-width */
+  .fixed.inset-0.z-\[1050\] .bg-cloud.border-4 {
+    width: calc(100vw - 32px) !important;
+    padding: 20px 16px !important;
+  }
+
+  .fixed.inset-0.z-\[1050\] .font-pixel.text-sm {
+    font-size: 10px !important;
+  }
+
+  .fixed.inset-0.z-\[1050\] .font-sans.text-sm {
+    font-size: 12px !important;
+  }
+}
+
+/* ─── Settings Panel ─── */
+@media (max-width: 640px) {
+  /* Panel already has mobile-modal-panel class so width/scroll handled.
+     Tweak inner spacing & font sizes */
+  .mobile-modal-panel .font-pixel.text-sm {
+    font-size: 10px !important;
+  }
+
+  .mobile-modal-panel .font-pixel.text-\[8px\] {
+    font-size: 7px !important;
+  }
+
+  .mobile-modal-panel label.font-pixel {
+    font-size: 7px !important;
+  }
+
+  /* Avatar preview image area smaller on mobile */
+  .mobile-modal-panel .w-20.h-20 {
+    width: 56px !important;
+    height: 56px !important;
+  }
+
+  .mobile-modal-panel .max-w-\[56px\] {
+    max-width: 40px !important;
+    max-height: 40px !important;
+  }
+}
+
+/* ─── Feedback Widget popup ─── */
+@media (max-width: 640px) {
+  /* The fixed popup w-[320px] */
+  .fixed.bottom-28.right-6.z-\[99999\] {
+    right: 8px !important;
+    width: calc(100vw - 16px) !important;
+    max-width: 340px;
+  }
+
+  /* Feedback button position */
+  .fixed.bottom-\[18px\].right-6 {
+    right: 8px !important;
+  }
+}
+
+/* ─── "Tap to Interact" mobile button ─── */
+@media (max-width: 640px) {
+  .fixed.bottom-20.right-8 {
+    right: 12px !important;
+    bottom: 76px !important;
+    font-size: 8px !important;
+    padding: 8px 14px !important;
+  }
+}
+
+/* ─── Bottom HUD drag bar (Video · Chat · Fullscreen) ─── */
+@media (max-width: 640px) {
+  /* HUD bar: make sure it doesn't go off-screen */
+  .bg-cloud.border-4.border-ink.shadow-neo[style*="fixed"] {
+    max-width: calc(100vw - 16px);
+  }
+}
+
+/* ─── About Us page ─── */
+@media (max-width: 640px) {
+  /* Page top padding respects mobile bars */
+  .min-h-screen.bg-\[\#5cb8ff\] {
+    padding-top: 80px !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  /* Hero heading */
+  .font-pixel.text-base.sm\:text-xl {
+    font-size: 10px !important;
+  }
+
+  /* Body text */
+  .font-pixel.text-\[10px\] {
+    font-size: 9px !important;
+  }
+
+  /* Step cards — single column */
+  .grid.md\:grid-cols-2.xl\:grid-cols-4 {
+    grid-template-columns: 1fr !important;
+  }
+
+  .grid.md\:grid-cols-2.xl\:grid-cols-3 {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Section boxes */
+  .border-4.border-ink.shadow-neo.p-6 {
+    padding: 16px 12px !important;
+  }
+
+  /* Contributor cards: icon + name row */
+  .flex.items-start.gap-3.mb-4 {
+    gap: 10px;
+  }
+
+  .w-11.h-11.border-4 {
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 10px !important;
+  }
+
+  /* Section headings */
+  .font-pixel.text-sm.text-ink.uppercase.leading-relaxed {
+    font-size: 9px !important;
+  }
+}
+
+/* ─── CharacterSelect page ─── */
+@media (max-width: 640px) {
+  /* Character floating image — smaller on tiny screens */
+  .absolute.z-20.pointer-events-none.w-\[180px\] {
+    width: 130px !important;
+  }
+
+  /* Panel card width */
+  .w-full.max-w-sm {
+    max-width: 100% !important;
+  }
+
+  /* Banner heading */
+  .font-pixel.text-sm.md\:text-xl {
+    font-size: 9px !important;
+  }
+
+  /* Enter button */
+  .px-6.py-3.md\:px-8 {
+    padding: 10px 20px !important;
+    font-size: 9px !important;
+  }
+}
+
+/* ─── Phaser game reduced motion ─── */
+@media (prefers-reduced-motion: reduce) {
+  #phaser-container.game-animated-bg {
+    animation: none;
+    background-position: 50% 50%;
+    filter: none;
+  }
+}
+
+/* ─── Very small screens (≤380px) — extra squeeze ─── */
+@media (max-width: 380px) {
+  .hud-btn {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .font-pixel.text-base {
+    font-size: 9px !important;
+  }
+
+  .fixed.top-0.left-0.right-0 .font-pixel {
+    font-size: 5px !important;
+  }
+
+  .auth-pixel-button {
+    font-size: 7px !important;
+    min-height: 40px !important;
+  }
+
+  .auth-pixel-input {
+    font-size: 7px !important;
   }
 }
