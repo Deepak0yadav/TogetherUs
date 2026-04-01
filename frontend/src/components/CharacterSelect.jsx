@@ -128,10 +128,12 @@ export default function CharacterSelect({ onSelect }) {
         <div className="w-full flex justify-center mt-auto pb-4 pointer-events-auto">
           <PixelButton 
             onClick={handleConfirm}
+            disabled={!name.trim()}
             variant="primary"
             className="px-6 py-3 md:px-8 md:py-4 text-[10px] md:text-sm"
+            title={!name.trim() ? "Please enter a display name to continue" : ""}
           >
-            ENTER APARTMENT
+            {name.trim() ? "ENTER APARTMENT" : "ENTER NAME TO CONTINUE"}
           </PixelButton>
         </div>
 

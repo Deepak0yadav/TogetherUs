@@ -190,10 +190,14 @@ export default function GameHUD({
 
   const characterDisplayName =
     typeof character?.name === "string" ? character.name.trim() : "";
-  const displayName = characterDisplayName || user?.name || "Adventurer";
-  const partnerLabel = partner
+  const rawDisplayName = characterDisplayName || user?.name || "Adventurer";
+  const displayName = rawDisplayName.split(" ")[0];
+  
+  const rawPartnerLabel = partner
     ? partner.name || partner.email?.split("@")[0] || "Partner"
     : "Waiting";
+  const partnerLabel = rawPartnerLabel.split(" ")[0];
+  
   const partnerNameMaxWidth = `${Math.min(160, Math.max(72, partnerLabel.length * 9))}px`;
 
   return (

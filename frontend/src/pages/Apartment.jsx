@@ -1695,8 +1695,8 @@ export default function Apartment() {
               camOn={camOn}
               chatOpen={chatOpen}
               onToggleChat={toggleChat}
-              myName={user?.name || user?.email || "You"}
-              partnerName={hudPartner?.name || "Partner"}
+              myName={(user?.name || user?.email || "You").split(" ")[0]}
+              partnerName={(hudPartner?.name || "Partner").split(" ")[0]}
             />
           )}
         </Suspense>
@@ -1770,8 +1770,8 @@ export default function Apartment() {
           socket={socket}
           roomId={String(room.id)}
           onClose={() => closePipCall()}
-          myName={user?.name || user?.email?.split("@")[0] || "You"}
-          partnerName={hudPartner?.name || "Partner"}
+          myName={(user?.name || user?.email?.split("@")[0] || "You").split(" ")[0]}
+          partnerName={(hudPartner?.name || "Partner").split(" ")[0]}
           micOn={micOn}
           camOn={camOn}
           onMicStateChange={setMicOn}

@@ -1313,6 +1313,7 @@ body {
 
 /* ─── Auth pages (Login / Register / ForgotPassword) ─── */
 @media (max-width: 640px) {
+
   /* Card fills the viewport with small side padding */
   .bg-sky.min-h-screen {
     padding-left: 12px;
@@ -1371,6 +1372,7 @@ body {
 
 /* ─── ForgotPassword page — narrow card on mobile ─── */
 @media (max-width: 640px) {
+
   /* max-w-lg card in forgot-password */
   .w-full.max-w-lg {
     padding: 0 !important;
@@ -1379,6 +1381,7 @@ body {
 
 /* ─── GameHUD top bar — compact on mobile ─── */
 @media (max-width: 640px) {
+
   /* Top bar height already sm:h-12 but ensure text doesn't overflow */
   .fixed.top-0.left-0.right-0 .font-pixel {
     font-size: 6px !important;
@@ -1392,6 +1395,7 @@ body {
 
 /* ─── Switch Space Modal ─── */
 @media (max-width: 640px) {
+
   /* The w-[380px] panel becomes full-width */
   .fixed.inset-0.z-\[1050\] .bg-cloud.border-4 {
     width: calc(100vw - 32px) !important;
@@ -1409,6 +1413,7 @@ body {
 
 /* ─── Settings Panel ─── */
 @media (max-width: 640px) {
+
   /* Panel already has mobile-modal-panel class so width/scroll handled.
      Tweak inner spacing & font sizes */
   .mobile-modal-panel .font-pixel.text-sm {
@@ -1437,6 +1442,7 @@ body {
 
 /* ─── Feedback Widget popup ─── */
 @media (max-width: 640px) {
+
   /* The fixed popup w-[320px] */
   .fixed.bottom-28.right-6.z-\[99999\] {
     right: 8px !important;
@@ -1462,6 +1468,7 @@ body {
 
 /* ─── Bottom HUD drag bar (Video · Chat · Fullscreen) ─── */
 @media (max-width: 640px) {
+
   /* HUD bar: make sure it doesn't go off-screen */
   .bg-cloud.border-4.border-ink.shadow-neo[style*="fixed"] {
     max-width: calc(100vw - 16px);
@@ -1470,6 +1477,7 @@ body {
 
 /* ─── About Us page ─── */
 @media (max-width: 640px) {
+
   /* Page top padding respects mobile bars */
   .min-h-screen.bg-\[\#5cb8ff\] {
     padding-top: 80px !important;
@@ -1520,6 +1528,7 @@ body {
 
 /* ─── CharacterSelect page ─── */
 @media (max-width: 640px) {
+
   /* Character floating image — smaller on tiny screens */
   .absolute.z-20.pointer-events-none.w-\[180px\] {
     width: 130px !important;

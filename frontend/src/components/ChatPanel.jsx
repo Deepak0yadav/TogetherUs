@@ -577,7 +577,7 @@ export default function ChatPanel({
 }) {
   const selfUserId = useAuthStore((s) => s.user?.id);
   const selfUserName = useAuthStore(
-    (s) => s.user?.name || s.user?.email?.split("@")[0] || "You",
+    (s) => (s.user?.name || s.user?.email?.split("@")[0] || "You").split(" ")[0],
   );
   const [messages, setMessages] = useState([]);
   // Load chat history from backend on mount (for persistence after refresh)

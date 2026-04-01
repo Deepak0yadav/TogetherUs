@@ -45,7 +45,7 @@ export default function SkyDescentScroll() {
       };
 
       // Attempt to force decode for smoothness, but rely on handlers for logic
-      img.decode().catch(() => {}); // catch silently as fallback events will handle it
+      img.decode().catch(() => { }); // catch silently as fallback events will handle it
       imgs.push(img);
     }
     imagesRef.current = imgs;
