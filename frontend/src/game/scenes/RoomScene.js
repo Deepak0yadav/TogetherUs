@@ -1267,15 +1267,16 @@ class RoomScene extends Phaser.Scene {
     const gx = Math.floor(this.myAvatar.x / this.tileSize);
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateZoneState(gx, gy);
+    const nearbyFeatureZone = this.interactionManager.getFeatureZoneAt(gx, gy);
     const result = this.interactionManager.update(gx, gy);
 
-    if (result?.featureZone) {
+    if (nearbyFeatureZone) {
       this.reportInteractableZone({
         type: 'feature',
-        id: result.featureZone.id || null,
-        zone: result.featureZone.zone || null,
-        backendZone: result.featureZone.backendZone || null,
-        hintText: result.featureZone.hintText || null,
+        id: nearbyFeatureZone.id || null,
+        zone: nearbyFeatureZone.zone || null,
+        backendZone: nearbyFeatureZone.backendZone || null,
+        hintText: nearbyFeatureZone.hintText || null,
       });
     } else if (result?.inZone && result?.object) {
       this.reportInteractableZone({

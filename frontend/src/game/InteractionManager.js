@@ -194,6 +194,9 @@ export class InteractionManager {
     const featureZone = this.getFeatureZoneAt(gx, gy);
     const inZone = !!obj;
     const isInteracting = this.stateMachine.isInteracting();
+    const shouldSuppressFeatureHintOnMobile = Boolean(
+      featureZone && this.scene?.isMobileDevice
+    );
 
     if (isInteracting) {
       this.showHint('Press X to get up');
@@ -236,7 +239,11 @@ export class InteractionManager {
         }
       }
     } else if (featureZone) {
-      this.showHint(featureZone.hintText);
+      if (shouldSuppressFeatureHintOnMobile) {
+        this.hideHint();
+      } else {
+        this.showHint(featureZone.hintText);
+      }
       if (this.isInteractKeyDown()) {
         return { inZone: true, object: null, shouldLock: false, featureZone };
       }

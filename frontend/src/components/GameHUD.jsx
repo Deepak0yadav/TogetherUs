@@ -170,21 +170,14 @@ export default function GameHUD({
       const ua = navigator.userAgent || "";
       const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
       const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
-      setIsMobileDevice(Boolean(mobileUa || coarsePointer));
+      const compactViewport = window.innerWidth < 768;
+      setIsMobileDevice(Boolean(mobileUa || coarsePointer || compactViewport));
     };
     detectMobile();
     window.addEventListener("resize", detectMobile);
     return () => {
       window.removeEventListener("resize", detectMobile);
     };
-  }, []);
-
-  const hasActiveZone = Boolean(activeZone);
-
-  const handleMobileInteract = useCallback(() => {
-    const g = window.__phaserGame;
-    const s = g?.scene?.getScene?.("RoomScene");
-    s?.requestInteract?.();
   }, []);
 
   function handleSwitchSubmit() {
@@ -458,7 +451,7 @@ export default function GameHUD({
 
       {!isFullscreen && !hideBottomStrip && (
         <div
-          className="fixed left-0 right-0 bottom-0 h-[60px] sm:h-[72px] md:h-[88px] border-t-4 border-black z-[40] pointer-events-none"
+          className="fixed left-0 right-0 bottom-0 h-[116px] sm:h-[116px] md:h-[88px] border-t-4 border-black z-[40] pointer-events-none"
           style={{
             background: "rgba(255, 255, 255, 0.58)",
             backdropFilter: "blur(12px)",
@@ -527,26 +520,6 @@ export default function GameHUD({
             label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
             onClick={toggleFullscreen}
           />
-        </div>
-      )}
-
-      {isMobileDevice && activeZone && (
-        <div 
-          className="fixed left-1/2 -translate-x-1/2 bottom-28 z-[1001] pointer-events-auto cursor-pointer"
-          onClick={handleMobileInteract}
-        >
-          <div className="flex items-center bg-cloud border-4 border-ink shadow-neo-sm px-3 py-2 gap-3 active:translate-y-0.5 active:shadow-none hover:bg-cloud/90">
-            <div className="bg-sunny border-2 border-ink px-1.5 py-0.5 flex items-center justify-center">
-              <span className="font-pixel text-[10px] text-ink">X</span>
-            </div>
-            <span className="font-pixel text-[10px] text-ink whitespace-nowrap uppercase tracking-wider">
-              {(() => {
-                const prompt = String(activeZone.hintText || "").trim();
-                const promptMatch = prompt.match(/^press\s+x\s+to\s+(.+)$/i);
-                return (promptMatch?.[1] || prompt).trim() || "Interact";
-              })()}
-            </span>
-          </div>
         </div>
       )}
 
