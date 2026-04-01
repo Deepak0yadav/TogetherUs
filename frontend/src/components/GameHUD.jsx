@@ -204,7 +204,10 @@ export default function GameHUD({
     <>
       {/* ── Top bar ─────────────────────────────────────────── */}
       {!isFullscreen && (
-        <div className="fixed top-0 left-0 right-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 z-[1001] pointer-events-auto box-border">
+        <div
+          className={`fixed top-0 left-0 right-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 pointer-events-auto box-border ${
+            isMenuOpen ? "z-[26000]" : "z-[1001]"
+          }`}>
           {/* Left: room name */}
           <div className="flex items-center gap-1.5 min-w-[20px] md:min-w-[96px] overflow-hidden">
             <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />

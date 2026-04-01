@@ -1401,7 +1401,7 @@ export default function Apartment() {
             position: "fixed",
             top: 56,
             right: 20,
-            zIndex: 4000,
+            zIndex: 23000,
             maxWidth: 260,
           }}>
           {roomPresenceNotice.message}
@@ -1735,10 +1735,10 @@ export default function Apartment() {
             onClose={() => setChatOpen(false)}
             zIndex={20010}
           />
-
-          <SupportPayment chatOpen={chatOpen} />
         </div>
       </div>
+
+      <SupportPayment chatOpen={chatOpen} />
 
       {/* Emoji reactions (always mounted for receiving; picker is toggled) */}
       <EmojiReactions

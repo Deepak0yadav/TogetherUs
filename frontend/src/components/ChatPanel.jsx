@@ -103,6 +103,7 @@ function ImagePreviewModal({ open, src, alt, onClose, downloadName }) {
 }
 import { useEffect, useRef, useState } from "react";
 import EmojiPicker from "emoji-picker-react";
+import { Send } from "lucide-react";
 import {
   searchGiphyMedia,
   uploadChatMedia,
@@ -575,6 +576,8 @@ export default function ChatPanel({
   onClose,
   zIndex = 100,
 }) {
+  const isMobileViewport =
+    typeof window !== "undefined" ? window.innerWidth < 640 : false;
   const selfUserId = useAuthStore((s) => s.user?.id);
   const selfUserName = useAuthStore(
     (s) => (s.user?.name || s.user?.email?.split("@")[0] || "You").split(" ")[0],
@@ -1825,7 +1828,9 @@ export default function ChatPanel({
           top: DRAWER_TOP,
           right: 0,
           bottom: DRAWER_BOTTOM,
-          width: "min(380px, calc(100vw - 24px))",
+          width: isMobileViewport
+            ? "50vw"
+            : "min(380px, calc(100vw - 24px))",
           zIndex,
           transform: open ? "translateX(0)" : "translateX(100%)",
           opacity: open ? 1 : 0,
@@ -1834,26 +1839,52 @@ export default function ChatPanel({
             "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease",
         }}>
         {/* Header */}
-        <div className="px-5 py-4 border-b-4 border-ink flex items-center justify-between bg-sunny">
-          <span className="font-pixel text-sm text-ink">Chat</span>
-          <span className="font-pixel text-[7px] leading-tight text-ink text-right max-w-[170px] border-2 border-ink px-2 py-1 bg-cloud">
-            {e2eeStatus === "ready"
-              ? "End to end encrypted"
-              : e2eeStatus === "unsupported"
-                ? "Encryption unavailable"
-                : "Encrypting..."}
-          </span>
+        <div
+          className={`border-b-4 border-ink flex items-center justify-between bg-sunny ${
+            isMobileViewport ? "px-2 py-2" : "px-5 py-4"
+          }`}>
+          <div className="flex flex-col min-w-0">
+            <span className={`font-pixel text-ink ${isMobileViewport ? "text-[10px]" : "text-sm"}`}>
+              Chat
+            </span>
+            {isMobileViewport ? (
+              <span className="font-pixel text-[6px] text-ink/80 leading-tight mt-0.5">
+                {e2eeStatus === "ready"
+                  ? "Encrypted"
+                  : e2eeStatus === "unsupported"
+                    ? "Encryption unavailable"
+                    : "Encrypting..."}
+              </span>
+            ) : null}
+          </div>
+          {!isMobileViewport && (
+            <span className="font-pixel leading-tight text-ink text-right border-2 border-ink bg-cloud text-[7px] max-w-[170px] px-2 py-1">
+              {e2eeStatus === "ready"
+                ? "End to end encrypted"
+                : e2eeStatus === "unsupported"
+                  ? "Encryption unavailable"
+                  : "Encrypting..."}
+            </span>
+          )}
           <button
             onClick={onClose}
-            className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
+            className={`bg-cloud border-2 border-ink text-ink cursor-pointer flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5 ${
+              isMobileViewport ? "text-xs w-7 h-7" : "text-sm w-8 h-8"
+            }`}>
             ✕
           </button>
         </div>
 
         {/* Messages area */}
-        <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 bg-sky/20">
+        <div
+          className={`flex-1 overflow-y-auto flex flex-col bg-sky/20 ${
+            isMobileViewport ? "p-2 gap-2" : "p-4 gap-3"
+          }`}>
           {messages.length === 0 && (
-            <div className="m-auto text-center font-pixel text-[10px] text-ink/50 leading-relaxed px-4">
+            <div
+              className={`m-auto text-center font-pixel text-ink/50 leading-relaxed ${
+                isMobileViewport ? "text-[8px] px-2" : "text-[10px] px-4"
+              }`}>
               No messages yet. Say hi!
             </div>
           )}
@@ -1886,7 +1917,9 @@ export default function ChatPanel({
             return (
               <div
                 key={m.id}
-                className={`border-4 border-ink shadow-neo-sm px-4 py-3 max-w-[85%] ${
+                className={`border-4 border-ink shadow-neo-sm ${
+                  isMobileViewport ? "px-2 py-2 max-w-[94%]" : "px-4 py-3 max-w-[85%]"
+                } ${
                   isSelf ? "bg-sunny self-end" : "bg-cloud self-start"
                 }`}>
                 <div className="flex gap-2 items-baseline mb-1">
@@ -1898,7 +1931,10 @@ export default function ChatPanel({
                   <div
                     className="flex items-end gap-1"
                     style={{ marginBottom: m.attachment || m.media ? 10 : 0 }}>
-                    <div className="font-sans text-ink text-sm leading-relaxed break-words whitespace-pre-wrap min-w-0 flex-1">
+                    <div
+                      className={`font-sans text-ink leading-relaxed break-words whitespace-pre-wrap min-w-0 flex-1 ${
+                        isMobileViewport ? "text-xs" : "text-sm"
+                      }`}>
                       {m.text}
                     </div>
                     <div className="flex items-end gap-1 shrink-0 pl-1">
@@ -1984,9 +2020,9 @@ export default function ChatPanel({
         </div>
 
         {/* Composer area */}
-        <div className="p-4 border-t-4 border-ink bg-cloud">
+        <div className={`${isMobileViewport ? "p-2" : "p-4"} border-t-4 border-ink bg-cloud`}>
           {typingIndicatorText ? (
-            <div className="mb-2 px-1 font-sans text-xs text-ink font-bold">
+            <div className={`mb-2 px-1 font-sans text-ink font-bold ${isMobileViewport ? "text-[10px]" : "text-xs"}`}>
               {typingIndicatorText}
             </div>
           ) : null}
@@ -2068,7 +2104,7 @@ export default function ChatPanel({
           ) : null}
 
           <div style={{ position: "relative" }}>
-            <div className="border-4 border-ink bg-cloud p-3">
+            <div className={`border-4 border-ink bg-cloud ${isMobileViewport ? "p-2" : "p-3"}`}>
               <textarea
                 ref={inputRef}
                 value={text}
@@ -2082,12 +2118,14 @@ export default function ChatPanel({
                 onKeyUp={(e) => e.stopPropagation()}
                 onKeyPress={(e) => e.stopPropagation()}
                 placeholder="Type a message..."
-                rows={2}
-                className="w-full bg-transparent border-none text-ink text-sm leading-relaxed outline-none resize-none font-sans placeholder:text-ink/30"
+                rows={isMobileViewport ? 1 : 2}
+                className={`w-full bg-transparent border-none text-ink leading-relaxed outline-none resize-none font-sans placeholder:text-ink/30 ${
+                  isMobileViewport ? "text-xs" : "text-sm"
+                }`}
               />
 
-              <div className="flex items-center justify-between gap-3 mt-1">
-                <div className="flex items-center gap-2">
+              <div className={`flex items-center justify-between mt-1 ${isMobileViewport ? "gap-1" : "gap-3"}`}>
+                <div className={`flex items-center ${isMobileViewport ? "gap-1" : "gap-2"}`}>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -2097,7 +2135,7 @@ export default function ChatPanel({
                   />
                   <button
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-9 h-9 border-2 border-ink bg-cloud text-ink cursor-pointer text-lg hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
+                    className={`${isMobileViewport ? "w-7 h-7 text-sm" : "w-9 h-9 text-lg"} border-2 border-ink bg-cloud text-ink cursor-pointer hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5`}
                     title="Attach file">
                     +
                   </button>
@@ -2109,21 +2147,21 @@ export default function ChatPanel({
                         setEmojiOpen((prev) => !prev);
                         setMediaPickerOpen(false);
                       }}
-                      className="w-9 h-9 border-2 border-ink bg-cloud text-ink cursor-pointer text-lg hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
+                      className={`${isMobileViewport ? "w-7 h-7 text-sm" : "w-9 h-9 text-lg"} border-2 border-ink bg-cloud text-ink cursor-pointer hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5`}
                       title="Add emoji">
                       🙂
                     </button>
 
                     {emojiOpen ? (
                       <div
-                        className="absolute bottom-11 w-[350px] max-h-[350px] overflow-y-auto bg-cloud border-4 border-ink shadow-neo p-3 z-50"
+                        className={`absolute overflow-y-auto bg-cloud border-4 border-ink shadow-neo z-50 ${isMobileViewport ? "bottom-9 w-[300px] max-h-[360px] p-2" : "bottom-11 w-[350px] max-h-[350px] p-3"}`}
                         style={{ left: "50%", transform: "translateX(-50%)" }}>
                         <EmojiPicker
                           onEmojiClick={(emojiData) =>
                             insertEmoji(emojiData.emoji)
                           }
                           width="100%"
-                          height={320}
+                          height={isMobileViewport ? 300 : 320}
                           theme="light"
                           previewConfig={{ showPreview: false }}
                         />
@@ -2139,22 +2177,28 @@ export default function ChatPanel({
                         setMediaPickerOpen((prev) => !prev);
                         setEmojiOpen(false);
                       }}
-                      className="w-9 h-9 border-2 border-ink bg-cloud text-ink cursor-pointer text-base hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5"
+                      className={`${
+                        isMobileViewport
+                          ? "h-6 px-1.5 text-[8px] font-pixel"
+                          : "w-9 h-9 text-base"
+                      } border-2 border-ink bg-cloud text-ink cursor-pointer hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5`}
                       title="Add sticker or GIF">
-                      GIF
+                      {isMobileViewport ? "GIF+" : "GIF"}
                     </button>
 
                     {mediaPickerOpen ? (
-                      <div
-                        className="bg-cloud border-4 border-ink shadow-neo overflow-hidden z-50"
-                        style={{
-                          position: "fixed",
-                          right: 10,
-                          bottom: DRAWER_BOTTOM + 56,
-                          width: 280,
-                          maxWidth: "calc(100vw - 20px)",
-                          maxHeight: 300,
-                        }}>
+                    <div
+                      className="bg-cloud border-4 border-ink shadow-neo overflow-hidden z-50"
+                      style={{
+                        position: isMobileViewport ? "absolute" : "fixed",
+                        right: isMobileViewport ? 0 : 10,
+                        bottom: isMobileViewport ? 34 : DRAWER_BOTTOM + 56,
+                        width: isMobileViewport
+                          ? "min(300px, calc(100vw - 20px))"
+                          : 280,
+                        maxWidth: "calc(100vw - 20px)",
+                        maxHeight: isMobileViewport ? 360 : 300,
+                      }}>
                         <div className="flex p-2 gap-2">
                           {[
                             ["love", "Love GIFs"],
@@ -2189,7 +2233,7 @@ export default function ChatPanel({
                           />
                         </div>
 
-                        <div className="p-2 grid grid-cols-3 gap-2 max-h-[240px] overflow-y-auto">
+                        <div className={`p-2 grid grid-cols-3 gap-2 overflow-y-auto ${isMobileViewport ? "max-h-[300px]" : "max-h-[240px]"}`}>
                           {mediaLoading ? (
                             <div className="col-span-full text-ink/50 font-pixel text-[8px] text-center py-3">
                               Loading from Giphy...
@@ -2257,7 +2301,7 @@ export default function ChatPanel({
                                 : "No more results"}
                           </button>
                         </div>
-                      </div>
+                    </div>
                     ) : null}
                   </div>
                 </div>
@@ -2268,14 +2312,24 @@ export default function ChatPanel({
                     sendingFile ||
                     (!text.trim() && !attachment && !selectedMedia)
                   }
-                  className={`font-pixel text-[10px] uppercase border-4 border-ink px-4 py-3 min-w-[80px] transition-none ${
+                  className={`font-pixel uppercase border-4 border-ink transition-none ${
+                    isMobileViewport
+                      ? "w-8 h-8 p-0 min-w-0 flex items-center justify-center"
+                      : "text-[10px] px-4 py-3 min-w-[80px]"
+                  } ${
                     sendingFile
                       ? "bg-ink/20 text-ink/30 cursor-not-allowed"
                       : !text.trim() && !attachment && !selectedMedia
                         ? "bg-ink/20 text-ink/30 cursor-not-allowed"
                         : "bg-action text-cloud cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none"
                   }`}>
-                  {sendingFile ? "Sending..." : "Send"}
+                  {sendingFile ? (
+                    "Sending..."
+                  ) : isMobileViewport ? (
+                    <Send size={12} />
+                  ) : (
+                    "Send"
+                  )}
                 </button>
               </div>
             </div>
