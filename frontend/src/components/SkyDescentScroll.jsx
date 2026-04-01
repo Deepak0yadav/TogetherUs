@@ -270,7 +270,7 @@ export default function SkyDescentScroll() {
                     </h1>
                     <p className="font-pixel text-sunny text-xl md:text-3xl text-center font-bold tracking-wide"
                        style={{ textShadow: '0 0 15px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.4)' }}>
-                        Your virtual home to watch together
+                        A private universe for two
                     </p>
                 </motion.div>
 
@@ -316,7 +316,7 @@ export default function SkyDescentScroll() {
                     {/* RPG Dialog CTA Box — 8-bit design system */}
                     <div className="w-full max-w-[450px] bg-ink/80 border-4 border-cloud shadow-neo p-4 md:p-5">
                         <p className="font-pixel text-[8px] md:text-[10px] text-cloud mb-3 drop-shadow-[2px_2px_0_#000] leading-relaxed">
-                            * Build your private virtual home where video streams stay in sync, conversations happen in real-time, shared PDFs keep study sessions aligned, and music brings every long-distance moment closer.
+                            * You have arrived in a safe place. Our shared pixel world awaits.
                         </p>
                         <div className="flex flex-wrap gap-4 md:gap-6 justify-center items-center pb-2 mt-4">
                             <Link to={user ? "/home" : "/register"} className="block no-underline">
