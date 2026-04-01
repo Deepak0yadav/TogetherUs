@@ -353,7 +353,7 @@ export default function FocusMode({
       style={{ ...overlayStyle, top: isFullscreen ? 0 : 48 }}
       onClick={(e) => e.target === e.currentTarget && onClose?.()}>
       <div
-        className="bg-cloud border-4 border-ink shadow-neo-lg px-6 pt-4 pb-6"
+        className="feature-mobile-compact bg-cloud border-4 border-ink shadow-neo-lg px-6 pt-4 pb-6"
         style={panelStyle}>
         <div className="flex justify-between items-center mb-2">
           <h3 className="font-pixel text-sm text-ink m-0">Focus Together</h3>

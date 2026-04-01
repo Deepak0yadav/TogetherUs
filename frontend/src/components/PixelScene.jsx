@@ -22,8 +22,7 @@ export default function PixelScene({ className = '', style = {} }) {
             position: 'relative',
             width: '100%',
             height: '100%',
-            minHeight: 340,
-            background: 'url("/window-scene.png") center center / cover no-repeat',
+            background: 'url("/window-scene.png") center center / 100% 100% no-repeat',
             overflow: 'hidden',
             borderRadius: 'inherit',
             boxShadow: 'inset 0 0 20px rgba(0,0,0,0.2)', // add slight inner shadow for depth

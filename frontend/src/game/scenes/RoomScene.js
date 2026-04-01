@@ -176,21 +176,9 @@ class RoomScene extends Phaser.Scene {
       const device = this.sys?.game?.device;
       const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
       const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
-      const coarsePointer =
-        typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-          ? window.matchMedia('(pointer: coarse)').matches
-          : false;
-      const hasTouchPoints = typeof navigator !== 'undefined' && Number(navigator.maxTouchPoints || 0) > 0;
-      const hasTouchEvent = typeof window !== 'undefined' && 'ontouchstart' in window;
-      const phaserTouchEnabled = Boolean(this.input?.manager?.touch?.enabled);
-      this.isMobileDevice = Boolean(
-        mobileUa ||
-        Boolean(device?.os?.android || device?.os?.iOS) ||
-        coarsePointer ||
-        hasTouchPoints ||
-        hasTouchEvent ||
-        phaserTouchEnabled
-      );
+      const mobileOs = Boolean(device?.os?.android || device?.os?.iOS);
+      const coarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
+      this.isMobileDevice = Boolean(mobileUa || mobileOs || coarsePointer);
       // Fallback: if scene auto-started with empty init data, read character from Phaser registry
       if (!data.character) {
         data.character = this.game?.registry?.get('character') || { gender: 'male', palette: 'amber' };
@@ -434,6 +422,14 @@ class RoomScene extends Phaser.Scene {
   }
 
   setupMobileVirtualJoystick() {
+    // Re-check at setup time in case isMobileDevice was set before DOM is ready.
+    // Also check touch support as a reliable fallback.
+    const hasTouchSupport = typeof window !== 'undefined' &&
+      (('ontouchstart' in window) || (navigator.maxTouchPoints > 0));
+    const coarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
+    if (!this.isMobileDevice) {
+      this.isMobileDevice = Boolean(hasTouchSupport || coarsePointer);
+    }
     if (!this.isMobileDevice) {
       if (this.movementController) {
         this.movementController.setVirtualInputEnabled(false);
@@ -462,6 +458,9 @@ class RoomScene extends Phaser.Scene {
     };
 
     this.handlePointerDown = (pointer) => {
+      // Only activate joystick for touch/pen input — never for mouse.
+      // pointer.pointerType is 'mouse' on desktop, 'touch' or 'pen' on mobile.
+      if (pointer.pointerType === 'mouse') return;
       if (!this.virtualJoystick || this.virtualJoystick.pointerId !== null) return;
       if (this.virtualJoystick.fadeTween) {
         this.virtualJoystick.fadeTween.stop();

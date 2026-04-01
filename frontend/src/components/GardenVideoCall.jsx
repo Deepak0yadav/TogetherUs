@@ -234,6 +234,7 @@ function GardenVideoCall({
         <div style={styles.ambientOrbRight} />
         <div style={styles.grainLayer} />
         <div
+          className="feature-mobile-compact"
           style={{
             ...styles.panel,
             ...(chatOpen ? styles.panelWithChat : {}),
