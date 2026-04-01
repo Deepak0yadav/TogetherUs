@@ -96,6 +96,8 @@ function YouTubeWatchPlayer({ socket }) {
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const [isPlayerFullscreen, setIsPlayerFullscreen] = useState(false);
   const [showFullscreenTimeline, setShowFullscreenTimeline] = useState(false);
+  const isNarrowViewport =
+    typeof window !== "undefined" ? window.innerWidth <= 360 : false;
 
   const suppressRef = useRef(false);
   const lastStateRef = useRef(null);
@@ -645,8 +647,8 @@ function YouTubeWatchPlayer({ socket }) {
             left: 0,
             width: "100%",
             height: "100%",
-            minWidth: 320,
-            minHeight: 180,
+            minWidth: isNarrowViewport ? 0 : 320,
+            minHeight: isNarrowViewport ? 0 : 180,
             zIndex: hasVideo ? 1 : 0,
             pointerEvents: hasVideo ? "auto" : "none",
           }}
@@ -1455,6 +1457,10 @@ export default function WatchMode({
   onClose,
   isFullscreen = false,
 }) {
+  const isMobileViewport =
+    typeof window !== "undefined" ? window.innerWidth <= 768 : false;
+  const isNarrowMobile =
+    typeof window !== "undefined" ? window.innerWidth <= 360 : false;
   const topOffset = isFullscreen ? 0 : 48;
   const panelBottomOffset = 0;
   const resolvedOverlayStyle = {
@@ -1498,10 +1504,21 @@ export default function WatchMode({
   const [watchSource, setWatchSource] = useState("youtube");
   const [netMirrorOpened, setNetMirrorOpened] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [mobileNetMirrorToast, setMobileNetMirrorToast] = useState(false);
+
+  const mobileNetMirrorToastTimerRef = useRef(null);
 
   useEffect(() => {
     hasJoinedRef.current = hasJoined;
   }, [hasJoined]);
+
+  useEffect(() => {
+    return () => {
+      if (mobileNetMirrorToastTimerRef.current) {
+        clearTimeout(mobileNetMirrorToastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!socket) return;
@@ -2123,6 +2140,30 @@ export default function WatchMode({
     watchRoomId,
   ]);
 
+  const showMobileNetMirrorToast = useCallback(() => {
+    setMobileNetMirrorToast(true);
+    if (mobileNetMirrorToastTimerRef.current) {
+      clearTimeout(mobileNetMirrorToastTimerRef.current);
+    }
+    mobileNetMirrorToastTimerRef.current = setTimeout(() => {
+      setMobileNetMirrorToast(false);
+      mobileNetMirrorToastTimerRef.current = null;
+    }, 2400);
+  }, []);
+
+  const handleSourceTabClick = useCallback(
+    (key, comingSoon) => {
+      if (comingSoon) return;
+      if (key === "netmirror" && isMobileViewport) {
+        showMobileNetMirrorToast();
+        return;
+      }
+      setWatchSource(key);
+      socket?.emit("watch:tab-change", { tab: key });
+    },
+    [isMobileViewport, showMobileNetMirrorToast, socket],
+  );
+
   return (
     <div
       style={resolvedOverlayStyle}
@@ -2131,7 +2172,28 @@ export default function WatchMode({
       }>
       <div
         className="feature-mobile-compact"
-        style={resolvedPanelStyle}>
+        style={{ ...resolvedPanelStyle, position: "relative" }}>
+        {mobileNetMirrorToast && (
+          <div
+            style={{
+              position: "absolute",
+              top: isNarrowMobile ? 8 : 12,
+              right: isNarrowMobile ? 8 : 12,
+              zIndex: 90,
+              maxWidth: isNarrowMobile ? "72%" : "48%",
+              background: "#fff6bf",
+              border: "3px solid #000",
+              boxShadow: "4px 4px 0 rgba(0,0,0,0.9)",
+              padding: isNarrowMobile ? "8px 9px" : "9px 12px",
+              fontFamily: "'Press Start 2P', monospace",
+              fontSize: isNarrowMobile ? 8 : 9,
+              lineHeight: 1.6,
+              color: "#111827",
+              textTransform: "uppercase",
+            }}>
+            Use desktop to access NetMirror.
+          </div>
+        )}
         {/* ── Pixel header ─────────────────────────────────────── */}
         <div
           style={{
@@ -2229,7 +2291,7 @@ export default function WatchMode({
               gap: 10,
               marginTop: 10,
               paddingBottom: 8,
-              flexWrap: "wrap",
+              flexWrap: isNarrowMobile ? "nowrap" : "wrap",
             }}>
             {[
               {
@@ -2244,15 +2306,14 @@ export default function WatchMode({
                 icon: YOUTUBE_ICON_URL,
                 color: "#ff0000",
               },
-            ].map(({ key, label, icon, color, comingSoon }) => (
-              <button
+            ].map(({ key, label, icon, color, comingSoon }) => {
+              const isNetMirrorLockedOnMobile =
+                key === "netmirror" && isMobileViewport;
+              return (
+                <button
                 key={key}
                 aria-pressed={watchSource === key}
-                onClick={() => {
-                  if (comingSoon) return;
-                  setWatchSource(key);
-                  socket?.emit("watch:tab-change", { tab: key });
-                }}
+                onClick={() => handleSourceTabClick(key, comingSoon)}
                 style={{
                   background:
                     watchSource === key ? "#FFD12B" : "rgba(255,255,255,0.72)",
@@ -2262,16 +2323,23 @@ export default function WatchMode({
                     : watchSource === key
                       ? "#000"
                       : "#0f172a",
-                  padding: "9px 14px",
-                  fontSize: 11,
+                  padding: isNarrowMobile ? "7px 4px" : "9px 14px",
+                  fontSize: isNarrowMobile ? 9 : 11,
                   fontWeight: 700,
                   fontFamily: "'Press Start 2P', monospace",
-                  cursor: comingSoon ? "default" : "pointer",
+                  cursor:
+                    comingSoon || isNetMirrorLockedOnMobile
+                      ? "not-allowed"
+                      : "pointer",
                   transition: "transform 0.1s, box-shadow 0.1s",
                   display: "flex",
                   alignItems: "center",
-                  gap: 8,
-                  opacity: comingSoon ? 0.6 : 1,
+                  gap: isNarrowMobile ? 4 : 8,
+                  justifyContent: "center",
+                  flex: isNarrowMobile ? 1 : "0 0 auto",
+                  minWidth: isNarrowMobile ? 0 : "auto",
+                  whiteSpace: "nowrap",
+                  opacity: comingSoon || isNetMirrorLockedOnMobile ? 0.75 : 1,
                   boxShadow:
                     watchSource === key
                       ? "3px 3px 0 rgba(0,0,0,0.9)"
@@ -2279,8 +2347,8 @@ export default function WatchMode({
                 }}>
                 <span
                   style={{
-                    minWidth: 16,
-                    height: 16,
+                    minWidth: isNarrowMobile ? 12 : 16,
+                    height: isNarrowMobile ? 12 : 16,
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -2288,7 +2356,11 @@ export default function WatchMode({
                   <img
                     src={icon}
                     alt={label}
-                    style={{ width: 12, height: 12, objectFit: "contain" }}
+                    style={{
+                      width: isNarrowMobile ? 10 : 12,
+                      height: isNarrowMobile ? 10 : 12,
+                      objectFit: "contain",
+                    }}
                   />
                 </span>
                 <span>{label}</span>
@@ -2306,8 +2378,9 @@ export default function WatchMode({
                     Soon
                   </span>
                 )}
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         </div>
 

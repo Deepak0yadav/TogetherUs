@@ -416,6 +416,9 @@ export default function Whiteboard({
     });
   }, [applyScene, normalizedBoardKey, normalizedRoomId, socket, title]);
 
+  const isMobileViewport =
+    typeof window !== "undefined" ? window.innerWidth < 640 : false;
+
   return (
     <div
       style={{ ...panelStyle, top: isFullscreen ? 0 : 48 }}
@@ -424,7 +427,13 @@ export default function Whiteboard({
         className="feature-mobile-compact"
         style={{
           ...boardShellStyle,
-          height: isFullscreen ? "calc(100vh - 24px)" : "calc(100vh - 96px)",
+          height: isFullscreen
+            ? isMobileViewport
+              ? "calc(100vh - 64px)"
+              : "calc(100vh - 24px)"
+            : isMobileViewport
+              ? "calc(100vh - 140px)"
+              : "calc(100vh - 96px)",
         }}>
         <div style={toolbarStyle}>
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
