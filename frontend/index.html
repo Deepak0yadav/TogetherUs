@@ -1,21 +1,70 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <!-- Basic -->
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Title (SEO Optimized) -->
+    <title>Watch Videos Together Online | Virtual Hangout App - TogetherUs</title>
+
+    <!-- Favicon -->
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/logo.png" />
+
+    <!-- Canonical -->
+    <link rel="canonical" href="https://www.togetherus.in/" />
+
+    <!-- SEO Meta -->
     <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0" />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="/logo.png" />
-    <link
-      rel="preconnect"
-      href="https://fonts.googleapis.com" />
-    <link
-      rel="preconnect"
-      href="https://fonts.gstatic.com"
-      crossorigin />
+      name="description"
+      content="Watch videos together online, chat in real-time, study with shared PDFs, and hang out in a virtual world. TogetherUs is your all-in-one virtual hangout platform." />
+    <meta name="robots" content="index, follow" />
+    <meta name="keywords" content="watch together online, study together online, virtual hangout app, watch party website, online study room India" />
+    <meta name="theme-color" content="#4ca8ff" />
+
+    <!-- Open Graph (Facebook, LinkedIn, WhatsApp) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TogetherUs" />
+    <meta property="og:title" content="Watch Videos Together Online | TogetherUs" />
+    <meta
+      property="og:description"
+      content="Watch videos together, chat live, study with PDFs, and hang out in a shared virtual world." />
+    <meta property="og:url" content="https://www.togetherus.in/" />
+    <meta property="og:image" content="https://www.togetherus.in/logo.png" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Watch Videos Together Online | TogetherUs" />
+    <meta
+      name="twitter:description"
+      content="A real-time virtual hangout to watch, chat, and study with friends." />
+    <meta name="twitter:image" content="https://www.togetherus.in/logo.png" />
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <!-- Performance -->
+    <link rel="preload" href="/src/main.jsx" as="script" />
+
+    <!-- Schema (Structured Data) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "TogetherUs",
+        "url": "https://www.togetherus.in/",
+        "description": "A platform to watch videos together, chat, study, and hang out in a shared virtual world.",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://www.togetherus.in/?q={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      }
+    </script>
+
+    <!-- Styling -->
     <style>
       html,
       body,
@@ -27,8 +76,10 @@
 
       body {
         background: #4ca8ff;
+        font-family: system-ui, -apple-system, sans-serif;
       }
 
+      /* Boot Loader */
       .boot-loader {
         width: 100%;
         height: 100%;
@@ -38,13 +89,17 @@
         justify-content: center;
         gap: 20px;
         background: #4ca8ff;
+        color: white;
+        text-align: center;
+        padding: 20px;
       }
 
       .boot-loader__spinner {
-        width: 32px;
-        height: 32px;
-        border: 4px solid rgba(0, 0, 0, 0.2);
-        border-top-color: #000000;
+        width: 36px;
+        height: 36px;
+        border: 4px solid rgba(255, 255, 255, 0.3);
+        border-top-color: #ffffff;
+        border-radius: 50%;
         animation: boot-spin 0.9s linear infinite;
       }
 
@@ -53,17 +108,35 @@
           transform: rotate(360deg);
         }
       }
+
+      /* SEO fallback content */
+      .seo-content {
+        display: none;
+      }
     </style>
-    <title>TogetherUs — Your Virtual Home</title>
   </head>
+
   <body>
+    <!-- SEO Content (visible to crawlers if JS fails) -->
+    <noscript>
+      <div>
+        <h1>Watch Videos Together Online, Chat & Study with Friends</h1>
+        <p>
+          TogetherUs is a virtual hangout platform where you can watch videos together,
+          chat in real-time, study with shared PDFs, and enjoy a collaborative experience online.
+        </p>
+      </div>
+    </noscript>
+
+    <!-- Root App -->
     <div id="root">
       <div class="boot-loader">
         <div class="boot-loader__spinner"></div>
+        <p>Loading TogetherUs...</p>
       </div>
     </div>
-    <script
-      type="module"
-      src="/src/main.jsx"></script>
+
+    <!-- Main Script -->
+    <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
