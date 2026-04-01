@@ -257,7 +257,11 @@ class RoomScene extends Phaser.Scene {
       const worldWidth = this.mapWidth * this.tileSize;
       const worldHeight = this.mapHeight * this.tileSize;
       this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
-      this.cameras.main.setZoom(CAMERA_ZOOM_DEFAULT);
+
+      // Increased zoom for mobile (to 1.9)
+      const defaultZoom = this.isMobileDevice ? 1.9 : CAMERA_ZOOM_DEFAULT;
+      this.cameras.main.setZoom(defaultZoom);
+
       this.startCameraFollow();
       this.cameras.main.roundPixels = true;
       this.setupCameraZoom();

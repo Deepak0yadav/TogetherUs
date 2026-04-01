@@ -924,6 +924,16 @@ export default function Apartment() {
     socketConnected,
   ]);
 
+  const [isMobileDevice, setIsMobileDevice] = useState(false);
+  useEffect(() => {
+    const detectMobile = () => {
+      setIsMobileDevice(window.innerWidth < 768);
+    };
+    detectMobile();
+    window.addEventListener("resize", detectMobile);
+    return () => window.removeEventListener("resize", detectMobile);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (roomPresenceNoticeTimeoutRef.current) {
@@ -1375,10 +1385,10 @@ export default function Apartment() {
         className={isFullscreenActive ? "fixed inset-0 z-40 bg-ink" : ""}
         style={{
           position: isFullscreenActive ? "fixed" : "absolute",
-          top: isFullscreenActive ? 0 : 48,
+          top: isFullscreenActive ? 0 : (isMobileDevice ? 40 : 48),
           left: 0,
           right: 0,
-          bottom: isFullscreenActive ? 0 : 88,
+          bottom: isFullscreenActive ? 0 : (isMobileDevice ? 60 : 88),
           minHeight: 200,
           zIndex: isFullscreenActive ? 40 : 1,
         }}>
@@ -1631,7 +1641,7 @@ export default function Apartment() {
         />
       </Suspense>
 
-      <div className="fixed inset-0 z-[1200] pointer-events-none">
+      <div className="fixed inset-0 z-[45] pointer-events-none">
         <div className="pointer-events-auto">
           <ChatPanel
             socket={socket}

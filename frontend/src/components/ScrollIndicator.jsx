@@ -11,7 +11,7 @@ const ScrollIndicator = () => {
   return (
     <div 
       onClick={scrollToAuth}
-      className="absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center justify-center cursor-pointer z-50 group"
+      className="absolute bottom-20 left-1/2 -translate-x-1/2 flex flex-col items-center justify-center cursor-pointer z-50 group"
       aria-label="Scroll down to Login/Signup section"
       role="button"
       tabIndex={0}

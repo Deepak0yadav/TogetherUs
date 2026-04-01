@@ -293,12 +293,11 @@ export default function SkyDescentScroll() {
 
         {/* --- SCROLLYTELLING TEXT OVERLAYS --- */}
 
-        {/* Beat 1: Centered, Top (0%) */}
         <motion.div
           style={{ opacity: o1, y: y1 }}
-          className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-4">
+          className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-6 py-12 text-center">
           <h1
-            className="font-pixel text-cloud text-lg sm:text-2xl md:text-4xl mb-3 sm:mb-4 md:mb-6 text-center leading-normal"
+            className="font-pixel text-cloud text-xl sm:text-2xl md:text-4xl mb-4 sm:mb-6 md:mb-8 tracking-tight"
             style={{
               textShadow:
                 "0 0 20px rgba(0,0,0,0.8), 0 4px 12px rgba(0,0,0,0.9), 0 0 60px rgba(0,0,0,0.5)",
@@ -306,10 +305,11 @@ export default function SkyDescentScroll() {
             TogetherUs
           </h1>
           <p
-            className="font-pixel text-sunny text-base sm:text-xl md:text-3xl text-center font-bold tracking-wide"
+            className="font-pixel text-sunny text-base sm:text-xl md:text-3xl font-bold tracking-widest uppercase px-4"
             style={{
               textShadow:
                 "0 0 15px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.4)",
+              lineHeight: 1.4
             }}>
             A private universe for two
           </p>
@@ -368,21 +368,20 @@ export default function SkyDescentScroll() {
           </div>
         </motion.div>
 
-        {/* Beat 4: RPG Dialog Footer CTA (90%-100%) */}
         <motion.div
           id="auth-section"
           style={{ opacity: endOpacity, y: endY, pointerEvents: endPointer }}
-          className="absolute bottom-16 w-full flex justify-center px-4">
+          className="absolute bottom-28 w-full flex justify-center px-6">
           {/* RPG Dialog CTA Box — 8-bit design system */}
-          <div className="w-full max-w-[450px] bg-ink/80 border-4 border-cloud shadow-neo p-3 sm:p-4 md:p-5">
-            <p className="font-pixel text-[8px] md:text-[10px] text-cloud mb-3 drop-shadow-[2px_2px_0_#000] leading-relaxed">
+          <div className="w-full max-w-[450px] bg-ink/85 border-4 border-cloud shadow-neo p-4 sm:p-5 md:p-6 backdrop-blur-sm">
+            <p className="font-pixel text-[10px] md:text-[11px] text-cloud mb-4 drop-shadow-[2px_2px_0_#000] leading-relaxed">
               * You have arrived in a safe place. Our shared pixel world awaits.
             </p>
-            <div className="flex flex-wrap gap-3 sm:gap-4 md:gap-6 justify-center items-center pb-2 mt-3 sm:mt-4">
+            <div className="flex flex-wrap gap-4 sm:gap-6 justify-center items-center pb-1">
               <Link
                 to={user ? "/home" : "/register"}
                 className="block no-underline">
-                <button className="font-pixel text-[7px] sm:text-[8px] md:text-[10px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-3 sm:px-4 py-2 sm:py-3 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
+                <button className="font-pixel text-[9px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-4 sm:px-5 py-2.5 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
                   {user ? "Enter Your Space" : "Start our journey"}
                 </button>
               </Link>
@@ -390,7 +389,7 @@ export default function SkyDescentScroll() {
                 <Link
                   to="/login"
                   className="block no-underline">
-                  <button className="font-pixel text-[7px] sm:text-[8px] md:text-[10px] uppercase tracking-wider bg-action text-cloud border-4 border-ink px-3 sm:px-4 py-2 sm:py-3 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
+                  <button className="font-pixel text-[9px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-action text-cloud border-4 border-ink px-4 sm:px-5 py-2.5 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
                     Login
                   </button>
                 </Link>

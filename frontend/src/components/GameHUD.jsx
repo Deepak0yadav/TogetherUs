@@ -467,14 +467,24 @@ export default function GameHUD({
         </div>
       )}
 
-      {isMobileDevice && hasActiveZone && (
-        <button
-          type="button"
+      {isMobileDevice && activeZone && (
+        <div 
+          className="fixed left-1/2 -translate-x-1/2 bottom-28 z-[1001] pointer-events-auto cursor-pointer"
           onClick={handleMobileInteract}
-          className="fixed bottom-20 right-8 z-[1200] px-5 py-3 bg-cloud border-4 border-ink shadow-neo font-pixel text-[10px] text-ink uppercase tracking-wide pointer-events-auto cursor-pointer active:translate-y-0.5 active:shadow-none"
-          aria-label="Tap to interact">
-          Tap to Interact
-        </button>
+        >
+          <div className="flex items-center bg-cloud border-4 border-ink shadow-neo-sm px-3 py-2 gap-3 active:translate-y-0.5 active:shadow-none hover:bg-cloud/90">
+            <div className="bg-sunny border-2 border-ink px-1.5 py-0.5 flex items-center justify-center">
+              <span className="font-pixel text-[10px] text-ink">X</span>
+            </div>
+            <span className="font-pixel text-[10px] text-ink whitespace-nowrap uppercase tracking-wider">
+              {(() => {
+                const prompt = String(activeZone.hintText || "").trim();
+                const promptMatch = prompt.match(/^press\s+x\s+to\s+(.+)$/i);
+                return (promptMatch?.[1] || prompt).trim() || "Interact";
+              })()}
+            </span>
+          </div>
+        </div>
       )}
 
       <FeedbackWidget />
