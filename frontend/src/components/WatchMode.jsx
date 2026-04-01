@@ -5,8 +5,10 @@ import { createSession } from "../api/client";
 import { API_ORIGIN } from "../lib/runtimeConfig";
 
 const API = API_ORIGIN;
-const NETFLIX_ICON_URL = "https://cdn-icons-png.flaticon.com/512/2504/2504929.png";
-const YOUTUBE_ICON_URL = "https://cdn-icons-png.flaticon.com/512/1384/1384060.png";
+const NETFLIX_ICON_URL =
+  "https://cdn-icons-png.flaticon.com/512/2504/2504929.png";
+const YOUTUBE_ICON_URL =
+  "https://cdn-icons-png.flaticon.com/512/1384/1384060.png";
 
 // ─── YouTube IFrame API loader (shared singleton) ──────────────────────────
 let _ytState = "idle";
@@ -442,7 +444,9 @@ function YouTubeWatchPlayer({ socket }) {
 
     if (looksLikeYouTubeLink) {
       setSearchResults([]);
-      setSearchError("Invalid YouTube link. Paste a full watch URL or video ID.");
+      setSearchError(
+        "Invalid YouTube link. Paste a full watch URL or video ID.",
+      );
       return;
     }
 
@@ -511,9 +515,7 @@ function YouTubeWatchPlayer({ socket }) {
       const target = e.target;
       const tag = target?.tagName?.toLowerCase?.();
       const isTypingContext =
-        tag === "input" ||
-        tag === "textarea" ||
-        target?.isContentEditable;
+        tag === "input" || tag === "textarea" || target?.isContentEditable;
 
       if (isTypingContext || !hasVideo) return;
 
@@ -597,6 +599,12 @@ function YouTubeWatchPlayer({ socket }) {
     const s = window.__phaserGame?.scene?.getScene?.("RoomScene");
     if (s?.input?.keyboard) s.input.keyboard.enabled = true;
   }
+
+  useEffect(() => {
+    return () => {
+      enablePhaser();
+    };
+  }, []);
 
   return (
     <div
@@ -846,9 +854,7 @@ function YouTubeWatchPlayer({ socket }) {
             disabled={!hasVideo}
             title="Fullscreen"
             style={{
-              background: hasVideo
-                ? "#ffffff"
-                : "#e2e8f0",
+              background: hasVideo ? "#ffffff" : "#e2e8f0",
               border: "3px solid #000",
               width: 38,
               height: 38,
@@ -871,9 +877,7 @@ function YouTubeWatchPlayer({ socket }) {
               disabled={!hasVideo}
               title="Playback speed"
               style={{
-                background: hasVideo
-                  ? "#ffffff"
-                  : "#e2e8f0",
+                background: hasVideo ? "#ffffff" : "#e2e8f0",
                 border: "3px solid #000",
                 minWidth: 46,
                 height: 38,
@@ -917,9 +921,7 @@ function YouTubeWatchPlayer({ socket }) {
                       onClick={() => handleSpeedChange(r)}
                       style={{
                         background:
-                          playbackRate === r
-                            ? "#dbeafe"
-                            : "transparent",
+                          playbackRate === r ? "#dbeafe" : "transparent",
                         border: "2px solid #000",
                         padding: "8px 14px",
                         cursor: "pointer",
@@ -944,9 +946,7 @@ function YouTubeWatchPlayer({ socket }) {
               disabled={!hasVideo}
               title="Video quality"
               style={{
-                background: hasVideo
-                  ? "#ffffff"
-                  : "#e2e8f0",
+                background: hasVideo ? "#ffffff" : "#e2e8f0",
                 border: "3px solid #000",
                 minWidth: 40,
                 height: 38,
@@ -1015,9 +1015,7 @@ function YouTubeWatchPlayer({ socket }) {
                         key={q.value}
                         onClick={() => handleQualityChange(q.value)}
                         style={{
-                          background: isActive
-                            ? "#dbeafe"
-                            : "transparent",
+                          background: isActive ? "#dbeafe" : "transparent",
                           border: isActive
                             ? "2px solid #1d4ed8"
                             : "2px solid transparent",
@@ -1058,8 +1056,9 @@ function YouTubeWatchPlayer({ socket }) {
       </div>
 
       {/* ── YouTube Search bar ── */}
-      <div style={{ display: "flex", gap: 8, order: -1 }}>
-        <div style={{ flex: 1, position: "relative" }}>
+      <div
+        style={{ display: "flex", gap: 8, order: -1, pointerEvents: "auto" }}>
+        <div style={{ flex: 1, position: "relative", pointerEvents: "auto" }}>
           <span
             style={{
               position: "absolute",
@@ -1335,7 +1334,6 @@ function YouTubeWatchPlayer({ socket }) {
             </div>
           </div>
         )}
-
     </div>
   );
 }
@@ -1633,7 +1631,11 @@ export default function WatchMode({
     const pc = createPeerConnection(false);
     localStreamRef.current.getTracks().forEach((track) => {
       const sender = pc.addTrack(track, localStreamRef.current);
-      if (track.kind !== "video" || !sender?.getParameters || !sender?.setParameters) {
+      if (
+        track.kind !== "video" ||
+        !sender?.getParameters ||
+        !sender?.setParameters
+      ) {
         return;
       }
 
@@ -1971,7 +1973,9 @@ export default function WatchMode({
       const sharedVideoTrack = stream?.getVideoTracks?.()[0] || null;
       if (sharedVideoTrack) {
         sharedVideoTrack.contentHint = "detail";
-        sharedVideoTrack.applyConstraints(SCREEN_SHARE_VIDEO_CONSTRAINTS).catch(() => {});
+        sharedVideoTrack
+          .applyConstraints(SCREEN_SHARE_VIDEO_CONSTRAINTS)
+          .catch(() => {});
       }
 
       destroyPeerConnection(true);
@@ -2576,7 +2580,6 @@ export default function WatchMode({
                       </div>
                     )}
                   </div>
-
                 </div>
               </div>
             </>
@@ -2595,7 +2598,7 @@ export default function WatchMode({
               onClick={(event) => {
                 if (event.target === event.currentTarget) setIsHelpOpen(false);
               }}>
-              <div className="w-full max-w-lg bg-cloud border-4 border-ink shadow-neo p-4 sm:p-5">
+              <div className="mobile-modal-panel max-w-lg bg-cloud border-4 border-ink shadow-neo p-4 sm:p-5 md:max-h-[calc(100vh-120px)] md:overflow-y-auto">
                 <div className="flex items-center justify-between gap-3 mb-3">
                   <h4 className="m-0 font-pixel text-[10px] text-ink uppercase">
                     How To Use Movie Area
@@ -2614,9 +2617,16 @@ export default function WatchMode({
                     <strong>YouTube:</strong>
                   </p>
                   <ol className="m-0 mb-3 pl-5">
-                    <li>Open the <strong>YouTube</strong> tab.</li>
-                    <li>Use: <strong>Search for video or paste YouTube link...</strong></li>
-                    <li>Click <strong>Go</strong> (or press Enter) to load/sync.</li>
+                    <li>
+                      Open the <strong>YouTube</strong> tab.
+                    </li>
+                    <li>
+                      Use:{" "}
+                      <strong>Search for video or paste YouTube link...</strong>
+                    </li>
+                    <li>
+                      Click <strong>Go</strong> (or press Enter) to load/sync.
+                    </li>
                     <li>If needed, use a full watch URL or video ID.</li>
                   </ol>
 
@@ -2624,10 +2634,19 @@ export default function WatchMode({
                     <strong>NetMirror:</strong>
                   </p>
                   <ol className="m-0 pl-5">
-                    <li>Open the <strong>NetMirror</strong> tab.</li>
-                    <li>Host clicks <strong>Open NetMirror Tab</strong>.</li>
-                    <li>Then click <strong>Start Sharing NetMirror Tab</strong>.</li>
-                    <li>In picker: choose NetMirror browser tab and enable tab audio.</li>
+                    <li>
+                      Open the <strong>NetMirror</strong> tab.
+                    </li>
+                    <li>
+                      Host clicks <strong>Open NetMirror Tab</strong>.
+                    </li>
+                    <li>
+                      Then click <strong>Start Sharing NetMirror Tab</strong>.
+                    </li>
+                    <li>
+                      In picker: choose NetMirror browser tab and enable tab
+                      audio.
+                    </li>
                     <li>Log in/play from the shared NetMirror tab.</li>
                   </ol>
                 </div>

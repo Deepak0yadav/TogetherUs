@@ -464,7 +464,7 @@ export default function PDFStudyPanel({
             onClick={(event) =>
               event.target === event.currentTarget && setIsHelpOpen(false)
             }>
-            <div className="w-full max-w-2xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden">
+            <div className="mobile-modal-panel max-w-2xl bg-cloud border-4 border-ink shadow-neo rounded-sm overflow-hidden md:max-h-[calc(100vh-120px)] md:overflow-y-auto">
               <div className="flex items-center justify-between px-4 py-3 bg-sunny border-b-4 border-ink">
                 <h3 className="font-pixel text-ink text-xs">How to use</h3>
                 <button
@@ -476,12 +476,33 @@ export default function PDFStudyPanel({
               </div>
 
               <div className="px-4 py-4 space-y-3 bg-cloud font-sans text-ink text-sm leading-relaxed">
-                <p>1. Click <strong>Upload PDF</strong> and choose a file with <strong>.pdf</strong> format.</p>
-                <p>2. If the file is not valid, you will see <strong>Please select a PDF file.</strong></p>
-                <p>3. After upload, choose <strong>Open for me only</strong> for private mode or <strong>Share with partner</strong> for synchronized shared mode.</p>
-                <p>4. Confirm the active state from the label <strong>Mode: Private</strong> or <strong>Mode: Shared</strong>.</p>
-                <p>5. Use <strong>Previous</strong> and <strong>Next</strong> to move between pages and watch the counter <strong>Page X / Y</strong>.</p>
-                <p>6. While document data is loading, the panel shows <strong>Loading…</strong>.</p>
+                <p>
+                  1. Click <strong>Upload PDF</strong> and choose a file with{" "}
+                  <strong>.pdf</strong> format.
+                </p>
+                <p>
+                  2. If the file is not valid, you will see{" "}
+                  <strong>Please select a PDF file.</strong>
+                </p>
+                <p>
+                  3. After upload, choose <strong>Open for me only</strong> for
+                  private mode or <strong>Share with partner</strong> for
+                  synchronized shared mode.
+                </p>
+                <p>
+                  4. Confirm the active state from the label{" "}
+                  <strong>Mode: Private</strong> or{" "}
+                  <strong>Mode: Shared</strong>.
+                </p>
+                <p>
+                  5. Use <strong>Previous</strong> and <strong>Next</strong> to
+                  move between pages and watch the counter{" "}
+                  <strong>Page X / Y</strong>.
+                </p>
+                <p>
+                  6. While document data is loading, the panel shows{" "}
+                  <strong>Loading…</strong>.
+                </p>
               </div>
 
               <div className="px-4 pb-4 pt-1 bg-cloud flex justify-end">

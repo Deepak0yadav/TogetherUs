@@ -39,6 +39,7 @@ function GameComponent({
   character,
   controlsLocked,
   onFeatureZoneChange,
+  onInteractableZoneChange,
 }) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
@@ -66,6 +67,10 @@ function GameComponent({
             onFeatureZoneChange:
               typeof onFeatureZoneChange === "function"
                 ? onFeatureZoneChange
+                : null,
+            onInteractableZoneChange:
+              typeof onInteractableZoneChange === "function"
+                ? onInteractableZoneChange
                 : null,
           };
           // Store character in registry so the scene can always read it, even if init(data) fires before postBoot
@@ -213,8 +218,17 @@ function GameComponent({
 
             const onWheel = (e) => {
               e.preventDefault();
-              const roomScene = gameInstance.scene.getScene("RoomScene");
-              if (!roomScene || !roomScene.scene?.isActive?.()) return;
+              let roomScene = null;
+              try {
+                roomScene = gameInstance.scene.getScene("RoomScene");
+              } catch {
+                return;
+              }
+
+              // During rapid mount/unmount or scene restarts, Phaser can briefly
+              // return a scene shell where plugin-backed isActive checks throw.
+              // Guard with sys-level checks only.
+              if (!roomScene?.sys?.isActive?.()) return;
               roomScene.adjustCameraZoomFromWheel?.(e.deltaY);
             };
 
@@ -250,7 +264,14 @@ function GameComponent({
       gameRef.current = null;
       window.__phaserGame = null;
     };
-  }, [roomId, user?.id, socket, character, onFeatureZoneChange]);
+  }, [
+    roomId,
+    user?.id,
+    socket,
+    character,
+    onFeatureZoneChange,
+    onInteractableZoneChange,
+  ]);
 
   useEffect(() => {
     const game = gameRef.current;
@@ -282,6 +303,7 @@ function GameComponent({
           minHeight: 300,
           position: "absolute",
           inset: 0,
+          touchAction: "none",
         }}
       />
       {!sceneReady && (
