@@ -14,6 +14,7 @@ import {
   GripHorizontal,
   Share2,
   Info,
+  Menu,
 } from "lucide-react";
 import {
   PixelButton,
@@ -140,6 +141,7 @@ export default function GameHUD({
   const [isMobileDevice, setIsMobileDevice] = useState(false);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState("");
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
 
   function toggleFullscreen() {
@@ -207,9 +209,9 @@ export default function GameHUD({
       {!isFullscreen && (
         <div className="fixed top-0 left-0 right-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 z-[1001] pointer-events-auto box-border">
           {/* Left: room name */}
-          <div className="flex items-center gap-1.5 min-w-[96px]">
+          <div className="flex items-center gap-1.5 min-w-[20px] md:min-w-[96px] overflow-hidden">
             <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
-            <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide">
+            <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide truncate">
               {roomName || "Your Space"}
             </span>
           </div>
@@ -217,37 +219,37 @@ export default function GameHUD({
           {/* Right: Settings + Profile */}
           <div className="flex items-center gap-3 min-w-[96px] justify-end">
             {/* Two-User Profile Pill */}
-            <div className="hidden xl:flex items-center bg-cloud px-2 py-1 gap-2 cursor-default">
+            <div className="flex items-center bg-cloud px-1 lg:px-2 py-1 gap-1 lg:gap-2 cursor-default">
               {/* User 1 (Local) */}
               <div className="flex items-center gap-1">
-                <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1">
+                <span className="hidden md:inline font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1">
                   Space Code
                 </span>
                 <input
                   readOnly
                   value={spaceCode}
-                  className="h-7 bg-sky/20 border-2 border-ink text-ink text-[8px] md:text-[9px] font-bold px-1.5 py-0.5 w-auto min-w-fit text-center outline-none font-pixel tracking-wider"
+                  className="hidden md:block h-7 bg-sky/20 border-2 border-ink text-ink text-[8px] md:text-[9px] font-bold px-1.5 py-0.5 w-auto min-w-fit text-center outline-none font-pixel tracking-wider"
                 />
                 <PixelButton
                   onClick={onCopyInvite}
                   id="copy-invite-btn"
                   variant="action"
-                  className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm">
-                  <Copy size={12} /> Copy
+                  className="h-7 text-[8px] md:text-[9px] px-1.5 md:px-2.5 py-0.5 shadow-neo-sm flex items-center justify-center">
+                  <Copy size={12} /> <span className="hidden sm:inline ml-1">Copy</span>
                 </PixelButton>
                 <PixelButton
                   onClick={onShareInviteLink}
                   id="share-invite-link-btn"
                   variant="primary"
-                  className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm">
-                  <Share2 size={12} /> Invite Link
+                  className="h-7 text-[8px] md:text-[9px] px-1.5 md:px-2.5 py-0.5 shadow-neo-sm flex items-center justify-center">
+                  <Share2 size={12} /> <span className="hidden sm:inline ml-1">Invite Link</span>
                 </PixelButton>
-                <div className="w-[2px] h-4 bg-ink mx-0.5" />
+                <div className="hidden sm:block w-[2px] h-4 bg-ink mx-0.5" />
                 <PixelButton
                   onClick={() => setShowSwitchModal(true)}
                   variant="secondary"
-                  className="h-7 text-[8px] md:text-[9px] px-2 md:px-2.5 py-0.5 shadow-neo-sm">
-                  <ArrowRightLeft size={12} /> Switch
+                  className="h-7 text-[8px] md:text-[9px] px-1.5 md:px-2.5 py-0.5 shadow-neo-sm flex items-center justify-center">
+                  <ArrowRightLeft size={12} /> <span className="hidden sm:inline ml-1">Switch</span>
                 </PixelButton>
               </div>
             </div>
@@ -255,17 +257,17 @@ export default function GameHUD({
             {/* Right: Settings + Profile */}
             <div className="flex items-center gap-2 min-w-[96px] justify-end">
               {/* Two-User Profile Pill */}
-              <div className="hidden lg:flex items-center bg-sky/20 border-2 border-ink px-2 py-1 gap-2 cursor-default">
+              <div className="flex items-center bg-sky/20 border-2 border-ink px-1 md:px-2 py-1 gap-1 md:gap-2 cursor-default">
                 {/* User 1 (Local) */}
                 <div className="flex items-center gap-1">
                   <div className="relative">
-                    <div className="w-6 h-6 bg-action border-2 border-ink flex items-center justify-center text-[10px] font-bold text-cloud flex-shrink-0 font-pixel">
+                    <div className="w-5 h-5 md:w-6 md:h-6 bg-action border-2 border-ink flex items-center justify-center text-[9px] md:text-[10px] font-bold text-cloud flex-shrink-0 font-pixel">
                       {displayName[0]?.toUpperCase()}
                     </div>
                     {/* Status Dot (Local always online) */}
-                    <div className="absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-grass border border-ink" />
+                    <div className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 md:w-2 md:h-2 bg-grass border border-ink" />
                   </div>
-                  <span className="text-ink text-[9px] font-bold whitespace-nowrap font-pixel">
+                  <span className="hidden sm:inline text-ink text-[9px] font-bold whitespace-nowrap font-pixel">
                     {displayName}
                   </span>
                 </div>
@@ -277,7 +279,7 @@ export default function GameHUD({
                 <div className="flex items-center gap-1">
                   <div className="relative">
                     <div
-                      className={`w-6 h-6 border-2 border-ink flex items-center justify-center text-[10px] font-bold text-cloud flex-shrink-0 font-pixel ${
+                      className={`w-5 h-5 md:w-6 md:h-6 border-2 border-ink flex items-center justify-center text-[9px] md:text-[10px] font-bold text-cloud flex-shrink-0 font-pixel ${
                         partner ? "bg-alert" : "bg-ink/20"
                       }`}>
                       {partner
@@ -286,13 +288,13 @@ export default function GameHUD({
                     </div>
                     {/* Status Dot (Partner) */}
                     <div
-                      className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 border border-ink ${
+                      className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 md:w-2 md:h-2 border border-ink ${
                         partnerOnline ? "bg-grass" : "bg-ink/30"
                       }`}
                     />
                   </div>
                   <span
-                    className={`text-[9px] font-bold overflow-hidden text-ellipsis whitespace-nowrap font-pixel ${
+                    className={`hidden sm:inline text-[9px] font-bold overflow-hidden text-ellipsis whitespace-nowrap font-pixel ${
                       partner ? "text-ink" : "text-ink/40"
                     }`}
                     style={{ maxWidth: partnerNameMaxWidth }}
@@ -302,43 +304,104 @@ export default function GameHUD({
                 </div>
               </div>
 
-              <button
-                onClick={() => navigate("/aboutUs")}
-                title="About Us"
-                className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
-                <Info size={12} />
-              </button>
+              {/* Desktop Buttons */}
+              <div className="hidden md:flex items-center gap-2">
+                <button
+                  onClick={() => navigate("/aboutUs")}
+                  title="About Us"
+                  className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
+                  <Info size={12} />
+                </button>
 
-              <button
-                onClick={onOpenSettings}
-                title="Settings"
-                className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
-                <Settings size={12} />
-              </button>
+                <button
+                  onClick={onOpenSettings}
+                  title="Settings"
+                  className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
+                  <Settings size={12} />
+                </button>
 
-              <PixelButton
-                onClick={onLeaveRoom}
-                title="Leave room"
-                variant="danger"
-                className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
-                <X
-                  size={15}
-                  strokeWidth={3}
-                  className="text-cloud"
-                />
-              </PixelButton>
+                <PixelButton
+                  onClick={onLeaveRoom}
+                  title="Leave room"
+                  variant="danger"
+                  className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
+                  <X
+                    size={15}
+                    strokeWidth={3}
+                    className="text-cloud"
+                  />
+                </PixelButton>
 
-              <PixelButton
-                onClick={onLogout}
-                title="Logout"
-                variant="secondary"
-                className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
-                <LogOut
-                  size={15}
-                  strokeWidth={3}
-                  className="text-ink"
-                />
-              </PixelButton>
+                <PixelButton
+                  onClick={onLogout}
+                  title="Logout"
+                  variant="secondary"
+                  className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
+                  <LogOut
+                    size={15}
+                    strokeWidth={3}
+                    className="text-ink"
+                  />
+                </PixelButton>
+              </div>
+
+              {/* Mobile Hamburger Menu */}
+              <div className="md:hidden relative">
+                <PixelButton
+                  onClick={() => setIsMenuOpen(!isMenuOpen)}
+                  title="Menu"
+                  variant="secondary"
+                  className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
+                  <Menu
+                    size={16}
+                    strokeWidth={3}
+                    className="text-ink"
+                  />
+                </PixelButton>
+
+                {isMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-[1040]"
+                      onClick={() => setIsMenuOpen(false)}
+                    />
+                    <div className="absolute top-full right-0 mt-2 w-48 bg-cloud border-4 border-ink shadow-neo z-[1050] flex flex-col font-pixel text-[10px] sm:text-xs">
+                      <button
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          navigate("/aboutUs");
+                        }}
+                        className="flex items-center gap-3 px-4 py-3 border-b-4 border-ink hover:bg-grass hover:text-cloud text-ink text-left uppercase transition-colors">
+                        <Info size={16} strokeWidth={3} /> About Us
+                      </button>
+                      <button
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          onOpenSettings();
+                        }}
+                        className="flex items-center gap-3 px-4 py-3 border-b-4 border-ink hover:bg-sunny hover:text-ink text-ink text-left uppercase transition-colors">
+                        <Settings size={16} strokeWidth={3} /> Settings
+                      </button>
+                      <button
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          onLeaveRoom();
+                        }}
+                        className="flex items-center gap-3 px-4 py-3 border-b-4 border-ink hover:bg-alert hover:text-cloud text-ink text-left uppercase transition-colors">
+                        <X size={16} strokeWidth={3} /> Leave Room
+                      </button>
+                      <button
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          onLogout();
+                        }}
+                        className="flex items-center gap-3 px-4 py-3 hover:bg-action hover:text-cloud text-ink text-left uppercase transition-colors">
+                        <LogOut size={16} strokeWidth={3} /> Logout
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </div>
