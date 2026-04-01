@@ -10,6 +10,7 @@ const baseConfig = {
   // cause 1px black seams between tiles when FIT scaling is non-integer.
   type: Phaser.CANVAS,
   banner: false,
+  autoRound: true,
   parent: "phaser-container",
   pixelArt: true,
   roundPixels: true,
@@ -45,6 +46,7 @@ function createGameConfig() {
     scale: {
       mode: getScaleModeForViewport(),
       autoCenter: Phaser.Scale.CENTER_BOTH,
+      autoRound: true,
       width: GAME_W,
       height: dynamicHeight,
     },
