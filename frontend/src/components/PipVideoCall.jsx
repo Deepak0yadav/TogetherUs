@@ -453,6 +453,10 @@ export default function PipVideoCall({
     setCameraRequestPending(null);
     setIncomingCameraRequest(null);
     setCameraRequestFeedback(null);
+    void setMicEnabled(false);
+    void setCamEnabled(false);
+    onMicStateChange?.(false);
+    onCamStateChange?.(false);
     hangup();
     onClose?.();
   }
