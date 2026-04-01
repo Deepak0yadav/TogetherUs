@@ -111,7 +111,32 @@ const MAP_WIDE_VIDEO_FEATURE = {
 };
 
 const MOBILE_BOTTOM_UI_HEIGHT = 116;
-const MOBILE_ACTION_BUTTON_BOTTOM = 92;
+const MOBILE_ACTION_BUTTON_BOTTOM = 110;
+
+function getMobileZoneActionDisplay(zoneAction) {
+  const feature = String(zoneAction?.feature || "").trim();
+  const zone = String(zoneAction?.backendZone || zoneAction?.zone || "").trim();
+
+  if (feature === "garden-call" || zone === "garden") {
+    return "START GARDEN VIDEO\nCALL";
+  }
+  if (feature === "music") {
+    return "LISTEN TOGETHER";
+  }
+  if (feature === "games") {
+    return "PLAY TOGETHER";
+  }
+  if (feature === "watch" || zone === "lounge") {
+    return "WATCH TOGETHER";
+  }
+  if (feature === "study" || zone === "office") {
+    return "STUDY TOGETHER";
+  }
+
+  const prompt = String(zoneAction?.hintText || "").trim();
+  const promptMatch = prompt.match(/^press\s+x\s+to\s+(.+)$/i);
+  return ((promptMatch?.[1] || prompt).trim() || "INTERACT").toUpperCase();
+}
 
 function detectMobileViewport() {
   if (typeof window === "undefined") return false;
@@ -1012,11 +1037,7 @@ export default function Apartment() {
     scene?.requestInteract?.();
   }, []);
 
-  const mobileZoneActionLabel = (() => {
-    const prompt = String(mobileZoneAction?.hintText || "").trim();
-    const promptMatch = prompt.match(/^press\s+x\s+to\s+(.+)$/i);
-    return (promptMatch?.[1] || prompt).trim() || "Interact";
-  })();
+  const mobileZoneActionLabel = getMobileZoneActionDisplay(mobileZoneAction);
 
   useEffect(() => {
     return () => {
@@ -1509,9 +1530,13 @@ export default function Apartment() {
             }}>
             <button
               type="button"
-              className="pointer-events-auto border-4 border-ink bg-cloud shadow-neo px-5 py-3 min-w-[250px] max-w-full flex items-center justify-center gap-3 active:translate-y-0.5 active:shadow-none"
+              className="pointer-events-auto w-[calc(100vw-32px)] max-w-[372px] min-h-[78px] border-4 border-ink bg-cloud shadow-neo px-4 py-5 flex items-center justify-center active:translate-y-0.5 active:shadow-none"
               onClick={handleMobileZoneInteract}>
-              <span className="font-pixel text-[11px] text-ink uppercase tracking-wider text-center">
+              <span
+                className="font-pixel text-[11px] text-ink uppercase tracking-[0.16em] text-center leading-[1.55] whitespace-pre-line"
+                style={{
+                  textShadow: "1px 0 0 rgba(0,0,0,0.18)",
+                }}>
                 {mobileZoneActionLabel}
               </span>
             </button>

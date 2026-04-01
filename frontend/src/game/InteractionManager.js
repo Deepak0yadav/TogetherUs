@@ -194,12 +194,17 @@ export class InteractionManager {
     const featureZone = this.getFeatureZoneAt(gx, gy);
     const inZone = !!obj;
     const isInteracting = this.stateMachine.isInteracting();
+    const isMobileDevice = Boolean(this.scene?.isMobileDevice);
     const shouldSuppressFeatureHintOnMobile = Boolean(
-      featureZone && this.scene?.isMobileDevice
+      featureZone && isMobileDevice
     );
 
     if (isInteracting) {
-      this.showHint('Press X to get up');
+      if (isMobileDevice) {
+        this.hideHint();
+      } else {
+        this.showHint('Press X to get up');
+      }
       if (this.isInteractKeyDown()) {
         this.stateMachine.enterIdle();
         this.hideHint();
@@ -210,11 +215,26 @@ export class InteractionManager {
         this.hideHint();
         return { inZone: false, object: null, shouldLock: false };
       }
-      return { inZone: false, object: null, shouldLock: true };
+      return {
+        inZone: false,
+        object: null,
+        shouldLock: true,
+        mobileAction: isMobileDevice
+          ? {
+              type: 'state',
+              id: 'get-up',
+              hintText: 'Get up',
+            }
+          : null,
+      };
     }
 
     if (inZone && obj) {
-      this.showHint(this.getHintText(obj));
+      if (isMobileDevice) {
+        this.hideHint();
+      } else {
+        this.showHint(this.getHintText(obj));
+      }
 
       if (this.isInteractKeyDown()) {
         if (obj.interactionType === 'door' && obj.doorData && this.roomCollisionManager) {
@@ -245,8 +265,21 @@ export class InteractionManager {
         this.showHint(featureZone.hintText);
       }
       if (this.isInteractKeyDown()) {
-        return { inZone: true, object: null, shouldLock: false, featureZone };
+        return {
+          inZone: true,
+          object: null,
+          shouldLock: false,
+          featureZone,
+          triggerFeatureZone: true,
+        };
       }
+      return {
+        inZone: false,
+        object: null,
+        shouldLock: false,
+        featureZone,
+        triggerFeatureZone: false,
+      };
     } else {
       this.hideHint();
     }

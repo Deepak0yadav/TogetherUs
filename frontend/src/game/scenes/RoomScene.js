@@ -1269,7 +1269,9 @@ class RoomScene extends Phaser.Scene {
     this.updateZoneState(gx, gy);
     const result = this.interactionManager.update(gx, gy);
 
-    if (result?.featureZone) {
+    if (result?.mobileAction) {
+      this.reportInteractableZone(result.mobileAction);
+    } else if (result?.featureZone) {
       this.reportInteractableZone({
         type: 'feature',
         id: result.featureZone.id || null,
@@ -1287,7 +1289,7 @@ class RoomScene extends Phaser.Scene {
       this.reportInteractableZone(null);
     }
 
-    if (result.featureZone) {
+    if (result.triggerFeatureZone && result.featureZone) {
       this.triggerFeatureZone(result.featureZone);
     }
     if (result.shouldLock && result.position) {
