@@ -210,6 +210,13 @@ export default function Login() {
             </p>
           </div>
         </PixelPanel>
+        <div className="md:hidden flex justify-center mt-4 pb-4">
+          <div className="bg-alert border-4 border-ink shadow-neo px-3 py-2">
+            <p className="m-0 font-pixel text-center text-[8px] leading-relaxed text-ink uppercase">
+              Use Desktop for better experience
+            </p>
+          </div>
+        </div>
       </motion.div>
     </div>
   );

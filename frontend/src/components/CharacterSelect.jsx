@@ -5,6 +5,7 @@ import { PixelButton, PixelInput, PixelLabel, PixelPanel } from './PixelUICompon
 export default function CharacterSelect({ onSelect }) {
   const [gender, setGender] = useState('male');
   const [name, setName] = useState('');
+  const previewName = name.trim() || 'ADVENTURER';
 
   function handleConfirm() {
     onSelect({ gender, palette: 'amber', name });
@@ -30,7 +31,7 @@ export default function CharacterSelect({ onSelect }) {
       
       {/* ── Character Centered on Pedestal ── */}
       <div 
-        className="absolute z-20 pointer-events-none w-[180px] md:w-[240px]"
+        className="absolute z-20 pointer-events-none w-[180px] md:w-[240px] hidden md:block"
         style={{
           top: '29%',
           left: '50.5%',
@@ -60,7 +61,7 @@ export default function CharacterSelect({ onSelect }) {
           </div>
           {/* Name tag — pixel RPG style */}
           <div className="mt-4 px-3 py-1 bg-ink text-sunny border-2 border-cloud font-pixel text-[8px] md:text-[10px] whitespace-nowrap uppercase shadow-neo-sm">
-            {name.trim() || 'ADVENTURER'}
+            {previewName}
           </div>
         </div>
       </div>
@@ -92,6 +93,32 @@ export default function CharacterSelect({ onSelect }) {
                 onChange={(e) => setName(e.target.value)}
                 className="text-center"
               />
+            </div>
+
+            <div className="md:hidden mb-6 flex flex-col items-center">
+              <div className="relative flex justify-center items-end h-[118px] w-full">
+                <AnimatePresence mode="popLayout">
+                  <motion.img
+                    key={gender}
+                    src={gender === 'male' ? '/boy_character.png' : '/girl_character.png'}
+                    alt={previewName}
+                    initial={{ scale: 0.5, opacity: 0, y: -20 }}
+                    animate={{ scale: 1, opacity: 1, y: 0 }}
+                    exit={{ scale: 0.5, opacity: 0, y: 20 }}
+                    transition={{
+                      scale: { type: 'spring', stiffness: 300, damping: 20 },
+                      opacity: { duration: 0.2 },
+                    }}
+                    style={{
+                      filter: `drop-shadow(0 0 18px ${gender === 'male' ? 'rgba(59,130,246,0.55)' : 'rgba(236,72,153,0.55)'})`
+                    }}
+                    className="w-auto h-full pixelated origin-bottom"
+                  />
+                </AnimatePresence>
+              </div>
+              <div className="mt-3 px-3 py-1 bg-ink text-sunny border-2 border-cloud font-pixel text-[8px] whitespace-nowrap uppercase shadow-neo-sm">
+                {previewName}
+              </div>
             </div>
 
             <div>
