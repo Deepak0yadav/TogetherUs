@@ -92,7 +92,6 @@ export const joinWatchRoom = (socket, roomId) => {
  * 
  * LISTEN:
  * socket.on('watch-together:user-joined', (data) => {
- *   console.log('New user joined:', data);
  * });
  * 
  * PAYLOAD:
@@ -111,7 +110,6 @@ export const joinWatchRoom = (socket, roomId) => {
  * 
  * LISTEN:
  * socket.on('watch-together:room-joined', (data) => {
- *   console.log('Room state:', data);
  * });
  * 
  * PAYLOAD:
@@ -131,7 +129,6 @@ export const joinWatchRoom = (socket, roomId) => {
  * 
  * LISTEN:
  * socket.on('watch-together:user-left', (data) => {
- *   console.log('User left:', data);
  * });
  * 
  * PAYLOAD:
@@ -185,7 +182,6 @@ export const emitReady = (socket, roomId) => {
  * 
  * LISTEN:
  * socket.on('watch-together:all-ready', (data) => {
- *   console.log('All users ready - start playback!');
  *   video.play();
  * });
  * 
@@ -356,7 +352,6 @@ export const emitIceCandidate = (socket, roomId, candidate) => {
  *   }
  * }, (response) => {
  *   if (response.error) {
- *     console.error('Control rejected:', response.error);
  *   }
  * });
  * 
@@ -436,7 +431,6 @@ export const emitSeek = (socket, roomId, time) => emitControl(socket, roomId, 'S
  *   roomId: string
  * }, (response) => {
  *   if (response.ok) {
- *     console.log('Request sent to host');
  *   }
  * });
  * 
@@ -458,7 +452,6 @@ export const emitRequestControl = (socket, roomId) => {
  * 
  * LISTEN:
  * socket.on('watch-together:control-request-received', (data) => {
- *   console.log(`User ${data.requestFrom} wants control`);
  *   // Show UI to grant or deny
  * });
  * 
@@ -482,7 +475,6 @@ export const emitRequestControl = (socket, roomId) => {
  *   userSocketId: string                      // Socket ID to grant control to
  * }, (response) => {
  *   if (response.error) {
- *     console.error('Grant failed:', response.error);
  *   }
  * });
  * 
@@ -515,9 +507,7 @@ export const emitGrantControl = (socket, roomId, userSocketId) => {
  * LISTEN:
  * socket.on('watch-together:control-updated', (data) => {
  *   if (data.controller === socket.id) {
- *     console.log('You now have control!');
  *   } else {
- *     console.log(`User ${data.controller} now has control`);
  *   }
  * });
  * 
@@ -584,7 +574,6 @@ export const emitGrantControl = (socket, roomId, userSocketId) => {
  *         await WatchTogether.emitRequestControl(socket, roomId);
  *       }
  *     } catch (err) {
- *       console.error('Play failed:', err);
  *     }
  *   };
  *   

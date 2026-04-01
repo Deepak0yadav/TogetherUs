@@ -237,7 +237,6 @@ export default function Whiteboard({
             )
           : nextScene.elements || [];
       } catch (err) {
-        console.error("[whiteboard] reconcileElements failed:", err);
         nextElements = nextScene.elements || [];
       }
 
@@ -275,7 +274,6 @@ export default function Whiteboard({
           appState: nextAppState,
         });
       } catch (err) {
-        console.error("[whiteboard] updateScene failed:", err);
         applyingRemoteSceneRef.current = false;
         releaseRemoteLockRef.current = null;
         return;
@@ -317,9 +315,7 @@ export default function Whiteboard({
           merge: false,
           resetHistory: true,
         });
-      } catch (err) {
-        console.error("[whiteboard] failed to load board:", err);
-      }
+      } catch (err) {}
     };
 
     const onBoardScene = (payload = {}) => {
@@ -331,9 +327,7 @@ export default function Whiteboard({
         return;
       try {
         applyScene(payload.scene, { merge: true });
-      } catch (err) {
-        console.error("[whiteboard] failed to apply remote scene:", err);
-      }
+      } catch (err) {}
     };
 
     const onBoardCleared = (payload = {}) => {
@@ -355,9 +349,7 @@ export default function Whiteboard({
           },
           { merge: false, resetHistory: true },
         );
-      } catch (err) {
-        console.error("[whiteboard] failed to clear board:", err);
-      }
+      } catch (err) {}
     };
 
     socket.on("load-board", onBoardLoaded);
@@ -499,12 +491,7 @@ export default function Whiteboard({
                 pendingSceneRef.current = null;
                 try {
                   applyScene(pending.scene, pending.options);
-                } catch (err) {
-                  console.error(
-                    "[whiteboard] failed to apply pending scene:",
-                    err,
-                  );
-                }
+                } catch (err) {}
               }
             }}
             onChange={handleChange}

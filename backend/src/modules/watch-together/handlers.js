@@ -88,7 +88,6 @@ export function registerWatchTogetherHandlers(io, socket) {
         controller: roomState.controller,
       });
     } catch (error) {
-      console.error('[Watch Together] Join room error:', error.message);
       callback?.({ error: error.message });
     }
   });
@@ -104,7 +103,6 @@ export function registerWatchTogetherHandlers(io, socket) {
       leaveRoom(roomId);
       callback?.({ ok: true });
     } catch (error) {
-      console.error('[Watch Together] Leave room error:', error.message);
       callback?.({ error: error.message });
     }
   });
@@ -140,7 +138,6 @@ export function registerWatchTogetherHandlers(io, socket) {
         watchTogetherRoomManager.clearReadyState(roomId);
       }
     } catch (error) {
-      console.error('[Watch Together] Ready event error:', error.message);
       callback?.({ error: error.message });
     }
   });
@@ -159,7 +156,6 @@ export function registerWatchTogetherHandlers(io, socket) {
       const { roomId, data: offerData } = data;
 
       if (!roomId || !watchTogetherRoomManager.isUserInRoom(roomId, socket.id)) {
-        console.warn('[Watch Together] Invalid offer - user not in room');
         return;
       }
 
@@ -167,9 +163,7 @@ export function registerWatchTogetherHandlers(io, socket) {
         from: socket.id,
         data: offerData,
       });
-    } catch (error) {
-      console.error('[Watch Together] Offer error:', error.message);
-    }
+    } catch (error) {}
   });
 
   /**
@@ -182,7 +176,6 @@ export function registerWatchTogetherHandlers(io, socket) {
       const { roomId, data: answerData } = data;
 
       if (!roomId || !watchTogetherRoomManager.isUserInRoom(roomId, socket.id)) {
-        console.warn('[Watch Together] Invalid answer - user not in room');
         return;
       }
 
@@ -190,9 +183,7 @@ export function registerWatchTogetherHandlers(io, socket) {
         from: socket.id,
         data: answerData,
       });
-    } catch (error) {
-      console.error('[Watch Together] Answer error:', error.message);
-    }
+    } catch (error) {}
   });
 
   /**
@@ -205,7 +196,6 @@ export function registerWatchTogetherHandlers(io, socket) {
       const { roomId, data: candidateData } = data;
 
       if (!roomId || !watchTogetherRoomManager.isUserInRoom(roomId, socket.id)) {
-        console.warn('[Watch Together] Invalid ICE candidate - user not in room');
         return;
       }
 
@@ -213,9 +203,7 @@ export function registerWatchTogetherHandlers(io, socket) {
         from: socket.id,
         data: candidateData,
       });
-    } catch (error) {
-      console.error('[Watch Together] ICE candidate error:', error.message);
-    }
+    } catch (error) {}
   });
 
   // ============================================
@@ -248,7 +236,6 @@ export function registerWatchTogetherHandlers(io, socket) {
 
       // Validate controller permission
       if (!watchTogetherRoomManager.isController(roomId, socket.id)) {
-        console.warn(`[Watch Together] Unauthorized control attempt from ${socket.id}`);
         return callback?.({ error: 'Only controller can send control events' });
       }
 
@@ -268,7 +255,6 @@ export function registerWatchTogetherHandlers(io, socket) {
 
       callback?.({ ok: true });
     } catch (error) {
-      console.error('[Watch Together] Control error:', error.message);
       callback?.({ error: error.message });
     }
   });
@@ -304,7 +290,6 @@ export function registerWatchTogetherHandlers(io, socket) {
 
       callback?.({ ok: true });
     } catch (error) {
-      console.error('[Watch Together] Request control error:', error.message);
       callback?.({ error: error.message });
     }
   });
@@ -339,7 +324,6 @@ export function registerWatchTogetherHandlers(io, socket) {
 
       callback?.({ ok: true });
     } catch (error) {
-      console.error('[Watch Together] Grant control error:', error.message);
       callback?.({ error: error.message });
     }
   });
@@ -355,8 +339,6 @@ export function registerWatchTogetherHandlers(io, socket) {
         const userId = socket.id;
         leaveRoom(roomId, userId);
       }
-    } catch (error) {
-      console.error('[Watch Together] Disconnect error:', error.message);
-    }
+    } catch (error) {}
   });
 }

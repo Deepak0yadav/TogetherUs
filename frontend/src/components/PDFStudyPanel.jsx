@@ -100,10 +100,6 @@ export default function PDFStudyPanel({
       setPendingUrl(result.url);
       setMode(null);
     } catch (uploadError) {
-      console.error("[pdf-debug][ui] upload failed", {
-        roomId,
-        message: uploadError?.message,
-      });
       setError(uploadError.message || "Upload failed.");
     } finally {
       setUploading(false);
@@ -193,11 +189,6 @@ export default function PDFStudyPanel({
         );
       } catch (loadError) {
         if (!cancelled) {
-          console.error("[pdf-debug][ui] pdf load failed", {
-            roomId,
-            pdfUrl,
-            message: loadError?.message,
-          });
           setError("Failed to load PDF.");
           setNumPages(0);
           pdfDocRef.current = null;

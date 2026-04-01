@@ -55,7 +55,6 @@ export default function Login() {
       setAuth(user, token);
       await finishLogin();
     } catch (e) {
-      console.error("[login] failed:", e.message);
       setError(e.message || "Login failed");
     } finally {
       setLoading(false);
@@ -78,7 +77,6 @@ export default function Login() {
       setAuth(user, token);
       await finishLogin();
     } catch (e) {
-      console.error("[login] Google login failed:", e.code, e.message);
       setError(e.message || "Google login failed");
     } finally {
       setGoogleLoading(false);

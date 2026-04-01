@@ -15,9 +15,7 @@ export default function Layout() {
   async function handleLogout() {
     try {
       await leaveCouple();
-    } catch (error) {
-      console.warn("[auth] leave room on logout failed", error?.message || error);
-    } finally {
+    } catch (error) {} finally {
       useAuthStore.getState().logout();
     }
   }

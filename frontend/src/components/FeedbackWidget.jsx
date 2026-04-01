@@ -26,7 +26,6 @@ export default function FeedbackWidget() {
         setStatus(null);
       }, 2000);
     } catch (error) {
-      console.error('Failed to send feedback:', error);
       setStatus('error');
     } finally {
       setIsSubmitting(false);

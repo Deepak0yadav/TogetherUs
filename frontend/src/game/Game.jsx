@@ -9,6 +9,7 @@ const config = {
   // Use Canvas renderer — avoids WebGL sub-pixel UV precision issues that
   // cause 1px black seams between tiles when FIT scaling is non-integer.
   type: Phaser.CANVAS,
+  banner: false,
   parent: "phaser-container",
   pixelArt: true,
   roundPixels: true,
@@ -189,12 +190,7 @@ function GameComponent({
           };
           const onJoin = (res) => {
             if (fallbackId) clearTimeout(fallbackId);
-            if (res?.error)
-              console.error("[Game] room:join error", {
-                roomId,
-                socketId: socket?.id,
-                error: res.error,
-              });
+            res?.error;
             if (!started) {
               startScene(res?.positions ?? {});
             } else {
@@ -203,13 +199,7 @@ function GameComponent({
           };
           if (socket) {
             socket.on("connect", joinRoom);
-            socket.on("disconnect", (reason) => {
-              console.warn("[Game] socket disconnected", {
-                roomId,
-                socketId: socket?.id,
-                reason,
-              });
-            });
+            socket.on("disconnect", (reason) => {});
             if (socket.connected) {
               joinRoom();
             }

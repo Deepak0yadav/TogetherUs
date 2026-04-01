@@ -38,7 +38,7 @@ export function registerFocusHandlers(io, socket) {
             'INSERT INTO sessions (room_id, type, duration, metadata) VALUES ($1, $2, $3, $4)',
             [roomId, 'focus', s.total, JSON.stringify({ completedAt: new Date().toISOString() })]
           );
-        } catch (e) { console.error('[focus] session save error:', e.message); }
+        } catch (e) {}
         return;
       }
       await redis.set(focusStateKey(roomId), JSON.stringify(s), 'EX', s.remaining + 60);

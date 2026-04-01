@@ -59,7 +59,6 @@ export async function verifyFirebaseIdToken(idToken) {
     const decoded = await getAuth(app).verifyIdToken(idToken);
     return decoded;
   } catch (e) {
-    console.error('[firebase-admin] verifyIdToken FAILED:', e.code, e.message);
     throw e;
   }
 }

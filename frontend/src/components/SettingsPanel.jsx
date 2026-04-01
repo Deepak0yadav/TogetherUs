@@ -64,9 +64,7 @@ export default function SettingsPanel({ open, onClose, character, onCharacterCha
     onClose?.();
     try {
       await leaveCouple();
-    } catch (error) {
-      console.warn('[auth] leave room on sign out failed', error?.message || error);
-    } finally {
+    } catch (error) {} finally {
       logout();
     }
   }

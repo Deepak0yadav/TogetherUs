@@ -178,9 +178,7 @@ class OverlayErrorBoundary extends React.Component {
       this.setState({ hasError: false });
     }
   }
-  componentDidCatch(err) {
-    console.error("[overlay crash]", err);
-  }
+  componentDidCatch(err) {}
   render() {
     if (this.state.hasError) {
       return (
@@ -561,11 +559,6 @@ export default function Apartment() {
       sock.emit("room:join", { roomId }, (res) => {
         if (res?.error) {
           setRoomJoined(false);
-          console.warn("[socket][apartment] room:join error", {
-            roomId,
-            socketId: sock.id,
-            error: res.error,
-          });
           return;
         }
 
@@ -584,20 +577,11 @@ export default function Apartment() {
       setSocketConnected(false);
       setRoomJoined(false);
       setRoomPresence([]);
-      console.warn("[socket][apartment] disconnected", {
-        socketId: sock.id,
-        reason,
-      });
     };
     const onConnectError = (err) => {
       setSocketConnected(false);
       setRoomJoined(false);
       setRoomPresence([]);
-      console.warn("[socket][apartment] connect_error", {
-        roomId: room?.id,
-        socketId: sock.id,
-        message: err?.message,
-      });
     };
     sock.on("connect", onConnect);
     sock.on("disconnect", onDisconnect);
@@ -1113,7 +1097,6 @@ export default function Apartment() {
         layout_json: { furniture: [], theme: "night" },
       });
     } catch (e) {
-      console.error(e);
       const msg = e?.message || "Create failed";
       setError(
         msg === "Not authenticated"
@@ -1145,9 +1128,7 @@ export default function Apartment() {
     try {
       socketRef.current?.emit("room:leave");
       await leaveCouple();
-    } catch (e) {
-      console.error("[room] leave failed", e?.message || e);
-    } finally {
+    } catch (e) {} finally {
       closeAllOverlays();
       setChatOpen(false);
       setRoomJoined(false);
@@ -1187,9 +1168,7 @@ export default function Apartment() {
       setCopiedMessage("Invite link copied!");
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      console.warn("[invite] share failed", error?.message || error);
-    }
+    } catch (error) {}
   }
 
   async function handleLogout() {

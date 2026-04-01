@@ -259,9 +259,7 @@ function YouTubeWatchPlayer({ socket }) {
           }, SUPPRESS_MS);
           try {
             ytRef.current?.seekTo?.(roomTime, true);
-          } catch (err) {
-            console.error("[watch] seekTo failed:", err);
-          }
+          } catch (err) {}
         }
       });
     }, HEARTBEAT_INTERVAL_MS);
@@ -286,9 +284,7 @@ function YouTubeWatchPlayer({ socket }) {
       try {
         ytRef.current?.seekTo?.(time, true);
         ytRef.current?.playVideo?.();
-      } catch (err) {
-        console.error("[watch] play failed:", err);
-      }
+      } catch (err) {}
     };
     const onPause = ({ time }) => {
       if (suppressRef.current) return;
@@ -299,9 +295,7 @@ function YouTubeWatchPlayer({ socket }) {
       try {
         ytRef.current?.seekTo?.(time, true);
         ytRef.current?.pauseVideo?.();
-      } catch (err) {
-        console.error("[watch] pause failed:", err);
-      }
+      } catch (err) {}
     };
     const onSeek = ({ time }) => {
       if (suppressRef.current) return;
@@ -311,9 +305,7 @@ function YouTubeWatchPlayer({ socket }) {
       }, SUPPRESS_MS);
       try {
         ytRef.current?.seekTo?.(time, true);
-      } catch (err) {
-        console.error("[watch] seek failed:", err);
-      }
+      } catch (err) {}
     };
     const onSpeed = ({ rate }) => {
       if (typeof rate !== "number" || rate < 0.25 || rate > 2) return;
@@ -1588,9 +1580,7 @@ export default function WatchMode({
     for (const candidate of pending) {
       try {
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
-      } catch (error) {
-        console.error("[watch-together] queued ice error", error);
-      }
+      } catch (error) {}
     }
   }, []);
 
@@ -1774,12 +1764,7 @@ export default function WatchMode({
         data.host === socket.id &&
         (data.users || []).length > 1
       ) {
-        offerCurrentShare().catch((error) => {
-          console.error(
-            "[watch-together] re-offer after room join failed",
-            error,
-          );
-        });
+        offerCurrentShare().catch((error) => {});
       }
     };
 
@@ -1803,12 +1788,7 @@ export default function WatchMode({
         "Both users are here. Mark ready, then share the NetMirror tab.",
       );
       if (localStreamRef.current && isHost) {
-        offerCurrentShare().catch((error) => {
-          console.error(
-            "[watch-together] re-offer after user join failed",
-            error,
-          );
-        });
+        offerCurrentShare().catch((error) => {});
       }
     };
 
@@ -1868,7 +1848,6 @@ export default function WatchMode({
           data: pc.localDescription,
         });
       } catch (error) {
-        console.error("[watch-together] offer error", error);
         setJoinError("Failed to receive shared NetMirror stream.");
       }
     };
@@ -1882,7 +1861,6 @@ export default function WatchMode({
         );
         await flushPendingIceCandidates();
       } catch (error) {
-        console.error("[watch-together] answer error", error);
         setJoinError("Failed to connect the shared NetMirror stream.");
       }
     };
@@ -1901,9 +1879,7 @@ export default function WatchMode({
         await peerConnectionRef.current.addIceCandidate(
           new RTCIceCandidate(data),
         );
-      } catch (error) {
-        console.error("[watch-together] ice error", error);
-      }
+      } catch (error) {}
     };
 
     socket.on(WATCH_TOGETHER_EVENTS.ROOM_JOINED, onRoomJoined);
@@ -2018,7 +1994,6 @@ export default function WatchMode({
       await offerCurrentShare();
       return stream;
     } catch (error) {
-      console.error("[watch-together] start share error", error);
       setJoinError("Screen sharing was cancelled or blocked.");
       setSharing(false);
       return null;
@@ -2078,7 +2053,6 @@ export default function WatchMode({
         video.webkitRequestFullscreen();
       }
     } catch (error) {
-      console.error("[watch-together] fullscreen failed", error);
       setJoinError("Failed to open fullscreen mode.");
     }
   }, []);
@@ -2132,9 +2106,7 @@ export default function WatchMode({
           },
         }).catch(() => {});
       }
-    } catch (error) {
-      console.error("[watch-together] close failed", error);
-    } finally {
+    } catch (error) {} finally {
       onClose?.();
     }
   }, [

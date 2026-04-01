@@ -77,7 +77,6 @@ router.post('/register', async (req, res) => {
     if (isUniqueViolation(e)) {
       return res.status(409).json({ error: 'Email already registered' });
     }
-    console.error('[auth] register error:', e);
     res.status(500).json({ error: e.message });
   }
 });
@@ -98,7 +97,6 @@ router.post('/login', async (req, res) => {
       token: createToken(user),
     });
   } catch (e) {
-    console.error('[auth] login error:', e.message, e.stack);
     res.status(500).json({ error: e.message });
   }
 });
@@ -107,7 +105,6 @@ router.post('/firebase/google', async (req, res) => {
   try {
     const configured = isFirebaseAdminConfigured();
     if (!configured) {
-      console.error('[auth] firebase/google BLOCKED — Firebase Admin not configured on server');
       return res.status(503).json({ error: 'Firebase auth is not configured on server' });
     }
 
@@ -146,7 +143,6 @@ router.post('/firebase/google', async (req, res) => {
       token: createToken(user),
     });
   } catch (e) {
-    console.error('[auth] firebase login error:', e);
     const status =
       isUniqueViolation(e) ? 409
         : String(e?.code || '').startsWith('auth/') ? 401

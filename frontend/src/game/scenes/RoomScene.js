@@ -62,9 +62,7 @@ class RoomScene extends Phaser.Scene {
         `togetheros-player-position-${this.sceneData.roomId}`,
         JSON.stringify(positionData)
       );
-    } catch (err) {
-      console.warn('[RoomScene] failed to save position to localStorage', err);
-    }
+    } catch (err) {}
   }
 
   /**
@@ -90,7 +88,6 @@ class RoomScene extends Phaser.Scene {
       }
       return data;
     } catch (err) {
-      console.warn('[RoomScene] failed to load position from localStorage', { key, err });
       return null;
     }
   }
@@ -253,7 +250,6 @@ class RoomScene extends Phaser.Scene {
         data.onSceneReady();
       }
     } catch (err) {
-      console.error('[RoomScene] create error:', err);
       this.tileSize = TILE_SIZE;
       this.mapWidth = 38;
       this.mapHeight = 24;
@@ -306,11 +302,6 @@ class RoomScene extends Phaser.Scene {
       socket.emit('room:positions', {}, (res) => {
         if (res?.error) {
           const errorMessage = String(res.error || '');
-          console.warn('[RoomScene] room:positions error', {
-            roomId,
-            socketId: socket.id,
-            error: errorMessage,
-          });
 
           // Do not hammer room:join when Redis quota/rate is exhausted.
           if (/max requests limit exceeded/i.test(errorMessage)) {
@@ -340,9 +331,7 @@ class RoomScene extends Phaser.Scene {
               if (joinRes?.ok && joinRes?.positions) {
                 this.restorePositions(joinRes.positions, { applySelf: false, source: 'rejoin' });
                 this.emitMovementState(Date.now(), true);
-              } else if (joinRes?.error) {
-                console.warn('[RoomScene] auto-rejoin failed', { roomId, socketId: socket.id, error: joinRes.error });
-              }
+              } else if (joinRes?.error) {}
               clearTimeout(rejoinTimeoutId);
               autoRejoinInFlight = false;
             });

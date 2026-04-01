@@ -43,7 +43,6 @@ router.post('/message', requireAuth, async (req, res) => {
 
     const roomId = await getRoomIdForUser(userId);
     if (!roomId) {
-      console.warn('[chat/message] no room for user', userId);
       return res.status(400).json({ error: 'No room' });
     }
 
@@ -59,12 +58,10 @@ router.post('/message', requireAuth, async (req, res) => {
     const result = await processPersistAndBroadcastMessage(io, roomId, userId, userName, payload);
 
     if (result.error) {
-      console.error('[chat/message] persist failed', result.error);
       return res.status(500).json({ error: result.error });
     }
     return res.json({ ok: true, id: result.msg.id, message: result.msg });
   } catch (err) {
-    console.error('[chat/message] error', err?.message, err?.stack?.slice(0, 300));
     return res.status(500).json({ error: err?.message || 'Failed to send message' });
   }
 });
@@ -114,7 +111,6 @@ router.get('/history', requireAuth, async (req, res) => {
     const history = await loadRecentChatHistory(roomId, 50);
     return res.json(history);
   } catch (err) {
-    console.error('[chat/history] error', err?.message);
     return res.status(500).json({ error: 'Failed to load history' });
   }
 });
@@ -131,7 +127,6 @@ router.get('/e2ee-keys', requireAuth, async (req, res) => {
     const keys = await fetchE2EEKeysForRoom(roomId, userId);
     return res.json({ keys });
   } catch (err) {
-    console.error('[chat/e2ee-keys] error', err?.message);
     return res.status(500).json({ error: 'Failed to fetch keys' });
   }
 });
@@ -243,7 +238,6 @@ router.post('/upload-media', requireAuth, upload.single('file'), handleMulterErr
       resourceType,
     });
   } catch (error) {
-    console.error('[chat/upload-media] error:', error.message, { code: error.code, http_code: error.http_code });
     const msg = error.message || 'Failed to upload media';
     const hint = error.http_code === 401 ? ' Check Cloudinary API key and secret.' : '';
     return res.status(500).json({ error: msg + hint });

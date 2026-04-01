@@ -34,32 +34,15 @@ async function resolveAuthorizedRoom(socket, clientRoomId) {
     );
 
     if (!authorizedRoomId) {
-      console.warn('[feature-sync] dropped event: user has no authorized room', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-        requestedRoomId,
-      });
       return '';
     }
 
     if (authorizedRoomId !== requestedRoomId) {
-      console.warn('[feature-sync] dropped event: unauthorized roomId', {
-        socketId: socket.id,
-        userId: socket.user?.id,
-        requestedRoomId,
-        authorizedRoomId,
-      });
       return '';
     }
 
     return authorizedRoomId;
   } catch (error) {
-    console.error('[feature-sync] failed to resolve authorized room', {
-      socketId: socket.id,
-      userId: socket.user?.id,
-      requestedRoomId,
-      message: error?.message || error,
-    });
     return '';
   }
 }
@@ -80,7 +63,6 @@ export function registerFeatureHandlers(_io, socket) {
 
   socket.on('pdf-uploaded', (payload = {}) => {
     if (!socket.roomId) {
-      console.warn('[pdf-debug][socket] pdf-uploaded ignored: socket has no room', { socketId: socket.id });
       return;
     }
 
@@ -88,13 +70,6 @@ export function registerFeatureHandlers(_io, socket) {
     const socketRoomId = normalizeRoomId(socket.roomId);
     const url = normalizePdfUrl(payload.url);
     if (!roomId || roomId !== socketRoomId || !url) {
-      console.warn('[pdf-debug][socket] pdf-uploaded rejected', {
-        socketId: socket.id,
-        payloadRoomId: payload.roomId,
-        normalizedPayloadRoomId: roomId,
-        socketRoomId,
-        hasUrl: Boolean(url),
-      });
       return;
     }
 
@@ -111,7 +86,6 @@ export function registerFeatureHandlers(_io, socket) {
 
   socket.on('pdf-change', (payload = {}) => {
     if (!socket.roomId) {
-      console.warn('[pdf-debug][socket] pdf-change ignored: socket has no room', { socketId: socket.id });
       return;
     }
 
@@ -119,13 +93,6 @@ export function registerFeatureHandlers(_io, socket) {
     const socketRoomId = normalizeRoomId(socket.roomId);
     const page = normalizePage(payload.page);
     if (!roomId || roomId !== socketRoomId) {
-      console.warn('[pdf-debug][socket] pdf-change rejected', {
-        socketId: socket.id,
-        payloadRoomId: payload.roomId,
-        normalizedPayloadRoomId: roomId,
-        socketRoomId,
-        page: payload.page,
-      });
       return;
     }
 

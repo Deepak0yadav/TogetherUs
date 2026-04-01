@@ -10,7 +10,6 @@ export function registerMovementHandlers(io, socket) {
     const now = Date.now();
     if (!socket.roomId) {
       if (now - lastLogAt > 1500) {
-        console.warn('[move] ignored because socket has no roomId', { socketId: socket.id, userId: socket.user?.id });
         lastLogAt = now;
       }
       return;
@@ -18,7 +17,6 @@ export function registerMovementHandlers(io, socket) {
     const { x, y, direction, emote, gender } = payload;
     if (typeof x !== 'number' || typeof y !== 'number') {
       if (now - lastLogAt > 1500) {
-        console.warn('[move] invalid payload', { socketId: socket.id, userId: socket.user?.id, payload });
         lastLogAt = now;
       }
       return;
@@ -42,12 +40,6 @@ export function registerMovementHandlers(io, socket) {
       await redis.expire(key, POSITION_TTL);
     } catch (error) {
       if (now - lastRedisErrorAt > 3000) {
-        console.error('[move] redis write failed; broadcasting without persistence', {
-          socketId: socket.id,
-          userId: socket.user?.id,
-          roomId: socket.roomId,
-          error: error?.message,
-        });
         lastRedisErrorAt = now;
       }
     }

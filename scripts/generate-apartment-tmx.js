@@ -142,8 +142,8 @@ function main() {
   fillRect(objects, 6, 9, 8, 1, GID.counter);
   fillRect(objects, 6, 11, 4, 2, GID.table);
   objects[13][8] = objects[13][9] = GID.chair;
-  fillRect(collision, 6, 6, 2, 2, 1); fillRect(collision, 9, 6, 2, 1, 1); fillRect(collision, 12, 6, 2, 1, 1);
-  fillRect(collision, 6, 9, 8, 1, 1); fillRect(collision, 6, 11, 4, 2, 1); collision[13][8] = collision[13][9] = 1;
+  fillRect(collision, 6, 6, 2, 2, 1);fillRect(collision, 9, 6, 2, 1, 1);fillRect(collision, 12, 6, 2, 1, 1);
+  fillRect(collision, 6, 9, 8, 1, 1);fillRect(collision, 6, 11, 4, 2, 1);collision[13][8] = collision[13][9] = 1;
 
   // Living room
   fillRect(objects, 34, 8, 4, 2, GID.sofa);
@@ -154,14 +154,14 @@ function main() {
   fillRect(objects, 36, 16, 4, 2, GID.rug);
   objects[48][9] = GID.clock;
   fillRect(objects, 34, 19, 2, 2, GID.bookshelf);
-  fillRect(collision, 34, 8, 4, 2, 1); fillRect(collision, 38, 10, 2, 2, 1); fillRect(collision, 42, 7, 2, 2, 1);
-  collision[7][43] = 1; fillRect(collision, 34, 19, 2, 2, 1);
+  fillRect(collision, 34, 8, 4, 2, 1);fillRect(collision, 38, 10, 2, 2, 1);fillRect(collision, 42, 7, 2, 2, 1);
+  collision[7][43] = 1;fillRect(collision, 34, 19, 2, 2, 1);
 
   // Balcony
   fillRect(objects, 53, 7, 2, 1, GID.balconyTable);
   objects[54][9] = objects[56][9] = GID.balconyChair;
   objects[53][11] = objects[56][11] = GID.plant;
-  fillRect(collision, 53, 7, 2, 1, 1); collision[54][9] = collision[56][9] = 1;
+  fillRect(collision, 53, 7, 2, 1, 1);collision[54][9] = collision[56][9] = 1;
 
   // Bathroom
   fillRect(objects, 6, 21, 2, 2, GID.shower);
@@ -169,7 +169,7 @@ function main() {
   objects[11][21] = GID.sink;
   objects[11][23] = GID.mirror;
   objects[6][25] = GID.towel;
-  fillRect(collision, 6, 21, 2, 2, 1); collision[9][21] = 1; collision[11][21] = 1; collision[6][25] = 1;
+  fillRect(collision, 6, 21, 2, 2, 1);collision[9][21] = 1;collision[11][21] = 1;collision[6][25] = 1;
 
   // Boyfriend bedroom
   fillRect(objects, 34, 35, 3, 2, GID.bed);
@@ -180,8 +180,8 @@ function main() {
   objects[44][35] = GID.poster;
   fillRect(objects, 35, 50, 2, 1, GID.rug);
   objects[39][37] = GID.lamp;
-  fillRect(collision, 34, 35, 3, 2, 1); fillRect(collision, 39, 35, 2, 1, 1); collision[40][36] = 1;
-  fillRect(collision, 34, 39, 2, 2, 1); fillRect(collision, 37, 39, 1, 2, 1); collision[39][37] = 1;
+  fillRect(collision, 34, 35, 3, 2, 1);fillRect(collision, 39, 35, 2, 1, 1);collision[40][36] = 1;
+  fillRect(collision, 34, 39, 2, 2, 1);fillRect(collision, 37, 39, 1, 2, 1);collision[39][37] = 1;
   fillRect(above, 34, 39, 2, 2, GID.wardrobeTall);
 
   // Girlfriend bedroom
@@ -193,8 +193,8 @@ function main() {
   objects[24][35] = GID.vanity;
   fillRect(objects, 10, 50, 3, 1, GID.rug);
   objects[20][38] = GID.poster;
-  fillRect(collision, 8, 35, 3, 2, 1); fillRect(collision, 13, 35, 2, 1, 1); collision[14][36] = 1;
-  fillRect(collision, 8, 39, 2, 2, 1); collision[24][35] = 1;
+  fillRect(collision, 8, 35, 3, 2, 1);fillRect(collision, 13, 35, 2, 1, 1);collision[14][36] = 1;
+  fillRect(collision, 8, 39, 2, 2, 1);collision[24][35] = 1;
   fillRect(above, 8, 39, 2, 2, GID.wardrobeTall);
 
   // Hallway plants
@@ -217,7 +217,6 @@ function main() {
 ${layers.join('\n')}
 </map>
 `;
-  console.log(tmx);
 }
 
 main();

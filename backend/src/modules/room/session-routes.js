@@ -21,7 +21,6 @@ router.post('/:roomId/sessions', async (req, res) => {
     );
     res.status(201).json(result.rows[0]);
   } catch (e) {
-    console.error('[sessions] create error:', e.message);
     res.status(500).json({ error: e.message });
   }
 });
@@ -41,7 +40,6 @@ router.get('/:roomId/sessions', async (req, res) => {
     );
     res.json({ sessions: result.rows });
   } catch (e) {
-    console.error('[sessions] list error:', e.message);
     res.status(500).json({ error: e.message });
   }
 });

@@ -24,7 +24,6 @@ This guide helps you test the Watch Together feature during development.
    ```javascript
    socket.emit('watch-together:join-room', 
      { roomId: 'test-room-1' }, 
-     (response) => console.log('Response:', response)
    );
    ```
 3. Expected response:
@@ -62,7 +61,6 @@ This guide helps you test the Watch Together feature during development.
 4. Browser 1 should receive user-joined event:
    ```javascript
    socket.on('watch-together:user-joined', (data) => {
-     console.log('User joined:', data);
      // Output:
      // {
      //   userId: "socket-id-2",
@@ -107,14 +105,12 @@ This guide helps you test the Watch Together feature during development.
 2. Both browsers emit ready:
    ```javascript
    socket.emit('watch-together:ready', { roomId: 'test-room-1' }, (cb) => {
-     console.log('Ready response:', cb);
    });
    ```
 3. Final emitter should get `allReady: true`
 4. Both should receive broadcast:
    ```javascript
    socket.on('watch-together:all-ready', (data) => {
-     console.log('All ready!', data);  // { roomId, timestamp }
    });
    ```
 
@@ -135,14 +131,12 @@ socket.emit('watch-together:control', {
   roomId: 'test-room-1',
   action: { type: 'PLAY' }
 }, (response) => {
-  console.log('Control response:', response);  // Should be { ok: true }
 });
 ```
 
 **Browser 2 (Non-Controller) - should receive:**
 ```javascript
 socket.on('watch-together:control', (data) => {
-  console.log('Control received:', data);
   // {
   //   roomId: 'test-room-1',
   //   action: {
@@ -171,7 +165,6 @@ socket.emit('watch-together:control', {
   roomId: 'test-room-1',
   action: { type: 'PAUSE' }
 }, (response) => {
-  console.log('Response:', response);
   // Expected: { error: "Only controller can send control events" }
 });
 ```
@@ -190,12 +183,10 @@ socket.emit('watch-together:control', {
   roomId: 'test-room-1',
   action: { type: 'SEEK', time: 45.5 }
 }, (response) => {
-  console.log('Seek sent:', response);
 });
 
 // Listen for own broadcast
 socket.on('watch-together:control', (data) => {
-  console.log('Seek broadcast:', data);
   // {
   //   roomId: 'test-room-1',
   //   action: {
@@ -223,7 +214,6 @@ socket.on('watch-together:control', (data) => {
 socket.emit('watch-together:request-control', 
   { roomId: 'test-room-1' }, 
   (response) => {
-    console.log('Request sent:', response);  // { ok: true }
   }
 );
 ```
@@ -231,7 +221,6 @@ socket.emit('watch-together:request-control',
 **Browser 1 (Host) - should receive:**
 ```javascript
 socket.on('watch-together:control-request-received', (data) => {
-  console.log('Control request:', data);
   // {
   //   roomId: 'test-room-1',
   //   requestFrom: 'socket-id-2',
@@ -257,14 +246,12 @@ socket.emit('watch-together:grant-control', {
   roomId: 'test-room-1',
   userSocketId: 'socket-id-2'  // Grant to Browser 2
 }, (response) => {
-  console.log('Grant response:', response);  // { ok: true }
 });
 ```
 
 **Both browsers - should receive:**
 ```javascript
 socket.on('watch-together:control-updated', (data) => {
-  console.log('Control updated:', data);
   // {
   //   roomId: 'test-room-1',
   //   controller: 'socket-id-2',
@@ -295,7 +282,6 @@ socket.emit('watch-together:grant-control', {
   roomId: 'test-room-1',
   userSocketId: 'socket-id-1'
 }, (response) => {
-  console.log('Response:', response);
   // Expected: { error: "Only host can grant control" }
 });
 ```
@@ -316,7 +302,6 @@ socket.emit('watch-together:grant-control', {
 2. Browser 2 should receive:
    ```javascript
    socket.on('watch-together:user-left', (data) => {
-     console.log('User left:', data);
      // {
      //   userId: 'socket-id-1',
      //   roomId: 'test-room-1',
@@ -346,7 +331,6 @@ socket.emit('watch-together:grant-control', {
 2. Browser 1 should receive:
    ```javascript
    socket.on('watch-together:user-left', (data) => {
-     console.log('User left:', data);
      // controller is reassigned to host
      // {
      //   userId: 'socket-id-2',
@@ -379,7 +363,6 @@ socket.emit('watch-together:offer', {
 **Browser 2 - should receive:**
 ```javascript
 socket.on('watch-together:offer', (data) => {
-  console.log('Offer received:', data);
   // {
   //   from: 'socket-id-1',
   //   data: { type: 'offer', sdp: '...' }
@@ -398,7 +381,6 @@ socket.emit('watch-together:answer', {
 **Browser 1 - should receive:**
 ```javascript
 socket.on('watch-together:answer', (data) => {
-  console.log('Answer received:', data);
   // { from: 'socket-id-2', data: { type: 'answer', ... } }
 });
 ```
@@ -429,7 +411,6 @@ socket.emit('watch-together:ice-candidate', {
 **Browser 2 - receive:**
 ```javascript
 socket.on('watch-together:ice-candidate', (data) => {
-  console.log('ICE candidate:', data);
   // { from: 'socket-id-1', data: { candidate, sdpMLineIndex, sdpMid } }
 });
 ```
@@ -472,7 +453,6 @@ async function testJoinRoom() {
     socket.emit('watch-together:join-room', 
       { roomId: TEST_ROOM }, 
       (resp) => {
-        console.log('✓ Join room:', resp.ok ? 'PASS' : 'FAIL');
         resolve(resp);
       }
     );
@@ -484,7 +464,6 @@ async function testReady() {
     socket.emit('watch-together:ready', 
       { roomId: TEST_ROOM }, 
       (resp) => {
-        console.log('✓ Ready:', resp.ok ? 'PASS' : 'FAIL');
         resolve(resp);
       }
     );
@@ -496,7 +475,6 @@ async function testControl() {
     socket.emit('watch-together:control', 
       { roomId: TEST_ROOM, action: { type: 'PLAY' } }, 
       (resp) => {
-        console.log('✓ Control:', resp.ok ? 'PASS' : 'FAIL');
         resolve(resp);
       }
     );
@@ -504,11 +482,9 @@ async function testControl() {
 }
 
 async function runTests() {
-  console.log('Starting Watch Together tests...\n');
   await testJoinRoom();
   await testReady();
   await testControl();
-  console.log('\nTests complete!');
 }
 
 runTests();

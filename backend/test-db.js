@@ -10,13 +10,9 @@ async function test() {
       });
 
       try {
-            console.log('Connecting to', process.env.DATABASE_URL);
             await client.connect();
             const res = await client.query('SELECT NOW()');
-            console.log('DB Connection OK:', res.rows[0]);
-      } catch (err) {
-            console.error('DB Error:', err.message);
-      } finally {
+      } catch (err) {} finally {
             await client.end().catch(() => { });
             process.exit(0);
       }

@@ -136,7 +136,6 @@ export default function MusicPlayer({ socket, onClose }) {
           },
         });
       } catch (err) {
-        console.error("[music] failed to create YouTube player:", err);
         setPlayerReady(false);
       }
     });
@@ -202,9 +201,7 @@ export default function MusicPlayer({ socket, onClose }) {
           payload.isPlaying
             ? playerRef.current?.playVideo()
             : playerRef.current?.pauseVideo();
-        } catch (err) {
-          console.error("[music] sync playback failed:", err);
-        }
+        } catch (err) {}
       }
     } else if (type === "play" && playerReady) {
       try {
@@ -215,25 +212,19 @@ export default function MusicPlayer({ socket, onClose }) {
         );
         playerRef.current?.playVideo();
         setIsPlaying(true);
-      } catch (err) {
-        console.error("[music] play command failed:", err);
-      }
+      } catch (err) {}
     } else if (type === "pause" && playerReady) {
       try {
         playerRef.current?.pauseVideo();
         playerRef.current?.seekTo(payload.position / 1000, true);
         setIsPlaying(false);
         setPosition(payload.position);
-      } catch (err) {
-        console.error("[music] pause command failed:", err);
-      }
+      } catch (err) {}
     } else if (type === "seek" && playerReady) {
       try {
         playerRef.current?.seekTo(payload.position / 1000, true);
         setPosition(payload.position);
-      } catch (err) {
-        console.error("[music] seek command failed:", err);
-      }
+      } catch (err) {}
     }
     clearRemoteEvent();
   }, [remoteEvent, playerReady, clearRemoteEvent]);

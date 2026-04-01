@@ -162,15 +162,11 @@ class WatchTogetherRoomManager {
 
     // Only host can grant control
     if (room.host !== requestingSocketId) {
-      console.warn(
-        `[Watch Together] Unauthorized control grant attempt: ${requestingSocketId} in room ${roomId}`
-      );
       return false;
     }
 
     // User must be in room
     if (!room.users.includes(userSocketId)) {
-      console.warn(`[Watch Together] User not in room: ${userSocketId} in room ${roomId}`);
       return false;
     }
 

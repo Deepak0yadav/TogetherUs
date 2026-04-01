@@ -119,13 +119,7 @@ export default function useWebRTC({
     cbRefs.current = { onStreamReady, onMicStateChange, onCamStateChange };
   }, [onStreamReady, onMicStateChange, onCamStateChange]);
 
-  const debugLog = useCallback((level, message, details = {}) => {
-    if (!debugLabelRef.current) return;
-
-    const logger =
-      typeof console[level] === 'function' ? console[level] : console.log;
-    logger(`[${debugLabelRef.current}][webrtc] ${message}`, details);
-  }, []);
+  const debugLog = useCallback(() => {}, []);
 
   const describeIceCandidate = useCallback((candidateLike) => {
     const raw = candidateLike?.candidate || candidateLike || '';
@@ -201,12 +195,8 @@ export default function useWebRTC({
         playAttempt
           .then(() => {
             detachRetryListeners();
-            debugLog('info', `${kind} playback resumed after user interaction`);
           })
           .catch((playError) => {
-            debugLog('warn', `${kind} playback still blocked after interaction`, {
-              message: playError?.message || playError,
-            });
           });
         return;
       }
@@ -216,9 +206,6 @@ export default function useWebRTC({
       const playAttempt = element.play?.();
       if (playAttempt?.catch) {
         playAttempt.catch((playError) => {
-          debugLog('warn', `${kind} playback was blocked, waiting for user interaction`, {
-            message: playError?.message || playError,
-          });
           if (retryBound) return;
           retryBound = true;
           retryEvents.forEach((eventName) => {
@@ -308,12 +295,7 @@ export default function useWebRTC({
 
     try {
       await sender.replaceTrack(track || null);
-    } catch (e) {
-      console.error('[useWebRTC] syncSenderTrack error', {
-        kind,
-        error: e?.message || e,
-      });
-    }
+    } catch (e) {}
   }, []);
 
   const attachLocalTrack = useCallback(async (kind, track) => {
@@ -449,13 +431,11 @@ export default function useWebRTC({
 
   useEffect(() => {
     if (!socket) {
-      debugLog('warn', 'skipping init because socket is unavailable');
       return;
     }
 
     const normalizedRoomId = String(roomIdRef.current ?? '').trim();
     if (!normalizedRoomId) {
-      debugLog('warn', 'skipping init because roomId is missing');
       return;
     }
 
@@ -464,11 +444,6 @@ export default function useWebRTC({
     const ev = eventsRef.current;
     const initMic = initialMicRef.current;
     const initCam = initialCamRef.current;
-    debugLog('info', 'mounting call session', {
-      roomId: normalizedRoomId,
-      micOn: initMic,
-      camOn: initCam,
-    });
 
     const scheduleIceRestart = (pc) => {
       if (!pc || pc.signalingState === 'closed' || iceRestartRequestedRef.current) {
@@ -479,24 +454,16 @@ export default function useWebRTC({
       try {
         pc.restartIce();
       } catch (restartError) {
-        console.error('[useWebRTC] restartIce error', restartError);
         iceRestartRequestedRef.current = false;
       }
     };
 
     const acceptDescription = async (description, fromSocketId) => {
       if (!description?.type || !description?.sdp) {
-        debugLog('warn', 'dropping invalid session description', {
-          type: description?.type || null,
-          roomId: roomIdRef.current,
-        });
         return;
       }
       const pc = pcRef.current;
       if (!pc) {
-        debugLog('info', 'queueing description until peer connection is ready', {
-          type: description?.type || 'unknown',
-        });
         pendingOfferRef.current = { offer: description, fromSocketId };
         return;
       }
@@ -513,9 +480,6 @@ export default function useWebRTC({
 
       ignoreOfferRef.current = !polite && offerCollision;
       if (ignoreOfferRef.current) {
-        debugLog('warn', 'ignoring colliding offer from impolite peer', {
-          signalingState: pc.signalingState,
-        });
         return;
       }
 
@@ -526,10 +490,6 @@ export default function useWebRTC({
         // Perfect negotiation: when both peers offer at once, the polite peer
         // rolls back its local offer before accepting the remote one.
         if (rtcDescription.type === 'offer' && offerCollision) {
-          debugLog('info', 'rolling back local offer to resolve collision', {
-            signalingState: pc.signalingState,
-            fromSocketId: fromSocketId || null,
-          });
           await Promise.all([
             pc.setLocalDescription({ type: 'rollback' }),
             pc.setRemoteDescription(rtcDescription),
@@ -538,10 +498,6 @@ export default function useWebRTC({
           await pc.setRemoteDescription(rtcDescription);
         }
 
-        debugLog('info', 'accepted remote session description', {
-          type: description?.type || 'unknown',
-          signalingState: pc.signalingState,
-        });
       } finally {
         isSettingRemoteAnswerPendingRef.current = false;
       }
@@ -550,10 +506,6 @@ export default function useWebRTC({
 
       if (description?.type === 'offer') {
         await pc.setLocalDescription();
-        debugLog('info', 'emitting answer', {
-          signalingState: pc.signalingState,
-          roomId: roomIdRef.current,
-        });
         socket.emit(ev.answer, {
           answer: pc.localDescription,
           roomId: roomIdRef.current,
@@ -587,12 +539,6 @@ export default function useWebRTC({
           if (audioTrack) {
             audioTrack.enabled = true;
             await attachLocalTrack('audio', audioTrack);
-            debugLog('info', 'local audio track acquired for init', {
-              trackId: audioTrack.id,
-              readyState: audioTrack.readyState,
-              enabled: audioTrack.enabled,
-              muted: audioTrack.muted,
-            });
           } else if (initMic) {
             acquireFailures.push('Microphone could not be started.');
           }
@@ -600,17 +546,10 @@ export default function useWebRTC({
           if (videoTrack) {
             videoTrack.enabled = true;
             await attachLocalTrack('video', videoTrack);
-            debugLog('info', 'local video track acquired for init', {
-              trackId: videoTrack.id,
-              readyState: videoTrack.readyState,
-              enabled: videoTrack.enabled,
-              muted: videoTrack.muted,
-            });
           } else if (initCam) {
             acquireFailures.push('Camera could not be started.');
           }
         } catch (acquireError) {
-          console.error('[useWebRTC] initial media init error', acquireError);
           if (initMic) {
             acquireFailures.push(getMediaErrorMessage('audio', acquireError));
           }
@@ -636,17 +575,9 @@ export default function useWebRTC({
         const pc = new RTCPeerConnection({ iceServers: WEBRTC_ICE_SERVERS });
         pcRef.current = pc;
         setError(acquireFailures[0] || null);
-        debugLog('info', 'peer connection created', {
-          roomId: roomIdRef.current,
-          hadAcquireFailures: acquireFailures.length > 0,
-        });
 
         pc.onicecandidate = (event) => {
           if (event.candidate) {
-            debugLog('info', 'emitting local ICE candidate', {
-              roomId: roomIdRef.current,
-              candidate: describeIceCandidate(event.candidate),
-            });
             socket.emit(ev.ice, {
               candidate: event.candidate,
               roomId: roomIdRef.current,
@@ -687,21 +618,8 @@ export default function useWebRTC({
             remoteStream.addTrack(event.track);
           }
 
-          debugLog('info', 'received remote track', {
-            kind: event.track?.kind || 'unknown',
-            trackId: event.track?.id || null,
-            remoteTrackKinds: remoteStream.getTracks().map((track) => ({
-              id: track.id,
-              kind: track.kind,
-              readyState: track.readyState,
-            })),
-          });
 
           event.track.onended = () => {
-            debugLog('info', 'remote track ended', {
-              kind: event.track?.kind || 'unknown',
-              trackId: event.track?.id || null,
-            });
 
             if (remoteStreamRef.current) {
               remoteStreamRef.current.removeTrack(event.track);
@@ -722,11 +640,6 @@ export default function useWebRTC({
         };
 
         pc.onconnectionstatechange = () => {
-          debugLog('info', 'connection state changed', {
-            connectionState: pc.connectionState,
-            iceConnectionState: pc.iceConnectionState,
-            signalingState: pc.signalingState,
-          });
 
           if (iceRestartTimeoutRef.current) {
             clearTimeout(iceRestartTimeoutRef.current);
@@ -764,9 +677,6 @@ export default function useWebRTC({
         };
 
         pc.oniceconnectionstatechange = () => {
-          debugLog('info', 'ice connection state changed', {
-            iceConnectionState: pc.iceConnectionState,
-          });
           if (pc.iceConnectionState === 'failed') {
             scheduleIceRestart(pc);
           }
@@ -778,34 +688,22 @@ export default function useWebRTC({
             if (pc.signalingState === 'closed') return;
             if (pc.signalingState === 'stable') {
               await pc.setLocalDescription();
-              debugLog('info', 'emitting offer', {
-                signalingState: pc.signalingState,
-                roomId: roomIdRef.current,
-              });
               socket.emit(ev.offer, {
                 offer: pc.localDescription,
                 roomId: roomIdRef.current,
               });
             }
-          } catch (renegotiationError) {
-            console.error('[useWebRTC] renegotiation error', renegotiationError);
-          } finally {
+          } catch (renegotiationError) {} finally {
             makingOfferRef.current = false;
           }
         };
 
         if (audioTrack) {
           senderRefs.current.audio = pc.addTrack(audioTrack, stream);
-          debugLog('info', 'attached local audio sender', {
-            trackId: audioTrack.id,
-            readyState: audioTrack.readyState,
-            enabled: audioTrack.enabled,
-          });
         } else {
           senderRefs.current.audio = pc.addTransceiver('audio', {
             direction: 'sendrecv',
           }).sender;
-          debugLog('warn', 'audio sender created without local track');
         }
 
         if (videoTrack) {
@@ -822,10 +720,6 @@ export default function useWebRTC({
           await acceptDescription(queuedOffer, fromSocketId);
         }
       } catch (initError) {
-        console.error('[useWebRTC] init error', initError);
-        debugLog('error', 'call init failed', {
-          message: initError?.message || initError,
-        });
         if (mounted) {
           setError(initError?.message || 'Camera/mic access denied');
         }
@@ -837,15 +731,8 @@ export default function useWebRTC({
         if (!isPayloadForRoom(payload)) return;
         const { offer, fromSocketId } = payload;
         if (!offer) return;
-        debugLog('info', 'received offer', {
-          fromSocketId: fromSocketId || null,
-          signalingState: pcRef.current?.signalingState || 'no-pc',
-          roomId: roomIdRef.current,
-        });
         await acceptDescription(offer, fromSocketId);
-      } catch (offerError) {
-        console.error('[useWebRTC] offer handler error', offerError);
-      }
+      } catch (offerError) {}
     };
 
     const onAnswer = async (payload = {}) => {
@@ -855,18 +742,11 @@ export default function useWebRTC({
         if (!answer) return;
         const pc = pcRef.current;
         if (!pc || pc.signalingState === 'closed') {
-          debugLog('warn', 'dropping answer because peer connection is closed');
           return;
         }
 
-        debugLog('info', 'received answer', {
-          signalingState: pc.signalingState,
-          roomId: roomIdRef.current,
-        });
         await acceptDescription(answer);
-      } catch (answerError) {
-        console.error('[useWebRTC] answer handler error', answerError);
-      }
+      } catch (answerError) {}
     };
 
     const onIce = async (payload = {}) => {
@@ -875,39 +755,23 @@ export default function useWebRTC({
         if (!isPayloadForRoom(payload)) return;
         const { candidate } = payload;
         if (!candidate) return;
-        debugLog('info', 'received ICE candidate', {
-          signalingState: pc?.signalingState || 'no-pc',
-          hasRemoteDescription: Boolean(pc?.remoteDescription),
-          candidate: describeIceCandidate(candidate),
-        });
         if (!pc || pc.signalingState === 'closed') {
-          debugLog('info', 'queueing ICE candidate until peer connection is ready');
           pendingIceRef.current.push(candidate);
           return;
         }
         if (!pc.remoteDescription) {
-          debugLog('info', 'queueing ICE candidate until remote description is set');
           pendingIceRef.current.push(candidate);
           return;
         }
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
-        debugLog('info', 'applied remote ICE candidate', {
-          signalingState: pc.signalingState,
-          iceConnectionState: pc.iceConnectionState,
-        });
       } catch (iceError) {
-        if (!ignoreOfferRef.current) {
-          console.error('[useWebRTC] ice handler error', iceError);
-        }
+        if (!ignoreOfferRef.current) {}
       }
     };
 
     const onHangup = (payload = {}) => {
       if (!isPayloadForRoom(payload)) return;
       const shouldRestart = restartOnRemoteHangupRef.current;
-      debugLog('info', 'received remote hangup', {
-        restartOnRemoteHangup: shouldRestart,
-      });
       cleanup();
       setRemoteMicOn(true);
       setRemoteCamOn(true);
@@ -959,9 +823,6 @@ export default function useWebRTC({
 
     return () => {
       mounted = false;
-      debugLog('info', 'tearing down call session', {
-        roomId: roomIdRef.current,
-      });
       socket.off(ev.offer, onOffer);
       socket.off(ev.answer, onAnswer);
       socket.off(ev.ice, onIce);
@@ -1006,7 +867,6 @@ export default function useWebRTC({
         }
         setError(null);
       } catch (acquireError) {
-        console.error('[useWebRTC] mic acquire error', acquireError);
         setError(getMediaErrorMessage('audio', acquireError));
         setMicOn(false);
         micOnRef.current = false;
@@ -1049,7 +909,6 @@ export default function useWebRTC({
         }
         setError(null);
       } catch (acquireError) {
-        console.error('[useWebRTC] cam acquire error', acquireError);
         setError(getMediaErrorMessage('video', acquireError));
         setCamOn(false);
         camOnRef.current = false;

@@ -189,9 +189,6 @@ export default function ScreenShare({ socket, open, onClose }) {
           const currentIdx = levels.indexOf(state.qualityLevel);
           if (currentIdx > 0) {
             const newLevel = levels[currentIdx + 1];
-            console.warn(
-              `[Network] Packet loss ${packetLoss}, degrading to ${newLevel}`,
-            );
             dispatch({ qualityLevel: newLevel });
           }
         }
@@ -224,9 +221,7 @@ export default function ScreenShare({ socket, open, onClose }) {
         const latency = Math.round(candidatePair.currentRoundTripTime * 1000); // Convert to ms
         dispatch({ stats: { ...state.stats, latency } });
       }
-    } catch (err) {
-      console.error("[WebRTC Stats] Error:", err);
-    }
+    } catch (err) {}
   }, [state.stats, state.qualityLevel]);
 
   // ──────────────────────────────────────
@@ -256,9 +251,7 @@ export default function ScreenShare({ socket, open, onClose }) {
 
         try {
           await sender.setParameters(params);
-        } catch (err) {
-          console.error("[Quality] Failed to apply settings:", err);
-        }
+        } catch (err) {}
       }
     }
   }, [state.qualityLevel]);
@@ -306,9 +299,7 @@ export default function ScreenShare({ socket, open, onClose }) {
           dispatch({ connectionState: pc.connectionState });
         };
 
-        pc.onicecandidateerror = (e) => {
-          console.error("[ICE Error]:", e.errorText);
-        };
+        pc.onicecandidateerror = (e) => {};
 
         await pc.setRemoteDescription(new RTCSessionDescription(offer));
         const answer = await pc.createAnswer();
@@ -316,7 +307,6 @@ export default function ScreenShare({ socket, open, onClose }) {
         socket.emit("screen:answer", { answer: pc.localDescription });
       } catch (err) {
         dispatch({ error: `Answer creation failed: ${err.message}` });
-        console.error("[Offer Handler]:", err);
       }
     };
 
@@ -330,7 +320,6 @@ export default function ScreenShare({ socket, open, onClose }) {
         startCpuMonitoring();
       } catch (err) {
         dispatch({ error: `Answer processing failed: ${err.message}` });
-        console.error("[Answer Handler]:", err);
       }
     };
 
@@ -339,9 +328,7 @@ export default function ScreenShare({ socket, open, onClose }) {
         await pcRef.current?.addIceCandidate(new RTCIceCandidate(candidate));
       } catch (err) {
         // Some ICE errors are expected, log only critical ones
-        if (!err.message.includes("RemoteDescription")) {
-          console.warn("[ICE Candidate]:", err.message);
-        }
+        if (!err.message.includes("RemoteDescription")) {}
       }
     };
 
@@ -407,7 +394,6 @@ export default function ScreenShare({ socket, open, onClose }) {
           dispatch({ error: "Permission denied" });
           return;
         }
-        console.warn("[Audio] Falling back to video-only:", err.message);
         stream = await navigator.mediaDevices.getDisplayMedia({
           video: { cursor: "always" },
         });
@@ -443,9 +429,7 @@ export default function ScreenShare({ socket, open, onClose }) {
         dispatch({ connectionState: pc.connectionState });
       };
 
-      pc.onicecandidateerror = (e) => {
-        console.error("[ICE Error]:", e.errorText);
-      };
+      pc.onicecandidateerror = (e) => {};
 
       // Add tracks with optimization parameters
       stream.getTracks().forEach((track) => {
@@ -475,7 +459,6 @@ export default function ScreenShare({ socket, open, onClose }) {
         sharing: false,
         error: `Failed to start: ${err.message}`,
       });
-      console.error("[Start Sharing]:", err);
     }
   };
 

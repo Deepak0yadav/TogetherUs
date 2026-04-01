@@ -21,7 +21,7 @@ export function useSocket(roomId) {
     socket.on('connect', () => {
       setConnected(true);
       socket.emit('room:join', roomId, (res) => {
-        if (res?.error) console.error('room:join', res.error);
+        res?.error;
       });
     });
     socket.on('disconnect', () => setConnected(false));
