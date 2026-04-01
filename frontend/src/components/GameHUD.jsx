@@ -144,6 +144,17 @@ export default function GameHUD({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
 
+  const runAndReleaseButton = useCallback(
+    (action) => (event) => {
+      action?.(event);
+      const button = event?.currentTarget;
+      if (button?.blur) {
+        requestAnimationFrame(() => button.blur());
+      }
+    },
+    [],
+  );
+
   function toggleFullscreen() {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen?.();
@@ -231,14 +242,14 @@ export default function GameHUD({
                   className="hidden md:block h-7 bg-sky/20 border-2 border-ink text-ink text-[8px] md:text-[9px] font-bold px-1.5 py-0.5 w-auto min-w-fit text-center outline-none font-pixel tracking-wider"
                 />
                 <PixelButton
-                  onClick={onCopyInvite}
+                  onClick={runAndReleaseButton(onCopyInvite)}
                   id="copy-invite-btn"
                   variant="action"
                   className="h-7 text-[8px] md:text-[9px] px-2.5 md:px-3 py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0">
                   <Copy size={16} /> <span className="hidden sm:inline ml-1">Copy</span>
                 </PixelButton>
                 <PixelButton
-                  onClick={onShareInviteLink}
+                  onClick={runAndReleaseButton(onShareInviteLink)}
                   id="share-invite-link-btn"
                   variant="primary"
                   className="h-7 text-[8px] md:text-[9px] px-2.5 md:px-3 py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0">
@@ -515,7 +526,7 @@ export default function GameHUD({
             icon={<MessageSquare size={20} />}
             label="Chat"
             active={chatOpen}
-            onClick={onToggleChat}
+            onClick={runAndReleaseButton(onToggleChat)}
             badge={unreadCount}
           />
           <div className="w-[3px] h-8 bg-ink mx-0.5" />

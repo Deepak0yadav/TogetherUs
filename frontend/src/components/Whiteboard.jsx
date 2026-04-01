@@ -416,6 +416,9 @@ export default function Whiteboard({
     });
   }, [applyScene, normalizedBoardKey, normalizedRoomId, socket, title]);
 
+  const isMobileViewport =
+    typeof window !== "undefined" ? window.innerWidth < 640 : false;
+
   return (
     <div
       style={{ ...panelStyle, top: isFullscreen ? 0 : 48 }}
@@ -424,7 +427,13 @@ export default function Whiteboard({
         className="feature-mobile-compact"
         style={{
           ...boardShellStyle,
-          height: isFullscreen ? "calc(100vh - 24px)" : "calc(100vh - 96px)",
+          height: isFullscreen
+            ? isMobileViewport
+              ? "calc(100vh - 64px)"
+              : "calc(100vh - 24px)"
+            : isMobileViewport
+              ? "calc(100vh - 140px)"
+              : "calc(100vh - 96px)",
         }}>
         <div style={toolbarStyle}>
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -442,7 +451,12 @@ export default function Whiteboard({
             </span>
           </div>
 
-          <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+          <div
+            style={{
+              marginLeft: "auto",
+              display: "flex",
+              gap: isMobileViewport ? 6 : 8,
+            }}>
             <button
               onClick={clearBoard}
               className="font-pixel"
@@ -450,9 +464,9 @@ export default function Whiteboard({
                 background: "#ffd12b",
                 color: "#000000",
                 border: "3px solid #000000",
-                padding: "8px 10px",
+                padding: isMobileViewport ? "6px 8px" : "8px 10px",
                 cursor: "pointer",
-                fontSize: 10,
+                fontSize: isMobileViewport ? 8 : 10,
                 textTransform: "uppercase",
                 boxShadow: "2px 2px 0 rgba(0,0,0,1)",
               }}>
@@ -465,9 +479,9 @@ export default function Whiteboard({
                 background: "#ef4444",
                 color: "#ffffff",
                 border: "3px solid #000000",
-                padding: "8px 10px",
+                padding: isMobileViewport ? "6px 8px" : "8px 10px",
                 cursor: "pointer",
-                fontSize: 10,
+                fontSize: isMobileViewport ? 8 : 10,
                 textTransform: "uppercase",
                 boxShadow: "2px 2px 0 rgba(0,0,0,1)",
               }}>

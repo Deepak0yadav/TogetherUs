@@ -132,7 +132,6 @@ export default function SupportPayment({ chatOpen = false }) {
           type="button"
           onClick={toggleSupportPanel}
           aria-label="Toggle support panel"
-          title="Support"
           className={`bg-sunny border-4 border-ink text-ink shadow-neo h-10 px-2 md:px-3 font-pixel text-[10px] uppercase cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all inline-flex items-center justify-center gap-1.5 ${
             isOpen ? "active bg-action text-cloud" : ""
           }`}
