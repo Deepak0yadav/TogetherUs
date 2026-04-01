@@ -4,7 +4,7 @@ import { PixelPanel } from "./PixelUIComponents";
 
 const QUICK_AMOUNTS = [10, 50, 100];
 const MIN_AMOUNT = 10;
-const PAYEE_UPI_ID = "luckykumar0011s@okhdfcbank";
+const PAYEE_UPI_ID = "deepak311n-2@oksbi";
 const PAYEE_NAME = "TogetherUs";
 
 function detectMobileDevice() {
