@@ -336,6 +336,53 @@ body {
   opacity: 1;
 }
 
+/* Touch devices can keep :hover latched after tap; prevent sticky offset on chat/share. */
+@media (hover: none) and (pointer: coarse) {
+  #hud-chat:hover,
+  #hud-chat:focus,
+  #hud-chat:focus-visible,
+  #copy-invite-btn:hover,
+  #copy-invite-btn:focus,
+  #copy-invite-btn:focus-visible,
+  #share-invite-link-btn:hover,
+  #share-invite-link-btn:focus,
+  #share-invite-link-btn:focus-visible {
+    transform: none !important;
+    box-shadow: 2px 2px 0px 0px rgba(0, 0, 0, 1) !important;
+  }
+
+  #hud-chat:hover .tooltip {
+    opacity: 0;
+  }
+
+  .hud-btn .tooltip,
+  #hud-support .tooltip {
+    display: none !important;
+  }
+}
+
+/* Some mobile browsers/emulators do not report coarse pointers consistently.
+   Keep chat/copy/share anchored on small viewports without disabling press state. */
+@media (max-width: 768px) {
+  #hud-chat:hover,
+  #hud-chat:focus,
+  #hud-chat:focus-visible,
+  #copy-invite-btn:hover,
+  #copy-invite-btn:focus,
+  #copy-invite-btn:focus-visible,
+  #share-invite-link-btn:hover,
+  #share-invite-link-btn:focus,
+  #share-invite-link-btn:focus-visible {
+    transform: none !important;
+    box-shadow: 2px 2px 0px 0px rgba(0, 0, 0, 1) !important;
+  }
+
+  .hud-btn .tooltip,
+  #hud-support .tooltip {
+    display: none !important;
+  }
+}
+
 /* ─── Support button tooltip fix ───────────────────────────────
    #hud-support does NOT use .hud-btn class, so its .tooltip span
    renders as visible inline text. These rules mirror .hud-btn

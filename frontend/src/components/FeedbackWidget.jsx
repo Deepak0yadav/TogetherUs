@@ -39,7 +39,6 @@ export default function FeedbackWidget() {
           id="hud-feedback"
           onClick={() => setIsOpen(!isOpen)}
           className={`hud-btn${isOpen ? " active" : ""}`}
-          title="Feedback"
           style={{ position: "relative" }}
         >
           <span className="tooltip">Feedback</span>
