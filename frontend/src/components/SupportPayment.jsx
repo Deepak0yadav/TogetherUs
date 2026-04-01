@@ -143,11 +143,17 @@ export default function SupportPayment({ chatOpen = false }) {
           <span className="tooltip">{isOpen ? "Close" : "Support"}</span>
           <span
             aria-hidden="true"
-            style={{ fontSize: 20, lineHeight: 1 }}>
+            style={{
+              fontSize: 18,
+              lineHeight: 1,
+              display: "inline-flex",
+              alignItems: "center",
+              transform: "translateY(-2px)",
+            }}>
             {isOpen ? "X" : "❤️"}
           </span>
           {/* Text hidden on mobile — only icon shown */}
-          <span className="hidden md:inline">
+          <span className="hidden md:inline leading-none">
             {isOpen ? "Close" : "Support Us"}
           </span>
         </button>

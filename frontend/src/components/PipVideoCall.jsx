@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { Mic, MicOff, Video, VideoOff, Minus, X } from 'lucide-react';
 import useWebRTC, { PIP_EVENTS } from '../hooks/useWebRTC';
 
 // Top: 56px = below the HUD top bar (48px) + 8px gap
 const TOP = 56;
+const PIP_Z_INDEX = 22000;
+const PIP_BANNER_Z_INDEX = 22020;
 
 function createCameraRequestId() {
   return `camreq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -445,64 +448,56 @@ export default function PipVideoCall({
       <>
         {requestBanner}
         <div
+          className="border-4 border-ink rounded-sm shadow-neo bg-cloud"
           onClick={() => setMinimized(false)}
           title="Expand video"
           style={{
             position: 'fixed',
             top: TOP,
             left: 16,
-            zIndex: 620,
+            zIndex: PIP_Z_INDEX,
             display: 'flex',
             alignItems: 'center',
             gap: 6,
-            background: 'rgba(10,10,22,0.92)',
-            border: '1px solid rgba(74,222,128,0.4)',
-            borderRadius: 20,
-            padding: '5px 12px',
+            padding: '6px 10px',
             cursor: 'pointer',
-            backdropFilter: 'blur(12px)',
-            boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
           }}
         >
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#e8e8f0' }}>
+          <span style={{ fontSize: 9, fontWeight: 700, color: '#000', fontFamily: "'Press Start 2P', cursive" }}>
             {camOn ? 'CAM' : 'OFF'}
           </span>
-          <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>
+          <span style={{ color: '#000', fontSize: 9, fontWeight: 700, fontFamily: "'Press Start 2P', cursive" }}>
             {myName}
           </span>
         </div>
 
         <div
+          className="border-4 border-ink rounded-sm shadow-neo bg-sky"
           onClick={() => setMinimized(false)}
           title="Expand video"
           style={{
             position: 'fixed',
             top: TOP,
             right: 16,
-            zIndex: 620,
+            zIndex: PIP_Z_INDEX,
             display: 'flex',
             alignItems: 'center',
             gap: 6,
-            background: 'rgba(10,10,22,0.92)',
-            border: `1px solid ${connected ? 'rgba(139,92,246,0.5)' : 'rgba(251,191,36,0.4)'}`,
-            borderRadius: 20,
-            padding: '5px 12px',
+            padding: '6px 10px',
             cursor: 'pointer',
-            backdropFilter: 'blur(12px)',
-            boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
           }}
         >
           <span
             style={{
               width: 7,
               height: 7,
-              borderRadius: '50%',
+              borderRadius: 0,
               flexShrink: 0,
               background: connected ? '#4ade80' : '#fbbf24',
-              boxShadow: `0 0 5px ${connected ? '#4ade80' : '#fbbf24'}`,
+              boxShadow: '1px 1px 0 #000',
             }}
           />
-          <span style={{ color: '#e8e8f0', fontSize: 11, fontWeight: 600 }}>
+          <span style={{ color: '#000', fontSize: 9, fontWeight: 700, fontFamily: "'Press Start 2P', cursive" }}>
             {partnerName}
           </span>
         </div>
@@ -516,24 +511,23 @@ export default function PipVideoCall({
   const boxBase = {
     position: 'fixed',
     top: TOP,
-    zIndex: 620,
+    zIndex: PIP_Z_INDEX,
     width: boxWidth,
-    borderRadius: 14,
+    borderRadius: 2,
     overflow: 'hidden',
-    backdropFilter: 'blur(12px)',
-    WebkitBackdropFilter: 'blur(12px)',
-    boxShadow: '0 8px 32px rgba(0,0,0,0.7)',
-    background: '#0a0a18',
+    boxShadow: '6px 6px 0px 0px #000',
+    background: '#FFFDF7',
+    border: '4px solid #000',
   };
 
   const dragHandleStyle = {
-    height: 20,
-    background: 'rgba(0,0,0,0.3)',
+    height: 18,
+    background: '#DBEAFE',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     cursor: 'grab',
-    borderBottom: '1px solid rgba(255,255,255,0.06)',
+    borderBottom: '4px solid #000',
     flexShrink: 0,
   };
 
@@ -545,7 +539,7 @@ export default function PipVideoCall({
           ...boxBase,
           left: posLeft.left,
           top: posLeft.top,
-          border: '1.5px solid rgba(74,222,128,0.45)',
+          borderColor: '#000',
         }}
       >
         <div
@@ -554,12 +548,13 @@ export default function PipVideoCall({
           onTouchStart={onDragLeft}
           title="Drag to move"
         >
-          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>
+          <span style={{ fontSize: 10, color: '#000', fontFamily: "'Press Start 2P', cursive" }}>
             ::
           </span>
         </div>
 
         <div style={{ position: 'relative', width: boxWidth, height: boxHeight }}>
+          <div style={styles.videoTag}>You</div>
           <video
             ref={localVideoRef}
             autoPlay
@@ -570,6 +565,7 @@ export default function PipVideoCall({
               height: '100%',
               objectFit: 'cover',
               display: 'block',
+              borderBottom: '4px solid #000',
             }}
           />
           {!camOn && (
@@ -592,9 +588,20 @@ export default function PipVideoCall({
               <span>Camera off</span>
             </div>
           )}
-          <div style={styles.nameTag}>
-            {myName} <span style={{ opacity: 0.6, fontSize: 9 }}>(you)</span>
-          </div>
+          {(!camOn || !effectiveMicOn) && (
+            <div style={styles.statusBadges}>
+              {!camOn && (
+                <div style={styles.camOffBadge}>
+                  <VideoOff size={14} />
+                </div>
+              )}
+              {!effectiveMicOn && (
+                <div style={styles.mutedBadge}>
+                  <MicOff size={14} />
+                </div>
+              )}
+            </div>
+          )}
           {mediaPlaying && (
             <div
               style={{
@@ -620,6 +627,7 @@ export default function PipVideoCall({
         <div style={styles.controls}>
           <button
             onClick={mediaPlaying ? undefined : toggleMic}
+            className="hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
             title={
               mediaPlaying
                 ? 'Mic muted while media is playing'
@@ -632,29 +640,32 @@ export default function PipVideoCall({
               ...(mediaPlaying ? { opacity: 0.6, cursor: 'not-allowed' } : {}),
             }}
           >
-            {effectiveMicOn ? 'Mic' : 'Mute'}
+            {effectiveMicOn ? <Mic size={18} /> : <MicOff size={18} />}
           </button>
           <button
             onClick={handleCamToggle}
+            className="hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
             title={camOn ? 'Cam off' : 'Cam on'}
             style={styles.ctrlBtn(camOn)}
           >
-            {camOn ? 'Cam' : 'Off'}
+            {camOn ? <Video size={18} /> : <VideoOff size={18} />}
           </button>
           <div style={{ flex: 1 }} />
           <button
             onClick={() => setMinimized(true)}
+            className="hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
             title="Minimize"
             style={styles.iconBtn}
           >
-            _
+            <Minus size={16} />
           </button>
           <button
             onClick={handleClose}
+            className="hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
             title="End call"
-            style={{ ...styles.iconBtn, color: '#f87171' }}
+            style={{ ...styles.iconBtn, color: '#000', background: '#FCA5A5' }}
           >
-            X
+            <X size={16} />
           </button>
         </div>
       </div>
@@ -665,7 +676,7 @@ export default function PipVideoCall({
           right: posRight.right,
           top: posRight.top,
           left: 'auto',
-          border: `1.5px solid ${connected ? 'rgba(139,92,246,0.5)' : 'rgba(251,191,36,0.35)'}`,
+          borderColor: '#000',
         }}
       >
         <div
@@ -674,12 +685,13 @@ export default function PipVideoCall({
           onTouchStart={onDragRight}
           title="Drag to move"
         >
-          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>
+          <span style={{ fontSize: 10, color: '#000', fontFamily: "'Press Start 2P', cursive" }}>
             ::
           </span>
         </div>
 
         <div style={{ position: 'relative', width: boxWidth, height: boxHeight }}>
+          <div style={styles.videoTag}>Partner</div>
           <video
             ref={remoteVideoRef}
             autoPlay
@@ -689,6 +701,7 @@ export default function PipVideoCall({
               height: '100%',
               objectFit: 'cover',
               display: 'block',
+              borderBottom: '4px solid #000',
             }}
           />
           {!connected && (
@@ -724,39 +737,20 @@ export default function PipVideoCall({
                 style={{
                   width: 36,
                   height: 36,
-                  borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #7c3aed, #14b8a6)',
+                  borderRadius: 2,
+                  border: '3px solid #000',
+                  background: '#FACC15',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   fontSize: 16,
                   fontWeight: 700,
-                  color: '#fff',
+                  color: '#000',
                 }}
               >
                 {partnerName[0]?.toUpperCase()}
               </div>
               <span style={{ color: '#6b7280', fontSize: 10 }}>Camera off</span>
-            </div>
-          )}
-          {connected && !remoteMicOn && (
-            <div
-              style={{
-                position: 'absolute',
-                top: 6,
-                left: 8,
-                background: 'rgba(239,68,68,0.85)',
-                color: '#fff',
-                fontSize: 9,
-                fontWeight: 600,
-                padding: '2px 6px',
-                borderRadius: 6,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 3,
-              }}
-            >
-              Muted
             </div>
           )}
           <div
@@ -766,16 +760,29 @@ export default function PipVideoCall({
               right: 8,
               width: 8,
               height: 8,
-              borderRadius: '50%',
+              borderRadius: 0,
               background: connected ? '#4ade80' : '#fbbf24',
-              boxShadow: `0 0 6px ${connected ? '#4ade80' : '#fbbf24'}`,
+              boxShadow: '1px 1px 0 #000',
             }}
           />
-          <div style={styles.nameTag}>{partnerName}</div>
+          {connected && (!remoteCamOn || !remoteMicOn) && (
+            <div style={styles.statusBadges}>
+              {!remoteCamOn && (
+                <div style={styles.camOffBadge}>
+                  <VideoOff size={14} />
+                </div>
+              )}
+              {!remoteMicOn && (
+                <div style={styles.mutedBadge}>
+                  <MicOff size={14} />
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div style={{ ...styles.controls, justifyContent: 'flex-end' }}>
-          <span style={{ color: '#6b7280', fontSize: 10 }}>
+          <span style={{ color: '#000', fontSize: 12, fontFamily: "'VT323', monospace" }}>
             {connected ? 'Connected' : 'Waiting'}
           </span>
         </div>
@@ -785,43 +792,79 @@ export default function PipVideoCall({
 }
 
 const styles = {
-  nameTag: {
+  videoTag: {
     position: 'absolute',
-    bottom: 6,
+    top: 8,
     left: 8,
-    background: 'rgba(0,0,0,0.6)',
-    border: '1px solid rgba(255,255,255,0.1)',
-    color: '#e2e8f0',
-    fontSize: 10,
-    fontWeight: 600,
-    padding: '2px 8px',
-    borderRadius: 10,
-    backdropFilter: 'blur(4px)',
+    zIndex: 2,
+    background: 'rgba(15, 23, 42, 0.82)',
+    border: '2px solid #000',
+    color: '#fff',
+    fontSize: 8,
+    fontWeight: 700,
+    padding: '2px 6px',
+    borderRadius: 2,
+    fontFamily: "'Press Start 2P', cursive",
+    boxShadow: '2px 2px 0px 0px #000',
+  },
+  statusBadges: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    zIndex: 2,
+  },
+  camOffBadge: {
+    width: 24,
+    height: 24,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    background: 'rgba(15, 23, 42, 0.82)',
+    border: '2px solid #000',
+    color: '#fff',
+    borderRadius: 2,
+    boxShadow: '2px 2px 0px 0px #000',
+  },
+  mutedBadge: {
+    width: 24,
+    height: 24,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    background: 'rgba(185, 28, 28, 0.88)',
+    border: '2px solid #000',
+    color: '#fff',
+    borderRadius: 2,
+    boxShadow: '2px 2px 0px 0px #000',
   },
   requestBanner: {
     position: 'fixed',
     top: TOP + 8,
     left: '50%',
     transform: 'translateX(-50%)',
-    zIndex: 640,
+    zIndex: PIP_BANNER_Z_INDEX,
     width: 'min(320px, calc(100vw - 32px))',
-    padding: '12px 14px',
-    borderRadius: 14,
-    border: '1px solid rgba(255,255,255,0.14)',
-    background: 'rgba(10,10,22,0.95)',
-    boxShadow: '0 12px 28px rgba(0,0,0,0.45)',
-    backdropFilter: 'blur(14px)',
+    padding: '10px 12px',
+    borderRadius: 2,
+    border: '4px solid #000',
+    background: '#FFFDF7',
+    boxShadow: '6px 6px 0px 0px #000',
   },
   requestTitle: {
-    color: '#f8fafc',
-    fontSize: 12,
+    color: '#000',
+    fontSize: 10,
     fontWeight: 700,
     marginBottom: 6,
+    fontFamily: "'Press Start 2P', cursive",
   },
   requestText: {
-    color: '#cbd5e1',
-    fontSize: 12,
+    color: '#000',
+    fontSize: 11,
     lineHeight: 1.45,
+    fontFamily: "'VT323', monospace",
   },
   requestActions: {
     display: 'flex',
@@ -830,67 +873,82 @@ const styles = {
   },
   acceptBtn: {
     flex: 1,
-    border: '1px solid rgba(74,222,128,0.35)',
-    background: 'rgba(34,197,94,0.16)',
-    color: '#dcfce7',
-    borderRadius: 9,
+    border: '4px solid #000',
+    background: '#FACC15',
+    color: '#000',
+    borderRadius: 2,
     padding: '8px 10px',
-    fontSize: 12,
+    fontSize: 9,
     fontWeight: 700,
     cursor: 'pointer',
+    fontFamily: "'Press Start 2P', cursive",
+    boxShadow: '3px 3px 0px 0px #000',
   },
   declineBtn: {
     flex: 1,
-    border: '1px solid rgba(248,113,113,0.35)',
-    background: 'rgba(239,68,68,0.14)',
-    color: '#fecaca',
-    borderRadius: 9,
+    border: '4px solid #000',
+    background: '#FCA5A5',
+    color: '#000',
+    borderRadius: 2,
     padding: '8px 10px',
-    fontSize: 12,
+    fontSize: 9,
     fontWeight: 700,
     cursor: 'pointer',
+    fontFamily: "'Press Start 2P', cursive",
+    boxShadow: '3px 3px 0px 0px #000',
   },
   pendingBadge: {
     position: 'absolute',
     top: 6,
     right: 8,
-    background: 'rgba(56,189,248,0.88)',
-    color: '#082f49',
-    fontSize: 9,
+    background: '#DBEAFE',
+    color: '#000',
+    fontSize: 8,
     fontWeight: 700,
-    padding: '2px 6px',
-    borderRadius: 6,
+    padding: '3px 6px',
+    borderRadius: 2,
+    border: '3px solid #000',
+    fontFamily: "'Press Start 2P', cursive",
   },
   controls: {
     display: 'flex',
     alignItems: 'center',
-    gap: 4,
-    padding: '5px 8px',
-    borderTop: '1px solid rgba(255,255,255,0.07)',
-    background: 'rgba(10,10,22,0.8)',
+    gap: 6,
+    padding: '8px 8px',
+    borderTop: '4px solid #000',
+    background: '#FFFDF7',
   },
   ctrlBtn: (active) => ({
-    background: active ? 'rgba(255,255,255,0.07)' : 'rgba(239,68,68,0.18)',
-    border: `1px solid ${active ? 'rgba(255,255,255,0.1)' : 'rgba(239,68,68,0.3)'}`,
-    borderRadius: 7,
-    color: active ? '#e2e8f0' : '#f87171',
+    width: 38,
+    height: 38,
+    background: active ? '#FACC15' : '#DBEAFE',
+    border: '4px solid #000',
+    borderRadius: 2,
+    color: '#000',
     fontSize: 13,
-    padding: '3px 7px',
+    padding: 0,
     cursor: 'pointer',
     lineHeight: 1,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '3px 3px 0px 0px #000',
+    transition: 'all 120ms ease',
   }),
   iconBtn: {
-    background: 'rgba(255,255,255,0.06)',
-    border: '1px solid rgba(255,255,255,0.1)',
-    borderRadius: 7,
-    color: '#9ca3af',
+    background: '#DBEAFE',
+    border: '4px solid #000',
+    borderRadius: 2,
+    color: '#000',
     fontSize: 11,
-    width: 22,
-    height: 22,
+    width: 32,
+    height: 32,
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 0,
+    boxShadow: '3px 3px 0px 0px #000',
+    transition: 'all 120ms ease',
   },
 };
