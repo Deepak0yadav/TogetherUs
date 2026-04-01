@@ -22,6 +22,7 @@ const CAMERA_ZOOM_MIN = 1;
 const CAMERA_ZOOM_MAX = 3;
 const CAMERA_ZOOM_STEP = 0.25;
 const CAMERA_FOLLOW_LERP = 1;
+const TILE_LAYER_SEAM_OVERDRAW = 0.001;
 const CAMERA_DRAG_START_THRESHOLD = 6;
 const PLAYER_MOVE_SPEED = 160;
 const REMOTE_WALK_FRAME_PERIOD_MS = 200;
@@ -715,6 +716,7 @@ class RoomScene extends Phaser.Scene {
           layer.putTileAt(tileIndex, x, y);
         }
       }
+      this.applyTileLayerSeamFix(layer);
       layer.setDepth(index === layerOrder.length - 1 ? this.mapHeight * this.tileSize + 100 : index * 10);
       this.layers[layerName] = layer;
     });
@@ -731,6 +733,7 @@ class RoomScene extends Phaser.Scene {
         }
       }
     }
+    this.applyTileLayerSeamFix(objectFlatLayer);
     objectFlatLayer.setDepth(1);
     this.layers['objects-flat'] = objectFlatLayer;
 
@@ -845,6 +848,12 @@ class RoomScene extends Phaser.Scene {
 
   rebuildWallCollision() {
     this.blocked = this.buildBlockedMap();
+  }
+
+  applyTileLayerSeamFix(layer) {
+    if (!layer || TILE_LAYER_SEAM_OVERDRAW <= 0) return;
+    const scale = 1 + TILE_LAYER_SEAM_OVERDRAW;
+    layer.setScale(scale);
   }
 
   isFloorOrLabelTile(id) {
