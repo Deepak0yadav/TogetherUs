@@ -84,7 +84,7 @@ export default function Login() {
   }
 
   return (
-    <div className="h-[100dvh] sm:min-h-screen flex items-center justify-center px-2 sm:px-4 py-1.5 sm:py-8 relative overflow-x-hidden overflow-y-auto bg-sky">
+    <div className="min-h-[100dvh] sm:min-h-screen flex items-center justify-center px-2 sm:px-4 py-1.5 sm:py-8 relative overflow-x-hidden overflow-y-auto bg-sky">
       <FloatingHearts count={12} />
 
       {/* Split card container */}
@@ -94,9 +94,9 @@ export default function Login() {
         transition={{ duration: 0.6 }}
         className="w-full">
         <PixelPanel className="w-[92vw] max-w-[330px] sm:w-[90%] sm:max-w-[400px] md:w-full md:max-w-4xl max-h-[calc(100dvh-12px)] sm:max-h-none mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)]">
-          <div className="hidden md:flex flex-col items-center justify-center overflow-hidden relative md:min-h-[420px] md:border-r-4 border-ink">
+          <div className="hidden md:flex flex-col items-center justify-center overflow-hidden relative md:aspect-auto md:min-h-[420px] md:border-r-4 border-ink">
             <PixelScene style={{ borderRadius: 0 }} />
-            <div className="absolute bottom-4 left-0 right-0 text-center z-[2] bg-ink/50 py-2">
+            <div className="absolute bottom-6 left-0 right-0 text-center z-[2] bg-ink/50 py-2">
               <p className="font-pixel text-[10px] text-sunny leading-relaxed opacity-90">
                 Your love story continues here ✨
               </p>
