@@ -18,7 +18,7 @@ export default function PixelNavBar() {
   const displayName =
     characterName || user?.name || user?.email?.split("@")[0] || "";
   const navBoxClass =
-    "font-pixel text-[9px] sm:text-[10px] md:text-[11px] no-underline px-2.5 sm:px-3 md:px-4 py-1.5 sm:py-2 md:py-2.5 uppercase border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm md:shadow-neo " +
+    "font-pixel text-[12px] sm:text-[10px] md:text-[11px] no-underline px-3.5 sm:px-3 md:px-4 py-2.5 sm:py-2 md:py-2.5 uppercase border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm md:shadow-neo " +
     "hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center";
 
   return (
@@ -71,7 +71,7 @@ export default function PixelNavBar() {
             <PixelButton
               onClick={() => useAuthStore.getState().logout()}
               variant="secondary"
-              className="text-[9px] sm:text-[10px] md:text-[11px] px-2.5 sm:px-3 md:px-4 py-1.5 sm:py-2 md:py-2.5 shadow-neo-sm">
+              className="text-[12px] sm:text-[10px] md:text-[11px] px-3.5 sm:px-3 md:px-4 py-2.5 sm:py-2 md:py-2.5 shadow-neo-sm">
               Logout
             </PixelButton>
           </>

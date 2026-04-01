@@ -58,8 +58,8 @@ export const PixelInput = React.forwardRef(function PixelInput(
     <input
       ref={ref}
       className={
-        'w-full border-4 border-ink bg-cloud text-ink font-sans ' +
-        'px-4 py-3 text-sm ' +
+        'w-full max-w-[100%] border-4 border-ink bg-cloud text-ink font-sans ' +
+        'px-2 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm box-border ' +
         'focus:outline-none focus:ring-2 focus:ring-sunny focus:ring-offset-0 ' +
         'placeholder:text-gray-400 ' +
         className

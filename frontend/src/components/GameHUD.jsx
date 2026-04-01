@@ -234,22 +234,22 @@ export default function GameHUD({
                   onClick={onCopyInvite}
                   id="copy-invite-btn"
                   variant="action"
-                  className="h-7 text-[8px] md:text-[9px] px-1.5 md:px-2.5 py-0.5 shadow-neo-sm flex items-center justify-center">
-                  <Copy size={12} /> <span className="hidden sm:inline ml-1">Copy</span>
+                  className="h-7 text-[8px] md:text-[9px] px-2.5 md:px-3 py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0">
+                  <Copy size={16} /> <span className="hidden sm:inline ml-1">Copy</span>
                 </PixelButton>
                 <PixelButton
                   onClick={onShareInviteLink}
                   id="share-invite-link-btn"
                   variant="primary"
-                  className="h-7 text-[8px] md:text-[9px] px-1.5 md:px-2.5 py-0.5 shadow-neo-sm flex items-center justify-center">
-                  <Share2 size={12} /> <span className="hidden sm:inline ml-1">Invite Link</span>
+                  className="h-7 text-[8px] md:text-[9px] px-2.5 md:px-3 py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0">
+                  <Share2 size={16} /> <span className="hidden sm:inline ml-1">Invite Link</span>
                 </PixelButton>
                 <div className="hidden sm:block w-[2px] h-4 bg-ink mx-0.5" />
                 <PixelButton
                   onClick={() => setShowSwitchModal(true)}
                   variant="secondary"
-                  className="h-7 text-[8px] md:text-[9px] px-1.5 md:px-2.5 py-0.5 shadow-neo-sm flex items-center justify-center">
-                  <ArrowRightLeft size={12} /> <span className="hidden sm:inline ml-1">Switch</span>
+                  className="h-7 text-[8px] md:text-[9px] px-2.5 md:px-3 py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0">
+                  <ArrowRightLeft size={16} /> <span className="hidden sm:inline ml-1">Switch</span>
                 </PixelButton>
               </div>
             </div>
@@ -410,7 +410,7 @@ export default function GameHUD({
       {/* ── Switch Space Modal ───────────────────────────────── */}
       {showSwitchModal && (
         <div className="fixed inset-0 z-[1050] bg-ink/60 flex items-center justify-center">
-          <PixelPanel className="w-[380px] p-8 text-center">
+          <PixelPanel className="w-[90%] max-w-[380px] p-6 sm:p-8 text-center mx-auto">
             <h3 className="font-pixel text-sm text-ink mb-3">Switch Space</h3>
             <p className="font-sans text-ink/60 text-sm mb-5">
               Enter the Space Code for the room you want to join.
@@ -435,7 +435,7 @@ export default function GameHUD({
                 const s = g?.scene?.getScene?.("RoomScene");
                 if (s?.input?.keyboard) s.input.keyboard.enabled = true;
               }}
-              className="text-center mb-5"
+              className="text-center mb-5 min-w-0 box-border"
             />
             <div className="flex gap-3">
               <PixelButton
