@@ -21,7 +21,7 @@ const CAMERA_ZOOM_MOBILE_DEFAULT = 2.25;
 const CAMERA_ZOOM_MIN = 1;
 const CAMERA_ZOOM_MAX = 3;
 const CAMERA_ZOOM_STEP = 0.25;
-const CAMERA_FOLLOW_LERP = 0.12;
+const CAMERA_FOLLOW_LERP = 1;
 const CAMERA_DRAG_START_THRESHOLD = 6;
 const PLAYER_MOVE_SPEED = 160;
 const REMOTE_WALK_FRAME_PERIOD_MS = 200;
@@ -707,21 +707,32 @@ class RoomScene extends Phaser.Scene {
       const layerData = this.layerData.get(layerName);
       if (!layerData) return;
       const layer = map.createBlankLayer(layerName, tilesets, 0, 0, this.mapWidth, this.mapHeight);
-      // The objects layer is rendered with per-tile sprites for Y-sorting.
-      // Skip writing all object tiles into the hidden tilemap layer to reduce startup work.
-      if (layerName !== 'objects') {
-        for (let y = 0; y < layerData.height; y++) {
-          for (let x = 0; x < layerData.width; x++) {
-            const tileIndex = layerData.rows[y]?.[x] ?? 0;
-            if (!tileIndex) continue;
-            if (!this.resolveTilesetByGid(tileIndex)) continue;
-            layer.putTileAt(tileIndex, x, y);
-          }
+      for (let y = 0; y < layerData.height; y++) {
+        for (let x = 0; x < layerData.width; x++) {
+          const tileIndex = layerData.rows[y]?.[x] ?? 0;
+          if (!tileIndex) continue;
+          if (!this.resolveTilesetByGid(tileIndex)) continue;
+          layer.putTileAt(tileIndex, x, y);
         }
       }
       layer.setDepth(index === layerOrder.length - 1 ? this.mapHeight * this.tileSize + 100 : index * 10);
       this.layers[layerName] = layer;
     });
+
+    const objectFlatLayer = map.createBlankLayer('objects-flat', tilesets, 0, 0, this.mapWidth, this.mapHeight);
+    const objectLayerData = this.layerData.get('objects');
+    if (objectLayerData) {
+      for (let y = 0; y < objectLayerData.height; y++) {
+        for (let x = 0; x < objectLayerData.width; x++) {
+          const tileIndex = objectLayerData.rows[y]?.[x] ?? 0;
+          if (!tileIndex || !this.isFloorOrLabelTile(tileIndex)) continue;
+          if (!this.resolveTilesetByGid(tileIndex)) continue;
+          objectFlatLayer.putTileAt(tileIndex, x, y);
+        }
+      }
+    }
+    objectFlatLayer.setDepth(1);
+    this.layers['objects-flat'] = objectFlatLayer;
 
     // Hide the objects tilemap layer — visual rendering is handled by
     // depth-sorted individual sprites created below. The hidden layer stays
@@ -746,11 +757,6 @@ class RoomScene extends Phaser.Scene {
     const layerData = this.layerData.get('objects');
     if (!layerData) return;
 
-    const isFloorOrLabel = (id) =>
-      (id >= 1 && id <= 1024) ||
-      (id >= 9401 && id <= 11448) ||
-      (id >= 18505);
-
     // Pass 1 — collect all solid object tiles and record their tile IDs.
     const solidSet = new Set();
     const solidTileIds = new Map(); // `x,y` -> tileIndex
@@ -759,7 +765,7 @@ class RoomScene extends Phaser.Scene {
         const tileIndex = layerData.rows[y]?.[x] ?? 0;
         if (!tileIndex) continue;
         if (!this.resolveTilesetByGid(tileIndex)) continue;
-        if (!isFloorOrLabel(tileIndex)) {
+        if (!this.isFloorOrLabelTile(tileIndex)) {
           const key = `${x},${y}`;
           solidSet.add(key);
           solidTileIds.set(key, tileIndex);
@@ -812,6 +818,7 @@ class RoomScene extends Phaser.Scene {
       for (let x = 0; x < this.mapWidth; x++) {
         const tileIndex = layerData.rows[y]?.[x] ?? 0;
         if (!tileIndex) continue;
+        if (this.isFloorOrLabelTile(tileIndex)) continue;
         const ts = this.resolveTilesetByGid(tileIndex);
         if (!ts) continue;
 
@@ -838,6 +845,14 @@ class RoomScene extends Phaser.Scene {
 
   rebuildWallCollision() {
     this.blocked = this.buildBlockedMap();
+  }
+
+  isFloorOrLabelTile(id) {
+    return (
+      (id >= 1 && id <= 1024) ||
+      (id >= 9401 && id <= 11448) ||
+      (id >= 18505)
+    );
   }
 
   resolveTilesetByGid(gid) {
@@ -891,11 +906,6 @@ class RoomScene extends Phaser.Scene {
     // on every row so the character cannot walk into them from any direction.
     //
     // NOT solid: ground.tsx (1-1024), floors.tsx (9401-11448), labels (18505+)
-    const isFloorOrLabel = (id) =>
-      (id >= 1 && id <= 1024) ||
-      (id >= 9401 && id <= 11448) ||
-      (id >= 18505);
-
     // Movie-room tilesets that must be fully solid on every row.
     // movie=12243-12260  sofa=12261-12270
     // movie_room_decor1=18416-18422  movie_room_decor2=18423-18428
@@ -911,7 +921,7 @@ class RoomScene extends Phaser.Scene {
       for (let y = 0; y < this.mapHeight; y++) {
         for (let x = 0; x < this.mapWidth; x++) {
           const tileIndex = objectsLayerData.rows[y]?.[x] ?? 0;
-          if (tileIndex > 0 && !isFloorOrLabel(tileIndex) && this.resolveTilesetByGid(tileIndex)) {
+          if (tileIndex > 0 && !this.isFloorOrLabelTile(tileIndex) && this.resolveTilesetByGid(tileIndex)) {
             const key = `${x},${y}`;
             solidSet.add(key);
             solidTileIds.set(key, tileIndex);
