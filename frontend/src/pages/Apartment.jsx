@@ -109,6 +109,9 @@ const MAP_WIDE_VIDEO_FEATURE = {
   source: "shared",
 };
 
+const MOBILE_BOTTOM_UI_HEIGHT = 116;
+const MOBILE_ACTION_BUTTON_BOTTOM = 92;
+
 const TUTORIAL_STORAGE_PREFIX = "togetherus-apartment-tutorial-complete:";
 
 function getTutorialStorageKey(user) {
@@ -245,6 +248,7 @@ export default function Apartment() {
   const dismissedZoneFeatureRef = useRef(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [studyMenuHelpOpen, setStudyMenuHelpOpen] = useState(false);
+  const [gamesMobileNoticeOpen, setGamesMobileNoticeOpen] = useState(false);
   const [roomPresenceNotice, setRoomPresenceNotice] = useState(null);
   const previousLivePartnerRef = useRef(null);
   const roomPresenceNoticeTimeoutRef = useRef(null);
@@ -448,6 +452,16 @@ export default function Apartment() {
     (featureZone, targetSocket = socketRef.current) => {
       if (!featureZone) {
         setActiveFeature(null);
+        return;
+      }
+
+      const isMobileGamesClick =
+        typeof window !== "undefined" &&
+        window.innerWidth < 768 &&
+        featureZone.feature === "games";
+
+      if (isMobileGamesClick) {
+        setGamesMobileNoticeOpen(true);
         return;
       }
 
@@ -909,6 +923,7 @@ export default function Apartment() {
   ]);
 
   const [isMobileDevice, setIsMobileDevice] = useState(false);
+  const [dismissedMobileZoneKey, setDismissedMobileZoneKey] = useState(null);
   useEffect(() => {
     const detectMobile = () => {
       setIsMobileDevice(window.innerWidth < 768);
@@ -917,6 +932,40 @@ export default function Apartment() {
     window.addEventListener("resize", detectMobile);
     return () => window.removeEventListener("resize", detectMobile);
   }, []);
+
+  const mobileZoneAction = activeInteractableZone || null;
+
+  const activeMobileZoneKey = mobileZoneAction
+    ? `${mobileZoneAction.type || "zone"}:${mobileZoneAction.id || mobileZoneAction.zone || mobileZoneAction.backendZone || mobileZoneAction.hintText || "unknown"}`
+    : null;
+
+  useEffect(() => {
+    if (!activeMobileZoneKey) {
+      setDismissedMobileZoneKey(null);
+      return;
+    }
+    if (
+      dismissedMobileZoneKey &&
+      dismissedMobileZoneKey !== activeMobileZoneKey
+    ) {
+      setDismissedMobileZoneKey(null);
+    }
+  }, [activeMobileZoneKey, dismissedMobileZoneKey]);
+
+  const handleMobileZoneInteract = useCallback(() => {
+    if (activeMobileZoneKey) {
+      setDismissedMobileZoneKey(activeMobileZoneKey);
+    }
+    const game = window.__phaserGame;
+    const scene = game?.scene?.getScene?.("RoomScene");
+    scene?.requestInteract?.();
+  }, [activeMobileZoneKey]);
+
+  const mobileZoneActionLabel = (() => {
+    const prompt = String(mobileZoneAction?.hintText || "").trim();
+    const promptMatch = prompt.match(/^press\s+x\s+to\s+(.+)$/i);
+    return (promptMatch?.[1] || prompt).trim() || "Interact";
+  })();
 
   useEffect(() => {
     return () => {
@@ -1367,7 +1416,9 @@ export default function Apartment() {
           top: isFullscreenActive ? 0 : (isMobileDevice ? 40 : 48),
           left: 0,
           right: 0,
-          bottom: isFullscreenActive ? 0 : (isMobileDevice ? 60 : 88),
+          bottom: isFullscreenActive
+            ? 0
+            : (isMobileDevice ? MOBILE_BOTTOM_UI_HEIGHT : 88),
           minHeight: 200,
           zIndex: isFullscreenActive ? 40 : 1,
         }}>
@@ -1383,6 +1434,56 @@ export default function Apartment() {
           />
         )}
       </div>
+
+      {isMobileDevice &&
+        mobileZoneAction &&
+        !activeFeature &&
+        activeMobileZoneKey !== dismissedMobileZoneKey && (
+          <div
+            className="fixed left-0 right-0 flex justify-center px-3 pointer-events-none"
+            style={{
+              bottom: MOBILE_ACTION_BUTTON_BOTTOM,
+              zIndex: 1105,
+            }}>
+            <button
+              type="button"
+              className="pointer-events-auto border-4 border-ink bg-cloud shadow-neo px-5 py-3 min-w-[250px] max-w-full flex items-center justify-center gap-3 active:translate-y-0.5 active:shadow-none"
+              onClick={handleMobileZoneInteract}>
+              <span className="font-pixel text-[11px] text-ink uppercase tracking-wider text-center">
+                {mobileZoneActionLabel}
+              </span>
+            </button>
+          </div>
+        )}
+
+      {gamesMobileNoticeOpen && (
+        <div
+          className="fixed inset-0 z-[12020] bg-ink/70 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setGamesMobileNoticeOpen(false);
+            }
+          }}>
+          <div className="w-full max-w-[320px] bg-cloud border-4 border-ink shadow-neo p-5">
+            <div className="font-pixel text-xs text-ink uppercase mb-3">
+              Play Together
+            </div>
+            <p className="m-0 font-pixel text-[10px] text-ink/70 leading-relaxed">
+              Not for mobile.
+              <br />
+              Use PC for games.
+            </p>
+            <div className="flex justify-end mt-4">
+              <button
+                type="button"
+                onClick={() => setGamesMobileNoticeOpen(false)}
+                className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer active:translate-y-0.5 active:shadow-none">
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <OverlayErrorBoundary
         onClose={closeOverlay}
