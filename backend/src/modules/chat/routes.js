@@ -13,6 +13,7 @@ const router = Router();
 const GIPHY_GIF_SEARCH_URL = 'https://api.giphy.com/v1/gifs/search';
 const GIPHY_STICKER_SEARCH_URL = 'https://api.giphy.com/v1/stickers/search';
 const MAX_CHAT_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_DISPLAY_NAME_LENGTH = 48;
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -35,6 +36,30 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
+function normalizeEmail(value) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+function getEmailPrefix(email) {
+  const normalized = normalizeEmail(email);
+  if (!normalized.includes('@')) return '';
+  return normalized.split('@')[0] || '';
+}
+
+function normalizeDisplayName(name, email, fallback = 'Anon') {
+  const normalizedEmail = normalizeEmail(email);
+  const trimmedName = typeof name === 'string' ? name.trim() : '';
+
+  if (trimmedName) {
+    if (normalizedEmail && trimmedName.toLowerCase() === normalizedEmail) {
+      return (getEmailPrefix(normalizedEmail) || fallback).slice(0, MAX_DISPLAY_NAME_LENGTH);
+    }
+    return trimmedName.slice(0, MAX_DISPLAY_NAME_LENGTH);
+  }
+
+  return (getEmailPrefix(normalizedEmail) || fallback).slice(0, MAX_DISPLAY_NAME_LENGTH);
+}
+
 /** Send chat message via REST. Persists to DB and broadcasts. */
 router.post('/message', requireAuth, async (req, res) => {
   try {
@@ -47,7 +72,7 @@ router.post('/message', requireAuth, async (req, res) => {
     }
 
     const user = await findUserById(userId);
-    const userName = user?.name || user?.email?.split('@')[0] || 'Anon';
+    const userName = normalizeDisplayName(user?.name, user?.email, 'Anon');
 
     const payload = req.body || {};
     if (!payload.encrypted && !payload.text && !payload.attachment && !payload.media) {

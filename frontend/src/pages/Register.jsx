@@ -18,6 +18,7 @@ import {
 const PENDING_INVITE_KEY = 'togetherus-pending-invite';
 
 export default function Register() {
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -44,7 +45,7 @@ export default function Register() {
     setError('');
     setLoading(true);
     try {
-      const data = await register(email, password);
+      const data = await register(email, password, name.trim());
       const { token, ...user } = data;
       setAuth(user, token);
       await finishRegistration();
@@ -117,6 +118,18 @@ export default function Register() {
             )}
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-2 md:gap-3">
+              <div>
+                <PixelLabel>Display Name</PixelLabel>
+                <PixelInput
+                  type="text"
+                  placeholder="Adventurer"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  id="register-display-name"
+                  maxLength={48}
+                />
+              </div>
               <div>
                 <PixelLabel>Email</PixelLabel>
                 <PixelInput

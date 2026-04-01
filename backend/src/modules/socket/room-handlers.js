@@ -1,11 +1,44 @@
 import { getRoomById } from '../room/service.js';
 import { getRedis, roomPositionsKey, focusStateKey, chatHistoryVisibleSinceKey } from '../../db/redis.js';
 import { getSharedPdfState } from './feature-handlers.js';
+import { findUserById } from '../auth/service.js';
 
 const ROOM_POSITION_TTL_SECONDS = 300;
+const MAX_DISPLAY_NAME_LENGTH = 48;
+
 function normalizeRoomKey(value) {
   if (value === null || value === undefined) return '';
   return String(value).trim();
+}
+
+function normalizeEmail(value) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+function getEmailPrefix(email) {
+  const normalizedEmail = normalizeEmail(email);
+  if (!normalizedEmail.includes('@')) return '';
+  return normalizedEmail.split('@')[0] || '';
+}
+
+function normalizeDisplayName(name, email, fallback = 'Anon') {
+  const trimmedName = typeof name === 'string' ? name.trim() : '';
+  const normalizedEmail = normalizeEmail(email);
+
+  if (trimmedName) {
+    if (normalizedEmail && trimmedName.toLowerCase() === normalizedEmail) {
+      return (getEmailPrefix(normalizedEmail) || fallback).slice(0, MAX_DISPLAY_NAME_LENGTH);
+    }
+    return trimmedName.slice(0, MAX_DISPLAY_NAME_LENGTH);
+  }
+
+  return (getEmailPrefix(normalizedEmail) || fallback).slice(0, MAX_DISPLAY_NAME_LENGTH);
+}
+
+function getDisplayNameFromSocket(socketLike, fallback = 'Anon') {
+  const name = socketLike?.user?.name || socketLike?.data?.name;
+  const email = socketLike?.user?.email || socketLike?.data?.email;
+  return normalizeDisplayName(name, email, fallback);
 }
 
 function getSocketUserId(socketLike) {
@@ -66,7 +99,7 @@ function buildSeedPresence(socket, rawPositions, initialPresence = null) {
   return {
     socketId: socket.id,
     userId: socket.user.id,
-    name: socket.user.name,
+    name: getDisplayNameFromSocket(socket, 'User'),
     x: hasInitialCoordinates
       ? Number(initialPresence.x.toFixed(2))
       : latestKnownPresence.x,
@@ -112,9 +145,19 @@ export function registerRoomHandlers(io, socket) {
       const uid = getSocketUserId(s);
       if (uid && !seen.has(uid)) {
         seen.add(uid);
+        let dbUser = null;
+        try {
+          dbUser = await findUserById(uid);
+        } catch {
+          dbUser = null;
+        }
         users.push({
           userId: uid,
-          name: s.user?.name || s.data?.name || s.user?.email?.split('@')[0] || s.data?.email?.split('@')[0] || 'Anon',
+          name: normalizeDisplayName(
+            dbUser?.name || s.user?.name || s.data?.name,
+            dbUser?.email || s.user?.email || s.data?.email,
+            'Anon'
+          ),
         });
       }
     }

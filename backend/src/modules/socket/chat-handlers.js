@@ -64,6 +64,7 @@ const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_ATTACHMENT_NAME_LENGTH = 120;
 const MAX_MEDIA_URL_LENGTH = 2048;
 const MAX_RECEIPT_IDS = 200;
+const MAX_DISPLAY_NAME_LENGTH = 48;
 const ALLOWED_MIME_PREFIXES = ['image/', 'video/', 'audio/'];
 const ALLOWED_MEDIA_KINDS = new Set(['gif', 'sticker']);
 const ALLOWED_MIME_TYPES = new Set([
@@ -74,6 +75,30 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]);
+
+function normalizeEmail(value) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+function getEmailPrefix(email) {
+  const normalized = normalizeEmail(email);
+  if (!normalized.includes('@')) return '';
+  return normalized.split('@')[0] || '';
+}
+
+function normalizeDisplayName(name, email, fallback = 'Anon') {
+  const normalizedEmail = normalizeEmail(email);
+  const trimmedName = typeof name === 'string' ? name.trim() : '';
+
+  if (trimmedName) {
+    if (normalizedEmail && trimmedName.toLowerCase() === normalizedEmail) {
+      return (getEmailPrefix(normalizedEmail) || fallback).slice(0, MAX_DISPLAY_NAME_LENGTH);
+    }
+    return trimmedName.slice(0, MAX_DISPLAY_NAME_LENGTH);
+  }
+
+  return (getEmailPrefix(normalizedEmail) || fallback).slice(0, MAX_DISPLAY_NAME_LENGTH);
+}
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -198,7 +223,7 @@ function toSocketMessage(row) {
   return {
     id: row.id,
     userId: row.user_id,
-    userName: row.user_name,
+    userName: normalizeDisplayName(row.display_name || row.user_name, row.user_email, 'Anon'),
     text: row.is_encrypted ? '' : (row.text || ''),
     attachment,
     media,
@@ -260,7 +285,7 @@ export async function processPersistAndBroadcastMessage(io, roomId, userId, user
   const msg = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     userId,
-    userName: userName || 'Anon',
+    userName: normalizeDisplayName(userName, null, 'Anon'),
     text: encrypted ? '' : text,
     attachment: encrypted ? null : finalAttachment,
     media: encrypted ? null : media,
@@ -339,41 +364,44 @@ export async function loadRecentChatHistory(roomId, limit = 50, options = {}) {
   const { rows } = await query(
     `
       SELECT
-        id,
-        room_id,
-        user_id,
-        user_name,
-        text,
-        media_kind,
-        media_url,
-        attachment_kind,
-        attachment_name,
-        attachment_mime_type,
-        attachment_size,
-        attachment_url,
-        attachment_data_url,
-        attachment_storage,
-        is_encrypted,
-        encrypted_payload,
-        created_at
-      FROM chat_messages
-      WHERE room_id = $1
-        AND ($3::bigint IS NULL OR created_at >= to_timestamp($3::bigint / 1000.0))
-        AND user_id IN (
+        cm.id,
+        cm.room_id,
+        cm.user_id,
+        cm.user_name,
+        u.name AS display_name,
+        u.email AS user_email,
+        cm.text,
+        cm.media_kind,
+        cm.media_url,
+        cm.attachment_kind,
+        cm.attachment_name,
+        cm.attachment_mime_type,
+        cm.attachment_size,
+        cm.attachment_url,
+        cm.attachment_data_url,
+        cm.attachment_storage,
+        cm.is_encrypted,
+        cm.encrypted_payload,
+        cm.created_at
+      FROM chat_messages cm
+      LEFT JOIN users u ON u.id = cm.user_id
+      WHERE cm.room_id = $1
+        AND ($3::bigint IS NULL OR cm.created_at >= to_timestamp($3::bigint / 1000.0))
+        AND cm.user_id IN (
             SELECT user_id FROM couple_members 
             WHERE couple_id = (SELECT couple_id FROM rooms WHERE id = $1)
         )
         AND (
-            is_encrypted = false 
+            cm.is_encrypted = false 
             OR (
-                encrypted_payload IS NOT NULL 
-                AND (encrypted_payload::json->>'peerUserId') IN (
+                cm.encrypted_payload IS NOT NULL 
+                AND (cm.encrypted_payload::json->>'peerUserId') IN (
                     SELECT user_id::text FROM couple_members 
                     WHERE couple_id = (SELECT couple_id FROM rooms WHERE id = $1)
                 )
             )
         )
-      ORDER BY created_at DESC
+      ORDER BY cm.created_at DESC
       LIMIT $2
     `,
     [roomId, safeLimit, hasSinceTs ? sinceTs : null]
@@ -470,7 +498,7 @@ export function registerChatHandlers(io, socket) {
     const msg = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       userId: socket.user.id,
-      userName: socket.user.name || socket.user.email?.split('@')[0] || 'Anon',
+      userName: normalizeDisplayName(socket.user?.name, socket.user?.email, 'Anon'),
       text: encrypted ? '' : text,
       attachment: encrypted ? null : finalAttachment,
       media: encrypted ? null : media,
@@ -509,7 +537,7 @@ export function registerChatHandlers(io, socket) {
     socket.to(roomId).emit('chat:typing', {
       roomId,
       userId: String(socket.user.id),
-      userName: socket.user?.name || socket.user?.email?.split('@')[0] || 'Partner',
+      userName: normalizeDisplayName(socket.user?.name, socket.user?.email, 'Partner'),
       isTyping: Boolean(safePayload.isTyping),
       ts: Date.now(),
     });

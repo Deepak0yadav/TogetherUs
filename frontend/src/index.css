@@ -1491,15 +1491,15 @@ body {
 /* ─── Feedback Widget popup ─── */
 @media (max-width: 640px) {
 
-  /* The fixed popup w-[320px] */
-  .fixed.bottom-28.right-6.z-\[99999\] {
+  /* Keep feedback popup sizing aligned with support panel on mobile */
+  .fixed.bottom-28.right-5.z-\[99999\] {
     right: 8px !important;
-    width: calc(100vw - 16px) !important;
-    max-width: 340px;
+    width: calc(100vw - 32px) !important;
+    max-width: 260px !important;
   }
 
   /* Feedback button position */
-  .fixed.bottom-\[18px\].right-6 {
+  .fixed.bottom-\[18px\].right-5 {
     right: 8px !important;
   }
 }

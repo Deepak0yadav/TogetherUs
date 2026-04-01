@@ -55,7 +55,7 @@ export default function FeedbackWidget() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.9 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="fixed bottom-28 right-6 z-[99999] w-[320px]"
+            className="fixed bottom-28 right-5 sm:right-6 z-[99999] w-[calc(100vw-32px)] max-w-[260px] sm:w-[320px] sm:max-w-[320px]"
           >
             <PixelPanel className="flex flex-col w-full !p-0 overflow-hidden">
               <div className="bg-action text-cloud border-b-4 border-ink p-3 flex justify-between items-center">

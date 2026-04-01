@@ -58,6 +58,10 @@ export async function changePassword(currentPassword, newPassword) {
   return api.post('/auth/change-password', { currentPassword, newPassword });
 }
 
+export async function updateProfile(payload) {
+  return api.patch('/auth/profile', payload);
+}
+
 export async function forgotPassword(email, newPassword) {
   return api.post('/auth/forgot-password', { email, newPassword });
 }
