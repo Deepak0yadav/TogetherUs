@@ -1656,6 +1656,7 @@ export default function Apartment() {
       <GamePortal
         open={activeFeature?.feature === "games" || isArcadeOpen}
         socket={socket}
+        isFullscreen={isFullscreenActive}
         onShareScreen={() => setScreenShareOpen(true)}
         onClose={() => {
           closeArcade();

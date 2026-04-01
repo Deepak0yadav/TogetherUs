@@ -61,7 +61,7 @@ function enablePhaser() {
 }
 
 // ─── MusicPlayer ─────────────────────────────────────────────────────────────
-export default function MusicPlayer({ socket, onClose }) {
+export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
   const [videoId, setVideoId] = useState(null);
   const [nowPlaying, setNowPlaying] = useState(null); // { videoId, title, channel, thumbnail }
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -362,7 +362,7 @@ export default function MusicPlayer({ socket, onClose }) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/80"
-      style={{ top: 48 }}
+      style={{ top: isFullscreen ? 0 : 48 }}
       onClick={(e) => e.target === e.currentTarget && onClose?.()}>
       {/* Off-screen YouTube player — needs real dimensions to load audio */}
       <div

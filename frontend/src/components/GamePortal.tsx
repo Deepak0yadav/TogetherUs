@@ -75,6 +75,7 @@ interface GamePortalProps {
   onClose?: () => void;
   onShareScreen?: () => void;
   socket?: any;
+  isFullscreen?: boolean;
 }
 
 function GameCard({ game, onSelect }: { game: Game; onSelect: (game: Game) => void }) {
@@ -157,7 +158,13 @@ function GameCard({ game, onSelect }: { game: Game; onSelect: (game: Game) => vo
   );
 }
 
-export default function GamePortal({ open = false, onClose, onShareScreen, socket = null }: GamePortalProps) {
+export default function GamePortal({
+  open = false,
+  onClose,
+  onShareScreen,
+  socket = null,
+  isFullscreen = false,
+}: GamePortalProps) {
   const currentGameSlug = useArcadeStore((s) => s.currentGameSlug);
   const setCurrentGameSlug = useArcadeStore((s) => s.setCurrentGameSlug);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
@@ -195,6 +202,7 @@ export default function GamePortal({ open = false, onClose, onShareScreen, socke
         activeGameSlug={activeGame.slug}
         title={activeGame.title}
         socket={socket}
+        isFullscreen={isFullscreen}
         onShareScreen={onShareScreen}
         onBack={() => setCurrentGameSlug("")}
         onClose={() => {
@@ -206,7 +214,9 @@ export default function GamePortal({ open = false, onClose, onShareScreen, socke
   }
 
   return (
-    <div className="fixed left-0 right-0 top-12 bottom-0 z-50 bg-ink/60 p-3 backdrop-blur-sm sm:p-6">
+    <div
+      className="fixed left-0 right-0 bottom-0 z-50 bg-ink/60 p-3 backdrop-blur-sm sm:p-6"
+      style={{ top: isFullscreen ? 0 : 48 }}>
       <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden border-4 border-ink bg-cloud shadow-neo-lg">
         <div className="relative border-b-4 border-ink px-4 py-3 sm:px-6 sm:py-4 bg-sky/20">
           <div className="mx-auto flex w-full max-w-md items-center justify-center gap-8">
