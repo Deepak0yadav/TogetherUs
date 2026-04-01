@@ -53,10 +53,10 @@ export default function ForgotPassword() {
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
-        className="w-full max-w-lg"
+        className="w-[90%] sm:w-full max-w-[360px] sm:max-w-md md:max-w-lg mx-auto"
       >
-        <PixelPanel className="bg-cloud border-4 border-ink p-6 md:p-8">
-          <h2 className="font-pixel text-base text-ink mb-2 text-center">Reset Password</h2>
+        <PixelPanel className="bg-cloud border-4 border-ink p-4 sm:p-6 md:p-8">
+          <h2 className="font-pixel text-sm md:text-base text-ink mb-2 text-center">Reset Password</h2>
           <p className="font-sans text-sm text-ink/70 text-center mb-5">
             Enter your account email and set a new password.
           </p>

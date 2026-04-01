@@ -23,7 +23,7 @@ export const PixelButton = React.forwardRef(function PixelButton(
     'active:translate-y-1 active:translate-x-1 active:shadow-none ' +
     'transition-all duration-100 cursor-pointer ' +
     'disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-neo ' +
-    'inline-flex items-center justify-center gap-2 px-5 py-3 text-xs';
+    'inline-flex items-center justify-center gap-1 sm:gap-2 px-3 sm:px-5 py-2 sm:py-3 text-[10px] sm:text-xs leading-none';
 
   const variants = {
     primary: 'bg-sunny text-ink',
