@@ -335,17 +335,162 @@ export default function SkyDescentScroll() {
                     </div>
                 </motion.div>
 
-                {/* Scroll progress indicator — thin bar at bottom */}
-                <motion.div
-                    className="absolute bottom-0 left-0 h-[3px] z-50"
-                    style={{
-                        width: progressBarWidth,
-                        background: 'linear-gradient(90deg, #FFD12B, #FF6B8A, #3B82F6)',
-                        boxShadow: '0 0 8px rgba(255, 209, 43, 0.5)',
-                    }}
-                />
+          {/* Scroll progress indicator — thin bar at bottom */}
+          <motion.div
+              className="absolute bottom-0 left-0 h-[3px] z-50"
+              style={{
+                  width: progressBarWidth,
+                  background: 'linear-gradient(90deg, #FFD12B, #FF6B8A, #3B82F6)',
+                  boxShadow: '0 0 8px rgba(255, 209, 43, 0.5)',
+              }}
+          />
 
+      </div>
+        {/* The Frame Renderer */}
+        <canvas
+          ref={canvasRef}
+          className="block"
+          style={{
+            imageRendering: "pixelated",
+            filter:
+              "contrast(1.15) brightness(1.05) saturate(1.1) drop-shadow(0 0 1px rgba(0,0,0,0.3))",
+          }}
+        />
+
+        {/* Cinematic vignette overlay for depth */}
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              "radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.3) 100%)",
+          }}
+        />
+
+        {/* Subtle top gradient for navbar readability */}
+        <div
+          className="absolute top-0 left-0 right-0 h-28 pointer-events-none"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, transparent 100%)",
+          }}
+        />
+
+        {/* --- SCROLLYTELLING TEXT OVERLAYS --- */}
+
+        <motion.div
+          style={{ opacity: o1, y: y1 }}
+          className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-6 py-12 text-center">
+          <h1
+            className="font-pixel text-cloud text-xl sm:text-2xl md:text-4xl mb-4 sm:mb-6 md:mb-8 tracking-tight"
+            style={{
+              textShadow:
+                "0 0 20px rgba(0,0,0,0.8), 0 4px 12px rgba(0,0,0,0.9), 0 0 60px rgba(0,0,0,0.5)",
+            }}>
+            TogetherUs
+          </h1>
+          <p
+            className="font-pixel text-sunny text-base sm:text-xl md:text-3xl font-bold tracking-widest uppercase px-4"
+            style={{
+              textShadow:
+                "0 0 15px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.4)",
+              lineHeight: 1.4
+            }}>
+            A private universe for two
+          </p>
+        </motion.div>
+
+        {/* The new ScrollIndicator linked to the first beat's opacity */}
+        <motion.div style={{ opacity: o1, zIndex: 50 }}>
+          <ScrollIndicator />
+        </motion.div>
+
+        {/* Beat 2: Left Aligned (25%) */}
+        <motion.div
+          style={{ opacity: o2, y: y2 }}
+          className="absolute inset-x-0 top-[40%] px-6 md:px-16 flex flex-col items-start pointer-events-none">
+          <div className="p-3 sm:p-4 md:p-6">
+            <h2
+              className="font-pixel text-cloud text-sm sm:text-base md:text-xl mb-2 sm:mb-3 md:mb-4 leading-normal"
+              style={{
+                textShadow:
+                  "0 0 20px rgba(0,0,0,0.8), 0 4px 12px rgba(0,0,0,0.9), 0 0 60px rgba(0,0,0,0.5)",
+              }}>
+              Dive in together.
+            </h2>
+            <p
+              className="font-pixel text-sunny text-sm sm:text-base md:text-2xl font-bold tracking-wide"
+              style={{
+                textShadow:
+                  "0 0 15px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.4)",
+              }}>
+              Leave the noise behind.
+            </p>
+          </div>
+        </motion.div>
+
+        {/* Beat 3: Right Aligned (60%) */}
+        <motion.div
+          style={{ opacity: o3, y: y3 }}
+          className="absolute inset-x-0 top-[40%] px-6 md:px-16 flex flex-col items-end pointer-events-none">
+          <div className="p-3 sm:p-4 md:p-6">
+            <h2
+              className="font-pixel text-cloud text-sm sm:text-base md:text-xl mb-2 sm:mb-3 md:mb-4 text-right leading-normal"
+              style={{
+                textShadow:
+                  "0 0 20px rgba(0,0,0,0.8), 0 4px 12px rgba(0,0,0,0.9), 0 0 60px rgba(0,0,0,0.5)",
+              }}>
+              Your cozy space awaits.
+            </h2>
+            <p
+              className="font-pixel text-sunny text-sm sm:text-base md:text-2xl text-right font-bold tracking-wide"
+              style={{
+                textShadow:
+                  "0 0 15px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.4)",
+              }}>
+              Watch, listen, study, and talk.
+            </p>
+          </div>
+        </motion.div>
+
+        <motion.div
+          id="auth-section"
+          style={{ opacity: endOpacity, y: endY, pointerEvents: endPointer }}
+          className="absolute bottom-28 w-full flex justify-center px-6">
+          {/* RPG Dialog CTA Box — 8-bit design system */}
+          <div className="w-full max-w-[450px] bg-ink/85 border-4 border-cloud shadow-neo p-4 sm:p-5 md:p-6 backdrop-blur-sm">
+            <p className="font-pixel text-[10px] md:text-[11px] text-cloud mb-4 drop-shadow-[2px_2px_0_#000] leading-relaxed">
+              * You have arrived in a safe place. Our shared pixel world awaits.
+            </p>
+            <div className="flex flex-wrap gap-4 sm:gap-6 justify-center items-center pb-1">
+              <Link
+                to={user ? "/home" : "/register"}
+                className="block no-underline">
+                <button className="font-pixel text-[9px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-4 sm:px-5 py-2.5 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
+                  {user ? "Enter Your Space" : "Start our journey"}
+                </button>
+              </Link>
+              {!user && (
+                <Link
+                  to="/login"
+                  className="block no-underline">
+                  <button className="font-pixel text-[9px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-action text-cloud border-4 border-ink px-4 sm:px-5 py-2.5 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
+                    Login
+                  </button>
+                </Link>
+              )}
             </div>
-        </div>
-    );
+          </div>
+        </motion.div>
+
+        {/* Scroll progress indicator — thin bar at bottom */}
+        <motion.div
+          className="absolute bottom-0 left-0 h-[3px] z-50"
+          style={{
+            width: progressBarWidth,
+            background: "linear-gradient(90deg, #FFD12B, #FF6B8A, #3B82F6)",
+            boxShadow: "0 0 8px rgba(255, 209, 43, 0.5)",
+          }}
+        />
+      </div>
+  );
 }

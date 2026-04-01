@@ -39,7 +39,7 @@ export default function SupportPayment({ chatOpen = false }) {
   // Sitting in the footer (bottom-18px)
   // On mobile (< 640px): right-18 (which is 72px) to clear the feedback button
   const sideClass = "right-[72px] sm:right-[84px]";
-  const closedDockClass = "fixed bottom-[18px] z-[1055]";
+  const closedDockClass = "fixed bottom-[18px] z-[45]";
   const openDockClass = "fixed bottom-28 z-[99999]";
 
   function selectQuickAmount(amount) {

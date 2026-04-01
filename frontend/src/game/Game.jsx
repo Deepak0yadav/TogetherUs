@@ -37,13 +37,16 @@ function getScaleModeForViewport() {
 }
 
 function createGameConfig() {
+  const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+  const dynamicHeight = isMobile ? 1216 : GAME_H;
+
   return {
     ...baseConfig,
     scale: {
       mode: getScaleModeForViewport(),
       autoCenter: Phaser.Scale.CENTER_BOTH,
       width: GAME_W,
-      height: GAME_H,
+      height: dynamicHeight,
     },
   };
 }

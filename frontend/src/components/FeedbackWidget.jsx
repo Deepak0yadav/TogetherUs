@@ -34,7 +34,7 @@ export default function FeedbackWidget() {
 
   return (
     <>
-      <div className="fixed bottom-[18px] right-5 sm:right-6 z-[1055]">
+      <div className="fixed bottom-[18px] right-5 sm:right-6 z-[45]">
         <button
           id="hud-feedback"
           onClick={() => setIsOpen(!isOpen)}
