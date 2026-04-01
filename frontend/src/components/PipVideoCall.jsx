@@ -18,6 +18,7 @@ function useDraggable(isRight) {
   const startRef = useRef({ x: 0, y: 0, ...initial });
 
   const onPointerDown = useCallback((event) => {
+    if (event.target?.closest?.('button')) return;
     event.preventDefault();
     const clientX = event.clientX ?? event.touches?.[0]?.clientX ?? 0;
     const clientY = event.clientY ?? event.touches?.[0]?.clientY ?? 0;
@@ -116,6 +117,9 @@ export default function PipVideoCall({
   });
 
   const [minimized, setMinimized] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
   const [posLeft, onDragLeft] = useDraggable(false);
   const [posRight, onDragRight] = useDraggable(true);
   const [cameraRequestPending, setCameraRequestPending] = useState(null);
@@ -133,6 +137,16 @@ export default function PipVideoCall({
   useEffect(() => {
     roomIdRef.current = String(roomId || '');
   }, [roomId]);
+
+  useEffect(() => {
+    const updateViewport = () => {
+      setIsMobileViewport(window.innerWidth < 768);
+    };
+
+    updateViewport();
+    window.addEventListener('resize', updateViewport);
+    return () => window.removeEventListener('resize', updateViewport);
+  }, []);
 
   useEffect(() => {
     if (!didMountRef.current) return;
@@ -505,8 +519,26 @@ export default function PipVideoCall({
     );
   }
 
-  const boxWidth = 220;
+  const boxWidth = isMobileViewport ? 152 : 220;
   const boxHeight = Math.round((boxWidth * 9) / 16);
+  const ctrlBtnStyle = isMobileViewport
+    ? {
+        width: 28,
+        height: 28,
+        borderWidth: '3px',
+        boxShadow: '2px 2px 0px 0px #000',
+      }
+    : null;
+  const iconBtnStyle = isMobileViewport
+    ? {
+        width: 22,
+        height: 22,
+        borderWidth: '3px',
+        boxShadow: '2px 2px 0px 0px #000',
+      }
+    : null;
+  const primaryIconSize = isMobileViewport ? 13 : 18;
+  const secondaryIconSize = isMobileViewport ? 11 : 16;
 
   const boxBase = {
     position: 'fixed',
@@ -520,17 +552,6 @@ export default function PipVideoCall({
     border: '4px solid #000',
   };
 
-  const dragHandleStyle = {
-    height: 18,
-    background: '#DBEAFE',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    cursor: 'grab',
-    borderBottom: '4px solid #000',
-    flexShrink: 0,
-  };
-
   return (
     <>
       {requestBanner}
@@ -540,19 +561,11 @@ export default function PipVideoCall({
           left: posLeft.left,
           top: posLeft.top,
           borderColor: '#000',
+          cursor: 'grab',
         }}
+        onMouseDown={onDragLeft}
+        onTouchStart={onDragLeft}
       >
-        <div
-          style={{ ...dragHandleStyle, userSelect: 'none' }}
-          onMouseDown={onDragLeft}
-          onTouchStart={onDragLeft}
-          title="Drag to move"
-        >
-          <span style={{ fontSize: 10, color: '#000', fontFamily: "'Press Start 2P', cursive" }}>
-            ::
-          </span>
-        </div>
-
         <div style={{ position: 'relative', width: boxWidth, height: boxHeight }}>
           <div style={styles.videoTag}>You</div>
           <video
@@ -637,35 +650,36 @@ export default function PipVideoCall({
             }
             style={{
               ...styles.ctrlBtn(effectiveMicOn),
+              ...ctrlBtnStyle,
               ...(mediaPlaying ? { opacity: 0.6, cursor: 'not-allowed' } : {}),
             }}
           >
-            {effectiveMicOn ? <Mic size={18} /> : <MicOff size={18} />}
+            {effectiveMicOn ? <Mic size={primaryIconSize} /> : <MicOff size={primaryIconSize} />}
           </button>
           <button
             onClick={handleCamToggle}
             className="hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
             title={camOn ? 'Cam off' : 'Cam on'}
-            style={styles.ctrlBtn(camOn)}
+            style={{ ...styles.ctrlBtn(camOn), ...ctrlBtnStyle }}
           >
-            {camOn ? <Video size={18} /> : <VideoOff size={18} />}
+            {camOn ? <Video size={primaryIconSize} /> : <VideoOff size={primaryIconSize} />}
           </button>
           <div style={{ flex: 1 }} />
           <button
             onClick={() => setMinimized(true)}
             className="hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
             title="Minimize"
-            style={styles.iconBtn}
+            style={{ ...styles.iconBtn, ...iconBtnStyle }}
           >
-            <Minus size={16} />
+            <Minus size={secondaryIconSize} />
           </button>
           <button
             onClick={handleClose}
             className="hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
             title="End call"
-            style={{ ...styles.iconBtn, color: '#000', background: '#FCA5A5' }}
+            style={{ ...styles.iconBtn, ...iconBtnStyle, color: '#000', background: '#FCA5A5' }}
           >
-            <X size={16} />
+            <X size={secondaryIconSize} />
           </button>
         </div>
       </div>
@@ -677,19 +691,11 @@ export default function PipVideoCall({
           top: posRight.top,
           left: 'auto',
           borderColor: '#000',
+          cursor: 'grab',
         }}
+        onMouseDown={onDragRight}
+        onTouchStart={onDragRight}
       >
-        <div
-          style={{ ...dragHandleStyle, userSelect: 'none' }}
-          onMouseDown={onDragRight}
-          onTouchStart={onDragRight}
-          title="Drag to move"
-        >
-          <span style={{ fontSize: 10, color: '#000', fontFamily: "'Press Start 2P', cursive" }}>
-            ::
-          </span>
-        </div>
-
         <div style={{ position: 'relative', width: boxWidth, height: boxHeight }}>
           <div style={styles.videoTag}>Partner</div>
           <video
