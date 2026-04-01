@@ -33,7 +33,7 @@ export default function SettingsPanel({
     user?.name ||
     user?.email?.split("@")[0] ||
     "Adventurer"
-  ).trim();
+  ).trim().split(" ")[0];
 
   useEffect(() => {
     setUsername(
@@ -211,7 +211,7 @@ export default function SettingsPanel({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="font-pixel text-[10px] text-ink uppercase mb-2 truncate">
-                    {username.trim() || "ADVENTURER"}
+                    {username.trim().split(" ")[0] || "ADVENTURER"}
                   </div>
                   <div className="font-sans text-xs text-ink/60 mb-2">
                     {gender === "male" ? "Guy avatar" : "Girl avatar"} synced
