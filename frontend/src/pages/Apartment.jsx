@@ -923,7 +923,6 @@ export default function Apartment() {
   ]);
 
   const [isMobileDevice, setIsMobileDevice] = useState(false);
-  const [dismissedMobileZoneKey, setDismissedMobileZoneKey] = useState(null);
   useEffect(() => {
     const detectMobile = () => {
       setIsMobileDevice(window.innerWidth < 768);
@@ -939,27 +938,11 @@ export default function Apartment() {
     ? `${mobileZoneAction.type || "zone"}:${mobileZoneAction.id || mobileZoneAction.zone || mobileZoneAction.backendZone || mobileZoneAction.hintText || "unknown"}`
     : null;
 
-  useEffect(() => {
-    if (!activeMobileZoneKey) {
-      setDismissedMobileZoneKey(null);
-      return;
-    }
-    if (
-      dismissedMobileZoneKey &&
-      dismissedMobileZoneKey !== activeMobileZoneKey
-    ) {
-      setDismissedMobileZoneKey(null);
-    }
-  }, [activeMobileZoneKey, dismissedMobileZoneKey]);
-
   const handleMobileZoneInteract = useCallback(() => {
-    if (activeMobileZoneKey) {
-      setDismissedMobileZoneKey(activeMobileZoneKey);
-    }
     const game = window.__phaserGame;
     const scene = game?.scene?.getScene?.("RoomScene");
     scene?.requestInteract?.();
-  }, [activeMobileZoneKey]);
+  }, []);
 
   const mobileZoneActionLabel = (() => {
     const prompt = String(mobileZoneAction?.hintText || "").trim();
@@ -1438,7 +1421,7 @@ export default function Apartment() {
       {isMobileDevice &&
         mobileZoneAction &&
         !activeFeature &&
-        activeMobileZoneKey !== dismissedMobileZoneKey && (
+        activeMobileZoneKey && (
           <div
             className="fixed left-0 right-0 flex justify-center px-3 pointer-events-none"
             style={{
