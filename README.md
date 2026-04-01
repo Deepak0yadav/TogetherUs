@@ -105,6 +105,80 @@ Each zone in the world is a unique experience designed to bring you and your par
 
 ---
 
+## 🗺 User Journey
+
+```mermaid
+flowchart TD
+    A["🌐 Landing Page"] --> B["🔑 Login / Register"]
+    B --> C{"Create or Join?"}
+    C -->|"Create Room"| D["🏠 Generate Room Code"]
+    C -->|"Join Room"| E["🔗 Enter Code / Invite Link"]
+    D --> F["👤 Choose Avatar"]
+    E --> F
+    F --> G["🎮 Enter Virtual Apartment"]
+    G --> H["🚶 Walk Around with Partner"]
+    H --> I["📹 PiP Video Call Active"]
+    H --> J{"Visit a Zone"}
+    J --> K["🎥 Movie Zone"]
+    J --> L["🎵 Music Zone"]
+    J --> M["🎮 Game Zone"]
+    J --> N["📚 Study Zone"]
+    J --> O["🌿 Garden Area"]
+    O --> P["📹 Full-Screen Video Call"]
+    H --> Q["💬 Open Chat Panel"]
+
+    style A fill:#FFD12B,stroke:#1a1a2e,stroke-width:3px,color:#1a1a2e
+    style G fill:#FF3B3B,stroke:#1a1a2e,stroke-width:3px,color:#fff
+    style I fill:#7c3aed,stroke:#1a1a2e,stroke-width:2px,color:#fff
+    style P fill:#7c3aed,stroke:#1a1a2e,stroke-width:2px,color:#fff
+```
+
+---
+
+## 🏗 System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client ["🖥 Frontend (React + Vite)"]
+        UI["React UI\n+ TailwindCSS"]
+        Phaser["Phaser 3\nGame Engine"]
+        State["Zustand\nState Store"]
+        WebRTC["Simple-Peer\nWebRTC"]
+    end
+
+    subgraph Server ["⚙️ Backend (Node.js + Express)"]
+        API["REST API\nRoutes"]
+        SocketIO["Socket.IO\nReal-time Events"]
+        Auth["Auth Module\nJWT + Firebase"]
+        Modules["Feature Modules\nChat · Music · Watch\nFocus · Games · PDF"]
+    end
+
+    subgraph Infra ["🗄 Infrastructure"]
+        PG[("PostgreSQL\nUsers · Rooms\nMessages")]
+        Redis[("Redis\nSessions · Pub/Sub")]
+        Cloud["Cloudinary\nMedia CDN"]
+        FB["Firebase\nGoogle OAuth"]
+    end
+
+    UI <-->|"HTTP / REST"| API
+    UI <-->|"WebSocket"| SocketIO
+    Phaser <-->|"Game State"| SocketIO
+    WebRTC <-->|"Signaling"| SocketIO
+    WebRTC <-->|"P2P Video/Audio"| WebRTC2["Partner's Browser"]
+    Auth <--> FB
+    Auth <--> PG
+    API <--> PG
+    SocketIO <--> Redis
+    Modules <--> PG
+    Modules <--> Cloud
+
+    style Client fill:#0f0f1a,stroke:#FFD12B,stroke-width:2px,color:#e8e8f0
+    style Server fill:#0f0f1a,stroke:#FF3B3B,stroke-width:2px,color:#e8e8f0
+    style Infra fill:#0f0f1a,stroke:#7c3aed,stroke-width:2px,color:#e8e8f0
+```
+
+---
+
 ## 🛠 Tech Stack
 
 TogetherUs is built with a modern, performant, and scalable architecture:
