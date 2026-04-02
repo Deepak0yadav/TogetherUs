@@ -4,6 +4,7 @@ import { PixelPanel } from "./PixelUIComponents";
 
 const QUICK_AMOUNTS = [10, 50, 100];
 const MIN_AMOUNT = 10;
+const UPI_NOTE = (import.meta.env.VITE_SUPPORT_UPI_NOTE || "Support TogetherUs").trim();
 const PAYEE_UPI_ID =
   (import.meta.env.VITE_SUPPORT_UPI_ID || "luckykumar0011s@okhdfcbank").trim();
 const UPI_PAYEE_NAME =
@@ -34,21 +35,35 @@ function formatUpiAmount(amount) {
   return normalized.toFixed(2);
 }
 
-function buildUpiQuery(amount) {
-  return new URLSearchParams({
+function createTransactionRef() {
+  return `TUS${Date.now()}`;
+}
+
+function buildUpiQuery(amount, transactionRef) {
+  const params = new URLSearchParams({
     pa: PAYEE_UPI_ID,
     pn: UPI_PAYEE_NAME,
     am: formatUpiAmount(amount),
     cu: "INR",
-  }).toString();
+  });
+
+  if (UPI_NOTE) {
+    params.set("tn", UPI_NOTE);
+  }
+
+  if (transactionRef) {
+    params.set("tr", transactionRef);
+  }
+
+  return params.toString();
 }
 
-function buildUpiUri(amount) {
-  return `upi://pay?${buildUpiQuery(amount)}`;
+function buildUpiUri(amount, transactionRef) {
+  return `upi://pay?${buildUpiQuery(amount, transactionRef)}`;
 }
 
-function buildAndroidIntentUri(amount) {
-  return `intent://pay?${buildUpiQuery(amount)}#Intent;scheme=upi;action=android.intent.action.VIEW;end`;
+function buildAndroidIntentUri(amount, transactionRef) {
+  return `intent://pay?${buildUpiQuery(amount, transactionRef)}#Intent;scheme=upi;action=android.intent.action.VIEW;end`;
 }
 
 export default function SupportPayment({ chatOpen = false }) {
@@ -116,12 +131,7 @@ export default function SupportPayment({ chatOpen = false }) {
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     try {
-      const launcher = document.createElement("a");
-      launcher.href = upiLink;
-      launcher.rel = "noopener noreferrer";
-      document.body.appendChild(launcher);
-      launcher.click();
-      document.body.removeChild(launcher);
+      window.location.href = upiLink;
     } catch {
       appSwitched = false;
     }
@@ -147,8 +157,10 @@ export default function SupportPayment({ chatOpen = false }) {
   function handleProceedPayment() {
     if (!validateAmount()) return;
 
-    const upiLink = buildUpiUri(parsedAmount);
-    const androidIntentLink = buildAndroidIntentUri(parsedAmount);
+    const safeAmount = Math.max(parsedAmount, MIN_AMOUNT);
+    const transactionRef = createTransactionRef();
+    const upiLink = buildUpiUri(safeAmount, transactionRef);
+    const androidIntentLink = buildAndroidIntentUri(safeAmount, transactionRef);
 
     if (isMobile) {
       triggerMobileUpi(upiLink, androidIntentLink);
