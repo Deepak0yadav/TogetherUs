@@ -4,9 +4,16 @@ import { PixelPanel } from "./PixelUIComponents";
 
 const QUICK_AMOUNTS = [10, 50, 100];
 const MIN_AMOUNT = 10;
-const PAYEE_UPI_ID = "luckykumar0011s@okhdfcbank";
-const UPI_PAYEE_NAME = "Shanidhya kumar";
-const WEBSITE_PAYEE_NAME = "TogetherUs";
+const PAYEE_UPI_ID =
+  (import.meta.env.VITE_SUPPORT_UPI_ID || "luckykumar0011s@okhdfcbank").trim();
+const UPI_PAYEE_NAME =
+  (import.meta.env.VITE_SUPPORT_UPI_PAYEE_NAME || "Shanidhya kumar").trim();
+const WEBSITE_PAYEE_NAME =
+  (import.meta.env.VITE_SUPPORT_PAYEE_LABEL || "TogetherUs").trim();
+
+function isValidUpiId(value) {
+  return /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/.test(String(value || "").trim());
+}
 
 function detectMobileDevice() {
   if (typeof navigator === "undefined") return false;
@@ -19,12 +26,30 @@ function detectAndroidDevice() {
   return /Android/i.test(navigator.userAgent || "");
 }
 
+function formatUpiAmount(amount) {
+  const normalized = Number(amount);
+  if (!Number.isFinite(normalized) || normalized <= 0) {
+    return String(MIN_AMOUNT);
+  }
+  return normalized.toFixed(2);
+}
+
+function buildTxnRef() {
+  const now = Date.now().toString(36).toUpperCase();
+  const rand = Math.floor(Math.random() * 1_000_000)
+    .toString(36)
+    .toUpperCase();
+  return `TU${now}${rand}`;
+}
+
 function buildUpiQuery(amount) {
   return new URLSearchParams({
     pa: PAYEE_UPI_ID,
     pn: UPI_PAYEE_NAME,
-    am: String(amount),
+    am: formatUpiAmount(amount),
     cu: "INR",
+    tn: "Support TogetherUs",
+    tr: buildTxnRef(),
   }).toString();
 }
 
@@ -33,7 +58,7 @@ function buildUpiUri(amount) {
 }
 
 function buildAndroidIntentUri(amount) {
-  return `intent://pay?${buildUpiQuery(amount)}#Intent;scheme=upi;action=android.intent.action.VIEW;end`;
+  return `intent://upi/pay?${buildUpiQuery(amount)}#Intent;scheme=upi;action=android.intent.action.VIEW;end`;
 }
 
 export default function SupportPayment({ chatOpen = false }) {
@@ -75,6 +100,10 @@ export default function SupportPayment({ chatOpen = false }) {
   }
 
   function validateAmount() {
+    if (!isValidUpiId(PAYEE_UPI_ID)) {
+      setErrorMessage("UPI ID is invalid. Please contact support.");
+      return false;
+    }
     if (parsedAmount < MIN_AMOUNT) {
       setErrorMessage("Minimum amount is ₹10");
       return false;
