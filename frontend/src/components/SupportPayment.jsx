@@ -34,22 +34,12 @@ function formatUpiAmount(amount) {
   return normalized.toFixed(2);
 }
 
-function buildTxnRef() {
-  const now = Date.now().toString(36).toUpperCase();
-  const rand = Math.floor(Math.random() * 1_000_000)
-    .toString(36)
-    .toUpperCase();
-  return `TU${now}${rand}`;
-}
-
 function buildUpiQuery(amount) {
   return new URLSearchParams({
     pa: PAYEE_UPI_ID,
     pn: UPI_PAYEE_NAME,
     am: formatUpiAmount(amount),
     cu: "INR",
-    tn: "Support TogetherUs",
-    tr: buildTxnRef(),
   }).toString();
 }
 
@@ -58,7 +48,7 @@ function buildUpiUri(amount) {
 }
 
 function buildAndroidIntentUri(amount) {
-  return `intent://upi/pay?${buildUpiQuery(amount)}#Intent;scheme=upi;action=android.intent.action.VIEW;end`;
+  return `intent://pay?${buildUpiQuery(amount)}#Intent;scheme=upi;action=android.intent.action.VIEW;end`;
 }
 
 export default function SupportPayment({ chatOpen = false }) {
@@ -67,6 +57,7 @@ export default function SupportPayment({ chatOpen = false }) {
   const [errorMessage, setErrorMessage] = useState("");
   const [showFallbackQr, setShowFallbackQr] = useState(false);
   const [launchingUpi, setLaunchingUpi] = useState(false);
+  const [copiedUpiId, setCopiedUpiId] = useState(false);
 
   const isMobile = detectMobileDevice();
   const isAndroid = detectAndroidDevice();
@@ -186,6 +177,16 @@ export default function SupportPayment({ chatOpen = false }) {
     }
   }
 
+  async function copyUpiId() {
+    try {
+      await navigator.clipboard.writeText(PAYEE_UPI_ID);
+      setCopiedUpiId(true);
+      window.setTimeout(() => setCopiedUpiId(false), 1400);
+    } catch {
+      setErrorMessage("Could not copy UPI ID. Please copy manually.");
+    }
+  }
+
   return (
     <>
       {/* Support button - persistent toggle */}
@@ -243,9 +244,15 @@ export default function SupportPayment({ chatOpen = false }) {
           <p className="font-sans text-[11px] text-ink mb-3 leading-snug">
             Help Togetherus grow with a quick UPI tip.
           </p>
-          {/* <p className="font-sans text-[10px] text-ink mb-2 break-all">
-        UPI ID: {PAYEE_UPI_ID}
-      </p> */}
+          <p className="font-sans text-[10px] text-ink mb-1 break-all">
+            UPI ID: {PAYEE_UPI_ID}
+          </p>
+          <button
+            type="button"
+            onClick={copyUpiId}
+            className="mb-2 border-2 border-ink bg-sunny text-ink shadow-neo rounded-none px-2 py-1 font-pixel text-[8px] uppercase cursor-pointer hover:-translate-y-0.5 active:translate-y-0.5 active:translate-x-0.5 active:shadow-none transition-all">
+            {copiedUpiId ? "UPI ID Copied" : "Copy UPI ID"}
+          </button>
           <p className="font-sans text-[10px] text-ink mb-2">
             Payee: {WEBSITE_PAYEE_NAME}
           </p>
