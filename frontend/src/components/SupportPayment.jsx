@@ -5,7 +5,8 @@ import { PixelPanel } from "./PixelUIComponents";
 const QUICK_AMOUNTS = [10, 50, 100];
 const MIN_AMOUNT = 10;
 const PAYEE_UPI_ID = "luckykumar0011s@okhdfcbank";
-const PAYEE_NAME = "TogetherUs";
+const UPI_PAYEE_NAME = "Shanidhya kumar";
+const WEBSITE_PAYEE_NAME = "TogetherUs";
 
 function detectMobileDevice() {
   if (typeof navigator === "undefined") return false;
@@ -13,8 +14,26 @@ function detectMobileDevice() {
   return /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(ua);
 }
 
+function detectAndroidDevice() {
+  if (typeof navigator === "undefined") return false;
+  return /Android/i.test(navigator.userAgent || "");
+}
+
+function buildUpiQuery(amount) {
+  return new URLSearchParams({
+    pa: PAYEE_UPI_ID,
+    pn: UPI_PAYEE_NAME,
+    am: String(amount),
+    cu: "INR",
+  }).toString();
+}
+
 function buildUpiUri(amount) {
-  return `upi://pay?pa=${PAYEE_UPI_ID}&pn=${encodeURIComponent(PAYEE_NAME)}&am=${amount}&cu=INR`;
+  return `upi://pay?${buildUpiQuery(amount)}`;
+}
+
+function buildAndroidIntentUri(amount) {
+  return `intent://pay?${buildUpiQuery(amount)}#Intent;scheme=upi;action=android.intent.action.VIEW;end`;
 }
 
 export default function SupportPayment({ chatOpen = false }) {
@@ -25,6 +44,7 @@ export default function SupportPayment({ chatOpen = false }) {
   const [launchingUpi, setLaunchingUpi] = useState(false);
 
   const isMobile = detectMobileDevice();
+  const isAndroid = detectAndroidDevice();
 
   const parsedAmount = useMemo(() => {
     const parsed = Number.parseInt(amountInput, 10);
@@ -63,7 +83,7 @@ export default function SupportPayment({ chatOpen = false }) {
     return true;
   }
 
-  function triggerMobileUpi(upiLink) {
+  function triggerMobileUpi(upiLink, androidIntentLink) {
     setLaunchingUpi(true);
 
     let appSwitched = false;
@@ -76,9 +96,22 @@ export default function SupportPayment({ chatOpen = false }) {
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     try {
-      window.location.href = upiLink;
+      const launcher = document.createElement("a");
+      launcher.href = upiLink;
+      launcher.rel = "noopener noreferrer";
+      document.body.appendChild(launcher);
+      launcher.click();
+      document.body.removeChild(launcher);
     } catch {
       appSwitched = false;
+    }
+
+    if (isAndroid && androidIntentLink) {
+      window.setTimeout(() => {
+        if (!appSwitched && document.visibilityState === "visible") {
+          window.location.href = androidIntentLink;
+        }
+      }, 450);
     }
 
     window.setTimeout(() => {
@@ -95,9 +128,10 @@ export default function SupportPayment({ chatOpen = false }) {
     if (!validateAmount()) return;
 
     const upiLink = buildUpiUri(parsedAmount);
+    const androidIntentLink = buildAndroidIntentUri(parsedAmount);
 
     if (isMobile) {
-      triggerMobileUpi(upiLink);
+      triggerMobileUpi(upiLink, androidIntentLink);
       return;
     }
 
@@ -184,7 +218,7 @@ export default function SupportPayment({ chatOpen = false }) {
         UPI ID: {PAYEE_UPI_ID}
       </p> */}
           <p className="font-sans text-[10px] text-ink mb-2">
-            Payee: {PAYEE_NAME}
+            Payee: {WEBSITE_PAYEE_NAME}
           </p>
 
           <div className="grid grid-cols-3 gap-2 mb-3">
