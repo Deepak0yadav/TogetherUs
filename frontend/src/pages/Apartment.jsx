@@ -116,25 +116,42 @@ const MOBILE_ACTION_BUTTON_BOTTOM = 110;
 function getMobileZoneActionDisplay(zoneAction) {
   const feature = String(zoneAction?.feature || "").trim();
   const zone = String(zoneAction?.backendZone || zoneAction?.zone || "").trim();
-
-  if (feature === "garden-call" || zone === "garden") {
-    return "START GARDEN VIDEO\nCALL";
-  }
-  if (feature === "music") {
-    return "LISTEN TOGETHER";
-  }
-  if (feature === "games") {
-    return "PLAY TOGETHER";
-  }
-  if (feature === "watch" || zone === "lounge") {
-    return "WATCH TOGETHER";
-  }
-  if (feature === "study" || zone === "office") {
-    return "STUDY TOGETHER";
-  }
-
   const prompt = String(zoneAction?.hintText || "").trim();
   const promptMatch = prompt.match(/^press\s+x\s+to\s+(.+)$/i);
+  const normalizedPrompt = (promptMatch?.[1] || prompt).trim().toLowerCase();
+
+  if (feature === "garden-call" || zone === "garden") {
+    return "PRESS TO START\nGARDEN VIDEO CALL";
+  }
+  if (feature === "music") {
+    return "PRESS TO LISTEN\nMUSIC TOGETHER";
+  }
+  if (feature === "games") {
+    return "PRESS TO PLAY\nTOGETHER";
+  }
+  if (feature === "watch" || zone === "lounge") {
+    return "PRESS TO WATCH\nTOGETHER";
+  }
+  if (feature === "study" || zone === "office") {
+    return "PRESS TO OPEN\nSTUDY TOOLS";
+  }
+
+  if (normalizedPrompt === "listen together") {
+    return "PRESS TO LISTEN\nMUSIC TOGETHER";
+  }
+  if (normalizedPrompt === "play together") {
+    return "PRESS TO PLAY\nTOGETHER";
+  }
+  if (normalizedPrompt === "watch together") {
+    return "PRESS TO WATCH\nTOGETHER";
+  }
+  if (normalizedPrompt === "open study tools") {
+    return "PRESS TO OPEN\nSTUDY TOOLS";
+  }
+  if (normalizedPrompt === "start garden video call") {
+    return "PRESS TO START\nGARDEN VIDEO CALL";
+  }
+
   return ((promptMatch?.[1] || prompt).trim() || "INTERACT").toUpperCase();
 }
 
@@ -1530,10 +1547,10 @@ export default function Apartment() {
             }}>
             <button
               type="button"
-              className="pointer-events-auto w-[calc(100vw-32px)] max-w-[372px] min-h-[78px] border-4 border-ink bg-cloud shadow-neo px-4 py-5 flex items-center justify-center active:translate-y-0.5 active:shadow-none"
+              className="pointer-events-auto w-[calc(100vw-120px)] max-w-[236px] min-h-[48px] border-4 border-ink bg-sunny shadow-neo px-2 py-1.5 flex items-center justify-center active:translate-y-0.5 active:shadow-none"
               onClick={handleMobileZoneInteract}>
               <span
-                className="font-pixel text-[11px] text-ink uppercase tracking-[0.16em] text-center leading-[1.55] whitespace-pre-line"
+                className="font-pixel text-[8px] text-ink uppercase tracking-[0.1em] text-center leading-[1.35] whitespace-pre-line"
                 style={{
                   textShadow: "1px 0 0 rgba(0,0,0,0.18)",
                 }}>
