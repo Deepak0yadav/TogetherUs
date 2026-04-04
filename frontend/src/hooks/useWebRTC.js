@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { WEBRTC_ICE_SERVERS } from '../lib/webrtcConfig';
+import {
+  createRtcConfiguration,
+  warnIfMissingTurn,
+} from '../lib/webrtcConfig';
 
 /** Socket event name presets */
 export const WEBRTC_EVENTS = {
@@ -297,6 +300,10 @@ export default function useWebRTC({
       makingOfferRef.current = false;
     }
   }, []);
+
+  useEffect(() => {
+    warnIfMissingTurn(debugLabel || 'webrtc');
+  }, [debugLabel]);
 
   useEffect(() => {
     if (!remoteAudioRef.current && typeof Audio !== 'undefined') {
@@ -620,7 +627,7 @@ export default function useWebRTC({
           localVideoRef.current.srcObject = stream;
         }
 
-        const pc = new RTCPeerConnection({ iceServers: WEBRTC_ICE_SERVERS });
+        const pc = new RTCPeerConnection(createRtcConfiguration());
         pcRef.current = pc;
         setError(acquireFailures[0] || null);
 
