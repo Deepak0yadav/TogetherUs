@@ -9,6 +9,7 @@ function getStoredAuthToken() {
 
 async function request(path, options = {}) {
   const hasBody = options.body !== undefined && options.body !== null;
+  const method = String(options.method || 'GET').toUpperCase();
 
   // Pull token from Zustand persist storage (must match authStore persist name)
   const token = getStoredAuthToken();
@@ -26,9 +27,33 @@ async function request(path, options = {}) {
     credentials: 'include',
     headers,
   });
-  const data = await res.json().catch(() => ({}));
+
+  const responseText = await res.text();
+  let data = {};
+  if (responseText) {
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      data = { raw: responseText };
+    }
+  }
+
   if (res.status === 401) useAuthStore.getState().logout();
-  if (!res.ok) throw new Error(data.error || res.statusText);
+
+  if (!res.ok) {
+    console.error('[API request failed]', {
+      method,
+      path,
+      url: `${BASE}${path}`,
+      status: res.status,
+      statusText: res.statusText,
+      contentType: res.headers.get('content-type'),
+      responseText,
+      response: data,
+    });
+    throw new Error(data.error || data.message || res.statusText || `Request failed with status ${res.status}`);
+  }
+
   return data;
 }
 
