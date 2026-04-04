@@ -47,7 +47,7 @@ router.post('/', requireAuth, async (req, res) => {
 
     const { data, error } = await resend.emails.send({
       // IMPORTANT: On Resend's Free Tier, the 'from' address MUST be exactly onboarding@resend.dev
-      from: 'TogetherUs Feedback <onboarding@resend.dev>',
+      from: 'TogetherUs Feedback <togetherus.support@gmail.com>',
       to: targetEmailsArray,
       subject: `New Feedback from ${userName}`,
       text: `You have received new feedback from TogetherUs.\n\nUser: ${userName}\nEmail: ${userEmail}\n\nFeedback:\n${text}`,
