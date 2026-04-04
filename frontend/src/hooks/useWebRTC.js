@@ -177,8 +177,13 @@ export default function useWebRTC({
     }
   }, []);
 
-  const attachMediaElement = useCallback((element, stream, kind) => {
+  const hasUsableTrack = useCallback((track) => {
+    return Boolean(track && track.readyState !== 'ended');
+  }, []);
+
+  const attachMediaElement = useCallback((element, stream, kind, options = {}) => {
     if (!element || !stream) return;
+    const { muted = false } = options;
 
     let retryBound = false;
     const retryEvents = ['pointerdown', 'touchstart', 'keydown'];
@@ -215,7 +220,7 @@ export default function useWebRTC({
       }
     };
 
-    element.muted = false;
+    element.muted = muted;
     element.autoplay = true;
     element.onloadedmetadata = tryPlay;
     element.oncanplay = tryPlay;
@@ -247,9 +252,41 @@ export default function useWebRTC({
   const attachRemoteStream = useCallback((stream) => {
     if (!stream) return;
 
-    attachMediaElement(remoteVideoRef.current, stream, 'remote video');
-    attachMediaElement(remoteAudioRef.current, stream, 'remote audio');
+    // Keep the video element muted so autoplay policies don't block the picture.
+    // Audio is played through the separate Audio element below.
+    attachMediaElement(remoteVideoRef.current, stream, 'remote video', {
+      muted: true,
+    });
+    attachMediaElement(remoteAudioRef.current, stream, 'remote audio', {
+      muted: false,
+    });
   }, [attachMediaElement]);
+
+  const renegotiateConnection = useCallback(async () => {
+    const pc = pcRef.current;
+    const activeSocket = socketRef.current;
+    const activeEvents = eventsRef.current;
+
+    if (!pc || !activeSocket || !activeEvents?.offer) return false;
+    if (pc.signalingState === 'closed' || pc.signalingState !== 'stable') {
+      return false;
+    }
+    if (makingOfferRef.current) return false;
+
+    try {
+      makingOfferRef.current = true;
+      await pc.setLocalDescription();
+      activeSocket.emit(activeEvents.offer, {
+        offer: pc.localDescription,
+        roomId: roomIdRef.current,
+      });
+      return true;
+    } catch (error) {
+      return false;
+    } finally {
+      makingOfferRef.current = false;
+    }
+  }, []);
 
   useEffect(() => {
     if (!remoteAudioRef.current && typeof Audio !== 'undefined') {
@@ -683,19 +720,7 @@ export default function useWebRTC({
         };
 
         pc.onnegotiationneeded = async () => {
-          try {
-            makingOfferRef.current = true;
-            if (pc.signalingState === 'closed') return;
-            if (pc.signalingState === 'stable') {
-              await pc.setLocalDescription();
-              socket.emit(ev.offer, {
-                offer: pc.localDescription,
-                roomId: roomIdRef.current,
-              });
-            }
-          } catch (renegotiationError) {} finally {
-            makingOfferRef.current = false;
-          }
+          await renegotiateConnection();
         };
 
         if (audioTrack) {
@@ -851,12 +876,14 @@ export default function useWebRTC({
     flushPendingIceCandidates,
     debugLog,
     sessionNonce,
+    renegotiateConnection,
     acquireInitialMedia,
   ]);
 
   const setMicEnabled = useCallback(async (enabled) => {
     const shouldEnable = Boolean(enabled);
     let track = streamRef.current?.getAudioTracks?.()[0] || null;
+    const hadSenderTrack = hasUsableTrack(senderRefs.current.audio?.track);
 
     if (shouldEnable && (!track || track.readyState === 'ended')) {
       try {
@@ -894,11 +921,16 @@ export default function useWebRTC({
       camOn: camOnRef.current,
       roomId: roomIdRef.current,
     });
-  }, [acquireTrack, attachLocalTrack]);
+
+    if (shouldEnable && nextState && !hadSenderTrack) {
+      await renegotiateConnection();
+    }
+  }, [acquireTrack, attachLocalTrack, hasUsableTrack, renegotiateConnection]);
 
   const setCamEnabled = useCallback(async (enabled) => {
     const shouldEnable = Boolean(enabled);
     let track = streamRef.current?.getVideoTracks?.()[0] || null;
+    const hadSenderTrack = hasUsableTrack(senderRefs.current.video?.track);
 
     if (shouldEnable && (!track || track.readyState === 'ended')) {
       try {
@@ -936,7 +968,11 @@ export default function useWebRTC({
       camOn: nextState,
       roomId: roomIdRef.current,
     });
-  }, [acquireTrack, attachLocalTrack]);
+
+    if (shouldEnable && nextState && !hadSenderTrack) {
+      await renegotiateConnection();
+    }
+  }, [acquireTrack, attachLocalTrack, hasUsableTrack, renegotiateConnection]);
 
   const toggleMic = useCallback(async () => {
     await setMicEnabled(!micOnRef.current);
