@@ -3,6 +3,10 @@ import { createPortal } from "react-dom";
 import { Loader2, Search } from "lucide-react";
 import { createSession } from "../api/client";
 import { API_ORIGIN } from "../lib/runtimeConfig";
+import {
+  createRtcConfiguration,
+  warnIfMissingTurn,
+} from "../lib/webrtcConfig";
 
 const API = API_ORIGIN;
 const NETFLIX_ICON_URL =
@@ -1348,11 +1352,6 @@ import {
   leaveWatchTogetherRoom,
 } from "../api/watchTogether";
 
-const ICE_SERVERS = [
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
-];
-
 const SCREEN_SHARE_VIDEO_CONSTRAINTS = {
   displaySurface: "browser",
   frameRate: { ideal: 30, max: 60 },
@@ -1509,6 +1508,10 @@ export default function WatchMode({
   const mobileNetMirrorToastTimerRef = useRef(null);
 
   useEffect(() => {
+    warnIfMissingTurn("watch-together");
+  }, []);
+
+  useEffect(() => {
     hasJoinedRef.current = hasJoined;
   }, [hasJoined]);
 
@@ -1603,7 +1606,7 @@ export default function WatchMode({
     (receiveOnly = false) => {
       peerConnectionRef.current?.close();
 
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const pc = new RTCPeerConnection(createRtcConfiguration());
       if (receiveOnly) {
         pc.addTransceiver("video", { direction: "recvonly" });
         pc.addTransceiver("audio", { direction: "recvonly" });

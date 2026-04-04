@@ -5,6 +5,10 @@ import React, {
   useCallback,
   useReducer,
 } from "react";
+import {
+  createRtcConfiguration,
+  warnIfMissingTurn,
+} from "../lib/webrtcConfig";
 
 const QUALITY_LEVELS = {
   ULTRA: {
@@ -36,12 +40,6 @@ const QUALITY_LEVELS = {
 
 const STATS_INTERVAL = 1000; // Monitor every 1 second
 const AUTO_FPS_TARGET = 30; // Target 30 FPS for smoother streaming
-const ICE_SERVERS = [
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.google.com:19302" },
-  { urls: "stun:stun2.google.com:19302" },
-];
-
 function StateReducer(state, action) {
   return { ...state, ...action };
 }
@@ -76,6 +74,10 @@ export default function ScreenShare({ socket, open, onClose }) {
   const frameCountRef = useRef(0);
   const qualityAutoAdjustRef = useRef(true);
   const cpuMonitorRef = useRef(null);
+
+  useEffect(() => {
+    warnIfMissingTurn("screen-share");
+  }, []);
 
   // ──────────────────────────────────────
   // CPU Usage Monitoring (via requestAnimationFrame)
@@ -282,7 +284,7 @@ export default function ScreenShare({ socket, open, onClose }) {
     const onOffer = async ({ offer }) => {
       try {
         dispatch({ connectionState: "connecting" });
-        const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+        const pc = new RTCPeerConnection(createRtcConfiguration());
         pcRef.current = pc;
 
         pc.onicecandidate = (e) => {
@@ -407,11 +409,10 @@ export default function ScreenShare({ socket, open, onClose }) {
       }
 
       // Create peer connection with optimizations
-      const pc = new RTCPeerConnection({
-        iceServers: ICE_SERVERS,
+      const pc = new RTCPeerConnection(createRtcConfiguration({
         bundlePolicy: "max-bundle", // Use single connection
         rtcpMuxPolicy: "require", // Mux RTCP with RTP
-      });
+      }));
 
       pcRef.current = pc;
 

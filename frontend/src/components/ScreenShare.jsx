@@ -1,4 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  createRtcConfiguration,
+  warnIfMissingTurn,
+} from '../lib/webrtcConfig';
 
 export default function ScreenShare({ socket, open, onClose }) {
   const [sharing, setSharing] = useState(false);
@@ -8,10 +12,9 @@ export default function ScreenShare({ socket, open, onClose }) {
   const streamRef = useRef(null);
   const pcRef = useRef(null);
 
-  const ICE_SERVERS = [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-  ];
+  useEffect(() => {
+    warnIfMissingTurn('screen-share');
+  }, []);
 
   const cleanup = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -27,7 +30,7 @@ export default function ScreenShare({ socket, open, onClose }) {
     if (!socket) return;
 
     const onOffer = async ({ offer, from }) => {
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const pc = new RTCPeerConnection(createRtcConfiguration());
       pcRef.current = pc;
       pc.onicecandidate = (e) => {
         if (e.candidate) socket.emit('screen:ice', { candidate: e.candidate });
@@ -89,7 +92,7 @@ export default function ScreenShare({ socket, open, onClose }) {
 
       if (localVideoRef.current) localVideoRef.current.srcObject = stream;
 
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const pc = new RTCPeerConnection(createRtcConfiguration());
       pcRef.current = pc;
 
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
