@@ -82,6 +82,7 @@ export default function useWebRTC({
   const suppressCleanupHangupRef = useRef(false);
   const iceRestartTimeoutRef = useRef(null);
   const iceRestartRequestedRef = useRef(false);
+  const pendingRenegotiationRef = useRef(false);
   const playbackRetryCleanupRef = useRef(new Set());
 
   const [connected, setConnected] = useState(false);
@@ -268,12 +269,21 @@ export default function useWebRTC({
     const activeEvents = eventsRef.current;
 
     if (!pc || !activeSocket || !activeEvents?.offer) return false;
-    if (pc.signalingState === 'closed' || pc.signalingState !== 'stable') {
+    if (pc.signalingState === 'closed') {
+      pendingRenegotiationRef.current = false;
       return false;
     }
-    if (makingOfferRef.current) return false;
+    if (pc.signalingState !== 'stable') {
+      pendingRenegotiationRef.current = true;
+      return false;
+    }
+    if (makingOfferRef.current) {
+      pendingRenegotiationRef.current = true;
+      return false;
+    }
 
     try {
+      pendingRenegotiationRef.current = false;
       makingOfferRef.current = true;
       await pc.setLocalDescription();
       activeSocket.emit(activeEvents.offer, {
@@ -438,6 +448,7 @@ export default function useWebRTC({
     ignoreOfferRef.current = false;
     isSettingRemoteAnswerPendingRef.current = false;
     iceRestartRequestedRef.current = false;
+    pendingRenegotiationRef.current = false;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
 
@@ -668,6 +679,14 @@ export default function useWebRTC({
             }
           };
 
+          event.track.onunmute = () => {
+            requestAnimationFrame(() => {
+              if (remoteStreamRef.current) {
+                attachRemoteStream(remoteStreamRef.current);
+              }
+            });
+          };
+
           requestAnimationFrame(() => {
             if (remoteStreamRef.current) {
               attachRemoteStream(remoteStreamRef.current);
@@ -695,12 +714,12 @@ export default function useWebRTC({
           }
 
           if (pc.connectionState === 'disconnected') {
-            setConnected(false);
             iceRestartTimeoutRef.current = setTimeout(() => {
               if (pcRef.current === pc && pc.connectionState === 'disconnected') {
+                setConnected(false);
                 scheduleIceRestart(pc);
               }
-            }, 3000);
+            }, 4000);
           }
 
           if (pc.connectionState === 'failed') {
@@ -716,6 +735,15 @@ export default function useWebRTC({
         pc.oniceconnectionstatechange = () => {
           if (pc.iceConnectionState === 'failed') {
             scheduleIceRestart(pc);
+          }
+        };
+
+        pc.onsignalingstatechange = () => {
+          if (
+            pc.signalingState === 'stable' &&
+            pendingRenegotiationRef.current
+          ) {
+            void renegotiateConnection();
           }
         };
 

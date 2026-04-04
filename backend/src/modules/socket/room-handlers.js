@@ -135,6 +135,15 @@ function isRedisQuotaError(error) {
   return /max requests limit exceeded/i.test(msg);
 }
 
+function logRoomLifecycle(socket, eventName, extra = {}) {
+  console.info(`[room] ${eventName}`, {
+    socketId: socket.id,
+    userId: socket.user?.id || null,
+    roomId: socket.roomId || null,
+    ...extra,
+  });
+}
+
 export function registerRoomHandlers(io, socket) {
   // Build a list of { userId, name } for every socket currently in a room.
   async function getRoomPresence(roomId) {
@@ -172,6 +181,7 @@ export function registerRoomHandlers(io, socket) {
   async function leaveCurrentRoom() {
     const roomId = socket.roomId;
     if (!roomId) return;
+    logRoomLifecycle(socket, 'leave:start', { leavingRoomId: roomId });
 
     let positions = {};
     try {
@@ -189,6 +199,7 @@ export function registerRoomHandlers(io, socket) {
     io.to(roomId).emit('room:positions', positions);
     await broadcastPresence(roomId);
     socket.roomId = null;
+    logRoomLifecycle(socket, 'leave:done', { leftRoomId: roomId });
   }
 
   socket.on('room:join', async (payload, cb) => {
@@ -197,8 +208,16 @@ export function registerRoomHandlers(io, socket) {
       const normalized = normalizeJoinPayload(payload);
       roomId = normalized.roomId;
       const { initialPresence } = normalized;
+      logRoomLifecycle(socket, 'join:requested', {
+        requestedRoomId: roomId,
+        hasInitialPresence: Boolean(initialPresence),
+      });
       const room = await getRoomById(roomId);
       if (!room) {
+        logRoomLifecycle(socket, 'join:rejected', {
+          requestedRoomId: roomId,
+          reason: 'room_not_found',
+        });
         return cb?.({ error: 'Room not found' });
       }
 
@@ -209,6 +228,11 @@ export function registerRoomHandlers(io, socket) {
       const activeUserIds = getActiveUserIds(existingRoomSockets);
       // Couple room safety guard: max two active users.
       if (activeUserIds.size >= 2 && !activeUserIds.has(socket.user.id)) {
+        logRoomLifecycle(socket, 'join:rejected', {
+          requestedRoomId: roomId,
+          reason: 'room_full',
+          activeUserIds: Array.from(activeUserIds),
+        });
         return cb?.({ error: 'Room is full' });
       }
 
@@ -217,6 +241,10 @@ export function registerRoomHandlers(io, socket) {
         (s) => getSocketUserId(s) === socket.user.id && s.id !== socket.id
       );
       if (sameUserSockets.length > 0) {
+        logRoomLifecycle(socket, 'join:replace-stale-sockets', {
+          requestedRoomId: roomId,
+          replacedSocketIds: sameUserSockets.map((s) => s.id),
+        });
         const replacedSocketIds = sameUserSockets.map((s) => s.id);
         await redis.hdel(key, ...replacedSocketIds);
 
@@ -284,8 +312,15 @@ export function registerRoomHandlers(io, socket) {
       // Broadcast who's online in this room to all members
       await broadcastPresence(roomId);
 
+      logRoomLifecycle(socket, 'join:success', {
+        joinedRoomId: roomId,
+      });
       cb?.({ ok: true, positions });
     } catch (e) {
+      logRoomLifecycle(socket, 'join:error', {
+        requestedRoomId: roomId,
+        error: e.message,
+      });
       if (isRedisQuotaError(e)) {
         try {
           if (roomId && socket.roomId !== roomId) {
@@ -313,6 +348,7 @@ export function registerRoomHandlers(io, socket) {
   socket.on('disconnect', async () => {
     if (!socket.roomId) return;
     const roomId = socket.roomId;
+    logRoomLifecycle(socket, 'disconnect', { disconnectRoomId: roomId });
     try {
       await leaveCurrentRoom();
     } catch (error) {}
