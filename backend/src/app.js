@@ -74,4 +74,22 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.get('/api/health', (_, res) => res.json({ status: 'ok' }));
 
+app.use((err, req, res, next) => {
+  console.error('[api] unhandled error', {
+    method: req.method,
+    path: req.originalUrl,
+    message: err?.message,
+    stack: err?.stack,
+  });
+
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  res.status(err?.statusCode || err?.status || 500).json({
+    error: err?.message || 'Internal Server Error',
+    details: process.env.NODE_ENV === 'production' ? undefined : err?.stack,
+  });
+});
+
 export { app };

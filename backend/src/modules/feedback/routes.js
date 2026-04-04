@@ -45,6 +45,13 @@ router.post('/', requireAuth, async (req, res) => {
     // Convert comma-separated string into an array of emails
     const targetEmailsArray = targetEmailConfig.split(',').map(e => e.trim());
 
+    console.info('[feedback] sending email', {
+      userId: req.user?.id,
+      userEmail,
+      targetEmails: targetEmailsArray,
+      resendFrom: process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev',
+    });
+
     const { data, error } = await resend.emails.send({
       // IMPORTANT: On Resend's Free Tier, the 'from' address MUST be exactly onboarding@resend.dev
       from: 'TogetherUs Feedback <onboarding@resend.dev>',
@@ -61,11 +68,35 @@ router.post('/', requireAuth, async (req, res) => {
     });
 
     if (error) {
+      console.error('[feedback] resend send failed', {
+        userId: req.user?.id,
+        userEmail,
+        targetEmails: targetEmailsArray,
+        resendError: {
+          name: error?.name,
+          statusCode: error?.statusCode,
+          message: error?.message,
+          code: error?.code,
+        },
+      });
       return res.status(500).json({ error: 'Failed to send feedback', details: error.message });
     }
 
+    console.info('[feedback] email sent successfully', {
+      userId: req.user?.id,
+      userEmail,
+      targetEmails: targetEmailsArray,
+      resendId: data?.id,
+    });
+
     res.status(200).json({ ok: true, message: 'Feedback sent successfully' });
   } catch (error) {
+    console.error('[feedback] unexpected failure', {
+      userId: req.user?.id,
+      userEmail: req.user?.email,
+      message: error?.message,
+      stack: error?.stack,
+    });
     res.status(500).json({ error: 'Failed to send feedback', details: error.message });
   }
 });
