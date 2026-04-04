@@ -83,9 +83,25 @@ const SECTION_TITLE_CLASS =
 const BODY_TEXT_CLASS =
   "m-0 font-pixel text-[10px] text-ink/75 leading-7 sm:leading-8";
 
-export default function AboutUs() {
+export default function AboutUs({ isModal = false, onClose = null }) {
+  const backControl = onClose ? (
+    <button
+      type="button"
+      onClick={onClose}
+      className="font-pixel text-[10px] uppercase bg-cloud border-4 border-ink text-ink px-5 py-3 shadow-neo-sm">
+      Back Home
+    </button>
+  ) : (
+    <Link
+      to="/home"
+      className="font-pixel text-[10px] uppercase no-underline bg-cloud border-4 border-ink text-ink px-5 py-3 shadow-neo-sm">
+      Back Home
+    </Link>
+  );
+
   return (
-    <div className="min-h-screen bg-[#5cb8ff] pt-24 pb-16 px-4 sm:px-6">
+    <div
+      className={`${isModal ? "fixed inset-0 z-[25000] overflow-y-auto" : "min-h-screen"} bg-[#5cb8ff] pt-24 pb-16 px-4 sm:px-6`}>
       <div
         className="fixed inset-0 opacity-15 pointer-events-none"
         style={{
@@ -97,11 +113,7 @@ export default function AboutUs() {
 
       <div className="relative max-w-6xl mx-auto flex flex-col gap-8">
         <section className="flex justify-start">
-          <Link
-            to="/home"
-            className="font-pixel text-[10px] uppercase no-underline bg-cloud border-4 border-ink text-ink px-5 py-3 shadow-neo-sm">
-            Back Home
-          </Link>
+          {backControl}
         </section>
 
         <section

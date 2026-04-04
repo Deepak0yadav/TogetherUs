@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import {
   Maximize,
@@ -137,6 +137,7 @@ export default function GameHUD({
 }) {
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
+  const location = useLocation();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
@@ -210,6 +211,12 @@ export default function GameHUD({
   const partnerLabel = rawPartnerLabel.split(" ")[0];
   
   const partnerNameMaxWidth = `${Math.min(160, Math.max(72, partnerLabel.length * 9))}px`;
+
+  const openAboutUs = useCallback(() => {
+    navigate("/aboutUs", {
+      state: { backgroundLocation: location },
+    });
+  }, [location, navigate]);
 
   return (
     <>
@@ -318,7 +325,7 @@ export default function GameHUD({
               {/* Desktop Buttons */}
               <div className="hidden md:flex items-center gap-2">
                 <button
-                  onClick={() => navigate("/aboutUs")}
+                  onClick={openAboutUs}
                   title="About Us"
                   className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
                   <Info size={12} />
@@ -380,7 +387,7 @@ export default function GameHUD({
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
-                          navigate("/aboutUs");
+                          openAboutUs();
                         }}
                         className="flex items-center gap-3 px-4 py-3 border-b-4 border-ink hover:bg-grass hover:text-cloud text-ink text-left uppercase transition-colors">
                         <Info size={16} strokeWidth={3} /> About Us

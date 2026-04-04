@@ -1537,7 +1537,7 @@ export default function Apartment() {
 
       {isMobileDevice &&
         mobileZoneAction &&
-        !activeFeature &&
+        !controlsLocked &&
         activeMobileZoneKey && (
           <div
             className="fixed left-0 right-0 flex justify-center px-3 pointer-events-none"

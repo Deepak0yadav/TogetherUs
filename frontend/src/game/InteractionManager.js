@@ -195,9 +195,16 @@ export class InteractionManager {
     const inZone = !!obj;
     const isInteracting = this.stateMachine.isInteracting();
     const isMobileDevice = Boolean(this.scene?.isMobileDevice);
+    const controlsLocked = Boolean(this.scene?.controlsLocked);
     const shouldSuppressFeatureHintOnMobile = Boolean(
       featureZone && isMobileDevice
     );
+
+    if (controlsLocked) {
+      this.pendingInteractRequest = false;
+      this.hideHint();
+      return { inZone: false, object: null, shouldLock: false, featureZone: null };
+    }
 
     if (isInteracting) {
       if (isMobileDevice) {
