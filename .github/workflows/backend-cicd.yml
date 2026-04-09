@@ -19,12 +19,11 @@ permissions:
 env:
   REGISTRY: docker.io
   IMAGE_NAME: deepak0yadav/togetherus-backend
+  IMAGE_REF: docker.io/deepak0yadav/togetherus-backend:sha-${{ github.sha }}
 
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
-    outputs:
-      image_ref: ${{ steps.refs.outputs.image_ref }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -38,11 +37,6 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Compute image references
-        id: refs
-        run: |
-          echo "image_ref=${REGISTRY,,}/${IMAGE_NAME,,}:sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v5
@@ -52,13 +46,19 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,prefix=sha-
 
+      - name: Confirm computed image reference
+        run: |
+          echo "image_ref=${IMAGE_REF}"
+
       - name: Build and push backend image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: deploy/backend.Dockerfile
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: |
+            ${{ env.IMAGE_REF }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -86,7 +86,7 @@ jobs:
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
           VM_USER: ${{ secrets.VM_USER }}
-          APP_IMAGE: ${{ needs.build-and-push.outputs.image_ref }}
+          APP_IMAGE: ${{ env.IMAGE_REF }}
         run: |
           if [[ -z "$APP_IMAGE" ]]; then
             echo "APP_IMAGE output is empty; build-and-push did not provide an image reference." >&2
