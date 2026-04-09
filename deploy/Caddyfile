@@ -1,0 +1,8 @@
+{
+  email {$ACME_EMAIL}
+}
+
+{$BACKEND_HOST} {
+  encode gzip zstd
+  reverse_proxy app:4001
+}

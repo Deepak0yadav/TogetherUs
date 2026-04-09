@@ -77,7 +77,7 @@ router.post('/message', requireAuth, async (req, res) => {
     const payload = req.body || {};
     if (!payload.encrypted && !payload.text && !payload.attachment && !payload.media) {
       return res.status(400).json({ error: 'Empty message' });
-    }
+    } 
 
     const io = getIO?.() ?? null;
     const result = await processPersistAndBroadcastMessage(io, roomId, userId, userName, payload);
@@ -127,6 +127,9 @@ router.get('/history', requireAuth, async (req, res) => {
       if (String(roomId) !== String(userRoomId)) {
         return res.status(403).json({ error: 'Forbidden: Not a member of this room' });
       }
+
+
+      
     } else {
       roomId = await getRoomIdForUser(userId);
     }
