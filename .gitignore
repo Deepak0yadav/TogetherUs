@@ -2,9 +2,12 @@
 node_modules/
 
 # Environment variables (secrets)
-.env
+.env*
+.env.deploy.example
 .env.local
 .env.*.local
+
+Credentials
 
 # Build output
 dist/

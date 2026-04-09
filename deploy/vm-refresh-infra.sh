@@ -19,5 +19,6 @@ set +a
 cd "$ROOT_DIR"
 
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" pull postgres redis caddy coturn
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --wait postgres redis coturn caddy
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --wait postgres redis coturn
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps caddy
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps
