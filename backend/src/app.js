@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import session from 'express-session';
+import { RedisStore } from 'connect-redis';
 import passport from './modules/auth/passport.js';
 import authRoutes from './modules/auth/routes.js';
 import roomRoutes from './modules/room/routes.js';
@@ -11,6 +12,7 @@ import musicRoutes from './modules/music/routes.js';
 import pdfRoutes from './modules/pdf/routes.js';
 import chatRoutes from './modules/chat/routes.js';
 import feedbackRoutes from './modules/feedback/routes.js';
+import { getRedis } from './db/redis.js';
 
 const app = express();
 
@@ -48,15 +50,35 @@ const corsOptions = {
   credentials: true,
 };
 
+const isProduction = process.env.NODE_ENV === 'production';
+const sessionTtlMs = 7 * 24 * 60 * 60 * 1000;
+const sessionStore = new RedisStore({
+  client: getRedis(),
+  prefix: 'sess:togetherus:',
+  ttl: Math.ceil(sessionTtlMs / 1000),
+});
+
+if (isProduction) {
+  // Trust the reverse proxy so secure cookies work behind Caddy/Cloud LB.
+  app.set('trust proxy', 1);
+}
+
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 app.use(express.json());
 app.use(cookieParser());
 app.use(session({
+  store: sessionStore,
   secret: process.env.SESSION_SECRET || 'togetheros-secret',
   resave: false,
   saveUninitialized: false,
-  cookie: { secure: process.env.NODE_ENV === 'production', maxAge: 7 * 24 * 60 * 60 * 1000 },
+  proxy: isProduction,
+  cookie: {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isProduction,
+    maxAge: sessionTtlMs,
+  },
 }));
 app.use(passport.initialize());
 app.use(passport.session());
