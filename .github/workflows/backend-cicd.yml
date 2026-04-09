@@ -69,11 +69,11 @@ jobs:
     if: github.ref == 'refs/heads/main'
     steps:
       - name: Add SSH key
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_PRIVATE_KEY }}
         run: |
           install -m 700 -d ~/.ssh
-          printf "%s\n" "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          cat <<'EOF' > ~/.ssh/id_ed25519
+          ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          EOF
           chmod 600 ~/.ssh/id_ed25519
 
       - name: Trust VM host key
@@ -88,4 +88,10 @@ jobs:
           VM_USER: ${{ secrets.VM_USER }}
           APP_IMAGE: ${{ needs.build-and-push.outputs.image_ref }}
         run: |
-          ssh "$VM_USER@$VM_HOST" "cd /opt/TogetherUs && APP_IMAGE='$APP_IMAGE' bash deploy/vm-deploy.sh"
+          if [[ -z "$APP_IMAGE" ]]; then
+            echo "APP_IMAGE output is empty; build-and-push did not provide an image reference." >&2
+            exit 1
+          fi
+
+          ssh -i ~/.ssh/id_ed25519 "$VM_USER@$VM_HOST" \
+            "cd /opt/TogetherUs && APP_IMAGE='$APP_IMAGE' bash deploy/vm-deploy.sh"
