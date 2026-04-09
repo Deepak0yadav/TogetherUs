@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { joinCouple } from "../api/client";
 import { useAuthStore } from "../store/authStore";
+import { trackEvent } from "../lib/analytics";
 
 const PENDING_INVITE_KEY = "togetherus-pending-invite";
 
@@ -17,11 +18,20 @@ export default function InviteRedirect() {
       navigate("/", { replace: true });
       return;
     }
+    trackEvent({
+      category: "invite",
+      action: "invite_link_opened",
+      label: "redirect",
+    });
 
     if (!user || !token) {
       try {
         sessionStorage.setItem(PENDING_INVITE_KEY, inviteCode);
       } catch {}
+      trackEvent({
+        category: "invite",
+        action: "invite_requires_login",
+      });
       navigate("/login", {
         replace: true,
         state: { from: `/invite/${inviteCode}` },
@@ -34,6 +44,11 @@ export default function InviteRedirect() {
     async function acceptInvite() {
       try {
         await joinCouple(inviteCode);
+        trackEvent({
+          category: "invite",
+          action: "invite_join_success",
+          label: "redirect",
+        });
         try {
           sessionStorage.removeItem(PENDING_INVITE_KEY);
         } catch {}

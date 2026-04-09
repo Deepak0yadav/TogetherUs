@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
 import Layout from './components/Layout';
@@ -9,6 +10,7 @@ import Apartment from './pages/Apartment';
 import InviteRedirect from './pages/InviteRedirect';
 import AboutUs from './pages/AboutUs';
 import { OverlayProvider } from './context/OverlayContext';
+import { initializeAnalytics, trackPageView } from './lib/analytics';
 
 function ProtectedRoute({ children }) {
   const user = useAuthStore((s) => s.user);
@@ -31,6 +33,18 @@ export default function App() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const backgroundLocation = location.state?.backgroundLocation;
+  const lastTrackedPathRef = useRef('');
+
+  useEffect(() => {
+    initializeAnalytics();
+  }, []);
+
+  useEffect(() => {
+    const currentPath = `${location.pathname}${location.search}${location.hash}`;
+    if (lastTrackedPathRef.current === currentPath) return;
+    trackPageView(currentPath);
+    lastTrackedPathRef.current = currentPath;
+  }, [location.pathname, location.search, location.hash]);
 
   return (
     <>

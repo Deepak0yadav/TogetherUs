@@ -5,6 +5,7 @@ import { signInWithPopup } from 'firebase/auth';
 import { useAuthStore } from '../store/authStore';
 import { register, loginWithFirebase, joinCouple } from '../api/client';
 import { auth, googleProvider, isFirebaseConfigured } from '../lib/firebase';
+import { trackEvent } from '../lib/analytics';
 import PixelScene from '../components/PixelScene';
 import FloatingHearts from '../components/FloatingHearts';
 import {
@@ -32,6 +33,11 @@ export default function Register() {
     const pendingInviteCode = sessionStorage.getItem(PENDING_INVITE_KEY);
     if (pendingInviteCode) {
       await joinCouple(pendingInviteCode);
+      trackEvent({
+        category: 'invite',
+        action: 'invite_join_success',
+        label: 'after_register',
+      });
       sessionStorage.removeItem(PENDING_INVITE_KEY);
       navigate('/home');
       return;
@@ -48,6 +54,11 @@ export default function Register() {
       const data = await register(email, password, name.trim());
       const { token, ...user } = data;
       setAuth(user, token);
+      trackEvent({
+        category: 'auth',
+        action: 'register_success',
+        label: 'password',
+      });
       await finishRegistration();
     } catch (e) {
       setError(e.message || 'Registration failed');
@@ -70,6 +81,11 @@ export default function Register() {
       const data = await loginWithFirebase(idToken);
       const { token, ...user } = data;
       setAuth(user, token);
+      trackEvent({
+        category: 'auth',
+        action: 'register_success',
+        label: 'google',
+      });
       await finishRegistration();
     } catch (e) {
       setError(e.message || 'Google login failed');

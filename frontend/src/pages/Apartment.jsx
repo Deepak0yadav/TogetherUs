@@ -35,6 +35,7 @@ import SupportPayment from "../components/SupportPayment";
 import { getTogetherMapData } from "../game/tiledMapData";
 import { useOverlay } from "../context/OverlayContext";
 import { SOCKET_ORIGIN } from "../lib/runtimeConfig";
+import { trackEvent } from "../lib/analytics";
 import { motion } from "framer-motion";
 import FloatingHearts from "../components/FloatingHearts";
 import PixelNavBar from "../components/PixelNavBar";
@@ -324,6 +325,7 @@ export default function Apartment() {
   const [watchMediaPlaying, setWatchMediaPlaying] = useState(false);
   const [musicMediaPlaying, setMusicMediaPlaying] = useState(false);
   const chatOpenRef = useRef(false);
+  const lastTrackedFeatureRef = useRef("");
 
   // UI state from context (prevents Game re-renders when UI toggles)
   const {
@@ -499,6 +501,11 @@ export default function Apartment() {
   const openPipCall = useCallback(
     ({ notifyPartner = true, reason = "local" } = {}) => {
       setPipOpen(true);
+      trackEvent({
+        category: "feature",
+        action: "feature_open",
+        label: "pip_video_call",
+      });
 
       if (notifyPartner) {
         socketRef.current?.emit("feature:open", {
@@ -589,6 +596,21 @@ export default function Apartment() {
     },
     [room?.id],
   );
+
+  useEffect(() => {
+    const feature = activeFeature?.feature;
+    if (!feature) return;
+    const zone = activeFeature?.zone || activeFeature?.backendZone || "shared";
+    const featureKey = `${feature}:${zone}`;
+    if (lastTrackedFeatureRef.current === featureKey) return;
+
+    trackEvent({
+      category: "feature",
+      action: "feature_open",
+      label: featureKey,
+    });
+    lastTrackedFeatureRef.current = featureKey;
+  }, [activeFeature]);
 
   useEffect(() => {
     if (!room?.id || !token) return;
@@ -1244,6 +1266,10 @@ export default function Apartment() {
         id: data.room_id,
         layout_json: { furniture: [], theme: "night" },
       });
+      trackEvent({
+        category: "room",
+        action: "room_create_success",
+      });
     } catch (e) {
       const msg = e?.message || "Create failed";
       setError(
@@ -1263,6 +1289,11 @@ export default function Apartment() {
     try {
       await joinCouple(joinCodeInput.trim());
       await loadSpaceData();
+      trackEvent({
+        category: "room",
+        action: "room_join_success",
+        label: "manual_code",
+      });
     } catch (e) {
       setError(
         e?.message || "Failed to join space. Check the code and try again.",
@@ -1276,6 +1307,10 @@ export default function Apartment() {
     try {
       socketRef.current?.emit("room:leave");
       await leaveCouple();
+      trackEvent({
+        category: "room",
+        action: "room_leave",
+      });
     } catch (e) {} finally {
       closeAllOverlays();
       setChatOpen(false);
@@ -1296,6 +1331,10 @@ export default function Apartment() {
   function copyInvite() {
     if (!spaceCode) return;
     navigator.clipboard.writeText(spaceCode);
+    trackEvent({
+      category: "invite",
+      action: "invite_code_copied",
+    });
     setCopiedMessage("Space Code copied!");
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -1311,9 +1350,18 @@ export default function Apartment() {
           text: "Join my TogetherUs room using this invite link.",
           url: inviteLink,
         });
+        trackEvent({
+          category: "invite",
+          action: "invite_link_shared",
+          label: "native_share",
+        });
         return;
       }
       await navigator.clipboard.writeText(inviteLink);
+      trackEvent({
+        category: "invite",
+        action: "invite_link_copied",
+      });
       setCopiedMessage("Invite link copied!");
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -1421,6 +1469,11 @@ export default function Apartment() {
     try {
       await joinCouple(code);
       await loadSpaceData();
+      trackEvent({
+        category: "room",
+        action: "room_join_success",
+        label: "switch_space",
+      });
     } catch (e) {
       alert(e?.message || "Failed to switch space.");
     }

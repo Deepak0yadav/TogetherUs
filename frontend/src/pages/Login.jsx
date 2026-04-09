@@ -5,6 +5,7 @@ import { signInWithPopup } from "firebase/auth";
 import { useAuthStore } from "../store/authStore";
 import { joinCouple, login, loginWithFirebase } from "../api/client";
 import { auth, googleProvider, isFirebaseConfigured } from "../lib/firebase";
+import { trackEvent } from "../lib/analytics";
 import PixelScene from "../components/PixelScene";
 import FloatingHearts from "../components/FloatingHearts";
 import {
@@ -35,6 +36,11 @@ export default function Login() {
 
     if (pendingInviteCode) {
       await joinCouple(pendingInviteCode);
+      trackEvent({
+        category: "invite",
+        action: "invite_join_success",
+        label: "after_login",
+      });
       try {
         sessionStorage.removeItem(PENDING_INVITE_KEY);
       } catch {}
@@ -53,6 +59,11 @@ export default function Login() {
       const data = await login(email, password);
       const { token, ...user } = data;
       setAuth(user, token);
+      trackEvent({
+        category: "auth",
+        action: "login_success",
+        label: "password",
+      });
       await finishLogin();
     } catch (e) {
       setError(e.message || "Login failed");
@@ -75,6 +86,11 @@ export default function Login() {
       const data = await loginWithFirebase(idToken);
       const { token, ...user } = data;
       setAuth(user, token);
+      trackEvent({
+        category: "auth",
+        action: "login_success",
+        label: "google",
+      });
       await finishLogin();
     } catch (e) {
       setError(e.message || "Google login failed");
