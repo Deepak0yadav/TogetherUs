@@ -8,7 +8,6 @@ const __dirname = path.dirname(__filename);
 const envPath = path.resolve(__dirname, '../.env');
 const envResult = dotenv.config({ path: envPath });
 
-
 if (envResult.error) {
   // Fallback to default dotenv lookup for non-standard setups.
   dotenv.config();
