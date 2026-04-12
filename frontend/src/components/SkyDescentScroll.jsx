@@ -12,6 +12,7 @@ import { useAuthStore } from "../store/authStore";
 import ScrollIndicator from "./ScrollIndicator";
 
 const FRAME_COUNT = 192; // Number of frames extracted
+const INITIAL_READY_FRAMES = 32;
 
 export default function SkyDescentScroll() {
   const containerRef = useRef(null);
@@ -23,32 +24,80 @@ export default function SkyDescentScroll() {
   const user = useAuthStore((s) => s.user);
   // Preload Images
   useEffect(() => {
+    let cancelled = false;
     let loadedCount = 0;
-    const imgs = [];
+    let readyCount = 0;
+    const readyTarget = Math.min(INITIAL_READY_FRAMES, FRAME_COUNT);
+    const imgs = new Array(FRAME_COUNT);
 
-    for (let i = 1; i <= FRAME_COUNT; i++) {
+    const updateLoadedPercent = () => {
+      if (cancelled) return;
+      setLoadedPercent(Math.floor((loadedCount / FRAME_COUNT) * 100));
+    };
+
+    const markFrameLoaded = (index) => {
+      loadedCount++;
+      if (index < readyTarget) {
+        readyCount++;
+        if (readyCount >= readyTarget && !cancelled) {
+          setFullyLoaded(true);
+        }
+      }
+      updateLoadedPercent();
+    };
+
+    const loadFrame = (index) => {
+      if (imgs[index]) return;
+
       const img = new Image();
-      // Expecting /frames3/00001.jpg
-      const frameStr = String(i).padStart(5, "0");
+      const frameStr = String(index + 1).padStart(5, "0");
+      imgs[index] = img;
+
+      const handleComplete = () => {
+        img.onload = null;
+        img.onerror = null;
+        markFrameLoaded(index);
+      };
+
+      img.onload = handleComplete;
+      img.onerror = handleComplete;
+      img.decoding = "async";
       img.src = `/frames3/${frameStr}.jpg`;
+    };
 
-      // Attach handlers synchronously FIRST to strictly catch all events
-      img.onload = () => {
-        loadedCount++;
-        setLoadedPercent(Math.floor((loadedCount / FRAME_COUNT) * 100));
-        if (loadedCount === FRAME_COUNT) setFullyLoaded(true);
-      };
-      img.onerror = () => {
-        loadedCount++;
-        setLoadedPercent(Math.floor((loadedCount / FRAME_COUNT) * 100));
-        if (loadedCount === FRAME_COUNT) setFullyLoaded(true);
-      };
+    const loadPriorityFrames = () => {
+      for (let i = 0; i < readyTarget; i++) {
+        loadFrame(i);
+      }
+    };
 
-      // Attempt to force decode for smoothness, but rely on handlers for logic
-      img.decode().catch(() => { }); // catch silently as fallback events will handle it
-      imgs.push(img);
-    }
+    const loadRemainingFrames = () => {
+      for (let i = readyTarget; i < FRAME_COUNT; i++) {
+        loadFrame(i);
+      }
+    };
+
+    loadPriorityFrames();
     imagesRef.current = imgs;
+
+    const idleHandle =
+      typeof window !== "undefined" && "requestIdleCallback" in window
+        ? window.requestIdleCallback(loadRemainingFrames, { timeout: 1200 })
+        : window.setTimeout(loadRemainingFrames, 150);
+
+    return () => {
+      cancelled = true;
+      if (typeof window !== "undefined" && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleHandle);
+      } else {
+        window.clearTimeout(idleHandle);
+      }
+      imgs.forEach((img) => {
+        if (!img) return;
+        img.onload = null;
+        img.onerror = null;
+      });
+    };
   }, []);
 
   const { scrollYProgress: defaultScroll } = useScroll({
@@ -88,7 +137,24 @@ export default function SkyDescentScroll() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-    const img = imagesRef.current[index];
+    const getClosestLoadedFrame = (targetIndex) => {
+      const frames = imagesRef.current;
+      const directMatch = frames[targetIndex];
+      if (directMatch?.complete && directMatch.naturalWidth > 0) {
+        return directMatch;
+      }
+
+      for (let offset = 1; offset < FRAME_COUNT; offset++) {
+        const previous = frames[targetIndex - offset];
+        if (previous?.complete && previous.naturalWidth > 0) return previous;
+
+        const next = frames[targetIndex + offset];
+        if (next?.complete && next.naturalWidth > 0) return next;
+      }
+
+      return null;
+    };
+    const img = getClosestLoadedFrame(index);
     if (!img || !img.complete || img.naturalWidth === 0) return;
 
     // Reset transform to redraw full frame correctly
@@ -121,7 +187,7 @@ export default function SkyDescentScroll() {
 
   // Sync smooth scroll with frame sequence
   useMotionValueEvent(smoothProgress, "change", (latest) => {
-    if (!fullyLoaded && loadedPercent < 50) return; // Need at least 50% loaded to start drawing
+    if (!fullyLoaded) return;
     let frameIndex = Math.floor(latest * (FRAME_COUNT - 1));
     frameIndex = Math.max(0, Math.min(FRAME_COUNT - 1, frameIndex));
     requestAnimationFrame(() => drawFrame(frameIndex));
