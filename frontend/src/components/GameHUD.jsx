@@ -577,7 +577,7 @@ export default function GameHUD({
 
       {!isFullscreen && !hideBottomStrip && (
         <div
-          className="fixed left-0 right-0 bottom-0 h-[116px] sm:h-[116px] md:h-[88px] border-t-4 border-black z-[40] pointer-events-none"
+          className="fixed left-0 right-0 bottom-0 h-[76px] sm:h-[76px] md:h-[88px] border-t-4 border-black z-[40] pointer-events-none"
           style={{
             background: "#ffffff",
             backdropFilter: "blur(12px)",
