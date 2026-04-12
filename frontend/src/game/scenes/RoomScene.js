@@ -32,6 +32,16 @@ const MOBILE_JOYSTICK_RADIUS = 52;
 const MOBILE_JOYSTICK_KNOB_RADIUS = 22;
 const MOBILE_JOYSTICK_DEAD_ZONE = 14;
 const MOBILE_JOYSTICK_FADE_MS = 120;
+const DEFAULT_BOUNDS_SHIFT = { left: 0, right: 0, top: 0, bottom: 0 };
+
+function normalizeBoundsShift(shift = {}) {
+  return {
+    left: Number.isFinite(shift.left) ? shift.left : 0,
+    right: Number.isFinite(shift.right) ? shift.right : 0,
+    top: Number.isFinite(shift.top) ? shift.top : 0,
+    bottom: Number.isFinite(shift.bottom) ? shift.bottom : 0,
+  };
+}
 
 class RoomScene extends Phaser.Scene {
   constructor() {
@@ -724,6 +734,18 @@ class RoomScene extends Phaser.Scene {
         insetBottom: 8,
         activationMode: 'feature',
         activationInset: { left: 0, right: 0, top: 0, bottom: 0 },
+        boundsShiftPx: {
+          left: -this.tileSize / 2,
+          right: this.tileSize / 2,
+          top: -this.tileSize / 4,
+          bottom: this.tileSize + this.tileSize / 4,
+        },
+        activationBoundsShiftPx: {
+          left: -this.tileSize / 2,
+          right: this.tileSize / 2,
+          top: -this.tileSize / 4,
+          bottom: this.tileSize + this.tileSize / 4,
+        },
       },
       study: {
         roomZone: 'office',
@@ -747,10 +769,15 @@ class RoomScene extends Phaser.Scene {
           width: (zone.tileBounds.x2 - zone.tileBounds.x1 + 1) * this.tileSize,
           height: (zone.tileBounds.y2 - zone.tileBounds.y1 + 1) * this.tileSize,
         };
-        const x = highlightSource.x + config.insetX;
-        const y = highlightSource.y + config.insetTop;
-        const width = Math.max(12, highlightSource.width - config.insetX * 2 - (config.widthAdjust || 0));
-        const height = Math.max(12, highlightSource.height - config.insetTop - config.insetBottom);
+        const boundsShiftPx = normalizeBoundsShift(config.boundsShiftPx || DEFAULT_BOUNDS_SHIFT);
+        const baseX = highlightSource.x + config.insetX;
+        const baseY = highlightSource.y + config.insetTop;
+        const baseWidth = Math.max(12, highlightSource.width - config.insetX * 2 - (config.widthAdjust || 0));
+        const baseHeight = Math.max(12, highlightSource.height - config.insetTop - config.insetBottom);
+        const x = baseX + boundsShiftPx.left;
+        const y = baseY + boundsShiftPx.top;
+        const width = Math.max(12, baseWidth + boundsShiftPx.right - boundsShiftPx.left);
+        const height = Math.max(12, baseHeight + boundsShiftPx.bottom - boundsShiftPx.top);
 
         const dimTop = this.add.rectangle(worldWidth / 2, y / 2, worldWidth, y, 0x000000, 0.34);
         const dimBottom = this.add.rectangle(
@@ -787,6 +814,9 @@ class RoomScene extends Phaser.Scene {
           activationMode: config.activationMode || 'room',
           activationInset: config.activationInset || { left: 0, right: 0, top: 0, bottom: 0 },
           activationInsetPx: config.activationInsetPx || { left: 0, right: 0, top: 0, bottom: 0 },
+          activationBoundsShiftPx: normalizeBoundsShift(
+            config.activationBoundsShiftPx || config.boundsShiftPx || DEFAULT_BOUNDS_SHIFT
+          ),
           tileBounds: zone.tileBounds,
           visuals: [dimTop, dimBottom, dimLeft, dimRight, glow, border],
         };
@@ -809,13 +839,14 @@ class RoomScene extends Phaser.Scene {
     this.featureHighlights.forEach((highlight) => {
       const inset = highlight.activationInset || { left: 0, right: 0, top: 0, bottom: 0 };
       const insetPx = highlight.activationInsetPx || { left: 0, right: 0, top: 0, bottom: 0 };
+      const boundsShiftPx = highlight.activationBoundsShiftPx || DEFAULT_BOUNDS_SHIFT;
       const tileBounds = highlight.tileBounds;
       const isInsideFeature = Boolean(
         tileBounds &&
-        worldX >= (tileBounds.x1 + inset.left) * this.tileSize - insetPx.left &&
-        worldX <= (tileBounds.x2 + 1 - inset.right) * this.tileSize + insetPx.right &&
-        worldY >= (tileBounds.y1 + inset.top) * this.tileSize - insetPx.top &&
-        worldY <= (tileBounds.y2 + 1 - inset.bottom) * this.tileSize + insetPx.bottom
+        worldX >= (tileBounds.x1 + inset.left) * this.tileSize - insetPx.left + boundsShiftPx.left &&
+        worldX <= (tileBounds.x2 + 1 - inset.right) * this.tileSize + insetPx.right + boundsShiftPx.right &&
+        worldY >= (tileBounds.y1 + inset.top) * this.tileSize - insetPx.top + boundsShiftPx.top &&
+        worldY <= (tileBounds.y2 + 1 - inset.bottom) * this.tileSize + insetPx.bottom + boundsShiftPx.bottom
       );
       const room = activeRoom?.id === highlight.roomZoneId ? activeRoom : null;
       const isInsideRoom = Boolean(
@@ -1424,7 +1455,7 @@ class RoomScene extends Phaser.Scene {
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateFeatureHintBordersVisibility(gx, gy, this.myAvatar.x, this.myAvatar.y);
     this.updateZoneState(gx, gy);
-    const result = this.interactionManager.update(gx, gy);
+    const result = this.interactionManager.update(gx, gy, this.myAvatar.x, this.myAvatar.y);
 
     if (result?.mobileAction) {
       this.reportInteractableZone(result.mobileAction);
