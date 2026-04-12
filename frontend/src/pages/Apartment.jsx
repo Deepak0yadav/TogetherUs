@@ -326,6 +326,7 @@ export default function Apartment() {
   const [musicMediaPlaying, setMusicMediaPlaying] = useState(false);
   const chatOpenRef = useRef(false);
   const lastTrackedFeatureRef = useRef("");
+  const sessionIdRef = useRef(null);
 
   // UI state from context (prevents Game re-renders when UI toggles)
   const {
@@ -439,6 +440,49 @@ export default function Apartment() {
     markTutorialCompleted(user);
     setTutorialOpen(false);
   }, [user]);
+
+  useEffect(() => {
+    if (!roomJoined || !room?.id) return;
+
+    let mounted = true;
+
+    // Join Session
+    fetch('/api/session/join', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ roomId: room.id }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (mounted && data.sessionId) {
+          sessionIdRef.current = data.sessionId;
+        }
+      })
+      .catch(console.error);
+
+    const handleUnload = () => {
+      if (sessionIdRef.current) {
+        // Send Beacon to leave session
+        const payload = new Blob(
+          [JSON.stringify({ sessionId: sessionIdRef.current, token })],
+          { type: 'application/json' }
+        );
+        navigator.sendBeacon('/api/session/leave', payload);
+      }
+    };
+
+    window.addEventListener('beforeunload', handleUnload);
+
+    return () => {
+      mounted = false;
+      handleUnload();
+      window.removeEventListener('beforeunload', handleUnload);
+      sessionIdRef.current = null;
+    };
+  }, [roomJoined, room?.id, token]);
 
   useEffect(() => {
     socketRef.current = socket;

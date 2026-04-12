@@ -49,5 +49,6 @@ async function start() {
 }
 
 start().catch((err) => {
+  console.error("STARTUP ERROR:", err);
   process.exit(1);
 });
