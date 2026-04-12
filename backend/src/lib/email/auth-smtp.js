@@ -59,7 +59,7 @@ function buildAuthEmailShell({ eyebrow, title, body, ctaLabel, ctaUrl, footer })
                   <div style="font-family:'Trebuchet MS',Verdana,Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:2px;line-height:1.4;text-transform:uppercase;color:#14213d;">
                     ${escapeHtml(eyebrow)}
                   </div>
-                  <div style="margin-top:18px;font-family:'Arial Black',Arial,'Trebuchet MS',Verdana,sans-serif;font-size:24px;font-weight:900;line-height:1.25;letter-spacing:1px;text-transform:uppercase;color:#14213d;">
+                  <div style="margin-top:18px;font-family:'Arial Black',Arial,'Trebuchet MS',Verdana,sans-serif;font-size:24px;font-weight:900;line-height:1.25;letter-spacing:0.5px;color:#14213d;">
                     ${escapeHtml(title)}
                   </div>
                 </td>
