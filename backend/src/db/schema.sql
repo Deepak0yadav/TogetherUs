@@ -135,3 +135,14 @@ DROP TRIGGER IF EXISTS couple_size_trigger ON couple_members;
 CREATE TRIGGER couple_size_trigger
   BEFORE INSERT ON couple_members
   FOR EACH ROW EXECUTE PROCEDURE check_couple_size();
+
+-- User Sessions (join/leave tracking)
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(id) ON DELETE SET NULL,
+  room_id VARCHAR(100),
+  join_time TIMESTAMPTZ,
+  leave_time TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
