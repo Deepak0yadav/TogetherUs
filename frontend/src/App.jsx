@@ -2,16 +2,18 @@ import { Suspense, lazy, useEffect, useRef } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
 import Layout from './components/Layout';
+import Home from './pages/Home';
+import Login from './pages/Login';
+import ForgotPassword from './pages/ForgotPassword';
+import Register from './pages/Register';
+import ResetPassword from './pages/ResetPassword';
+import SignupSuccess from './pages/SignupSuccess';
+import VerifyEmail from './pages/VerifyEmail';
+import Apartment from './pages/Apartment';
+import InviteRedirect from './pages/InviteRedirect';
+import AboutUs from './pages/AboutUs';
 import { OverlayProvider } from './context/OverlayContext';
 import { initializeAnalytics, trackPageView } from './lib/analytics';
-
-const Home = lazy(() => import('./pages/Home'));
-const Login = lazy(() => import('./pages/Login'));
-const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
-const Register = lazy(() => import('./pages/Register'));
-const Apartment = lazy(() => import('./pages/Apartment'));
-const InviteRedirect = lazy(() => import('./pages/InviteRedirect'));
-const AboutUs = lazy(() => import('./pages/AboutUs'));
 
 function RouteLoader() {
   return (
@@ -77,19 +79,21 @@ export default function App() {
 
   return (
     <>
-      <Suspense fallback={<RouteLoader />}>
-        <Routes location={backgroundLocation || location}>
-          <Route path="/" element={<Layout />}>
-            <Route index element={<Home />} />
-            <Route path="aboutUs" element={<AboutUs />} />
-            <Route path="login" element={<Login />} />
-            <Route path="forgot-password" element={<ForgotPassword />} />
-            <Route path="register" element={<Register />} />
-            <Route path="invite/:inviteCode" element={<InviteRedirect />} />
-            <Route path="home" element={<ApartmentRoute />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+      <Routes location={backgroundLocation || location}>
+        <Route path="/" element={<Layout />}>
+          <Route index element={<Home />} />
+          <Route path="aboutUs" element={<AboutUs />} />
+          <Route path="login" element={<Login />} />
+          <Route path="forgot-password" element={<ForgotPassword />} />
+          <Route path="register" element={<Register />} />
+          <Route path="signup-success" element={<SignupSuccess />} />
+          <Route path="verify-email" element={<VerifyEmail />} />
+          <Route path="reset-password" element={<ResetPassword />} />
+          <Route path="invite/:inviteCode" element={<InviteRedirect />} />
+          <Route path="home" element={<ApartmentRoute />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
 
         {backgroundLocation && user ? (
           <Routes>
@@ -99,7 +103,6 @@ export default function App() {
             />
           </Routes>
         ) : null}
-      </Suspense>
-    </>
+      </>
   );
 }

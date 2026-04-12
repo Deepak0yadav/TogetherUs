@@ -12,8 +12,6 @@ import {
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -24,23 +22,18 @@ export default function ForgotPassword() {
     setError('');
     setMessage('');
 
-    if (!email || !newPassword || !confirmPassword) {
-      setError('Fill in all fields.');
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setError('New passwords do not match.');
+    if (!email) {
+      setError('Enter your account email.');
       return;
     }
 
     setLoading(true);
     try {
-      const data = await forgotPassword(email, newPassword);
-      setMessage(data?.message || 'Password reset successful. Please log in.');
-      setTimeout(() => navigate('/login'), 1000);
+      const data = await forgotPassword(email);
+      setMessage(data?.message || 'If that account exists, check your email for a reset link.');
+      setTimeout(() => navigate('/login'), 1200);
     } catch (err) {
-      setError(err?.message || 'Failed to reset password.');
+      setError(err?.message || 'Failed to send password reset email.');
     } finally {
       setLoading(false);
     }
@@ -56,9 +49,9 @@ export default function ForgotPassword() {
         className="w-[90%] sm:w-full max-w-[360px] sm:max-w-md md:max-w-lg mx-auto"
       >
         <PixelPanel className="bg-cloud border-4 border-ink p-4 sm:p-6 md:p-8">
-          <h2 className="font-pixel text-sm md:text-base text-ink mb-2 text-center">Reset Password</h2>
+          <h2 className="font-pixel text-sm md:text-base text-ink mb-2 text-center">Forgot Password</h2>
           <p className="font-sans text-sm text-ink/70 text-center mb-5">
-            Enter your account email and set a new password.
+            Enter your email and we will send you a secure password reset link.
           </p>
 
           {error && (
@@ -86,32 +79,8 @@ export default function ForgotPassword() {
                 autoComplete="email"
               />
             </div>
-            <div>
-              <PixelLabel>New Password</PixelLabel>
-              <PixelInput
-                id="forgot-new-password"
-                type="password"
-                placeholder="Enter new password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                required
-                autoComplete="new-password"
-              />
-            </div>
-            <div>
-              <PixelLabel>Confirm New Password</PixelLabel>
-              <PixelInput
-                id="forgot-confirm-password"
-                type="password"
-                placeholder="Confirm new password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-                autoComplete="new-password"
-              />
-            </div>
             <PixelButton type="submit" variant="primary" disabled={loading} className="w-full mt-2">
-              {loading ? 'UPDATING...' : 'RESET PASSWORD'}
+              {loading ? 'SENDING...' : 'SEND RESET LINK'}
             </PixelButton>
           </form>
 

@@ -4,6 +4,16 @@ import * as authService from './service.js';
 import { createToken } from './jwt.js';
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './firebase-admin.js';
 import { requireAuth } from './auth-middleware.js';
+import {
+  sendResetPasswordEmail,
+  sendVerificationEmail,
+} from '../../lib/email/auth-smtp.js';
+import {
+  createTimedToken,
+  getResendRateLimitMs,
+  hashToken,
+  validateEmailForSignup,
+} from './email.js';
 
 const router = Router();
 const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
@@ -44,6 +54,10 @@ function readAuthPayload(body) {
   return { email, password, name };
 }
 
+function readToken(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 function isUniqueViolation(err) {
   return err?.code === '23505';
 }
@@ -57,12 +71,29 @@ function toSafeAuthErrorMessage(error) {
   return 'Unexpected authentication error';
 }
 
+function toPublicUser(user) {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    hasPassword: Boolean(user.password_hash),
+    isVerified: Boolean(user.is_verified),
+  };
+}
+
+function isExpired(expiresAt) {
+  if (!expiresAt) return true;
+  return new Date(expiresAt).getTime() <= Date.now();
+}
+
+function isRateLimited(sentAt, windowMs = getResendRateLimitMs()) {
+  if (!sentAt) return false;
+  return Date.now() - new Date(sentAt).getTime() < windowMs;
+}
+
 router.get('/me', requireAuth, (req, res) => {
   res.json({
-    id: req.user.id,
-    email: req.user.email,
-    name: req.user.name,
-    hasPassword: Boolean(req.user.password_hash),
+    ...toPublicUser(req.user),
     token: createToken(req.user),
   });
 });
@@ -85,26 +116,65 @@ router.post('/register', async (req, res) => {
   try {
     const { email, password, name } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
+
+    const emailValidation = await validateEmailForSignup(email);
+    if (!emailValidation.ok) {
+      return res.status(400).json({ error: emailValidation.message });
+    }
+
     const existing = await authService.findUserByEmail(email);
-    if (existing) return res.status(409).json({ error: 'Email already registered' });
+    if (existing) {
+      if (!existing.is_verified) {
+        const verificationEmailRecentlySent = isRateLimited(existing.verification_sent_at);
+
+        if (!verificationEmailRecentlySent) {
+          const verificationToken = createTimedToken(15);
+          await authService.saveVerificationToken(
+            existing.id,
+            verificationToken.tokenHash,
+            verificationToken.expiresAt
+          );
+          await sendVerificationEmail(
+            existing.email,
+            verificationToken.token,
+            existing.name
+          );
+        }
+
+        return res.status(409).json({
+          error: verificationEmailRecentlySent
+            ? 'This email is already registered but not verified. Please check your inbox before requesting another verification email.'
+            : 'This email is already registered but not verified. We sent you a fresh verification email.',
+          requiresVerification: true,
+          email: existing.email,
+        });
+      }
+
+      return res.status(409).json({ error: 'Email already registered' });
+    }
+
     const password_hash = await authService.hashPassword(password);
     const user = await authService.createUser({
       email,
       name: normalizeDisplayName(name, email, 'Adventurer'),
       password_hash,
     });
+
+    const verificationToken = createTimedToken(15);
+    await authService.saveVerificationToken(user.id, verificationToken.tokenHash, verificationToken.expiresAt);
+    await sendVerificationEmail(user.email, verificationToken.token, user.name);
+
     res.status(201).json({
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      hasPassword: true,
-      token: createToken(user),
+      ok: true,
+      message: 'Registration successful. Check your email to verify your account.',
+      user: toPublicUser(user),
+      requiresVerification: true,
     });
   } catch (e) {
     if (isUniqueViolation(e)) {
       return res.status(409).json({ error: 'Email already registered' });
     }
-    res.status(500).json({ error: e.message });
+    res.status(e?.statusCode || 500).json({ error: e.message });
   }
 });
 
@@ -116,11 +186,14 @@ router.post('/login', async (req, res) => {
     if (!user || !user.password_hash) return res.status(401).json({ error: 'Invalid credentials' });
     const ok = await authService.verifyPassword(password, user.password_hash);
     if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
+    if (!user.is_verified) {
+      return res.status(403).json({
+        error: 'Please verify your email before logging in',
+        requiresVerification: true,
+      });
+    }
     res.json({
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      hasPassword: true,
+      ...toPublicUser(user),
       token: createToken(user),
     });
   } catch (e) {
@@ -152,7 +225,7 @@ router.post('/firebase/google', async (req, res) => {
       const existingByEmail = await authService.findUserByEmail(email);
       if (existingByEmail) {
         user = existingByEmail.google_id
-          ? { id: existingByEmail.id, email: existingByEmail.email, name: existingByEmail.name }
+          ? existingByEmail
           : await authService.linkGoogleId(existingByEmail.id, firebaseUid);
       } else {
         user = await authService.createUser({
@@ -163,10 +236,7 @@ router.post('/firebase/google', async (req, res) => {
       }
     }
     res.json({
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      hasPassword: Boolean(user.password_hash),
+      ...toPublicUser(user),
       token: createToken(user),
     });
   } catch (e) {
@@ -197,10 +267,7 @@ router.patch('/profile', requireAuth, async (req, res) => {
     }
 
     res.json({
-      id: updatedUser.id,
-      email: updatedUser.email,
-      name: updatedUser.name,
-      hasPassword: Boolean(updatedUser.password_hash),
+      ...toPublicUser(updatedUser),
       token: createToken(updatedUser),
     });
   } catch (error) {
@@ -233,12 +300,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
     const updatedUser = await authService.updateUserPassword(user.id, password_hash);
     res.json({
       ok: true,
-      user: {
-        id: updatedUser.id,
-        email: updatedUser.email,
-        name: updatedUser.name,
-        hasPassword: true,
-      },
+      user: toPublicUser(updatedUser),
       token: createToken(updatedUser),
     });
   } catch (error) {
@@ -246,22 +308,102 @@ router.post('/change-password', requireAuth, async (req, res) => {
   }
 });
 
+router.get('/verify-email', async (req, res) => {
+  try {
+    const token = readToken(req.query?.token);
+    if (!token) {
+      return res.status(400).json({ error: 'Verification token is required' });
+    }
+
+    const user = await authService.findUserByVerificationTokenHash(hashToken(token));
+    if (!user) {
+      return res.status(400).json({ error: 'Invalid verification token' });
+    }
+
+    if (isExpired(user.verification_expires_at)) {
+      await authService.clearVerificationToken(user.id);
+      return res.status(400).json({ error: 'Verification token has expired' });
+    }
+
+    const verifiedUser = await authService.markUserEmailVerified(user.id);
+    return res.json({
+      ok: true,
+      message: 'Email verified successfully. You can log in now.',
+      user: toPublicUser(verifiedUser),
+    });
+  } catch (error) {
+    return res.status(500).json({ error: error.message || 'Failed to verify email' });
+  }
+});
+
 router.post('/forgot-password', async (req, res) => {
   try {
     const email = normalizeEmail(req.body?.email);
-    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
-
-    if (!email || !newPassword) {
-      return res.status(400).json({ error: 'Email and new password are required' });
+    if (!email) {
+      return res.status(400).json({ error: 'Email is required' });
     }
 
     const user = await authService.findUserByEmail(email);
     if (!user) {
-      return res.status(404).json({ error: 'Account not found' });
+      return res.json({ ok: true, message: 'If that account exists, check your email for the next steps.' });
     }
 
     if (user.google_id && !user.password_hash) {
-      return res.status(400).json({ error: 'This account uses Google sign-in. Please continue with Google.' });
+      return res.json({ ok: true, message: 'If that account exists, check your email for the next steps.' });
+    }
+
+    if (!user.is_verified) {
+      if (isRateLimited(user.verification_sent_at)) {
+        return res.json({
+          ok: true,
+          message: 'If that account exists, check your email for the next steps.',
+        });
+      }
+
+      const verificationToken = createTimedToken(15);
+      await authService.saveVerificationToken(user.id, verificationToken.tokenHash, verificationToken.expiresAt);
+      await sendVerificationEmail(user.email, verificationToken.token, user.name);
+
+      return res.json({
+        ok: true,
+        message: 'If that account exists, check your email for the next steps.',
+      });
+    }
+
+    if (isRateLimited(user.reset_sent_at)) {
+      return res.json({
+        ok: true,
+        message: 'If that account exists, check your email for the next steps.',
+      });
+    }
+
+    const resetToken = createTimedToken(15);
+    await authService.saveResetToken(user.id, resetToken.tokenHash, resetToken.expiresAt);
+    await sendResetPasswordEmail(user.email, resetToken.token, user.name);
+
+    return res.json({ ok: true, message: 'If that account exists, check your email for the next steps.' });
+  } catch (error) {
+    return res.status(error?.statusCode || 500).json({ error: error.message || 'Failed to send reset email' });
+  }
+});
+
+router.post('/reset-password', async (req, res) => {
+  try {
+    const token = readToken(req.body?.token);
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (!token || !newPassword) {
+      return res.status(400).json({ error: 'Token and new password are required' });
+    }
+
+    const user = await authService.findUserByResetTokenHash(hashToken(token));
+    if (!user) {
+      return res.status(400).json({ error: 'Invalid reset token' });
+    }
+
+    if (isExpired(user.reset_expires_at)) {
+      await authService.clearResetToken(user.id);
+      return res.status(400).json({ error: 'Reset token has expired' });
     }
 
     const password_hash = await authService.hashPassword(newPassword);
@@ -271,6 +413,36 @@ router.post('/forgot-password', async (req, res) => {
     return res.json({ ok: true, message: 'Password reset successful. Please log in with your new password.' });
   } catch (error) {
     return res.status(500).json({ error: error.message || 'Failed to reset password' });
+  }
+});
+
+router.post('/resend-verification', async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    if (!email) {
+      return res.status(400).json({ error: 'Email is required' });
+    }
+
+    const user = await authService.findUserByEmail(email);
+    if (!user) {
+      return res.status(404).json({ error: 'Account not found' });
+    }
+
+    if (user.is_verified) {
+      return res.status(400).json({ error: 'Email is already verified' });
+    }
+
+    if (isRateLimited(user.verification_sent_at)) {
+      return res.status(429).json({ error: 'Please wait before requesting another verification email' });
+    }
+
+    const verificationToken = createTimedToken(15);
+    await authService.saveVerificationToken(user.id, verificationToken.tokenHash, verificationToken.expiresAt);
+    await sendVerificationEmail(user.email, verificationToken.token, user.name);
+
+    return res.json({ ok: true, message: 'Verification email sent. Please check your inbox.' });
+  } catch (error) {
+    return res.status(error?.statusCode || 500).json({ error: error.message || 'Failed to resend verification email' });
   }
 });
 

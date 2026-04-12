@@ -3,7 +3,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { signInWithPopup } from "firebase/auth";
 import { useAuthStore } from "../store/authStore";
-import { joinCouple, login, loginWithFirebase } from "../api/client";
+import { joinCouple, login, loginWithFirebase, resendVerification } from "../api/client";
 import { auth, googleProvider, isFirebaseConfigured } from "../lib/firebase";
 import { trackEvent } from "../lib/analytics";
 import PixelScene from "../components/PixelScene";
@@ -22,8 +22,11 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [infoMessage, setInfoMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState("");
   const setAuth = useAuthStore((s) => s.setAuth);
   const navigate = useNavigate();
   const location = useLocation();
@@ -54,6 +57,8 @@ export default function Login() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
+    setInfoMessage("");
+    setPendingVerificationEmail("");
     setLoading(true);
     try {
       const data = await login(email, password);
@@ -66,9 +71,28 @@ export default function Login() {
       });
       await finishLogin();
     } catch (e) {
+      if (e?.status === 403 && e?.response?.requiresVerification) {
+        setPendingVerificationEmail(email);
+      }
       setError(e.message || "Login failed");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    if (!pendingVerificationEmail) return;
+
+    setResendingVerification(true);
+    setInfoMessage("");
+    setError("");
+    try {
+      const data = await resendVerification(pendingVerificationEmail);
+      setInfoMessage(data?.message || "Verification email sent. Please check your inbox.");
+    } catch (e) {
+      setError(e?.message || "Failed to resend verification email.");
+    } finally {
+      setResendingVerification(false);
     }
   }
 
@@ -137,6 +161,12 @@ export default function Login() {
               </div>
             )}
 
+            {infoMessage && (
+              <div className="bg-grass/20 border-4 border-ink text-ink px-2.5 py-2 text-[11px] sm:px-4 sm:py-3 sm:text-sm mb-2 sm:mb-4 font-sans">
+                {infoMessage}
+              </div>
+            )}
+
             <form
               onSubmit={handleSubmit}
               className="flex flex-col gap-1.5 sm:gap-2 md:gap-3">
@@ -149,6 +179,7 @@ export default function Login() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   id="login-email"
+                  autoComplete="email"
                 />
               </div>
               <div>
@@ -160,6 +191,7 @@ export default function Login() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   id="login-password"
+                  autoComplete="current-password"
                 />
               </div>
               <PixelButton
@@ -179,6 +211,19 @@ export default function Login() {
                 Forgot password?
               </Link>
             </div>
+
+            {pendingVerificationEmail ? (
+              <div className="mt-2 text-left">
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resendingVerification}
+                  className="font-sans text-[9px] sm:text-[10px] md:text-xs text-action font-bold hover:underline bg-transparent border-none p-0 cursor-pointer disabled:opacity-60"
+                >
+                  {resendingVerification ? "Sending verification..." : "Resend verification email"}
+                </button>
+              </div>
+            ) : null}
 
             {/* Divider */}
             <PixelDivider
