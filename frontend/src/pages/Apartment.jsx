@@ -6,7 +6,7 @@ import React, {
   lazy,
   Suspense,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   getMyCouple,
   getMyRoom,
@@ -327,6 +327,11 @@ class OverlayErrorBoundary extends React.Component {
 }
 
 export default function Apartment() {
+  const location = useLocation();
+  const searchParams = new URLSearchParams(location.search);
+  const [showCreateFlow, setShowCreateFlow] = useState(searchParams.get("forceNew") === "true");
+  const [showSelectionScreen, setShowSelectionScreen] = useState(true);
+
   // Core state (not moved to context)
   const [couple, setCouple] = useState(null);
   const [room, setRoom] = useState(null);
@@ -338,6 +343,7 @@ export default function Apartment() {
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [roomType, setRoomType] = useState(null);
   const [character, setCharacter] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("togetheros-character"));
@@ -1446,6 +1452,9 @@ export default function Apartment() {
         category: "room",
         action: "room_create_success",
       });
+      setShowCreateFlow(false);
+      setShowSelectionScreen(false);
+      setRoomType(null);
     } catch (e) {
       const msg = e?.message || "Create failed";
       setError(
@@ -1470,6 +1479,9 @@ export default function Apartment() {
         action: "room_join_success",
         label: "manual_code",
       });
+      setShowCreateFlow(false);
+      setShowSelectionScreen(false);
+      setRoomType(null);
     } catch (e) {
       setError(
         e?.message || "Failed to join space. Check the code and try again.",
@@ -1482,7 +1494,6 @@ export default function Apartment() {
   async function handleLeaveRoom() {
     try {
       socketRef.current?.emit("room:leave");
-      await leaveCouple();
       trackEvent({
         category: "room",
         action: "room_leave",
@@ -1497,10 +1508,9 @@ export default function Apartment() {
       setActiveFeature(null);
       setIncomingSharedPdf(null);
       setPartner(null);
-      setSpaceCode("");
-      setCouple(null);
-      setRoom(null);
       setError(null);
+      setShowSelectionScreen(true);
+      setShowCreateFlow(false);
       setJoinCodeInput("");
     }
   }
@@ -1546,7 +1556,23 @@ export default function Apartment() {
   }
 
   async function handleLogout() {
-    await handleLeaveRoom();
+    try {
+      socketRef.current?.emit("room:leave");
+    } catch(e) {}
+    closeAllOverlays();
+    setChatOpen(false);
+    setRoomJoined(false);
+    setRoomPresence([]);
+    setActiveInteractableZone(null);
+    setActiveFeature(null);
+    setIncomingSharedPdf(null);
+    setPartner(null);
+    setSpaceCode("");
+    setCouple(null);
+    setRoom(null);
+    setError(null);
+    setJoinCodeInput("");
+
     logout();
     navigate("/login", { replace: true });
   }
@@ -1579,8 +1605,9 @@ export default function Apartment() {
     );
   }
 
-  // ── No couple yet: onboarding screen ───────────────────────
-  if (!room) {
+  // ── No couple yet OR forced new OR selection: onboarding ──
+  if (!room || showCreateFlow || showSelectionScreen) {
+
     return (
       <div className="min-h-[100dvh] flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky page-scroll">
         <PixelNavBar />
@@ -1591,15 +1618,36 @@ export default function Apartment() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
           className="w-full max-w-lg z-10">
-          <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center">
+          <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center relative">
+            {roomType ? (
+              <div className="absolute top-4 left-4 z-10">
+                <PixelButton 
+                  onClick={() => setRoomType(null)} 
+                  variant="secondary"
+                  className="!px-3 !py-1.5 text-[8px] sm:text-[9px]">
+                  BACK
+                </PixelButton>
+              </div>
+            ) : room && showCreateFlow ? (
+              <div className="absolute top-4 left-4 z-10">
+                <PixelButton 
+                  onClick={() => setShowCreateFlow(false)} 
+                  variant="secondary"
+                  className="!px-3 !py-1.5 text-[8px] sm:text-[9px]">
+                  BACK
+                </PixelButton>
+              </div>
+            ) : null}
             <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
             <h2 className="font-pixel text-base text-ink mb-4 leading-relaxed my-3">
-              Join or Create a Space
+              {!roomType ? "Join or Create a Room" : roomType === 'private' ? "Private Room" : "Public Room"}
             </h2>
-            <p className="font-sans text-ink/70 text-sm leading-relaxed mb-8">
-              Create a new shared world, or enter your partner's Space Code to
-              join theirs.
-            </p>
+            {!roomType && (
+              <p className="font-sans text-ink/70 text-sm leading-relaxed mb-8">
+                Create a new shared world, or enter your partner's Room Code to
+                join theirs.
+              </p>
+            )}
             {error && (
               <div className="bg-alert/15 border-4 border-alert text-alert px-4 py-3 text-sm mb-4 font-sans text-left">
                 {error}
@@ -1607,33 +1655,72 @@ export default function Apartment() {
             )}
 
             <div className="flex flex-col gap-6">
-              <PixelButton
-                onClick={handleCreateCouple}
-                disabled={creating || joining}
-                id="create-couple-btn"
-                variant="action"
-                className="w-full py-4 text-[10px]">
-                {creating ? "✨ CREATING…" : "✨ CREATE NEW SPACE"}
-              </PixelButton>
+              {!roomType ? (
+                <div className="flex flex-col gap-3">
+                  {room && (
+                    <PixelButton
+                      onClick={() => {
+                        setShowSelectionScreen(false);
+                        setShowCreateFlow(false);
+                      }}
+                      variant="action"
+                      className="w-full py-4 text-[10px] sm:text-[11px] uppercase tracking-wider mb-2">
+                      Join Existing Room
+                    </PixelButton>
+                  )}
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <PixelButton
+                      onClick={() => setRoomType('public')}
+                      variant="secondary"
+                      className="w-full sm:w-1/2 py-4 text-[10px] bg-cloud text-ink border-ink border-4 hover:bg-sky/50 uppercase">
+                      Public Room
+                    </PixelButton>
+                    <PixelButton
+                      onClick={() => setRoomType('private')}
+                      variant="primary"
+                      className="w-full sm:w-1/2 py-4 text-[10px] uppercase">
+                      Private Room
+                    </PixelButton>
+                  </div>
+                </div>
+              ) : roomType === 'public' ? (
+                <div className="text-center font-pixel p-4 bg-sunny border-4 border-ink shadow-neo-sm">
+                  <p className="text-sm text-ink mb-2 uppercase tracking-wide">Coming Soon!</p>
+                  <p className="text-[10px] text-ink/80">Public rooms are under construction.</p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <PixelButton
+                      onClick={handleCreateCouple}
+                      disabled={creating || joining}
+                      id="create-couple-btn"
+                      variant="action"
+                      className="w-full py-4 text-[10px]">
+                      {creating ? "✨ CREATING…" : "✨ CREATE A PRIVATE ROOM"}
+                    </PixelButton>
+                  </div>
 
-              <PixelDivider label="OR" />
+                  <PixelDivider label="OR" />
 
-              <div className="flex flex-col sm:flex-row gap-3">
-                <PixelInput
-                  type="text"
-                  placeholder="Enter Space Code..."
-                  value={joinCodeInput}
-                  onChange={(e) => setJoinCodeInput(e.target.value)}
-                  className="flex-1"
-                />
-                <PixelButton
-                  onClick={handleJoinSpace}
-                  disabled={joining || creating || !joinCodeInput.trim()}
-                  variant="primary"
-                  className="w-full sm:w-auto px-6 text-[10px]">
-                  {joining ? "JOINING…" : "JOIN"}
-                </PixelButton>
-              </div>
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <PixelInput
+                      type="text"
+                      placeholder="Enter Room Code..."
+                      value={joinCodeInput}
+                      onChange={(e) => setJoinCodeInput(e.target.value)}
+                      className="flex-1"
+                    />
+                    <PixelButton
+                      onClick={handleJoinSpace}
+                      disabled={joining || creating || !joinCodeInput.trim()}
+                      variant="primary"
+                      className="w-full sm:w-auto px-6 text-[10px]">
+                      {joining ? "JOINING…" : "JOIN ROOM"}
+                    </PixelButton>
+                  </div>
+                </>
+              )}
             </div>
           </PixelPanel>
         </motion.div>
