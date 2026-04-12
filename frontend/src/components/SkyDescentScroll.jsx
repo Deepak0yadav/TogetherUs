@@ -448,7 +448,7 @@ export default function SkyDescentScroll() {
                 to={user ? "/home" : "/register"}
                 className="block no-underline">
                 <button className="font-pixel text-[9px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-4 sm:px-5 py-2.5 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
-                  {user ? "Enter Your Space" : "Start our journey"}
+                  {user ? "Enter Your Room" : "Start our journey"}
                 </button>
               </Link>
               {!user && (

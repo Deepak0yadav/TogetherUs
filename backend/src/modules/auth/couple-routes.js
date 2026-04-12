@@ -31,13 +31,17 @@ router.post('/create', async (req, res) => {
       [userId]
     );
     if (existing.length > 0) {
-      const { id, invite_code, room_id } = existing[0];
-      return res.status(200).json({
-        couple_id: id,
-        invite_code: invite_code,
-        invite_link: `${resolveFrontendUrl(req)}/invite/${invite_code}`,
-        room_id: room_id,
-      });
+      const coupleId = existing[0].id;
+      // Remove user from old couple
+      await query('DELETE FROM couple_members WHERE user_id = $1', [userId]);
+      // Check if old couple is now empty
+      const { rows: remainingMembers } = await query(
+        'SELECT user_id FROM couple_members WHERE couple_id = $1',
+        [coupleId]
+      );
+      if (remainingMembers.length === 0) {
+        await query('DELETE FROM couples WHERE id = $1', [coupleId]);
+      }
     }
     const inviteCode = uuidv4().replace(/-/g, '').slice(0, 12);
     const coupleId = uuidv4();
