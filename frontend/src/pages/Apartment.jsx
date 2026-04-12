@@ -1080,6 +1080,26 @@ export default function Apartment() {
   }, []);
 
   const mobileZoneAction = activeInteractableZone || null;
+  const responsiveZoneActionBlocked =
+    tutorialOpen ||
+    chatOpen ||
+    emojiOpen ||
+    screenShareOpen ||
+    whiteboardOpen ||
+    aiOpen ||
+    musicOpen ||
+    settingsOpen ||
+    Boolean(studyTool) ||
+    isArcadeOpen ||
+    Boolean(
+      activeFeature?.feature === "watch" ||
+      activeFeature?.feature === "music" ||
+      activeFeature?.feature === "focus" ||
+      activeFeature?.feature === "study" ||
+      activeFeature?.feature === "video" ||
+      activeFeature?.feature === "garden-call" ||
+      activeFeature?.feature === "games",
+    );
 
   const activeMobileZoneKey = mobileZoneAction
     ? `${mobileZoneAction.type || "zone"}:${mobileZoneAction.id || mobileZoneAction.zone || mobileZoneAction.backendZone || mobileZoneAction.hintText || "unknown"}`
@@ -1607,7 +1627,7 @@ export default function Apartment() {
 
       {isMobileDevice &&
         mobileZoneAction &&
-        !controlsLocked &&
+        !responsiveZoneActionBlocked &&
         activeMobileZoneKey && (
           <div
             className="fixed left-0 right-0 flex justify-center px-3 pointer-events-none"
