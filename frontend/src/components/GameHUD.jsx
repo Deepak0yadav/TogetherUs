@@ -141,6 +141,7 @@ export default function GameHUD({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
+  const [switchRoomType, setSwitchRoomType] = useState('private');
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
@@ -230,7 +231,7 @@ export default function GameHUD({
           <div className="flex items-center gap-1.5 min-w-[20px] md:min-w-[96px] overflow-hidden">
             <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
             <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide truncate">
-              {roomName || "Your Space"}
+              {roomName || "Your Room"}
             </span>
           </div>
 
@@ -241,7 +242,7 @@ export default function GameHUD({
               {/* User 1 (Local) */}
               <div className="flex items-center gap-1">
                 <span className="hidden md:inline font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1">
-                  Space Code
+                  Room Code
                 </span>
                 <input
                   readOnly
@@ -429,32 +430,56 @@ export default function GameHUD({
       {showSwitchModal && (
         <div className="fixed inset-0 z-[1050] bg-ink/60 flex items-center justify-center">
           <PixelPanel className="w-[90%] max-w-[380px] p-6 sm:p-8 text-center mx-auto">
-            <h3 className="font-pixel text-sm text-ink mb-3">Switch Space</h3>
-            <p className="font-sans text-ink/60 text-sm mb-5">
-              Enter the Space Code for the room you want to join.
-            </p>
-            <PixelInput
-              autoFocus
-              type="text"
-              placeholder="e.g. 74424b7f7d37"
-              value={joinCodeInput}
-              onChange={(e) => setJoinCodeInput(e.target.value)}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === "Enter") handleSwitchSubmit();
-              }}
-              onFocus={() => {
-                const g = window.__phaserGame;
-                const s = g?.scene?.getScene?.("RoomScene");
-                if (s?.input?.keyboard) s.input.keyboard.enabled = false;
-              }}
-              onBlur={() => {
-                const g = window.__phaserGame;
-                const s = g?.scene?.getScene?.("RoomScene");
-                if (s?.input?.keyboard) s.input.keyboard.enabled = true;
-              }}
-              className="text-center mb-5 min-w-0 box-border"
-            />
+            <h3 className="font-pixel text-sm text-ink mb-3">Switch Room</h3>
+            
+            <div className="flex justify-center border-2 border-ink w-fit mx-auto bg-cloud p-1 shadow-neo-sm mb-5">
+              <button 
+                onClick={() => setSwitchRoomType('private')} 
+                className={`font-pixel text-[9px] uppercase px-4 py-2 cursor-pointer ${switchRoomType === 'private' ? 'bg-action text-cloud border-2 border-ink' : 'bg-transparent text-ink/60 border-2 border-transparent hover:text-ink'}`}>
+                Private Room
+              </button>
+              <button 
+                onClick={() => setSwitchRoomType('public')} 
+                className={`font-pixel text-[9px] uppercase px-4 py-2 cursor-pointer ${switchRoomType === 'public' ? 'bg-action text-cloud border-2 border-ink' : 'bg-transparent text-ink/60 border-2 border-transparent hover:text-ink'}`}>
+                Public Room
+              </button>
+            </div>
+
+            {switchRoomType === 'public' ? (
+              <div className="text-center font-pixel p-4 bg-sunny border-4 border-ink shadow-neo-sm mb-5">
+                <p className="text-sm text-ink mb-2 uppercase tracking-wide">Coming Soon!</p>
+                <p className="text-[10px] text-ink/80">Public rooms are under construction.</p>
+              </div>
+            ) : (
+              <>
+                <p className="font-sans text-ink/60 text-sm mb-5">
+                  Enter the Room Code for the room you want to join.
+                </p>
+                <PixelInput
+                  autoFocus
+                  type="text"
+                  placeholder="e.g. 74424b7f7d37"
+                  value={joinCodeInput}
+                  onChange={(e) => setJoinCodeInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === "Enter") handleSwitchSubmit();
+                  }}
+                  onFocus={() => {
+                    const g = window.__phaserGame;
+                    const s = g?.scene?.getScene?.("RoomScene");
+                    if (s?.input?.keyboard) s.input.keyboard.enabled = false;
+                  }}
+                  onBlur={() => {
+                    const g = window.__phaserGame;
+                    const s = g?.scene?.getScene?.("RoomScene");
+                    if (s?.input?.keyboard) s.input.keyboard.enabled = true;
+                  }}
+                  className="text-center mb-5 min-w-0 box-border"
+                />
+              </>
+            )}
+
             <div className="flex gap-3">
               <PixelButton
                 onClick={() => setShowSwitchModal(false)}
@@ -462,13 +487,15 @@ export default function GameHUD({
                 className="flex-1">
                 Cancel
               </PixelButton>
-              <PixelButton
-                onClick={handleSwitchSubmit}
-                disabled={!joinCodeInput.trim()}
-                variant="action"
-                className="flex-1">
-                Join
-              </PixelButton>
+              {switchRoomType === 'private' && (
+                <PixelButton
+                  onClick={handleSwitchSubmit}
+                  disabled={!joinCodeInput.trim()}
+                  variant="action"
+                  className="flex-1">
+                  Join
+                </PixelButton>
+              )}
             </div>
           </PixelPanel>
         </div>
