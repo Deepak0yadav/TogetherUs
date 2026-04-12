@@ -83,4 +83,9 @@ export function registerFocusHandlers(io, socket) {
     const raw = await getRedis().get(focusStateKey(socket.roomId));
     cb?.(raw ? JSON.parse(raw) : null);
   });
+
+  socket.on('focus:alarm:mute', () => {
+    if (!socket.roomId) return;
+    io.to(socket.roomId).emit('focus:alarm:mute');
+  });
 }

@@ -352,6 +352,7 @@ export default function Apartment() {
   const socketRef = useRef(null);
   const activeCallControlsRef = useRef(null);
   const mediaStreamRef = useRef(null);
+  const latestPdfRevisionRef = useRef(0);
   const [activeFeature, setActiveFeature] = useState(null);
   const [localZone, setLocalZone] = useState(null);
   const [activeInteractableZone, setActiveInteractableZone] = useState(null);
@@ -957,29 +958,58 @@ export default function Apartment() {
       });
       setStudyTool("focus");
     });
-    sock.on("pdf-uploaded", (payload) => {
+    const toSafePage = (value) => {
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed)) return 1;
+      return Math.max(1, Math.floor(parsed));
+    };
+
+    const onPdfState = (payload = {}) => {
       const normalizedPayloadRoomId = String(payload?.roomId ?? "").trim();
       const normalizedLocalRoomId = String(room.id ?? "").trim();
-      if (normalizedPayloadRoomId !== normalizedLocalRoomId || !payload?.url)
+      if (!normalizedPayloadRoomId || normalizedPayloadRoomId !== normalizedLocalRoomId) {
         return;
+      }
+
+      const state =
+        payload?.state && typeof payload.state === "object" ? payload.state : {};
+      const revision = Number(state?.revision || 0);
+      if (Number.isFinite(revision) && revision > 0) {
+        if (revision < latestPdfRevisionRef.current) return;
+        latestPdfRevisionRef.current = revision;
+      }
+
+      const open = Boolean(state?.open);
+      const url = typeof state?.url === "string" ? state.url : "";
+      const page = toSafePage(state?.page || 1);
+
       setIncomingSharedPdf({
         roomId: normalizedPayloadRoomId,
-        url: payload.url,
-        page: 1,
+        open,
+        url,
+        page,
+        revision: Number.isFinite(revision) ? revision : 0,
         receivedAt: Date.now(),
       });
-      setActiveFeature((current) => {
-        if (current?.feature === "study") return current;
-        return {
-          id: "study",
-          feature: "study",
-          name: "Study",
-          source: "socket",
-          zone: "office",
-        };
-      });
-      setStudyTool("pdf");
-    });
+
+      if (open) {
+        setActiveFeature((current) => {
+          if (current?.feature === "study") return current;
+          return {
+            id: "study",
+            feature: "study",
+            name: "Study",
+            source: "socket",
+            zone: "office",
+          };
+        });
+        setStudyTool("pdf");
+      } else {
+        setStudyTool((current) => (current === "pdf" ? null : current));
+      }
+    };
+
+    sock.on("pdf:state", onPdfState);
 
     sock.on("focus:start", () => {
       setActiveFeature((current) => {
@@ -992,7 +1022,7 @@ export default function Apartment() {
           zone: "office",
         };
       });
-      setStudyTool("focus");
+      setStudyTool((current) => (current === "pdf" ? current : "focus"));
     });
 
     sock.on("focus:cancel", () => {
@@ -1048,7 +1078,7 @@ export default function Apartment() {
       sock.off("focus:open");
       sock.off("focus:start");
       sock.off("focus:cancel");
-      sock.off("pdf-uploaded");
+      sock.off("pdf:state", onPdfState);
       sock.off("chat:message");
       sock.off("zone:state");
       sock.off("zone:left");
@@ -1257,6 +1287,17 @@ export default function Apartment() {
   const closeStudyRoom = useCallback(() => {
     const studyZone =
       activeFeature?.zone || activeFeature?.backendZone || localZoneRef.current;
+
+    const hasActiveSharedPdfUrl =
+      typeof incomingSharedPdf?.url === "string" && incomingSharedPdf.url.trim();
+
+    if (studyTool === "pdf" && hasActiveSharedPdfUrl && incomingSharedPdf?.open) {
+      const normalizedRoomId = String(room?.id || "").trim();
+      if (normalizedRoomId) {
+        socket?.emit("pdf:close", { roomId: normalizedRoomId });
+      }
+    }
+
     if (activeFeature?.feature === "study" && studyZone) {
       dismissZoneFeature(studyZone);
       socket?.emit("feature:close", {
@@ -1269,7 +1310,7 @@ export default function Apartment() {
     setAiOpen(false);
     setStudyTool(null);
     closeOverlay();
-  }, [activeFeature, closeOverlay, dismissZoneFeature, socket]);
+  }, [activeFeature, closeOverlay, dismissZoneFeature, incomingSharedPdf?.open, incomingSharedPdf?.url, room?.id, setStudyTool, socket, studyTool]);
 
   const closeGardenRoom = useCallback(() => {
     const gardenZone =
@@ -1855,7 +1896,17 @@ export default function Apartment() {
                       Whiteboard
                     </button>
                     <button
-                      onClick={() => setStudyTool("pdf")}
+                      onClick={() => {
+                        setStudyTool("pdf");
+                        const normalizedRoomId = String(room?.id || "").trim();
+                        const hasActiveSharedPdfUrl =
+                          typeof incomingSharedPdf?.url === "string" &&
+                          incomingSharedPdf.url.trim();
+
+                        if (normalizedRoomId && hasActiveSharedPdfUrl) {
+                          socket?.emit("pdf:open", { roomId: normalizedRoomId });
+                        }
+                      }}
                       className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sky transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
                       PDF Study Viewer
                     </button>

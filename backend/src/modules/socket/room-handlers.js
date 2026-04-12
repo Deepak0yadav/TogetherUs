@@ -295,11 +295,19 @@ export function registerRoomHandlers(io, socket) {
       io.to(roomId).emit('room:positions', positions);
 
       const normalizedRoomId = normalizeRoomKey(roomId);
-      const activePdf = getSharedPdfState(normalizedRoomId);
+      const activePdf = await getSharedPdfState(normalizedRoomId);
 
-      if (activePdf?.url) {
-        socket.emit('pdf-uploaded', { roomId: normalizedRoomId, url: activePdf.url });
-        socket.emit('pdf-change', { roomId: normalizedRoomId, page: activePdf.page || 1 });
+      if (activePdf) {
+        socket.emit('pdf:state', {
+          roomId: normalizedRoomId,
+          state: activePdf,
+        });
+
+        // Legacy hydration for older clients.
+        if (activePdf?.url) {
+          socket.emit('pdf-uploaded', { roomId: normalizedRoomId, url: activePdf.url });
+          socket.emit('pdf-change', { roomId: normalizedRoomId, page: activePdf.page || 1 });
+        }
       }
 
       // Send current focus state if active.
