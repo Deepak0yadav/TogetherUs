@@ -111,8 +111,8 @@ const MAP_WIDE_VIDEO_FEATURE = {
   source: "shared",
 };
 
-const MOBILE_BOTTOM_UI_HEIGHT = 116;
-const MOBILE_ACTION_BUTTON_BOTTOM = 110;
+const MOBILE_BOTTOM_UI_HEIGHT = 76;
+const MOBILE_ACTION_BUTTON_BOTTOM = 84;
 const TABLET_VIEWPORT_MIN = 768;
 const TABLET_VIEWPORT_MAX = 1023;
 
@@ -1825,7 +1825,7 @@ export default function Apartment() {
 
       {/* Full-screen Phaser canvas (padded for top/bottom HUD) */}
       <div
-        className={isFullscreenActive ? "fixed inset-0 z-40 bg-ink" : ""}
+        className={isFullscreenActive ? "fixed inset-0 z-40 bg-ink overflow-hidden" : "overflow-hidden"}
         style={{
           position: isFullscreenActive ? "fixed" : "absolute",
           top: isFullscreenActive ? 0 : isMobileDevice ? 40 : 48,
