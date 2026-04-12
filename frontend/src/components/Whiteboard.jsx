@@ -64,7 +64,7 @@ function normalizeBoardKey(boardKey) {
   return value.slice(0, 24);
 }
 
-function throttle(fn, delay = 120) {
+function throttle(fn, delay = 250) {
   let timeoutId = null;
   let latestArgs = null;
 
@@ -232,11 +232,7 @@ export default function Whiteboard({
       let nextElements;
       try {
         nextElements = merge
-          ? reconcileElements(
-              localElements,
-              nextScene.elements || [],
-              currentAppState,
-            )
+          ? mergeElementsByVersion(localElements, nextScene.elements || [])
           : nextScene.elements || [];
       } catch (err) {
         nextElements = nextScene.elements || [];
@@ -290,16 +286,23 @@ export default function Whiteboard({
   );
 
   const emitSceneThrottled = useMemo(() => {
-    return throttle((scene) => {
+    return throttle((elements, appState, files) => {
       if (!socket || !normalizedRoomId) return;
+      const scene = buildSharedScene(elements, appState, files, title);
+      const nextSignature = createSceneSignature(scene);
+      if (nextSignature === lastSceneSignatureRef.current) {
+        return;
+      }
+
+      lastSceneSignatureRef.current = nextSignature;
 
       socket?.emit("board:scene", {
         roomId: normalizedRoomId,
         board: normalizedBoardKey,
         scene,
       });
-    }, 120);
-  }, [socket, normalizedRoomId, normalizedBoardKey]);
+    }, 250);
+  }, [socket, normalizedRoomId, normalizedBoardKey, title]);
 
   useEffect(() => {
     if (!socket || !normalizedRoomId) return undefined;
@@ -384,16 +387,9 @@ export default function Whiteboard({
         return;
       }
 
-      const scene = buildSharedScene(elements, appState, files, title);
-      const nextSignature = createSceneSignature(scene);
-      if (nextSignature === lastSceneSignatureRef.current) {
-        return;
-      }
-
-      lastSceneSignatureRef.current = nextSignature;
-      emitSceneThrottled(scene);
+      emitSceneThrottled(elements, appState, files);
     },
-    [emitSceneThrottled, title],
+    [emitSceneThrottled],
   );
 
   const clearBoard = useCallback(() => {

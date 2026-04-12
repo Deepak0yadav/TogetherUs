@@ -49,7 +49,8 @@ import {
 const WatchMode = lazy(() => import("../components/WatchMode"));
 const FocusMode = lazy(() => import("../components/FocusMode"));
 const ProximityVideo = lazy(() => import("../components/ProximityVideo"));
-const Whiteboard = lazy(() => import("../components/Whiteboard"));
+const loadWhiteboard = () => import("../components/Whiteboard");
+const Whiteboard = lazy(loadWhiteboard);
 const AIChatPanel = lazy(() => import("../components/AIChatPanel"));
 const PDFStudyPanel = lazy(() => import("../components/PDFStudyPanel"));
 const GardenVideoCall = lazy(() => import("../components/GardenVideoCall"));
@@ -202,6 +203,34 @@ function markTutorialCompleted(user) {
 function isSyncedZoneFeature(feature) {
   return (
     feature === "watch" || feature === "study" || feature === "garden-call"
+  );
+}
+
+function OverlayLoadingFallback({
+  label = "Loading...",
+  isFullscreen = false,
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center"
+      style={{
+        top: isFullscreen ? 0 : 48,
+        background: "rgba(0,0,0,0.74)",
+        backdropFilter: "blur(6px)",
+      }}>
+      <div className="bg-cloud border-4 border-ink shadow-neo p-5 flex flex-col items-center gap-3">
+        <div
+          className="w-8 h-8 border-4 border-ink/20 border-t-ink"
+          style={{ animation: "spin 0.9s linear infinite" }}
+        />
+        <span
+          className="font-pixel text-[10px] text-ink uppercase"
+          style={{ letterSpacing: "0.08em" }}>
+          {label}
+        </span>
+        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+      </div>
+    </div>
   );
 }
 
@@ -443,6 +472,11 @@ export default function Apartment() {
   useEffect(() => {
     socketRef.current = socket;
   }, [socket]);
+
+  useEffect(() => {
+    if (activeFeature?.feature !== "study") return;
+    void loadWhiteboard();
+  }, [activeFeature?.feature]);
 
   useEffect(() => {
     if (!socket?.on) return;
@@ -1647,7 +1681,16 @@ export default function Apartment() {
         resetKey={overlayResetKey}>
         <Suspense
           key={overlayResetKey}
-          fallback={null}>
+          fallback={
+            <OverlayLoadingFallback
+              label={
+                studyTool === "whiteboard"
+                  ? "Loading whiteboard..."
+                  : "Loading..."
+              }
+              isFullscreen={isFullscreenActive}
+            />
+          }>
           {activeFeature?.feature === "watch" && !isDismissedActiveZone && (
             <WatchMode
               socket={socket}
@@ -1720,6 +1763,12 @@ export default function Apartment() {
                       onClick={() => {
                         setStudyTool("whiteboard");
                         socket?.emit("whiteboard:open");
+                      }}
+                      onMouseEnter={() => {
+                        void loadWhiteboard();
+                      }}
+                      onFocus={() => {
+                        void loadWhiteboard();
                       }}
                       className="border-4 border-ink bg-sunny/20 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sunny transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
                       Whiteboard
