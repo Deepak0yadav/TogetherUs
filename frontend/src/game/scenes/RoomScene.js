@@ -722,13 +722,15 @@ class RoomScene extends Phaser.Scene {
         insetX: 18,
         insetTop: 10,
         insetBottom: 8,
-        activationInset: { left: 1, right: 6, top: 1, bottom: 0 },
+        activationMode: 'feature',
+        activationInset: { left: 0, right: 0, top: 0, bottom: 0 },
       },
       study: {
         roomZone: 'office',
         insetX: 14,
-        insetTop: 10 - this.tileSize / 4,
+        insetTop: 10 - this.tileSize / 4 - this.tileSize / 8,
         insetBottom: 8,
+        activationMode: 'feature',
         activationInset: { left: 0, right: 0, top: 0, bottom: 0 },
       },
     };
