@@ -51,7 +51,6 @@ const FocusMode = lazy(() => import("../components/FocusMode"));
 const ProximityVideo = lazy(() => import("../components/ProximityVideo"));
 const loadWhiteboard = () => import("../components/Whiteboard");
 const Whiteboard = lazy(loadWhiteboard);
-const AIChatPanel = lazy(() => import("../components/AIChatPanel"));
 const PDFStudyPanel = lazy(() => import("../components/PDFStudyPanel"));
 const GardenVideoCall = lazy(() => import("../components/GardenVideoCall"));
 
@@ -173,7 +172,9 @@ function detectMobileViewport() {
     window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
   );
 
-  return Boolean(mobileUa || coarsePointer || touchCapable || viewportWidth < 768);
+  return Boolean(
+    mobileUa || coarsePointer || touchCapable || viewportWidth < 768,
+  );
 }
 
 function detectTabletViewport() {
@@ -184,7 +185,9 @@ function detectTabletViewport() {
     window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
   );
 
-  return viewportWidth >= TABLET_VIEWPORT_MIN && viewportWidth <= TABLET_VIEWPORT_MAX;
+  return (
+    viewportWidth >= TABLET_VIEWPORT_MIN && viewportWidth <= TABLET_VIEWPORT_MAX
+  );
 }
 
 const TUTORIAL_STORAGE_PREFIX = "togetherus-apartment-tutorial-complete:";
@@ -490,10 +493,10 @@ export default function Apartment() {
     let mounted = true;
 
     // Join Session
-    fetch('/api/session/join', {
-      method: 'POST',
+    fetch("/api/session/join", {
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ roomId: room.id }),
@@ -511,18 +514,18 @@ export default function Apartment() {
         // Send Beacon to leave session
         const payload = new Blob(
           [JSON.stringify({ sessionId: sessionIdRef.current, token })],
-          { type: 'application/json' }
+          { type: "application/json" },
         );
-        navigator.sendBeacon('/api/session/leave', payload);
+        navigator.sendBeacon("/api/session/leave", payload);
       }
     };
 
-    window.addEventListener('beforeunload', handleUnload);
+    window.addEventListener("beforeunload", handleUnload);
 
     return () => {
       mounted = false;
       handleUnload();
-      window.removeEventListener('beforeunload', handleUnload);
+      window.removeEventListener("beforeunload", handleUnload);
       sessionIdRef.current = null;
     };
   }, [roomJoined, room?.id, token]);
@@ -967,12 +970,17 @@ export default function Apartment() {
     const onPdfState = (payload = {}) => {
       const normalizedPayloadRoomId = String(payload?.roomId ?? "").trim();
       const normalizedLocalRoomId = String(room.id ?? "").trim();
-      if (!normalizedPayloadRoomId || normalizedPayloadRoomId !== normalizedLocalRoomId) {
+      if (
+        !normalizedPayloadRoomId ||
+        normalizedPayloadRoomId !== normalizedLocalRoomId
+      ) {
         return;
       }
 
       const state =
-        payload?.state && typeof payload.state === "object" ? payload.state : {};
+        payload?.state && typeof payload.state === "object"
+          ? payload.state
+          : {};
       const revision = Number(state?.revision || 0);
       if (Number.isFinite(revision) && revision > 0) {
         if (revision < latestPdfRevisionRef.current) return;
@@ -1035,14 +1043,13 @@ export default function Apartment() {
 
       const notifId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const senderNameRaw = String(msg.userName || "").trim();
-      const senderName = (
+      const senderName =
         (senderNameRaw.includes("@")
           ? senderNameRaw.split("@")[0]
           : senderNameRaw
         )
           .split(/\s+/)
-          .filter(Boolean)[0] || "Partner"
-      );
+          .filter(Boolean)[0] || "Partner";
       setNotifications((prev) => [
         ...prev,
         {
@@ -1289,9 +1296,14 @@ export default function Apartment() {
       activeFeature?.zone || activeFeature?.backendZone || localZoneRef.current;
 
     const hasActiveSharedPdfUrl =
-      typeof incomingSharedPdf?.url === "string" && incomingSharedPdf.url.trim();
+      typeof incomingSharedPdf?.url === "string" &&
+      incomingSharedPdf.url.trim();
 
-    if (studyTool === "pdf" && hasActiveSharedPdfUrl && incomingSharedPdf?.open) {
+    if (
+      studyTool === "pdf" &&
+      hasActiveSharedPdfUrl &&
+      incomingSharedPdf?.open
+    ) {
       const normalizedRoomId = String(room?.id || "").trim();
       if (normalizedRoomId) {
         socket?.emit("pdf:close", { roomId: normalizedRoomId });
@@ -1310,7 +1322,17 @@ export default function Apartment() {
     setAiOpen(false);
     setStudyTool(null);
     closeOverlay();
-  }, [activeFeature, closeOverlay, dismissZoneFeature, incomingSharedPdf?.open, incomingSharedPdf?.url, room?.id, setStudyTool, socket, studyTool]);
+  }, [
+    activeFeature,
+    closeOverlay,
+    dismissZoneFeature,
+    incomingSharedPdf?.open,
+    incomingSharedPdf?.url,
+    room?.id,
+    setStudyTool,
+    socket,
+    studyTool,
+  ]);
 
   const closeGardenRoom = useCallback(() => {
     const gardenZone =
@@ -1465,7 +1487,8 @@ export default function Apartment() {
         category: "room",
         action: "room_leave",
       });
-    } catch (e) {} finally {
+    } catch (e) {
+    } finally {
       closeAllOverlays();
       setChatOpen(false);
       setRoomJoined(false);
@@ -1718,16 +1741,16 @@ export default function Apartment() {
         className={isFullscreenActive ? "fixed inset-0 z-40 bg-ink" : ""}
         style={{
           position: isFullscreenActive ? "fixed" : "absolute",
-          top: isFullscreenActive ? 0 : (isMobileDevice ? 40 : 48),
+          top: isFullscreenActive ? 0 : isMobileDevice ? 40 : 48,
           left: 0,
           right: 0,
           bottom: isFullscreenActive
             ? 0
-            : (isTabletViewport
-                ? 88
-                : isMobileDevice
+            : isTabletViewport
+              ? 88
+              : isMobileDevice
                 ? `calc(${MOBILE_BOTTOM_UI_HEIGHT}px + env(safe-area-inset-bottom, 0px))`
-                : 88),
+                : 88,
           minHeight: 200,
           zIndex: isFullscreenActive ? 40 : 1,
         }}>
@@ -1904,7 +1927,9 @@ export default function Apartment() {
                           incomingSharedPdf.url.trim();
 
                         if (normalizedRoomId && hasActiveSharedPdfUrl) {
-                          socket?.emit("pdf:open", { roomId: normalizedRoomId });
+                          socket?.emit("pdf:open", {
+                            roomId: normalizedRoomId,
+                          });
                         }
                       }}
                       className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sky transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
@@ -2040,25 +2065,6 @@ export default function Apartment() {
         </Suspense>
       </OverlayErrorBoundary>
 
-      {/* Chat panel */}
-      <Suspense fallback={null}>
-        <AIChatPanel
-          socket={socket}
-          roomId={room.id}
-          open={
-            aiOpen || (activeFeature?.feature === "study" && studyTool === "ai")
-          }
-          onClose={() => {
-            socket?.emit("ai:close");
-            setAiOpen(false);
-            setStudyTool((current) => (current === "ai" ? null : current));
-            if (activeFeature?.feature === "study") {
-              closeOverlay();
-            }
-          }}
-        />
-      </Suspense>
-
       <div className="fixed inset-0 z-[20000] pointer-events-none">
         <div className="pointer-events-auto">
           <ChatPanel
@@ -2108,7 +2114,9 @@ export default function Apartment() {
           socket={socket}
           roomId={String(room.id)}
           onClose={() => closePipCall()}
-          myName={(user?.name || user?.email?.split("@")[0] || "You").split(" ")[0]}
+          myName={
+            (user?.name || user?.email?.split("@")[0] || "You").split(" ")[0]
+          }
           partnerName={(hudPartner?.name || "Partner").split(" ")[0]}
           micOn={micOn}
           camOn={camOn}
