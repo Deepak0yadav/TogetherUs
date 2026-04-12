@@ -48,23 +48,53 @@ function getFromAddress() {
 
 function buildAuthEmailShell({ eyebrow, title, body, ctaLabel, ctaUrl, footer }) {
   return `
-    <div style="background:#9ed3f8;padding:32px 16px;font-family:Arial,sans-serif;color:#14213d;">
-      <div style="max-width:560px;margin:0 auto;background:#fffdf4;border:4px solid #14213d;box-shadow:8px 8px 0 #14213d;">
-        <div style="padding:28px 24px;border-bottom:4px solid #14213d;background:#ffe082;">
-          <div style="font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;">${escapeHtml(eyebrow)}</div>
-          <h1 style="margin:12px 0 0;font-size:28px;line-height:1.2;">${escapeHtml(title)}</h1>
-        </div>
-        <div style="padding:24px;">
-          <p style="margin:0 0 18px;font-size:16px;line-height:1.7;">${body}</p>
-          <div style="margin:28px 0;">
-            <a href="${ctaUrl}" style="display:inline-block;background:#2b7fff;color:#ffffff;text-decoration:none;padding:14px 20px;border:4px solid #14213d;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">
-              ${escapeHtml(ctaLabel)}
-            </a>
-          </div>
-          <p style="margin:0 0 12px;font-size:14px;line-height:1.6;word-break:break-all;">If the button does not work, copy and paste this link into your browser:<br /><a href="${ctaUrl}" style="color:#2b7fff;">${ctaUrl}</a></p>
-          <p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#4b5563;">${footer}</p>
-        </div>
-      </div>
+    <div style="background:#9ed3f8;padding:32px 16px;color:#14213d;">
+      <div style="display:none;max-height:0;overflow:hidden;">Retro TogetherUs message</div>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;">
+        <tr>
+          <td align="center">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:560px;border-collapse:collapse;background:#fffdf4;border:4px solid #14213d;box-shadow:8px 8px 0 #14213d;">
+              <tr>
+                <td style="padding:28px 24px;border-bottom:4px solid #14213d;background:#ffe082;">
+                  <div style="font-family:'Trebuchet MS',Verdana,Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:2px;line-height:1.4;text-transform:uppercase;color:#14213d;">
+                    ${escapeHtml(eyebrow)}
+                  </div>
+                  <div style="margin-top:18px;font-family:'Arial Black',Arial,'Trebuchet MS',Verdana,sans-serif;font-size:24px;font-weight:900;line-height:1.25;letter-spacing:1px;text-transform:uppercase;color:#14213d;">
+                    ${escapeHtml(title)}
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:30px 24px 26px;">
+                  <div style="margin:0 0 28px;font-family:'Trebuchet MS',Verdana,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.8;color:#14213d;">
+                    ${body}
+                  </div>
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;border-spacing:0;margin:0 0 30px;">
+                    <tr>
+                      <td style="background:#2b7fff;border:4px solid #14213d;box-shadow:6px 6px 0 #14213d;">
+                        <a href="${ctaUrl}" style="display:inline-block;padding:18px 24px;font-family:'Arial Black',Arial,'Trebuchet MS',Verdana,sans-serif;font-size:14px;font-weight:900;line-height:1.2;letter-spacing:1px;text-transform:uppercase;text-decoration:none;color:#ffffff;">
+                          ${escapeHtml(ctaLabel)}
+                        </a>
+                      </td>
+                    </tr>
+                  </table>
+                  <div style="margin:0 0 18px;font-family:'Trebuchet MS',Verdana,Arial,sans-serif;font-size:14px;font-weight:700;line-height:1.7;color:#14213d;">
+                    If the button does not work, copy and paste this link into your browser:
+                  </div>
+                  <div style="margin:0 0 22px;word-break:break-all;">
+                    <a href="${ctaUrl}" style="font-family:'Trebuchet MS',Verdana,Arial,sans-serif;font-size:14px;line-height:1.7;color:#2b7fff;text-decoration:underline;">
+                      ${ctaUrl}
+                    </a>
+                  </div>
+                  <div style="font-family:'Trebuchet MS',Verdana,Arial,sans-serif;font-size:13px;font-weight:600;line-height:1.7;color:#4b5563;">
+                    ${footer}
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
     </div>
   `;
 }
