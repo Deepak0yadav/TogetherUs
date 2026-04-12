@@ -113,6 +113,8 @@ const MAP_WIDE_VIDEO_FEATURE = {
 
 const MOBILE_BOTTOM_UI_HEIGHT = 116;
 const MOBILE_ACTION_BUTTON_BOTTOM = 110;
+const TABLET_VIEWPORT_MIN = 768;
+const TABLET_VIEWPORT_MAX = 1023;
 
 function getMobileZoneActionDisplay(zoneAction) {
   const feature = String(zoneAction?.feature || "").trim();
@@ -171,6 +173,17 @@ function detectMobileViewport() {
   );
 
   return Boolean(mobileUa || coarsePointer || touchCapable || viewportWidth < 768);
+}
+
+function detectTabletViewport() {
+  if (typeof window === "undefined") return false;
+
+  const viewportWidth = Math.min(
+    window.innerWidth || Number.MAX_SAFE_INTEGER,
+    window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
+  );
+
+  return viewportWidth >= TABLET_VIEWPORT_MIN && viewportWidth <= TABLET_VIEWPORT_MAX;
 }
 
 const TUTORIAL_STORAGE_PREFIX = "togetherus-apartment-tutorial-complete:";
@@ -1093,9 +1106,11 @@ export default function Apartment() {
   ]);
 
   const [isMobileDevice, setIsMobileDevice] = useState(false);
+  const [isTabletViewport, setIsTabletViewport] = useState(false);
   useEffect(() => {
     const detectMobile = () => {
       setIsMobileDevice(detectMobileViewport());
+      setIsTabletViewport(detectTabletViewport());
     };
     detectMobile();
     window.addEventListener("resize", detectMobile);
@@ -1613,7 +1628,9 @@ export default function Apartment() {
           right: 0,
           bottom: isFullscreenActive
             ? 0
-            : (isMobileDevice
+            : (isTabletViewport
+                ? 88
+                : isMobileDevice
                 ? `calc(${MOBILE_BOTTOM_UI_HEIGHT}px + env(safe-area-inset-bottom, 0px))`
                 : 88),
           minHeight: 200,

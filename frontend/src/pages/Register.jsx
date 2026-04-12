@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { signInWithPopup } from 'firebase/auth';
 import { useAuthStore } from '../store/authStore';
 import { joinCouple, register, loginWithFirebase } from '../api/client';
 import { auth, googleProvider, isFirebaseConfigured } from '../lib/firebase';
 import { trackEvent } from '../lib/analytics';
+import { detectTabletLikeDevice } from '../lib/deviceLayout';
 import PixelScene from '../components/PixelScene';
 import FloatingHearts from '../components/FloatingHearts';
 import {
@@ -25,9 +28,24 @@ export default function Register() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [isTabletLikeDevice, setIsTabletLikeDevice] = useState(false);
   const setAuth = useAuthStore((s) => s.setAuth);
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsTabletLikeDevice(detectTabletLikeDevice());
+    };
+
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    window.visualViewport?.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.visualViewport?.removeEventListener('resize', handleResize);
+    };
+  }, []);
 
   async function finishRegistration() {
     const pendingInviteCode = sessionStorage.getItem(PENDING_INVITE_KEY);
@@ -105,7 +123,12 @@ export default function Register() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-2 sm:py-8 relative overflow-y-auto bg-sky">
+    <div
+      className={`min-h-screen flex items-center justify-center relative overflow-y-auto bg-sky ${
+        isTabletLikeDevice
+          ? 'px-4 md:px-6 py-2 sm:py-8 md:py-0 md:pt-[56px]'
+          : 'px-4 md:px-6 lg:px-4 py-2 sm:py-8 md:py-0 md:pt-[56px] lg:pt-0 lg:py-8'
+      }`}>
       <FloatingHearts count={12} />
 
       <motion.div
@@ -115,10 +138,23 @@ export default function Register() {
         className="w-full"
       >
         <PixelPanel
-          className="w-[92vw] max-w-[330px] sm:w-[90%] sm:max-w-[400px] md:w-full md:max-w-4xl mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)]"
+          className={`w-[92vw] max-w-[330px] sm:w-[90%] sm:max-w-[400px] md:w-full md:max-w-[920px] md:max-h-[calc(100dvh-104px)] mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,0.88fr)_minmax(340px,1fr)] md:min-h-[500px] ${
+            isTabletLikeDevice
+              ? ''
+              : 'lg:max-w-4xl lg:max-h-none lg:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)] lg:min-h-0'
+          }`}
         >
-          <div className="hidden md:flex flex-col items-center justify-center overflow-hidden relative md:aspect-auto md:min-h-[420px] md:border-r-4 border-ink">
-            <PixelScene style={{ borderRadius: 0 }} />
+          <div
+            className={`hidden md:flex flex-col items-center justify-center overflow-hidden relative md:min-h-[500px] md:border-r-4 border-ink ${
+              isTabletLikeDevice ? '' : 'lg:min-h-[420px]'
+            }`}>
+            <PixelScene
+              className={`w-full h-full md:!bg-[length:100%_100%] ${
+                isTabletLikeDevice ? '' : 'lg:!bg-[length:cover]'
+              }`}
+              backgroundSize="cover"
+              style={{ borderRadius: 0 }}
+            />
             <div className="absolute bottom-6 left-0 right-0 text-center z-[2] bg-ink/50 py-2">
               <p className="font-pixel text-[10px] text-sunny leading-relaxed opacity-90">
                 Build your virtual love world
@@ -127,9 +163,18 @@ export default function Register() {
           </div>
 
           {/* Right: Form */}
-          <div className="p-3 sm:p-5 md:p-8 flex flex-col justify-center">
-            <div className="text-center mb-3 md:mb-5">
-              <h2 className="font-pixel text-sm md:text-base text-ink my-1 md:my-3">
+          <div
+            className={`p-3 sm:p-5 md:p-3 flex flex-col justify-center ${
+              isTabletLikeDevice ? '' : 'lg:p-8'
+            }`}>
+            <div
+              className={`text-center mb-3 md:mb-2 ${
+                isTabletLikeDevice ? '' : 'lg:mb-5'
+              }`}>
+              <h2
+                className={`font-pixel text-sm md:text-base text-ink my-1 md:my-1 ${
+                  isTabletLikeDevice ? '' : 'lg:my-3'
+                }`}>
                 Create Your Space
               </h2>
               <p className="font-sans text-ink/70 text-sm">
@@ -143,7 +188,11 @@ export default function Register() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="flex flex-col gap-2 md:gap-3">
+            <form
+              onSubmit={handleSubmit}
+              className={`flex flex-col gap-2 md:gap-1.5 ${
+                isTabletLikeDevice ? '' : 'lg:gap-3'
+              }`}>
               <div>
                 <PixelLabel>Display Name</PixelLabel>
                 <PixelInput
@@ -193,7 +242,10 @@ export default function Register() {
             </form>
 
             {/* Divider */}
-            <PixelDivider label="OR" />
+            <PixelDivider
+              label="OR"
+              className={`my-2 md:my-1 ${isTabletLikeDevice ? '' : 'lg:my-4'}`}
+            />
 
             <PixelButton
               type="button"
@@ -211,7 +263,10 @@ export default function Register() {
               {googleLoading ? 'CONNECTING...' : 'CONTINUE WITH GOOGLE'}
             </PixelButton>
 
-            <p className="font-sans text-center mt-3 md:mt-4 text-ink/70 text-xs md:text-sm">
+            <p
+              className={`font-sans text-center mt-3 md:mt-2 text-ink/70 text-xs md:text-sm ${
+                isTabletLikeDevice ? '' : 'lg:mt-4'
+              }`}>
               Already have an account?{' '}
               <Link to="/login" className="text-action font-bold hover:underline">
                 Log in

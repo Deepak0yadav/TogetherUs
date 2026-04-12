@@ -295,7 +295,7 @@ function MobileTutorialPreview({ slide, compact = false }) {
             <img
               src={slide.mobileImageSrc || slide.imageSrc}
               alt={slide.title}
-              className="block w-full h-full object-contain object-center pixelated"
+              className="block w-full h-full object-contain object-center pixelated md:scale-110 lg:scale-100"
               onError={() => setImageFailed(true)}
             />
           </div>
@@ -421,9 +421,9 @@ export default function TutorialOverlay({ open, onComplete, onSkip }) {
         <div
           className="relative z-[1] w-full border-4 border-ink bg-cloud shadow-neo overflow-hidden flex flex-col"
           style={{
-            width: `min(${isNarrowMobile ? "92vw" : "88vw"}, ${isNarrowMobile ? "360px" : "390px"})`,
-            height: `min(calc(100dvh - ${isVeryShortMobile ? "32px" : "48px"}), ${isShortMobile ? "520px" : "560px"})`,
-            maxHeight: `min(calc(100dvh - ${isVeryShortMobile ? "32px" : "48px"}), ${isShortMobile ? "520px" : "560px"})`,
+            width: `min(${isNarrowMobile ? "92vw" : "88vw"}, ${window.innerWidth >= 1024 ? "560px" : window.innerWidth >= 768 ? "460px" : isNarrowMobile ? "360px" : "390px"})`,
+            height: `min(calc(100dvh - ${isVeryShortMobile ? "32px" : "48px"}), ${window.innerWidth >= 1024 ? "760px" : window.innerWidth >= 768 ? "640px" : isShortMobile ? "520px" : "560px"})`,
+            maxHeight: `min(calc(100dvh - ${isVeryShortMobile ? "32px" : "48px"}), ${window.innerWidth >= 1024 ? "760px" : window.innerWidth >= 768 ? "640px" : isShortMobile ? "520px" : "560px"})`,
           }}>
           <style>{`
             @keyframes mobileJoystickPulse {
@@ -468,7 +468,11 @@ export default function TutorialOverlay({ open, onComplete, onSkip }) {
           <div
             className="border-b-4 border-ink bg-[#0c0d14] shrink-0"
             style={{
-              height: `clamp(${isVeryShortMobile ? "118px" : "132px"}, ${isVeryShortMobile ? "22vh" : "24vh"}, ${isShortMobile ? "176px" : "200px"})`,
+              height: window.innerWidth >= 1024
+                ? "clamp(280px, 40vh, 360px)"
+                : window.innerWidth >= 768
+                ? "clamp(220px, 32vh, 300px)"
+                : `clamp(${isVeryShortMobile ? "118px" : "132px"}, ${isVeryShortMobile ? "22vh" : "24vh"}, ${isShortMobile ? "176px" : "200px"})`,
             }}>
             <MobileTutorialPreview
               slide={slide}
