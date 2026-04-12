@@ -1,5 +1,6 @@
 const boardScenesByRoom = new Map();
 const boardSceneTouchedAt = new Map();
+const boardSceneSerializedByRoom = new Map();
 const MAX_BOARD_ELEMENTS = 2500;
 const MAX_BOARD_FILES = 24;
 const MAX_SCENE_BYTES = 1_500_000;
@@ -51,6 +52,7 @@ function pruneSceneCache() {
     if (now - touchedAt > SCENE_TTL_MS) {
       boardSceneTouchedAt.delete(storeKey);
       boardScenesByRoom.delete(storeKey);
+      boardSceneSerializedByRoom.delete(storeKey);
     }
   }
 
@@ -65,12 +67,17 @@ function pruneSceneCache() {
     const [storeKey] = entries[i];
     boardSceneTouchedAt.delete(storeKey);
     boardScenesByRoom.delete(storeKey);
+    boardSceneSerializedByRoom.delete(storeKey);
   }
 }
 
-function setRoomScene(roomId, board = 'whiteboard', scene) {
+function setRoomScene(roomId, board = 'whiteboard', scene, serialized = null) {
   const storeKey = getBoardStoreKey(normalizeRoomId(roomId), board);
   boardScenesByRoom.set(storeKey, scene);
+  boardSceneSerializedByRoom.set(
+    storeKey,
+    typeof serialized === 'string' ? serialized : JSON.stringify(scene)
+  );
   touchScene(storeKey);
   pruneSceneCache();
 }
@@ -116,7 +123,10 @@ function sanitizeScene(scene = {}) {
     return null;
   }
 
-  return JSON.parse(serialized);
+  return {
+    scene: safeScene,
+    serialized,
+  };
 }
 
 function getRoomScene(roomId, board = 'whiteboard') {
@@ -135,6 +145,12 @@ function getRoomScene(roomId, board = 'whiteboard') {
     touchScene(storeKey);
   }
   return boardScenesByRoom.get(storeKey);
+}
+
+function getRoomSceneSerialized(roomId, board = 'whiteboard') {
+  const normalizedRoomId = normalizeRoomId(roomId);
+  const storeKey = getBoardStoreKey(normalizedRoomId, board);
+  return boardSceneSerializedByRoom.get(storeKey) || '';
 }
 
 export function registerWhiteboardHandlers(io, socket) {
@@ -181,10 +197,16 @@ export function registerWhiteboardHandlers(io, socket) {
     const normalizedBoard = normalizeBoard(board);
     if (!roomId) return;
 
-    const scene = sanitizeScene(payload.scene);
-    if (!scene) return;
+    const sanitized = sanitizeScene(payload.scene);
+    if (!sanitized) return;
 
-    setRoomScene(roomId, normalizedBoard, scene);
+    const { scene, serialized } = sanitized;
+    if (serialized === getRoomSceneSerialized(roomId, normalizedBoard)) {
+      touchScene(getBoardStoreKey(roomId, normalizedBoard));
+      return;
+    }
+
+    setRoomScene(roomId, normalizedBoard, scene, serialized);
 
     socket.to(roomId).emit('board:scene', {
       roomId,
