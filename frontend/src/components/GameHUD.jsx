@@ -142,6 +142,7 @@ export default function GameHUD({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
   const [isTabletViewport, setIsTabletViewport] = useState(false);
+  const [isCompactResponsiveNav, setIsCompactResponsiveNav] = useState(false);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -185,14 +186,18 @@ export default function GameHUD({
       const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
       const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
       const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
       const compactViewport = viewportWidth < 768;
       const classicTabletViewport =
         viewportWidth >= 768 && viewportWidth < 1024;
       const largeTabletViewport =
         viewportWidth >= 1024 && detectTabletLikeDevice();
       const tabletViewport = classicTabletViewport || largeTabletViewport;
+      const compactResponsiveNav =
+        viewportWidth < 768 && (viewportWidth <= 720 || viewportHeight <= 700);
       setIsMobileDevice(Boolean(mobileUa || coarsePointer || compactViewport));
       setIsTabletViewport(tabletViewport);
+      setIsCompactResponsiveNav(compactResponsiveNav);
     };
     detectMobile();
     window.addEventListener("resize", detectMobile);
@@ -235,13 +240,25 @@ export default function GameHUD({
           className={`fixed top-0 left-0 right-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 pointer-events-auto box-border overflow-hidden ${
             isMenuOpen ? "z-[26000]" : "z-[1001]"
           }`}
-          style={isTabletViewport ? { paddingLeft: 10, paddingRight: 10 } : undefined}>
+          style={
+            isTabletViewport || isCompactResponsiveNav
+              ? { paddingLeft: 10, paddingRight: 10 }
+              : undefined
+          }>
           {/* Left: room name */}
           <div
             className="flex items-center gap-1.5 min-w-[20px] md:min-w-[96px] overflow-hidden"
-            style={isTabletViewport ? { minWidth: 72, maxWidth: 112 } : undefined}>
+            style={
+              isTabletViewport
+                ? { minWidth: 72, maxWidth: 112 }
+                : isCompactResponsiveNav
+                  ? { minWidth: 28, maxWidth: 92 }
+                  : undefined
+            }>
             <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
-            <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide truncate">
+            <span
+              className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide truncate"
+              style={isCompactResponsiveNav ? { maxWidth: 72 } : undefined}>
               {roomName || "Your Space"}
             </span>
           </div>
@@ -249,15 +266,33 @@ export default function GameHUD({
           {/* Right: Settings + Profile */}
           <div
             className="flex items-center gap-3 min-w-[96px] justify-end"
-            style={isTabletViewport ? { gap: 8, minWidth: 0 } : undefined}>
+            style={
+              isTabletViewport
+                ? { gap: 8, minWidth: 0 }
+                : isCompactResponsiveNav
+                  ? { gap: 6, minWidth: 0 }
+                  : undefined
+            }>
             {/* Two-User Profile Pill */}
             <div
               className="flex items-center bg-cloud px-1 lg:px-2 py-1 gap-1 lg:gap-2 cursor-default flex-shrink min-w-0"
-              style={isTabletViewport ? { gap: 4 } : undefined}>
+              style={
+                isTabletViewport
+                  ? { gap: 4 }
+                  : isCompactResponsiveNav
+                    ? { gap: 3 }
+                    : undefined
+              }>
               {/* User 1 (Local) */}
               <div
                 className="flex items-center gap-1 min-w-0"
-                style={isTabletViewport ? { gap: 4 } : undefined}>
+                style={
+                  isTabletViewport
+                    ? { gap: 4 }
+                    : isCompactResponsiveNav
+                      ? { gap: 3 }
+                      : undefined
+                }>
                 <span
                   className="hidden md:inline font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1"
                   style={isTabletViewport ? { display: "none" } : undefined}>
@@ -273,17 +308,21 @@ export default function GameHUD({
                   onClick={runAndReleaseButton(onCopyInvite)}
                   id="copy-invite-btn"
                   variant="action"
-                  className="h-7 text-[8px] md:text-[9px] px-2.5 md:px-3 py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0">
+                  className={`h-7 text-[8px] md:text-[9px] py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0 ${
+                    isCompactResponsiveNav ? "px-2" : "px-2.5 md:px-3"
+                  }`}>
                   <Copy size={16} />
-                  {!isTabletViewport ? <span className="hidden sm:inline ml-1">Copy</span> : null}
+                  {!isTabletViewport && !isCompactResponsiveNav ? <span className="hidden sm:inline ml-1">Copy</span> : null}
                 </PixelButton>
                 <PixelButton
                   onClick={runAndReleaseButton(onShareInviteLink)}
                   id="share-invite-link-btn"
                   variant="primary"
-                  className="h-7 text-[8px] md:text-[9px] px-2.5 md:px-3 py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0">
+                  className={`h-7 text-[8px] md:text-[9px] py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0 ${
+                    isCompactResponsiveNav ? "px-2" : "px-2.5 md:px-3"
+                  }`}>
                   <Share2 size={16} />
-                  {!isTabletViewport ? <span className="hidden sm:inline ml-1">Invite Link</span> : null}
+                  {!isTabletViewport && !isCompactResponsiveNav ? <span className="hidden sm:inline ml-1">Invite Link</span> : null}
                 </PixelButton>
                 <div
                   className="hidden sm:block w-[2px] h-4 bg-ink mx-0.5"
@@ -292,9 +331,11 @@ export default function GameHUD({
                 <PixelButton
                   onClick={() => setShowSwitchModal(true)}
                   variant="secondary"
-                  className="h-7 text-[8px] md:text-[9px] px-2.5 md:px-3 py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0">
+                  className={`h-7 text-[8px] md:text-[9px] py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0 ${
+                    isCompactResponsiveNav ? "px-2" : "px-2.5 md:px-3"
+                  }`}>
                   <ArrowRightLeft size={16} />
-                  {!isTabletViewport ? <span className="hidden sm:inline ml-1">Switch</span> : null}
+                  {!isTabletViewport && !isCompactResponsiveNav ? <span className="hidden sm:inline ml-1">Switch</span> : null}
                 </PixelButton>
               </div>
             </div>
@@ -302,11 +343,23 @@ export default function GameHUD({
             {/* Right: Settings + Profile */}
             <div
               className="flex items-center gap-2 min-w-[96px] justify-end"
-              style={isTabletViewport ? { gap: 6, minWidth: 0 } : undefined}>
+              style={
+                isTabletViewport
+                  ? { gap: 6, minWidth: 0 }
+                  : isCompactResponsiveNav
+                    ? { gap: 4, minWidth: 0 }
+                    : undefined
+              }>
               {/* Two-User Profile Pill */}
               <div
                 className="flex items-center bg-sky/20 border-2 border-ink px-1 md:px-2 py-1 gap-1 md:gap-2 cursor-default"
-                style={isTabletViewport ? { gap: 4, paddingRight: 6 } : undefined}>
+                style={
+                  isTabletViewport
+                    ? { gap: 4, paddingRight: 6 }
+                    : isCompactResponsiveNav
+                      ? { display: "none" }
+                      : undefined
+                }>
                 {/* User 1 (Local) */}
                 <div className="flex items-center gap-1">
                   <div className="relative">
