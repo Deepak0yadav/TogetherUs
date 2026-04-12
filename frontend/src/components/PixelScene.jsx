@@ -6,7 +6,11 @@ import { useMemo } from 'react';
  *  - Daytime window background with the couple
  *  - Floating hearts animating up above them
  */
-export default function PixelScene({ className = '', style = {} }) {
+export default function PixelScene({
+    className = '',
+    style = {},
+    backgroundSize = '100% 100%',
+}) {
     const sceneHearts = useMemo(() =>
         Array.from({ length: 9 }, (_, i) => ({
             id: i,
@@ -22,7 +26,10 @@ export default function PixelScene({ className = '', style = {} }) {
             position: 'relative',
             width: '100%',
             height: '100%',
-            background: 'url("/window-scene.png") center center / 100% 100% no-repeat',
+            backgroundImage: 'url("/window-scene.png")',
+            backgroundPosition: 'center center',
+            backgroundSize,
+            backgroundRepeat: 'no-repeat',
             overflow: 'hidden',
             borderRadius: 'inherit',
             boxShadow: 'inset 0 0 20px rgba(0,0,0,0.2)', // add slight inner shadow for depth

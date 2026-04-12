@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { signInWithPopup } from "firebase/auth";
@@ -6,6 +6,7 @@ import { useAuthStore } from "../store/authStore";
 import { joinCouple, login, loginWithFirebase } from "../api/client";
 import { auth, googleProvider, isFirebaseConfigured } from "../lib/firebase";
 import { trackEvent } from "../lib/analytics";
+import { detectTabletLikeDevice } from "../lib/deviceLayout";
 import PixelScene from "../components/PixelScene";
 import FloatingHearts from "../components/FloatingHearts";
 import {
@@ -24,9 +25,24 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [isTabletLikeDevice, setIsTabletLikeDevice] = useState(false);
   const setAuth = useAuthStore((s) => s.setAuth);
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsTabletLikeDevice(detectTabletLikeDevice());
+    };
+
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    window.visualViewport?.addEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      window.visualViewport?.removeEventListener("resize", handleResize);
+    };
+  }, []);
 
   async function finishLogin() {
     let pendingInviteCode = null;
@@ -100,18 +116,37 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-[100dvh] sm:min-h-screen flex items-center justify-center px-2 sm:px-4 py-1.5 sm:py-8 relative overflow-x-hidden overflow-y-auto bg-sky">
+    <div
+      className={`min-h-screen flex items-center justify-center relative overflow-y-auto bg-sky ${
+        isTabletLikeDevice
+          ? "px-4 md:px-6 py-2 sm:py-8 md:py-0 md:pt-[56px]"
+          : "px-4 md:px-6 lg:px-4 py-2 sm:py-8 md:py-0 md:pt-[56px] lg:pt-0 lg:py-8"
+      }`}>
       <FloatingHearts count={12} />
 
       {/* Split card container */}
-      <motion.div
+        <motion.div
         initial={{ opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6 }}
         className="w-full">
-        <PixelPanel className="w-[92vw] max-w-[330px] sm:w-[90%] sm:max-w-[400px] md:w-full md:max-w-4xl max-h-[calc(100dvh-12px)] sm:max-h-none mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)]">
-          <div className="hidden md:flex flex-col items-center justify-center overflow-hidden relative md:aspect-auto md:min-h-[420px] md:border-r-4 border-ink">
-            <PixelScene style={{ borderRadius: 0 }} />
+        <PixelPanel
+          className={`w-[92vw] max-w-[330px] sm:w-[90%] sm:max-w-[400px] md:w-full md:max-w-[920px] max-h-[calc(100dvh-12px)] sm:max-h-none md:max-h-[calc(100dvh-104px)] mx-auto bg-cloud border-4 border-ink shadow-neo overflow-hidden relative z-10 grid md:grid-cols-[minmax(280px,0.88fr)_minmax(340px,1fr)] md:min-h-[500px] ${
+            isTabletLikeDevice
+              ? ""
+              : "lg:max-w-4xl lg:max-h-none lg:grid-cols-[minmax(280px,1fr)_minmax(360px,1.15fr)] lg:min-h-0"
+          }`}>
+          <div
+            className={`hidden md:flex flex-col items-center justify-center overflow-hidden relative md:min-h-[500px] md:border-r-4 border-ink ${
+              isTabletLikeDevice ? "" : "lg:min-h-[420px]"
+            }`}>
+            <PixelScene
+              className={`w-full h-full md:!bg-[length:100%_100%] ${
+                isTabletLikeDevice ? "" : "lg:!bg-[length:cover]"
+              }`}
+              backgroundSize="cover"
+              style={{ borderRadius: 0 }}
+            />
             <div className="absolute bottom-6 left-0 right-0 text-center z-[2] bg-ink/50 py-2">
               <p className="font-pixel text-[10px] text-sunny leading-relaxed opacity-90">
                 Your love story continues here ✨
@@ -120,10 +155,19 @@ export default function Login() {
           </div>
 
           {/* Right: Form */}
-          <div className="p-2.5 sm:p-5 md:p-8 flex flex-col justify-center">
+          <div
+            className={`p-2.5 sm:p-5 md:p-3 flex flex-col justify-center ${
+              isTabletLikeDevice ? "" : "lg:p-8"
+            }`}>
             {/* Logo */}
-            <div className="text-center mb-2 sm:mb-3 md:mb-6">
-              <h2 className="font-pixel text-[11px] sm:text-sm md:text-base text-ink my-0.5 sm:my-1 md:my-3">
+            <div
+              className={`text-center mb-2 sm:mb-3 md:mb-2 ${
+                isTabletLikeDevice ? "" : "lg:mb-6"
+              }`}>
+              <h2
+                className={`font-pixel text-[11px] sm:text-sm md:text-base text-ink my-0.5 sm:my-1 md:my-1 ${
+                  isTabletLikeDevice ? "" : "lg:my-3"
+                }`}>
                 Welcome Back
               </h2>
               <p className="font-sans text-ink/70 text-[11px] sm:text-sm">
@@ -139,7 +183,9 @@ export default function Login() {
 
             <form
               onSubmit={handleSubmit}
-              className="flex flex-col gap-1.5 sm:gap-2 md:gap-3">
+              className={`flex flex-col gap-1.5 sm:gap-2 md:gap-1.5 ${
+                isTabletLikeDevice ? "" : "lg:gap-3"
+              }`}>
               <div>
                 <PixelLabel>Email</PixelLabel>
                 <PixelInput
@@ -172,7 +218,10 @@ export default function Login() {
               </PixelButton>
             </form>
 
-            <div className="mt-1.5 sm:mt-2 md:mt-3 text-right">
+            <div
+              className={`mt-1.5 sm:mt-2 md:mt-1.5 text-right ${
+                isTabletLikeDevice ? "" : "lg:mt-3"
+              }`}>
               <Link
                 to="/forgot-password"
                 className="font-sans text-[9px] sm:text-[10px] md:text-xs text-action font-bold hover:underline">
@@ -183,7 +232,9 @@ export default function Login() {
             {/* Divider */}
             <PixelDivider
               label="OR"
-              className="my-2 sm:my-4"
+              className={`my-2 sm:my-4 md:my-2 ${
+                isTabletLikeDevice ? "" : "lg:my-4"
+              }`}
             />
 
             <PixelButton
@@ -216,7 +267,10 @@ export default function Login() {
               {googleLoading ? "CONNECTING..." : "CONTINUE WITH GOOGLE"}
             </PixelButton>
 
-            <p className="font-sans text-center mt-2 sm:mt-3 md:mt-4 text-ink/70 text-[11px] sm:text-xs md:text-sm">
+            <p
+              className={`font-sans text-center mt-2 sm:mt-3 md:mt-2 text-ink/70 text-[11px] sm:text-xs md:text-sm ${
+                isTabletLikeDevice ? "" : "lg:mt-4"
+              }`}>
               No account?{" "}
               <Link
                 to="/register"

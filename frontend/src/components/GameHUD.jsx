@@ -23,6 +23,7 @@ import {
   PixelBadge,
 } from "./PixelUIComponents";
 import FeedbackWidget from "./FeedbackWidget";
+import { detectTabletLikeDevice } from "../lib/deviceLayout";
 
 function HudButton({ icon, label, active, danger, onClick, id, badge }) {
   return (
@@ -140,6 +141,7 @@ export default function GameHUD({
   const location = useLocation();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
+  const [isTabletViewport, setIsTabletViewport] = useState(false);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -182,8 +184,15 @@ export default function GameHUD({
       const ua = navigator.userAgent || "";
       const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
       const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
-      const compactViewport = window.innerWidth < 768;
+      const viewportWidth = window.innerWidth;
+      const compactViewport = viewportWidth < 768;
+      const classicTabletViewport =
+        viewportWidth >= 768 && viewportWidth < 1024;
+      const largeTabletViewport =
+        viewportWidth >= 1024 && detectTabletLikeDevice();
+      const tabletViewport = classicTabletViewport || largeTabletViewport;
       setIsMobileDevice(Boolean(mobileUa || coarsePointer || compactViewport));
+      setIsTabletViewport(tabletViewport);
     };
     detectMobile();
     window.addEventListener("resize", detectMobile);
@@ -223,11 +232,14 @@ export default function GameHUD({
       {/* ── Top bar ─────────────────────────────────────────── */}
       {!isFullscreen && (
         <div
-          className={`fixed top-0 left-0 right-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 pointer-events-auto box-border ${
+          className={`fixed top-0 left-0 right-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 pointer-events-auto box-border overflow-hidden ${
             isMenuOpen ? "z-[26000]" : "z-[1001]"
-          }`}>
+          }`}
+          style={isTabletViewport ? { paddingLeft: 10, paddingRight: 10 } : undefined}>
           {/* Left: room name */}
-          <div className="flex items-center gap-1.5 min-w-[20px] md:min-w-[96px] overflow-hidden">
+          <div
+            className="flex items-center gap-1.5 min-w-[20px] md:min-w-[96px] overflow-hidden"
+            style={isTabletViewport ? { minWidth: 72, maxWidth: 112 } : undefined}>
             <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
             <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide truncate">
               {roomName || "Your Space"}
@@ -235,47 +247,66 @@ export default function GameHUD({
           </div>
 
           {/* Right: Settings + Profile */}
-          <div className="flex items-center gap-3 min-w-[96px] justify-end">
+          <div
+            className="flex items-center gap-3 min-w-[96px] justify-end"
+            style={isTabletViewport ? { gap: 8, minWidth: 0 } : undefined}>
             {/* Two-User Profile Pill */}
-            <div className="flex items-center bg-cloud px-1 lg:px-2 py-1 gap-1 lg:gap-2 cursor-default">
+            <div
+              className="flex items-center bg-cloud px-1 lg:px-2 py-1 gap-1 lg:gap-2 cursor-default flex-shrink min-w-0"
+              style={isTabletViewport ? { gap: 4 } : undefined}>
               {/* User 1 (Local) */}
-              <div className="flex items-center gap-1">
-                <span className="hidden md:inline font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1">
+              <div
+                className="flex items-center gap-1 min-w-0"
+                style={isTabletViewport ? { gap: 4 } : undefined}>
+                <span
+                  className="hidden md:inline font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1"
+                  style={isTabletViewport ? { display: "none" } : undefined}>
                   Space Code
                 </span>
                 <input
                   readOnly
                   value={spaceCode}
                   className="hidden md:block h-7 bg-sky/20 border-2 border-ink text-ink text-[8px] md:text-[9px] font-bold px-1.5 py-0.5 w-auto min-w-fit text-center outline-none font-pixel tracking-wider"
+                  style={isTabletViewport ? { display: "none" } : undefined}
                 />
                 <PixelButton
                   onClick={runAndReleaseButton(onCopyInvite)}
                   id="copy-invite-btn"
                   variant="action"
                   className="h-7 text-[8px] md:text-[9px] px-2.5 md:px-3 py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0">
-                  <Copy size={16} /> <span className="hidden sm:inline ml-1">Copy</span>
+                  <Copy size={16} />
+                  {!isTabletViewport ? <span className="hidden sm:inline ml-1">Copy</span> : null}
                 </PixelButton>
                 <PixelButton
                   onClick={runAndReleaseButton(onShareInviteLink)}
                   id="share-invite-link-btn"
                   variant="primary"
                   className="h-7 text-[8px] md:text-[9px] px-2.5 md:px-3 py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0">
-                  <Share2 size={16} /> <span className="hidden sm:inline ml-1">Invite Link</span>
+                  <Share2 size={16} />
+                  {!isTabletViewport ? <span className="hidden sm:inline ml-1">Invite Link</span> : null}
                 </PixelButton>
-                <div className="hidden sm:block w-[2px] h-4 bg-ink mx-0.5" />
+                <div
+                  className="hidden sm:block w-[2px] h-4 bg-ink mx-0.5"
+                  style={isTabletViewport ? { display: "none" } : undefined}
+                />
                 <PixelButton
                   onClick={() => setShowSwitchModal(true)}
                   variant="secondary"
                   className="h-7 text-[8px] md:text-[9px] px-2.5 md:px-3 py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0">
-                  <ArrowRightLeft size={16} /> <span className="hidden sm:inline ml-1">Switch</span>
+                  <ArrowRightLeft size={16} />
+                  {!isTabletViewport ? <span className="hidden sm:inline ml-1">Switch</span> : null}
                 </PixelButton>
               </div>
             </div>
 
             {/* Right: Settings + Profile */}
-            <div className="flex items-center gap-2 min-w-[96px] justify-end">
+            <div
+              className="flex items-center gap-2 min-w-[96px] justify-end"
+              style={isTabletViewport ? { gap: 6, minWidth: 0 } : undefined}>
               {/* Two-User Profile Pill */}
-              <div className="flex items-center bg-sky/20 border-2 border-ink px-1 md:px-2 py-1 gap-1 md:gap-2 cursor-default">
+              <div
+                className="flex items-center bg-sky/20 border-2 border-ink px-1 md:px-2 py-1 gap-1 md:gap-2 cursor-default"
+                style={isTabletViewport ? { gap: 4, paddingRight: 6 } : undefined}>
                 {/* User 1 (Local) */}
                 <div className="flex items-center gap-1">
                   <div className="relative">
@@ -285,7 +316,9 @@ export default function GameHUD({
                     {/* Status Dot (Local always online) */}
                     <div className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 md:w-2 md:h-2 bg-grass border border-ink" />
                   </div>
-                  <span className="hidden sm:inline text-ink text-[9px] font-bold whitespace-nowrap font-pixel">
+                  <span
+                    className="hidden sm:inline text-ink text-[9px] font-bold whitespace-nowrap font-pixel"
+                    style={isTabletViewport ? { display: "none" } : undefined}>
                     {displayName}
                   </span>
                 </div>
@@ -315,7 +348,7 @@ export default function GameHUD({
                     className={`hidden sm:inline text-[9px] font-bold overflow-hidden text-ellipsis whitespace-nowrap font-pixel ${
                       partner ? "text-ink" : "text-ink/40"
                     }`}
-                    style={{ maxWidth: partnerNameMaxWidth }}
+                    style={isTabletViewport ? { display: "none" } : { maxWidth: partnerNameMaxWidth }}
                     title={partnerLabel}>
                     {partnerLabel}
                   </span>
