@@ -813,6 +813,12 @@ class RoomScene extends Phaser.Scene {
 
   buildBlockedMap() {
     const blocked = Array(this.mapHeight).fill(null).map(() => Array(this.mapWidth).fill(false));
+    const explicitWalkableTiles = [
+      [25, 24], // music room: stray blocker above the cassette shelf
+      [21, 28], // music room: stray blocker on the left side of the rug
+      [25, 28], // music room: stool top should not block, only its base tile should
+      [42, 38], // study room: same standalone decor pattern as the music-room rug-side blocker
+    ];
 
     // ── Tileset firstgid reference (from together-final.tmx) ─────────────────
     // ground.tsx=1–1024      random.tsx=1025–2048    furniture.tsx=2049–2560
@@ -937,6 +943,10 @@ class RoomScene extends Phaser.Scene {
       });
       const [snapX, snapY] = item.snapPosition;
       if (blocked[snapY]?.[snapX] != null) blocked[snapY][snapX] = false;
+    });
+
+    explicitWalkableTiles.forEach(([gx, gy]) => {
+      if (blocked[gy]?.[gx] != null) blocked[gy][gx] = false;
     });
 
     return blocked;
