@@ -27,11 +27,29 @@ function normalizeEmail(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
+function isLoopbackHost(hostname) {
+  const normalizedHost = String(hostname || '').toLowerCase();
+  return (
+    normalizedHost === 'localhost' ||
+    normalizedHost === '127.0.0.1' ||
+    normalizedHost === '[::1]'
+  );
+}
+
 function getPublicAppUrl() {
   const configuredUrl = String(process.env.FRONTEND_URL || '').trim();
-  if (configuredUrl.startsWith('https://')) {
-    return configuredUrl.replace(/\/$/, '');
+  if (configuredUrl) {
+    try {
+      const parsed = new URL(configuredUrl);
+      const isHttps = parsed.protocol === 'https:';
+      const isLocalHttp = parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname);
+
+      if (isHttps || isLocalHttp) {
+        return configuredUrl.replace(/\/$/, '');
+      }
+    } catch {}
   }
+
   return DEFAULT_FRONTEND_URL;
 }
 

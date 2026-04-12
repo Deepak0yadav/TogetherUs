@@ -345,26 +345,43 @@ router.post('/forgot-password', async (req, res) => {
 
     const user = await authService.findUserByEmail(email);
     if (!user) {
-      return res.status(404).json({ error: 'Account not found' });
+      return res.json({ ok: true, message: 'If that account exists, check your email for the next steps.' });
     }
 
     if (user.google_id && !user.password_hash) {
-      return res.status(400).json({ error: 'This account uses Google sign-in. Please continue with Google.' });
+      return res.json({ ok: true, message: 'If that account exists, check your email for the next steps.' });
     }
 
     if (!user.is_verified) {
-      return res.status(400).json({ error: 'Please verify your email first' });
+      if (isRateLimited(user.verification_sent_at)) {
+        return res.json({
+          ok: true,
+          message: 'If that account exists, check your email for the next steps.',
+        });
+      }
+
+      const verificationToken = createTimedToken(15);
+      await authService.saveVerificationToken(user.id, verificationToken.tokenHash, verificationToken.expiresAt);
+      await sendVerificationEmail(user.email, verificationToken.token, user.name);
+
+      return res.json({
+        ok: true,
+        message: 'If that account exists, check your email for the next steps.',
+      });
     }
 
     if (isRateLimited(user.reset_sent_at)) {
-      return res.status(429).json({ error: 'Please wait before requesting another password reset email' });
+      return res.json({
+        ok: true,
+        message: 'If that account exists, check your email for the next steps.',
+      });
     }
 
     const resetToken = createTimedToken(15);
     await authService.saveResetToken(user.id, resetToken.tokenHash, resetToken.expiresAt);
     await sendResetPasswordEmail(user.email, resetToken.token, user.name);
 
-    return res.json({ ok: true, message: 'If that account exists, check your email for a reset link.' });
+    return res.json({ ok: true, message: 'If that account exists, check your email for the next steps.' });
   } catch (error) {
     return res.status(error?.statusCode || 500).json({ error: error.message || 'Failed to send reset email' });
   }
