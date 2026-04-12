@@ -110,6 +110,7 @@ import {
   getChatE2EEKeys,
   sendChatMessage,
   getChatHistory,
+  markChatMessagesRead,
 } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 
@@ -143,6 +144,31 @@ function normalizeReceiptMessageIds(value) {
     ids.push(id);
   }
   return ids;
+}
+
+function hasMessageBeenReadBy(message, userId, selfUserId = null) {
+  const targetUserId = String(userId || "");
+  const readBy = Array.isArray(message?.readBy) ? message.readBy : [];
+  if (targetUserId) {
+    return readBy.some((entry) => String(entry?.userId || "") === targetUserId);
+  }
+  return readBy.some(
+    (entry) =>
+      entry?.userId != null && String(entry.userId) !== String(selfUserId || ""),
+  );
+}
+
+function buildReceiptMapFromMessages(messageList, selfUserId, peerUserId) {
+  const next = {};
+  for (const message of Array.isArray(messageList) ? messageList : []) {
+    const messageId = typeof message?.id === "string" ? message.id : "";
+    if (!messageId) continue;
+    if (String(message?.userId || "") !== String(selfUserId || "")) continue;
+    next[messageId] = hasMessageBeenReadBy(message, peerUserId, selfUserId)
+      ? "seen"
+      : "sent";
+  }
+  return next;
 }
 
 const STICKER_EMOJIS = [
@@ -663,7 +689,15 @@ export default function ChatPanel({
         );
         if (!cancelled) {
           setMessages(decrypted);
-          acknowledgeIncomingMessages(decrypted, { markSeen: false });
+          setReceiptByMessageId(
+            buildReceiptMapFromMessages(decrypted, selfUserId, peerUserId),
+          );
+          acknowledgeIncomingMessages(decrypted, {
+            markSeen:
+              Boolean(open) &&
+              typeof document !== "undefined" &&
+              document.visibilityState === "visible",
+          });
           // Show user-facing error if all messages failed to decrypt
           if (
             decrypted.length > 0 &&
@@ -690,7 +724,7 @@ export default function ChatPanel({
     return () => {
       cancelled = true;
     };
-  }, [socketConnected, roomJoined, roomId, selfUserId]);
+  }, [socketConnected, roomJoined, roomId, selfUserId, peerUserId, open]);
   const [imagePreview, setImagePreview] = useState({
     open: false,
     src: "",
@@ -828,7 +862,7 @@ export default function ChatPanel({
     });
   }
 
-  function emitReceipt(type, messageIds) {
+  async function emitReceipt(type, messageIds) {
     if (!socket?.connected || !roomJoined || !roomId) return;
 
     const ids = normalizeReceiptMessageIds(messageIds);
@@ -843,7 +877,21 @@ export default function ChatPanel({
       seenIdsRef.current.add(id);
     });
 
-    socket.emit(type === "seen" ? "chat:seen" : "chat:delivered", {
+    if (type === "seen") {
+      try {
+        await markChatMessagesRead({
+          roomId,
+          messageIds: freshIds,
+        });
+      } catch (error) {
+        freshIds.forEach((id) => {
+          seenIdsRef.current.delete(id);
+        });
+      }
+      return;
+    }
+
+    socket.emit("chat:delivered", {
       roomId,
       messageIds: freshIds,
     });
@@ -1286,7 +1334,10 @@ export default function ChatPanel({
           if (!active) return;
           const fromSelf = String(resolved.userId) === String(selfUserId);
           if (fromSelf) {
-            updateReceiptStatus([resolved.id], "sent");
+            updateReceiptStatus(
+              [resolved.id],
+              hasMessageBeenReadBy(resolved, peerUserId) ? "seen" : "sent",
+            );
           } else {
             acknowledgeIncomingMessages([resolved], {
               markSeen: Boolean(open) && document.visibilityState === "visible",
@@ -1310,7 +1361,10 @@ export default function ChatPanel({
           if (!active) return;
           const fromSelf = String(msg.userId) === String(selfUserId);
           if (fromSelf) {
-            updateReceiptStatus([msg.id], "sent");
+            updateReceiptStatus(
+              [msg.id],
+              hasMessageBeenReadBy(msg, peerUserId) ? "seen" : "sent",
+            );
           } else {
             acknowledgeIncomingMessages([msg], {
               markSeen: Boolean(open) && document.visibilityState === "visible",
@@ -1335,6 +1389,11 @@ export default function ChatPanel({
       if (String(userId || "") === String(selfUserId)) return;
       if (type !== "delivered" && type !== "seen") return;
       updateReceiptStatus(messageIds, type);
+    };
+
+    const onMessagesRead = ({ userId, messageIds } = {}) => {
+      if (String(userId || "") === String(selfUserId)) return;
+      updateReceiptStatus(messageIds, "seen");
     };
 
     const onChatTyping = ({ userId, userName, isTyping } = {}) => {
@@ -1370,6 +1429,8 @@ export default function ChatPanel({
     socket.on("connect", onConnect);
     socket.on("chat:message", handler);
     socket.on("chat:receipt", onChatReceipt);
+    socket.on("chat:messages-read", onMessagesRead);
+    socket.on("messages_read", onMessagesRead);
     socket.on("chat:typing", onChatTyping);
     socket.on("chat:error", onChatError);
     return () => {
@@ -1383,6 +1444,8 @@ export default function ChatPanel({
       socket.off("chat:e2ee:key", onE2EEKey);
       socket.off("chat:message", handler);
       socket.off("chat:receipt", onChatReceipt);
+      socket.off("chat:messages-read", onMessagesRead);
+      socket.off("messages_read", onMessagesRead);
       socket.off("chat:typing", onChatTyping);
       socket.off("chat:error", onChatError);
     };

@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   attachment_storage TEXT,
   is_encrypted BOOLEAN NOT NULL DEFAULT FALSE,
   encrypted_payload JSONB,
+  read_by JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -124,6 +125,7 @@ ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_data_url TEXT;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_storage TEXT;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_encrypted BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS encrypted_payload JSONB;
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS read_by JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 
 -- Indexes
@@ -133,6 +135,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_room_id ON sessions(room_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON sessions(created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_room_id ON chat_messages(room_id);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_created_at ON chat_messages(created_at);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_read_by ON chat_messages USING GIN (read_by);
 
 -- Constraint: max 2 members per couple
 CREATE OR REPLACE FUNCTION check_couple_size()

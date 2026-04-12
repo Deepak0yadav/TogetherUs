@@ -199,6 +199,29 @@ function normalizeReceiptMessageIds(value) {
   return ids;
 }
 
+function normalizeReadBy(value) {
+  const entries = Array.isArray(value) ? value : [];
+  const seenUsers = new Set();
+  const normalized = [];
+
+  for (const entry of entries) {
+    const userId = typeof entry?.userId === 'string' ? entry.userId.trim() : '';
+    if (!userId || seenUsers.has(userId)) continue;
+    seenUsers.add(userId);
+
+    const parsedReadAt = entry?.readAt ? new Date(entry.readAt) : null;
+    normalized.push({
+      userId,
+      readAt:
+        parsedReadAt && Number.isFinite(parsedReadAt.getTime())
+          ? parsedReadAt.toISOString()
+          : new Date().toISOString(),
+    });
+  }
+
+  return normalized;
+}
+
 function toSocketMessage(row) {
   const attachment = row.attachment_kind
     ? {
@@ -220,6 +243,8 @@ function toSocketMessage(row) {
     encrypted = row.encrypted_payload;
   }
 
+  const readBy = normalizeReadBy(row.read_by);
+
   return {
     id: row.id,
     userId: row.user_id,
@@ -230,6 +255,7 @@ function toSocketMessage(row) {
     encrypted,
     messageHash: row.is_encrypted ? (row.text || null) : null,
     isEncrypted: Boolean(row.is_encrypted),
+    readBy,
     ts: new Date(row.created_at).getTime(),
   };
 }
@@ -330,10 +356,11 @@ async function persistChatMessage(roomId, msg) {
         attachment_data_url,
         attachment_storage,
         is_encrypted,
-        encrypted_payload
+        encrypted_payload,
+        read_by
       )
       VALUES (
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17
       )
     `,
     [
@@ -353,8 +380,89 @@ async function persistChatMessage(roomId, msg) {
       msg.attachment?.storage || null,
       Boolean(msg.encrypted),
       msg.encrypted ? JSON.stringify(msg.encrypted) : null,
+      JSON.stringify([]),
     ]
   );
+}
+
+function emitMessagesRead(io, roomId, userId, messageIds, readAt = Date.now()) {
+  if (!io || !roomId || !userId || !Array.isArray(messageIds) || messageIds.length === 0) return;
+
+  const payload = {
+    roomId,
+    userId: String(userId),
+    messageIds,
+    readAt,
+  };
+
+  io.to(roomId).emit('chat:messages-read', payload);
+  io.to(roomId).emit('messages_read', payload);
+  io.to(roomId).emit('chat:receipt', {
+    type: 'seen',
+    roomId,
+    userId: String(userId),
+    messageIds,
+    ts: readAt,
+  });
+}
+
+export async function markMessagesReadInRoom(roomId, userId, messageIds = []) {
+  const normalizedRoomId = typeof roomId === 'string' ? roomId.trim() : '';
+  const normalizedUserId = userId != null ? String(userId).trim() : '';
+  const ids = normalizeReceiptMessageIds(messageIds);
+
+  if (!normalizedRoomId || !normalizedUserId) {
+    return { messageIds: [], readAt: null };
+  }
+
+  const params = [normalizedRoomId, normalizedUserId];
+  const idFilterSql =
+    ids.length > 0
+      ? `AND cm.id = ANY($3::text[])`
+      : '';
+
+  if (ids.length > 0) {
+    params.push(ids);
+  }
+
+  const { rows } = await query(
+    `
+      UPDATE chat_messages AS cm
+      SET read_by = (
+        SELECT COALESCE(jsonb_agg(entry), '[]'::jsonb) || jsonb_build_array(
+          jsonb_build_object('userId', $2::text, 'readAt', to_jsonb(NOW()))
+        )
+        FROM jsonb_array_elements(COALESCE(cm.read_by, '[]'::jsonb)) AS entry
+        WHERE entry->>'userId' <> $2::text
+      )
+      WHERE cm.room_id = $1
+        AND cm.user_id IS DISTINCT FROM $2::uuid
+        ${idFilterSql}
+        AND NOT EXISTS (
+          SELECT 1
+          FROM jsonb_array_elements(COALESCE(cm.read_by, '[]'::jsonb)) AS existing_entry
+          WHERE existing_entry->>'userId' = $2::text
+        )
+      RETURNING cm.id, cm.read_by
+    `,
+    params
+  );
+
+  if (!rows.length) {
+    return { messageIds: [], readAt: null };
+  }
+
+  const updatedIds = rows
+    .map((row) => (typeof row.id === 'string' ? row.id : null))
+    .filter(Boolean);
+  const lastReadEntry = normalizeReadBy(rows[rows.length - 1]?.read_by).find(
+    (entry) => entry.userId === normalizedUserId
+  );
+
+  return {
+    messageIds: updatedIds,
+    readAt: lastReadEntry?.readAt ? new Date(lastReadEntry.readAt).getTime() : Date.now(),
+  };
 }
 
 export async function loadRecentChatHistory(roomId, limit = 50, options = {}) {
@@ -382,6 +490,7 @@ export async function loadRecentChatHistory(roomId, limit = 50, options = {}) {
         cm.attachment_storage,
         cm.is_encrypted,
         cm.encrypted_payload,
+        cm.read_by,
         cm.created_at
       FROM chat_messages cm
       LEFT JOIN users u ON u.id = cm.user_id
@@ -548,7 +657,43 @@ export function registerChatHandlers(io, socket) {
   });
 
   socket.on('chat:seen', (payload = {}) => {
-    relayReceipt('seen', payload);
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const roomId = resolveRoom(safePayload.roomId);
+    if (!roomId || !socket.user?.id) return;
+
+    const messageIds = normalizeReceiptMessageIds(
+      Array.isArray(safePayload.messageIds) ? safePayload.messageIds : safePayload.messageId
+    );
+    if (!messageIds.length) return;
+
+    markMessagesReadInRoom(roomId, socket.user.id, messageIds)
+      .then(({ messageIds: updatedIds, readAt }) => {
+        if (!updatedIds.length) return;
+        emitMessagesRead(io, roomId, socket.user.id, updatedIds, readAt || Date.now());
+      })
+      .catch(() => {});
+  });
+
+  socket.on('chat:mark-read', (payload = {}, cb) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    const roomId = resolveRoom(safePayload.roomId);
+    if (!roomId || !socket.user?.id) {
+      cb?.({ ok: false, messageIds: [] });
+      return;
+    }
+
+    const messageIds = normalizeReceiptMessageIds(safePayload.messageIds || safePayload.messageId);
+
+    markMessagesReadInRoom(roomId, socket.user.id, messageIds)
+      .then(({ messageIds: updatedIds, readAt }) => {
+        if (updatedIds.length) {
+          emitMessagesRead(io, roomId, socket.user.id, updatedIds, readAt || Date.now());
+        }
+        cb?.({ ok: true, messageIds: updatedIds, readAt: readAt || null });
+      })
+      .catch(() => {
+        cb?.({ ok: false, messageIds: [] });
+      });
   });
 
   socket.on('chat:reaction', (payload) => {

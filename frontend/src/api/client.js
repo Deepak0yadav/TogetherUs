@@ -152,6 +152,10 @@ export async function getChatHistory(roomId) {
   return api.get('/chat/history');
 }
 
+export async function markChatMessagesRead(payload = {}) {
+  return api.post('/chat/read', payload);
+}
+
 /** Debug: room + message count (verify persistence). */
 export async function getChatDebug() {
   return api.get('/chat/debug');

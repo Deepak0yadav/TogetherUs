@@ -4,7 +4,13 @@ import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { query } from '../../db/client.js';
 import { getRoomIdForUser } from '../room/service.js';
-import { fetchE2EEKeysForRoom, processPersistAndBroadcastMessage, loadRecentChatHistory, getChatHistoryVisibleSince } from '../socket/chat-handlers.js';
+import {
+  fetchE2EEKeysForRoom,
+  processPersistAndBroadcastMessage,
+  loadRecentChatHistory,
+  getChatHistoryVisibleSince,
+  markMessagesReadInRoom,
+} from '../socket/chat-handlers.js';
 import { findUserById } from '../auth/service.js';
 import { getIO } from '../../socket.js';
 import { requireAuth } from '../auth/auth-middleware.js';
@@ -140,6 +146,53 @@ router.get('/history', requireAuth, async (req, res) => {
     return res.json(history);
   } catch (err) {
     return res.status(500).json({ error: 'Failed to load history' });
+  }
+});
+
+router.post('/read', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Not authenticated' });
+
+    let roomId = typeof req.body?.roomId === 'string' ? req.body.roomId : '';
+    const messageIds = Array.isArray(req.body?.messageIds) ? req.body.messageIds : [];
+
+    if (roomId) {
+      const userRoomId = await getRoomIdForUser(userId);
+      if (String(roomId) !== String(userRoomId)) {
+        return res.status(403).json({ error: 'Forbidden: Not a member of this room' });
+      }
+    } else {
+      roomId = await getRoomIdForUser(userId);
+    }
+
+    if (!roomId) {
+      return res.json({ ok: true, messageIds: [], readAt: null });
+    }
+
+    const { messageIds: updatedIds, readAt } = await markMessagesReadInRoom(roomId, userId, messageIds);
+    if (updatedIds.length) {
+      const io = getIO?.() ?? null;
+      const payload = {
+        roomId,
+        userId: String(userId),
+        messageIds: updatedIds,
+        readAt: readAt || Date.now(),
+      };
+      io?.to(roomId).emit('chat:messages-read', payload);
+      io?.to(roomId).emit('messages_read', payload);
+      io?.to(roomId).emit('chat:receipt', {
+        type: 'seen',
+        roomId,
+        userId: String(userId),
+        messageIds: updatedIds,
+        ts: payload.readAt,
+      });
+    }
+
+    return res.json({ ok: true, messageIds: updatedIds, readAt: readAt || null });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Failed to mark messages as read' });
   }
 });
 
