@@ -198,6 +198,7 @@ class RoomScene extends Phaser.Scene {
       this.interactiveObjects = this.buildInteractionObjects();
       this.featureZones = this.mapData.featureZones || [];
       this.renderTilemap();
+      this.createFeatureHighlights();
       this.blocked = this.buildBlockedMap();
 
       const spawn = this.findSpawnTile();
@@ -685,6 +686,149 @@ class RoomScene extends Phaser.Scene {
     // in memory so buildBlockedMap can still call getTileAt() on it.
     if (this.layers['objects']) this.layers['objects'].setAlpha(0);
     this._renderObjectSprites();
+  }
+
+  createFeatureHighlights() {
+    const hintConfigs = {
+      games: {
+        roomZone: 'games',
+        insetX: 10 - this.tileSize / 4,
+        insetTop: 8 - this.tileSize - this.tileSize / 4,
+        insetBottom: 8 - this.tileSize / 8,
+        activationMode: 'feature',
+        activationInsetPx: { left: 0, right: 0, top: this.tileSize / 4, bottom: 0 },
+        widthAdjust: -(this.tileSize + this.tileSize / 8),
+        activationInset: { left: 0, right: 0, top: 0, bottom: 0 },
+      },
+      music: {
+        roomZone: 'music',
+        insetX: 10 - this.tileSize - this.tileSize / 8,
+        insetTop: 8 - this.tileSize - this.tileSize / 8,
+        insetBottom: 8 - this.tileSize / 8,
+        activationMode: 'feature',
+        widthAdjust: this.tileSize / 2 + this.tileSize / 8,
+        activationInset: { left: 0, right: 0, top: 0, bottom: 0 },
+      },
+      'sitting-area': {
+        roomZone: 'garden',
+        insetX: 0,
+        insetTop: -this.tileSize,
+        insetBottom: -this.tileSize,
+        activationMode: 'feature',
+        activationInset: { left: 0, right: 0, top: 0, bottom: 0 },
+      },
+      'watch-movie': {
+        roomZone: 'lounge',
+        insetX: 18,
+        insetTop: 10,
+        insetBottom: 8,
+        activationInset: { left: 1, right: 6, top: 1, bottom: 0 },
+      },
+      study: {
+        roomZone: 'office',
+        insetX: 14,
+        insetTop: 10 - this.tileSize / 4,
+        insetBottom: 8,
+        activationInset: { left: 0, right: 0, top: 0, bottom: 0 },
+      },
+    };
+    const worldWidth = this.mapWidth * this.tileSize;
+    const worldHeight = this.mapHeight * this.tileSize;
+    const overlayDepth = this.mapHeight * this.tileSize + 90;
+    this.featureHighlights = (this.featureZones || [])
+      .filter((zone) => hintConfigs[zone?.id] && zone?.tileBounds)
+      .map((zone) => {
+        const config = hintConfigs[zone.id];
+        const highlightSource = {
+          x: zone.tileBounds.x1 * this.tileSize,
+          y: zone.tileBounds.y1 * this.tileSize,
+          width: (zone.tileBounds.x2 - zone.tileBounds.x1 + 1) * this.tileSize,
+          height: (zone.tileBounds.y2 - zone.tileBounds.y1 + 1) * this.tileSize,
+        };
+        const x = highlightSource.x + config.insetX;
+        const y = highlightSource.y + config.insetTop;
+        const width = Math.max(12, highlightSource.width - config.insetX * 2 - (config.widthAdjust || 0));
+        const height = Math.max(12, highlightSource.height - config.insetTop - config.insetBottom);
+
+        const dimTop = this.add.rectangle(worldWidth / 2, y / 2, worldWidth, y, 0x000000, 0.34);
+        const dimBottom = this.add.rectangle(
+          worldWidth / 2,
+          y + height + (worldHeight - y - height) / 2,
+          worldWidth,
+          Math.max(0, worldHeight - y - height),
+          0x000000,
+          0.34
+        );
+        const dimLeft = this.add.rectangle(x / 2, y + height / 2, x, height, 0x000000, 0.34);
+        const dimRight = this.add.rectangle(
+          x + width + (worldWidth - x - width) / 2,
+          y + height / 2,
+          Math.max(0, worldWidth - x - width),
+          height,
+          0x000000,
+          0.34
+        );
+        const glow = this.add.rectangle(x + width / 2, y + height / 2, width, height, 0xfff4df, 0.18);
+        const border = this.add.graphics();
+        if (!config.borderless) {
+          border.lineStyle(3, 0xf7eddc, 0.95);
+          border.strokeRoundedRect(x, y, width, height, 10);
+        }
+
+        [dimTop, dimBottom, dimLeft, dimRight, glow, border].forEach((item) => {
+          item.setDepth(overlayDepth);
+          item.setVisible(false);
+        });
+
+        return {
+          roomZoneId: config.roomZone,
+          activationMode: config.activationMode || 'room',
+          activationInset: config.activationInset || { left: 0, right: 0, top: 0, bottom: 0 },
+          activationInsetPx: config.activationInsetPx || { left: 0, right: 0, top: 0, bottom: 0 },
+          tileBounds: zone.tileBounds,
+          visuals: [dimTop, dimBottom, dimLeft, dimRight, glow, border],
+        };
+      });
+  }
+
+  getLayoutRoomAt(gx, gy) {
+    return TOGETHER_LAYOUT.zones.find(
+      (zone) =>
+        gx >= zone.x &&
+        gx < zone.x + zone.width &&
+        gy >= zone.y &&
+        gy < zone.y + zone.height
+    ) || null;
+  }
+
+  updateFeatureHintBordersVisibility(gx, gy, worldX, worldY) {
+    if (!this.featureHighlights?.length) return;
+    const activeRoom = this.getLayoutRoomAt(gx, gy);
+    this.featureHighlights.forEach((highlight) => {
+      const inset = highlight.activationInset || { left: 0, right: 0, top: 0, bottom: 0 };
+      const insetPx = highlight.activationInsetPx || { left: 0, right: 0, top: 0, bottom: 0 };
+      const tileBounds = highlight.tileBounds;
+      const isInsideFeature = Boolean(
+        tileBounds &&
+        worldX >= (tileBounds.x1 + inset.left) * this.tileSize - insetPx.left &&
+        worldX <= (tileBounds.x2 + 1 - inset.right) * this.tileSize + insetPx.right &&
+        worldY >= (tileBounds.y1 + inset.top) * this.tileSize - insetPx.top &&
+        worldY <= (tileBounds.y2 + 1 - inset.bottom) * this.tileSize + insetPx.bottom
+      );
+      const room = activeRoom?.id === highlight.roomZoneId ? activeRoom : null;
+      const isInsideRoom = Boolean(
+        room &&
+        gx >= room.x + inset.left &&
+        gx < room.x + room.width - inset.right &&
+        gy >= room.y + inset.top &&
+        gy < room.y + room.height - inset.bottom
+      );
+      const shouldShow =
+        highlight.activationMode === 'feature'
+          ? isInsideFeature
+          : isInsideRoom;
+      highlight.visuals.forEach((item) => item.setVisible(shouldShow));
+    });
   }
 
   // Render every objects-layer tile as its own sprite so we can assign each
@@ -1276,6 +1420,7 @@ class RoomScene extends Phaser.Scene {
     this.updateCameraDrag();
     const gx = Math.floor(this.myAvatar.x / this.tileSize);
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
+    this.updateFeatureHintBordersVisibility(gx, gy, this.myAvatar.x, this.myAvatar.y);
     this.updateZoneState(gx, gy);
     const result = this.interactionManager.update(gx, gy);
 
@@ -1325,6 +1470,12 @@ class RoomScene extends Phaser.Scene {
   shutdown() {
     this.reportInteractableZone(null, true);
     this.events.off('controls:lock-changed', this.handleControlsLockChanged, this);
+    if (this.featureHighlights?.length) {
+      this.featureHighlights.forEach((highlight) => {
+        highlight?.visuals?.forEach((item) => item?.destroy());
+      });
+      this.featureHighlights = [];
+    }
     this.destroyMobileVirtualJoystick();
   }
 
