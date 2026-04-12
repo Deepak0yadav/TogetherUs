@@ -6,6 +6,9 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import ForgotPassword from './pages/ForgotPassword';
 import Register from './pages/Register';
+import ResetPassword from './pages/ResetPassword';
+import SignupSuccess from './pages/SignupSuccess';
+import VerifyEmail from './pages/VerifyEmail';
 import Apartment from './pages/Apartment';
 import InviteRedirect from './pages/InviteRedirect';
 import AboutUs from './pages/AboutUs';
@@ -55,6 +58,9 @@ export default function App() {
           <Route path="login" element={<Login />} />
           <Route path="forgot-password" element={<ForgotPassword />} />
           <Route path="register" element={<Register />} />
+          <Route path="signup-success" element={<SignupSuccess />} />
+          <Route path="verify-email" element={<VerifyEmail />} />
+          <Route path="reset-password" element={<ResetPassword />} />
           <Route path="invite/:inviteCode" element={<InviteRedirect />} />
           <Route path="home" element={<ApartmentRoute />} />
         </Route>

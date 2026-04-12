@@ -51,7 +51,10 @@ async function request(path, options = {}) {
       responseText,
       response: data,
     });
-    throw new Error(data.error || data.message || res.statusText || `Request failed with status ${res.status}`);
+    const error = new Error(data.error || data.message || res.statusText || `Request failed with status ${res.status}`);
+    error.status = res.status;
+    error.response = data;
+    throw error;
   }
 
   return data;
@@ -87,8 +90,20 @@ export async function updateProfile(payload) {
   return api.patch('/auth/profile', payload);
 }
 
-export async function forgotPassword(email, newPassword) {
-  return api.post('/auth/forgot-password', { email, newPassword });
+export async function verifyEmail(token) {
+  return api.get(`/auth/verify-email?token=${encodeURIComponent(token)}`);
+}
+
+export async function forgotPassword(email) {
+  return api.post('/auth/forgot-password', { email });
+}
+
+export async function resetPassword(token, newPassword) {
+  return api.post('/auth/reset-password', { token, newPassword });
+}
+
+export async function resendVerification(email) {
+  return api.post('/auth/resend-verification', { email });
 }
 
 export async function logoutAllDevices() {

@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { signInWithPopup } from 'firebase/auth';
 import { useAuthStore } from '../store/authStore';
-import { register, loginWithFirebase, joinCouple } from '../api/client';
+import { joinCouple, register, loginWithFirebase } from '../api/client';
 import { auth, googleProvider, isFirebaseConfigured } from '../lib/firebase';
 import { trackEvent } from '../lib/analytics';
 import PixelScene from '../components/PixelScene';
@@ -26,8 +26,8 @@ export default function Register() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const setAuth = useAuthStore((s) => s.setAuth);
-  const navigate = useNavigate();
   const location = useLocation();
+  const navigate = useNavigate();
 
   async function finishRegistration() {
     const pendingInviteCode = sessionStorage.getItem(PENDING_INVITE_KEY);
@@ -42,6 +42,7 @@ export default function Register() {
       navigate('/home');
       return;
     }
+
     const from = location.state?.from || '/home';
     navigate(from);
   }
@@ -52,15 +53,24 @@ export default function Register() {
     setLoading(true);
     try {
       const data = await register(email, password, name.trim());
-      const { token, ...user } = data;
-      setAuth(user, token);
       trackEvent({
         category: 'auth',
         action: 'register_success',
         label: 'password',
       });
-      await finishRegistration();
+      navigate(`/signup-success?email=${encodeURIComponent(data?.user?.email || email)}`, {
+        state: { email: data?.user?.email || email },
+      });
     } catch (e) {
+      if (e?.status === 409 && e?.response?.requiresVerification) {
+        navigate(`/signup-success?email=${encodeURIComponent(e?.response?.email || email)}`, {
+          state: {
+            email: e?.response?.email || email,
+            initialMessage: e?.message || 'Check your email to verify your account.',
+          },
+        });
+        return;
+      }
       setError(e.message || 'Registration failed');
     } finally {
       setLoading(false);
@@ -144,6 +154,7 @@ export default function Register() {
                   required
                   id="register-display-name"
                   maxLength={48}
+                  autoComplete="name"
                 />
               </div>
               <div>
@@ -155,6 +166,7 @@ export default function Register() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   id="register-email"
+                  autoComplete="email"
                 />
               </div>
               <div>
@@ -166,6 +178,7 @@ export default function Register() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   id="register-password"
+                  autoComplete="new-password"
                 />
               </div>
               <PixelButton
