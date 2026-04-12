@@ -153,10 +153,30 @@ CREATE TRIGGER couple_size_trigger
 -- User Sessions (join/leave tracking)
 CREATE TABLE IF NOT EXISTS user_sessions (
   id SERIAL PRIMARY KEY,
-  user_id INT REFERENCES users(id) ON DELETE SET NULL,
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   room_id VARCHAR(100),
   join_time TIMESTAMPTZ,
   leave_time TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'user_sessions'
+      AND column_name = 'user_id'
+      AND data_type <> 'uuid'
+  ) THEN
+    ALTER TABLE user_sessions DROP CONSTRAINT IF EXISTS user_sessions_user_id_fkey;
+    ALTER TABLE user_sessions
+      ALTER COLUMN user_id TYPE UUID
+      USING NULL;
+    ALTER TABLE user_sessions
+      ADD CONSTRAINT user_sessions_user_id_fkey
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+  END IF;
+END $$;
 
