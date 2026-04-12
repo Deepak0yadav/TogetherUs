@@ -58,9 +58,25 @@ function getScaleModeForViewport() {
     : Phaser.Scale.FIT;
 }
 
+function getPixelPerfectZoom(gameWidth, gameHeight) {
+  if (typeof window === "undefined") return 1;
+  const width = Math.min(
+    window.innerWidth || Number.MAX_SAFE_INTEGER,
+    window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
+  );
+  const height = Math.min(
+    window.innerHeight || Number.MAX_SAFE_INTEGER,
+    window.visualViewport?.height || Number.MAX_SAFE_INTEGER,
+  );
+  const scale = Math.min(width / gameWidth, height / gameHeight);
+  if (!Number.isFinite(scale) || scale <= 0) return 1;
+  return Math.max(1, Math.floor(scale));
+}
+
 function createGameConfig() {
   const isMobile = isMobileViewport();
   const dynamicHeight = isMobile ? 1216 : GAME_H;
+  const zoom = getPixelPerfectZoom(GAME_W, dynamicHeight);
 
   return {
     ...baseConfig,
@@ -70,6 +86,7 @@ function createGameConfig() {
       autoRound: true,
       width: GAME_W,
       height: dynamicHeight,
+      zoom,
     },
   };
 }
