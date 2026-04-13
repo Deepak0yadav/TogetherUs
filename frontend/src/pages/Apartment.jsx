@@ -330,7 +330,24 @@ export default function Apartment() {
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const [showCreateFlow, setShowCreateFlow] = useState(searchParams.get("forceNew") === "true");
-  const [showSelectionScreen, setShowSelectionScreen] = useState(!location.state?.autoJoin);
+  const [showSelectionScreen, setShowSelectionScreen] = useState(() => {
+    if (location.state?.autoJoin) return false;
+    try {
+      return sessionStorage.getItem('togetherus-in-room') !== 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      if (!showSelectionScreen) {
+        sessionStorage.setItem('togetherus-in-room', 'true');
+      } else {
+        sessionStorage.removeItem('togetherus-in-room');
+      }
+    } catch {}
+  }, [showSelectionScreen]);
 
   // Core state (not moved to context)
   const [couple, setCouple] = useState(null);
