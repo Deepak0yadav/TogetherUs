@@ -206,7 +206,18 @@ class RoomScene extends Phaser.Scene {
       this.layerData = new Map(this.mapData.layers.map((layer) => [layer.name, layer]));
       this.validTilesets = (this.mapData.tilesets || []).filter((tileset) => tileset.imageUrl);
       this.interactiveObjects = this.buildInteractionObjects();
-      this.featureZones = this.mapData.featureZones || [];
+      this.featureZones = (this.mapData.featureZones || []).map((zone) => {
+        if (zone?.id !== 'watch-movie') return zone;
+        return {
+          ...zone,
+          activationBoundsShiftPx: normalizeBoundsShift({
+            left: -this.tileSize / 2,
+            right: this.tileSize / 2,
+            top: -this.tileSize / 4,
+            bottom: this.tileSize + this.tileSize / 4,
+          }),
+        };
+      });
       this.renderTilemap();
       this.createFeatureHighlights();
       this.blocked = this.buildBlockedMap();
