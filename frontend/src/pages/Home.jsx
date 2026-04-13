@@ -10,10 +10,10 @@ export default function Home() {
 
   useEffect(() => {
     try {
-      const hasSeenPoster = localStorage.getItem(HOME_POSTER_SEEN_KEY) === 'true';
+      const hasSeenPoster = sessionStorage.getItem(HOME_POSTER_SEEN_KEY) === 'true';
       if (hasSeenPoster) return;
       setShowPoster(true);
-      localStorage.setItem(HOME_POSTER_SEEN_KEY, 'true');
+      sessionStorage.setItem(HOME_POSTER_SEEN_KEY, 'true');
     } catch {
       // If storage is unavailable, still show the poster for this session.
       setShowPoster(true);
@@ -26,7 +26,11 @@ export default function Home() {
       
       <AnimatePresence>
         {showPoster && (
-          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6" style={{ background: "rgba(0,0,0,0.8)" }}>
+          <motion.div 
+            initial={{ opacity: 0 }} 
+            animate={{ opacity: 1 }} 
+            exit={{ opacity: 0 }} 
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6" style={{ background: "rgba(0,0,0,0.8)" }}>
             <motion.div
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -52,7 +56,7 @@ export default function Home() {
                 />
               </div>
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

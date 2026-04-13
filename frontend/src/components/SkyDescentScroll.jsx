@@ -17,13 +17,42 @@ const INITIAL_READY_FRAMES = 32;
 export default function SkyDescentScroll() {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
-  const [loadedPercent, setLoadedPercent] = useState(0);
-  const [fullyLoaded, setFullyLoaded] = useState(false);
+  const [loadedPercent, setLoadedPercent] = useState(() => {
+    try {
+      return sessionStorage.getItem('sky-scroll-loaded') === 'true' ? 100 : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [fullyLoaded, setFullyLoaded] = useState(() => {
+    try {
+      return sessionStorage.getItem('sky-scroll-loaded') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [hasRenderedFrame, setHasRenderedFrame] = useState(false);
   const hasRenderedFrameRef = useRef(false);
   const imagesRef = useRef([]);
-
   const user = useAuthStore((s) => s.user);
+
+  const [hasLoadedBefore, setHasLoadedBefore] = useState(() => {
+    try {
+      return sessionStorage.getItem('sky-scroll-loaded') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (fullyLoaded && hasRenderedFrame && !hasLoadedBefore) {
+      try {
+        sessionStorage.setItem('sky-scroll-loaded', 'true');
+        setHasLoadedBefore(true);
+      } catch {}
+    }
+  }, [fullyLoaded, hasRenderedFrame, hasLoadedBefore]);
+
   // Preload Images
   useEffect(() => {
     let cancelled = false;
@@ -261,7 +290,7 @@ export default function SkyDescentScroll() {
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-[600vh] bg-ink">
+      className="relative w-full h-[600vh] bg-[#4ca8ff]">
       {/* Hide scrollbar for immersive experience */}
       <style>{`
                 .page-scroll::-webkit-scrollbar { width: 0px; background: transparent; }
@@ -271,10 +300,10 @@ export default function SkyDescentScroll() {
       {/* Subtle Navigation handled by Layout */}
 
       {/* Loading Overlay — Premium animated loader */}
-      {(!fullyLoaded || !hasRenderedFrame) && (
+      {(!fullyLoaded || !hasRenderedFrame) && !hasLoadedBefore && (
         <motion.div
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center"
-          style={{ background: "#4ca8ff" }}>
+           className="fixed inset-0 z-[100] flex flex-col items-center justify-center"
+           style={{ background: "#4ca8ff" }}>
           <div className="text-center flex flex-col items-center gap-6">
             {/* Floating heart with glow */}
             <motion.div
@@ -335,6 +364,19 @@ export default function SkyDescentScroll() {
 
       {/* Sticky Canvas Container */}
       <div className="sticky top-0 h-[100dvh] w-full overflow-hidden">
+        {/* Fallback Image to eliminate empty canvas flash */}
+        {!hasRenderedFrame && hasLoadedBefore && (
+          <img 
+            src="/frames3/00001.jpg" 
+            alt="Sky Fallback"
+            className="absolute inset-0 w-full h-[100dvh] object-cover"
+            style={{
+              imageRendering: "pixelated",
+              filter: "contrast(1.15) brightness(1.05) saturate(1.1) drop-shadow(0 0 1px rgba(0,0,0,0.3))"
+            }}
+          />
+        )}
+        
         {/* The Frame Renderer */}
         <canvas
           ref={canvasRef}

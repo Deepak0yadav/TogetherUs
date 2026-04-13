@@ -55,7 +55,7 @@ export default function Register() {
         label: 'after_register',
       });
       sessionStorage.removeItem(PENDING_INVITE_KEY);
-      navigate('/home');
+      navigate('/home', { state: { autoJoin: true } });
       return;
     }
 

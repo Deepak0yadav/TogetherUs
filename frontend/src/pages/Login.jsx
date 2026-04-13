@@ -63,7 +63,7 @@ export default function Login() {
       try {
         sessionStorage.removeItem(PENDING_INVITE_KEY);
       } catch {}
-      navigate("/home");
+      navigate("/home", { state: { autoJoin: true } });
       return;
     }
     const from = location.state?.from || "/home";
