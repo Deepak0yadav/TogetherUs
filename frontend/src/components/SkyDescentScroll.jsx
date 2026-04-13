@@ -19,6 +19,8 @@ export default function SkyDescentScroll() {
   const canvasRef = useRef(null);
   const [loadedPercent, setLoadedPercent] = useState(0);
   const [fullyLoaded, setFullyLoaded] = useState(false);
+  const [hasRenderedFrame, setHasRenderedFrame] = useState(false);
+  const hasRenderedFrameRef = useRef(false);
   const imagesRef = useRef([]);
 
   const user = useAuthStore((s) => s.user);
@@ -183,6 +185,11 @@ export default function SkyDescentScroll() {
     ctx.imageSmoothingEnabled = false;
 
     ctx.drawImage(img, x, y, renderW, renderH);
+
+    if (!hasRenderedFrameRef.current) {
+      hasRenderedFrameRef.current = true;
+      setHasRenderedFrame(true);
+    }
   };
 
   // Sync smooth scroll with frame sequence
@@ -264,7 +271,7 @@ export default function SkyDescentScroll() {
       {/* Subtle Navigation handled by Layout */}
 
       {/* Loading Overlay — Premium animated loader */}
-      {!fullyLoaded && (
+      {(!fullyLoaded || !hasRenderedFrame) && (
         <motion.div
           className="fixed inset-0 z-[100] flex flex-col items-center justify-center"
           style={{ background: "#4ca8ff" }}>

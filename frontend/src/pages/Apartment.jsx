@@ -330,7 +330,7 @@ export default function Apartment() {
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const [showCreateFlow, setShowCreateFlow] = useState(searchParams.get("forceNew") === "true");
-  const [showSelectionScreen, setShowSelectionScreen] = useState(true);
+  const [showSelectionScreen, setShowSelectionScreen] = useState(false);
 
   // Core state (not moved to context)
   const [couple, setCouple] = useState(null);

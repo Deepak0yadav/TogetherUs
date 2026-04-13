@@ -1,10 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import SkyDescentScroll from '../components/SkyDescentScroll';
 
+const HOME_POSTER_SEEN_KEY = 'togetherus-home-poster-seen';
+
 export default function Home() {
-  const [showPoster, setShowPoster] = useState(true);
+  const [showPoster, setShowPoster] = useState(false);
+
+  useEffect(() => {
+    try {
+      const hasSeenPoster = localStorage.getItem(HOME_POSTER_SEEN_KEY) === 'true';
+      if (hasSeenPoster) return;
+      setShowPoster(true);
+      localStorage.setItem(HOME_POSTER_SEEN_KEY, 'true');
+    } catch {
+      // If storage is unavailable, still show the poster for this session.
+      setShowPoster(true);
+    }
+  }, []);
 
   return (
     <div className="w-full bg-ink relative">
