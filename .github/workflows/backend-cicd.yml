@@ -69,16 +69,32 @@ jobs:
     if: github.ref == 'refs/heads/main'
     steps:
       - name: Add SSH key
+        env:
+          VM_SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_PRIVATE_KEY }}
         run: |
           install -m 700 -d ~/.ssh
-          cat <<'EOF' | tr -d '\r' > ~/.ssh/id_ed25519
-          ${{ secrets.VM_SSH_PRIVATE_KEY }}
-          EOF
+
+          normalized_key="$(printf '%b' "$VM_SSH_PRIVATE_KEY" | tr -d '\r')"
+          decoded_key="$(mktemp)"
+
+          if printf '%s' "$normalized_key" | base64 -d > "$decoded_key" 2>/dev/null \
+            && grep -Eq '^-----BEGIN (OPENSSH|RSA|EC|DSA) PRIVATE KEY-----$' "$decoded_key"; then
+            mv "$decoded_key" ~/.ssh/id_ed25519
+          else
+            rm -f "$decoded_key"
+            printf '%s\n' "$normalized_key" > ~/.ssh/id_ed25519
+          fi
+
           chmod 600 ~/.ssh/id_ed25519
 
       - name: Validate SSH key
         run: |
-          ssh-keygen -y -f ~/.ssh/id_ed25519 > ~/.ssh/id_ed25519.pub
+          if ! ssh-keygen -y -f ~/.ssh/id_ed25519 > ~/.ssh/id_ed25519.pub 2>ssh-keygen.err; then
+            echo "::error::VM_SSH_PRIVATE_KEY is not a valid SSH private key. Save it as the full private key block, a single-line value with \\n escapes, or base64-encoded private key contents." >&2
+            cat ssh-keygen.err >&2
+            exit 1
+          fi
+
           echo "Loaded deploy key fingerprint:"
           ssh-keygen -lf ~/.ssh/id_ed25519.pub
 
