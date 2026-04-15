@@ -119,6 +119,17 @@ jobs:
         run: |
           ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts
 
+      - name: Sync deploy scripts to VM
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          scp -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
+            deploy/vm-deploy.sh deploy/vm-refresh-infra.sh "$VM_USER@$VM_HOST:/opt/TogetherUs/deploy/"
+
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 "$VM_USER@$VM_HOST" \
+            "chmod +x /opt/TogetherUs/deploy/vm-deploy.sh /opt/TogetherUs/deploy/vm-refresh-infra.sh"
+
       - name: Deploy backend image on VM
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
