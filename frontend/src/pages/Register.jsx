@@ -226,7 +226,7 @@ export default function Register() {
                 id="register-submit"
                 className="mt-2 w-full"
               >
-                {loading ? 'WAIT...' : 'CREATE OUR ROOM 💕'}
+                {loading ? 'WAIT...' : 'CREATE YOUR ROOM 💕'}
               </PixelButton>
             </form>
 
