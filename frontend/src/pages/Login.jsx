@@ -249,7 +249,6 @@ export default function Login() {
                 {loading ? "WAIT..." : "ENTER OUR WORLD"}
               </PixelButton>
             </form>
-
             <div
               className={`mt-1.5 sm:mt-2 md:mt-1.5 text-right ${
                 isTabletLikeDevice ? "" : "lg:mt-3"
