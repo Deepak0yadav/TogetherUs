@@ -34,7 +34,7 @@ import ChatNotification from "../components/ChatNotification";
 import SupportPayment from "../components/SupportPayment";
 import { getTogetherMapData } from "../game/tiledMapData";
 import { useOverlay } from "../context/OverlayContext";
-import { SOCKET_ORIGIN } from "../lib/runtimeConfig";
+import { API_ORIGIN, SOCKET_ORIGIN } from "../lib/runtimeConfig";
 import { trackEvent } from "../lib/analytics";
 import { motion } from "framer-motion";
 import FloatingHearts from "../components/FloatingHearts";
@@ -55,6 +55,7 @@ const PDFStudyPanel = lazy(() => import("../components/PDFStudyPanel"));
 const GardenVideoCall = lazy(() => import("../components/GardenVideoCall"));
 
 const SOCKET_URL = SOCKET_ORIGIN;
+const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api` : "/api";
 const MAP_ZONE_FEATURES = (getTogetherMapData().featureZones || [])
   .filter(
     (zone) =>
@@ -516,7 +517,7 @@ export default function Apartment() {
     let mounted = true;
 
     // Join Session
-    fetch("/api/session/join", {
+    fetch(`${API_BASE}/session/join`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -539,7 +540,7 @@ export default function Apartment() {
           [JSON.stringify({ sessionId: sessionIdRef.current, token })],
           { type: "application/json" },
         );
-        navigator.sendBeacon("/api/session/leave", payload);
+        navigator.sendBeacon(`${API_BASE}/session/leave`, payload);
       }
     };
 
