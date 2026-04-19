@@ -222,7 +222,6 @@ BEGIN
   END IF;
 END $$;
 
-<<<<<<< HEAD
 -- Migrate historical multi-row session history into one summary row per user.
 WITH per_user AS (
   SELECT
@@ -283,7 +282,7 @@ WHERE d.user_id = p.user_id
   AND d.id <> p.keep_id;
 
 DROP INDEX IF EXISTS idx_user_sessions_user_unique;
-=======
+
 -- ============================================================
 -- PUBLIC ROOM FEATURE TABLES
 -- ============================================================
@@ -321,12 +320,10 @@ DO $$ BEGIN
       CHECK (gender IN ('male','female','other'));
   END IF;
 END $$;
->>>>>>> e05eee0a6d96c963b522008a24e039f74ac04e0f
 
 DO $$
 BEGIN
   IF NOT EXISTS (
-<<<<<<< HEAD
     SELECT 1
     FROM pg_constraint
     WHERE conname = 'user_sessions_user_id_unique'
@@ -338,7 +335,6 @@ BEGIN
 END $$;
 
 ALTER TABLE user_sessions DROP COLUMN IF EXISTS total_seconds;
-=======
     SELECT 1 FROM pg_constraint WHERE conname = 'public_profiles_user_id_key'
   ) THEN
     ALTER TABLE public_profiles ADD CONSTRAINT public_profiles_user_id_key UNIQUE (user_id);
@@ -493,5 +489,3 @@ CREATE INDEX IF NOT EXISTS idx_event_participants_gender ON event_participants(e
 CREATE INDEX IF NOT EXISTS idx_event_notification_logs_event_user ON event_notification_logs(event_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_event_notification_logs_status ON event_notification_logs(status);
 CREATE INDEX IF NOT EXISTS idx_event_notification_logs_type ON event_notification_logs(notification_type);
->>>>>>> e05eee0a6d96c963b522008a24e039f74ac04e0f
-
