@@ -68,9 +68,6 @@ resolve_registry() {
 
   echo "docker.io"
 }
-docker compose --env-file .env.deploy -f docker-compose.prod.yml exec -T postgres \
-  psql -U "${POSTGRES_USER:-togetheros}" -d "${POSTGRES_DB:-togetheros}" \
-  -c "SELECT NOW();"
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "Missing deploy env file: $ENV_FILE" >&2
   exit 1
