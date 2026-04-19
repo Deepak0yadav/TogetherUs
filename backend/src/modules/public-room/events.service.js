@@ -1,5 +1,5 @@
 import { query } from '../../db/client.js';
-import { getSlotCounts, getAvailableSlots, normalizeGender } from './slot.service.js';
+import { getSlotCounts, getAvailableSlots, getRegisteredCounts, normalizeGender } from './slot.service.js';
 
 // Allowed event state transitions
 const EVENT_TRANSITIONS = {
@@ -87,7 +87,35 @@ export async function listEvents({ status, limit = 20, offset = 0 } = {}) {
      LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params
   );
-  return rows;
+
+  const enriched = await Promise.all(
+    rows.map(async (event) => {
+      const [used_slots, registered_slots, available_slots, participantStatsRes] = await Promise.all([
+        getSlotCounts(event.id),
+        getRegisteredCounts(event.id),
+        getAvailableSlots(event),
+        query(
+          `SELECT
+             COUNT(*)::int AS joined_count,
+             COUNT(*) FILTER (WHERE status = 'waitlisted')::int AS waitlist_count
+           FROM event_participants
+           WHERE event_id = $1`,
+          [event.id]
+        ),
+      ]);
+
+      return {
+        ...event,
+        used_slots,
+        registered_slots,
+        available_slots,
+        joined_count: Number(participantStatsRes.rows[0]?.joined_count ?? 0),
+        waitlist_count: Number(participantStatsRes.rows[0]?.waitlist_count ?? 0),
+      };
+    })
+  );
+
+  return enriched;
 }
 
 /**
@@ -127,11 +155,27 @@ export async function transitionEventStatus(eventId, newStatus) {
 export async function getEventSnapshot(eventId) {
   const event = await getEvent(eventId);
   if (!event) return null;
-  const [used, available] = await Promise.all([
+  const [used, registered, available, participantStatsRes] = await Promise.all([
     getSlotCounts(eventId),
+    getRegisteredCounts(eventId),
     getAvailableSlots(event),
+    query(
+      `SELECT
+         COUNT(*)::int AS joined_count,
+         COUNT(*) FILTER (WHERE status = 'waitlisted')::int AS waitlist_count
+       FROM event_participants
+       WHERE event_id = $1`,
+      [eventId]
+    ),
   ]);
-  return { event, used_slots: used, available_slots: available };
+  return {
+    event,
+    used_slots: used,
+    registered_slots: registered,
+    available_slots: available,
+    joined_count: Number(participantStatsRes.rows[0]?.joined_count ?? 0),
+    waitlist_count: Number(participantStatsRes.rows[0]?.waitlist_count ?? 0),
+  };
 }
 
 /**
@@ -147,8 +191,8 @@ export async function joinWaitlist(eventId, userId, gender) {
   const gKey = normalizeGender(gender);
   const { rows } = await query(
     `INSERT INTO event_participants
-       (event_id, user_id, status, gender_at_join, joined_waitlist_at, updated_at)
-     VALUES ($1, $2, 'waitlisted', $3, NOW(), NOW())
+       (event_id, user_id, status, gender, gender_at_join, joined_waitlist_at, updated_at)
+     VALUES ($1, $2, 'waitlisted', $3::varchar(10), $3::varchar(10), NOW(), NOW())
      ON CONFLICT (event_id, user_id) DO NOTHING
      RETURNING *`,
     [eventId, userId, gKey]

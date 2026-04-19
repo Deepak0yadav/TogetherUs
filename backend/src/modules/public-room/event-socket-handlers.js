@@ -131,6 +131,9 @@ export async function broadcastSlotUpdate(io, eventId) {
       event_id:        eventId,
       available_slots: snapshot.available_slots,
       used_slots:      snapshot.used_slots,
+      registered_slots: snapshot.registered_slots,
+      joined_count: snapshot.joined_count,
+      waitlist_count: snapshot.waitlist_count,
     });
   } catch {
     // Non-fatal
@@ -173,6 +176,9 @@ export function registerEventRoomHandlers(io, socket) {
         event_id:        eventId,
         available_slots: snapshot?.available_slots ?? null,
         used_slots:      snapshot?.used_slots ?? null,
+        registered_slots: snapshot?.registered_slots ?? null,
+        joined_count: snapshot?.joined_count ?? 0,
+        waitlist_count: snapshot?.waitlist_count ?? 0,
       });
       socket.emit('event:timer:update', timerPayload);
 

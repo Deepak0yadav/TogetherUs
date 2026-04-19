@@ -58,6 +58,12 @@ BEGIN
   END IF;
 END $$;
 
+-- Admin users (permission layer on top of existing users/auth)
+CREATE TABLE IF NOT EXISTS admins (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Couples (unique 2-user binding)
 CREATE TABLE IF NOT EXISTS couples (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -338,6 +344,13 @@ DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint WHERE conname = 'public_profiles_user_id_key'
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'public_profiles_user_id_key'
   ) THEN
     ALTER TABLE public_profiles ADD CONSTRAINT public_profiles_user_id_key UNIQUE (user_id);
   END IF;
@@ -358,6 +371,11 @@ CREATE TABLE IF NOT EXISTS live_events (
   max_female_slots INTEGER NOT NULL DEFAULT 10,
   max_other_slots INTEGER NOT NULL DEFAULT 5,
   duration_minutes INTEGER NOT NULL DEFAULT 60,
+  start_time TIMESTAMPTZ,
+  total_rounds INTEGER NOT NULL DEFAULT 1,
+  match_duration_sec INTEGER NOT NULL DEFAULT 60,
+  state VARCHAR(20) DEFAULT 'scheduled',
+  is_active BOOLEAN DEFAULT TRUE,
   metadata JSONB NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -371,8 +389,17 @@ ALTER TABLE live_events ADD COLUMN IF NOT EXISTS max_male_slots INTEGER NOT NULL
 ALTER TABLE live_events ADD COLUMN IF NOT EXISTS max_female_slots INTEGER NOT NULL DEFAULT 10;
 ALTER TABLE live_events ADD COLUMN IF NOT EXISTS max_other_slots INTEGER NOT NULL DEFAULT 5;
 ALTER TABLE live_events ADD COLUMN IF NOT EXISTS duration_minutes INTEGER NOT NULL DEFAULT 60;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS start_time TIMESTAMPTZ;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS total_rounds INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS match_duration_sec INTEGER NOT NULL DEFAULT 60;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS state VARCHAR(20) DEFAULT 'scheduled';
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;
 ALTER TABLE live_events ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}';
 ALTER TABLE live_events ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+UPDATE live_events
+SET start_time = COALESCE(start_time, scheduled_at)
+WHERE start_time IS NULL;
 
 -- Guard: status must be a valid event state
 DO $$
@@ -386,12 +413,24 @@ BEGIN
   END IF;
 END $$;
 
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'live_events_state_check'
+  ) THEN
+    ALTER TABLE live_events
+      ADD CONSTRAINT live_events_state_check
+      CHECK (state IN ('scheduled', 'live', 'ended', 'cancelled'));
+  END IF;
+END $$;
+
 -- Event participants
 -- Valid status values: waitlisted | confirmed | joined_live | left_live | no_show
 CREATE TABLE IF NOT EXISTS event_participants (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   event_id UUID NOT NULL REFERENCES live_events(id) ON DELETE CASCADE,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  gender VARCHAR(10) NOT NULL DEFAULT 'unknown',
   status TEXT NOT NULL DEFAULT 'waitlisted',
   gender_at_join TEXT,
   joined_waitlist_at TIMESTAMPTZ DEFAULT NOW(),
@@ -404,10 +443,15 @@ CREATE TABLE IF NOT EXISTS event_participants (
 );
 
 ALTER TABLE event_participants ADD COLUMN IF NOT EXISTS gender_at_join TEXT;
+ALTER TABLE event_participants ADD COLUMN IF NOT EXISTS gender VARCHAR(10) NOT NULL DEFAULT 'unknown';
 ALTER TABLE event_participants ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
 ALTER TABLE event_participants ADD COLUMN IF NOT EXISTS joined_live_at TIMESTAMPTZ;
 ALTER TABLE event_participants ADD COLUMN IF NOT EXISTS left_live_at TIMESTAMPTZ;
 ALTER TABLE event_participants ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+UPDATE event_participants
+SET gender = COALESCE(NULLIF(gender_at_join, ''), NULLIF(gender, ''), 'unknown')
+WHERE gender IS NULL OR gender = '' OR gender = 'unknown';
 
 -- Guard: participant status must be a valid state
 DO $$
