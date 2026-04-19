@@ -78,6 +78,9 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
   const playerRef = useRef(null);
   const suppressRef = useRef(false);
   const videoIdRef = useRef(null);
+  const nowPlayingRef = useRef(null);
+  const autoNextInFlightRef = useRef(false);
+  const pendingPlayRef = useRef(null);
 
   const {
     roomState,
@@ -98,6 +101,10 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
   useEffect(() => {
     videoIdRef.current = videoId;
   }, [videoId]);
+
+  useEffect(() => {
+    nowPlayingRef.current = nowPlaying;
+  }, [nowPlaying]);
 
   // ── Create / recreate YT player when videoId changes ─────────────────────
   useEffect(() => {
@@ -138,6 +145,29 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
               if (e.data === S.PLAYING) setIsPlaying(true);
               else if (e.data === S.PAUSED || e.data === S.ENDED)
                 setIsPlaying(false);
+              if (e.data === S.ENDED && !autoNextInFlightRef.current) {
+                autoNextInFlightRef.current = true;
+                socket?.emit(
+                  "music:auto-next",
+                  {
+                    current: {
+                      videoId: videoIdRef.current,
+                      title: nowPlayingRef.current?.title || "",
+                      channel: nowPlayingRef.current?.channel || "",
+                    },
+                  },
+                  (res) => {
+                    if (!res?.ok && !res?.skipped) {
+                      autoNextInFlightRef.current = false;
+                    }
+                    if (res?.skipped) {
+                      setTimeout(() => {
+                        autoNextInFlightRef.current = false;
+                      }, 4500);
+                    }
+                  },
+                );
+              }
             },
           },
         });
@@ -161,6 +191,22 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
     }, 500);
     return () => clearInterval(id);
   }, [playerReady]);
+
+  // Apply a queued remote play once the rebuilt player becomes ready.
+  useEffect(() => {
+    if (!playerReady || !pendingPlayRef.current) return;
+    const payload = pendingPlayRef.current;
+    pendingPlayRef.current = null;
+    try {
+      const elapsed = Date.now() - (payload.updatedAt || Date.now());
+      playerRef.current?.seekTo(
+        Math.max(0, payload.position + elapsed) / 1000,
+        true,
+      );
+      playerRef.current?.playVideo();
+      setIsPlaying(true);
+    } catch (err) {}
+  }, [playerReady, videoId]);
 
   useEffect(() => {
     window.dispatchEvent(
@@ -190,16 +236,23 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
 
     if (type === "load") {
       setVideoId(payload.trackUri);
+      setNowPlaying(payload.trackMeta || null);
+      autoNextInFlightRef.current = false;
     } else if (type === "sync") {
       if (!payload.trackUri) {
         clearRemoteEvent();
         return;
       }
+      setNowPlaying(payload.trackMeta || null);
+      autoNextInFlightRef.current = false;
       const elapsed = payload.isPlaying
         ? Date.now() - (payload.updatedAt || Date.now())
         : 0;
       const seekSec = (payload.position + elapsed) / 1000;
       if (payload.trackUri !== videoIdRef.current) {
+        pendingPlayRef.current = payload.isPlaying
+          ? { position: payload.position, updatedAt: payload.updatedAt }
+          : null;
         setVideoId(payload.trackUri);
       } else if (playerReady) {
         try {
@@ -209,6 +262,11 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
             : playerRef.current?.pauseVideo();
         } catch (err) {}
       }
+    } else if (type === "play" && !playerReady) {
+      pendingPlayRef.current = {
+        position: payload.position,
+        updatedAt: payload.updatedAt,
+      };
     } else if (type === "play" && playerReady) {
       try {
         const elapsed = Date.now() - (payload.updatedAt || Date.now());
@@ -237,7 +295,9 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
 
   // ── Auto-load room track on open ──────────────────────────────────────────
   useEffect(() => {
-    if (roomState?.trackUri && !videoId) setVideoId(roomState.trackUri);
+    if (!roomState?.trackUri) return;
+    if (!videoId) setVideoId(roomState.trackUri);
+    if (roomState.trackMeta) setNowPlaying(roomState.trackMeta);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -265,7 +325,13 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
     (track) => {
       setNowPlaying(track);
       setVideoId(track.videoId);
-      emitLoad(track.videoId);
+      autoNextInFlightRef.current = false;
+      emitLoad(track.videoId, {
+        videoId: track.videoId,
+        title: track.title,
+        channel: track.channel,
+        thumbnail: track.thumbnail,
+      });
       setSearchResults([]);
       setSearchQuery("");
     },

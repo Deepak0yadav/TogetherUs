@@ -201,6 +201,13 @@ function YouTubeWatchPlayer({ socket }) {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(null);
   const [nowPlaying, setNowPlaying] = useState(null);
+  const nowPlayingRef = useRef(null);
+  const currentVideoIdRef = useRef(null);
+  const autoNextInFlightRef = useRef(false);
+
+  useEffect(() => {
+    nowPlayingRef.current = nowPlaying;
+  }, [nowPlaying]);
 
   useEffect(() => {
     loadYouTubeAPI(() => setYtReady(true));
@@ -210,6 +217,8 @@ function YouTubeWatchPlayer({ socket }) {
     if (!state?.url) return;
     const id = parseYouTubeId(state.url);
     if (!id) return;
+    currentVideoIdRef.current = id;
+    if (state?.meta) setNowPlaying(state.meta);
     if (!ytRef.current || !playerReadyRef.current) {
       pendingSyncRef.current = state;
       return;
@@ -225,6 +234,7 @@ function YouTubeWatchPlayer({ socket }) {
     try {
       ytRef.current.setPlaybackRate?.(rate);
     } catch (_) {}
+    autoNextInFlightRef.current = false;
     setPlaybackRate(rate);
     setHasVideo(true);
   }, []);
@@ -298,6 +308,24 @@ function YouTubeWatchPlayer({ socket }) {
               const t = ytRef.current?.getCurrentTime?.() ?? 0;
               socketRef.current?.emit("watch:pause", { time: t });
             }
+            if (e.data === ENDED && !autoNextInFlightRef.current) {
+              autoNextInFlightRef.current = true;
+              const current = {
+                videoId: currentVideoIdRef.current,
+                title: nowPlayingRef.current?.title || "",
+                channel: nowPlayingRef.current?.channel || "",
+              };
+              socketRef.current?.emit("watch:auto-next", { current }, (res) => {
+                if (!res?.ok && !res?.skipped) {
+                  autoNextInFlightRef.current = false;
+                }
+                if (res?.skipped) {
+                  setTimeout(() => {
+                    autoNextInFlightRef.current = false;
+                  }, 4500);
+                }
+              });
+            }
           }
         },
       },
@@ -359,9 +387,15 @@ function YouTubeWatchPlayer({ socket }) {
     if (!socket) return;
     socket.emit("watch:sync", null, applySyncState);
 
-    const onLoad = ({ url }) => {
+    const onLoad = ({ url, meta }) => {
       if (!url) return;
-      applySyncState({ url, time: 0, playing: false, playbackRate: 1 });
+      applySyncState({
+        url,
+        meta: meta || null,
+        time: 0,
+        playing: false,
+        playbackRate: 1,
+      });
     };
     const onPlay = ({ time }) => {
       if (suppressRef.current) return;
@@ -495,12 +529,29 @@ function YouTubeWatchPlayer({ socket }) {
 
   function loadVideoById(id, meta) {
     const url = `https://www.youtube.com/watch?v=${id}`;
-    socket?.emit("watch:load", { url });
-    const state = { url, time: 0, playing: false, playbackRate };
+    const normalizedMeta = meta
+      ? {
+          videoId: id,
+          title: meta.title || "",
+          channel: meta.channel || "",
+          thumbnail: meta.thumbnail || "",
+          duration: meta.duration || "",
+        }
+      : null;
+    socket?.emit("watch:load", { url, meta: normalizedMeta });
+    const state = {
+      url,
+      meta: normalizedMeta,
+      time: 0,
+      playing: false,
+      playbackRate,
+    };
+    currentVideoIdRef.current = id;
+    autoNextInFlightRef.current = false;
     if (!ytRef.current || !playerReadyRef.current) {
       pendingSyncRef.current = state;
       setHasVideo(true);
-      if (meta) setNowPlaying(meta);
+      if (normalizedMeta) setNowPlaying(normalizedMeta);
       return;
     }
     pendingSyncRef.current = null;
@@ -510,7 +561,7 @@ function YouTubeWatchPlayer({ socket }) {
       ytRef.current.setPlaybackRate?.(playbackRate);
     } catch (_) {}
     setHasVideo(true);
-    if (meta) setNowPlaying(meta);
+    if (normalizedMeta) setNowPlaying(normalizedMeta);
   }
 
   async function handleSearchOrLoad() {
