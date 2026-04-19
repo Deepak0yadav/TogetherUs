@@ -5,23 +5,23 @@ import { sendFeedback } from '../api/client';
 import { PixelButton, PixelPanel, PixelTextarea } from './PixelUIComponents';
 
 /**
- * ExitFeedbackModal — 16-bit pixel-art styled exit-intent interceptor.
+ * ExitFeedbackModal - 16-bit pixel-art styled exit-intent interceptor.
  *
  * Shows a feedback prompt when the user tries to log out or leave a room.
  * "Submit & Exit" fires feedback then completes the exit action.
  * "Skip" or clicking the overlay immediately completes the exit action.
  *
  * Props:
- *   isOpen       — boolean, controls visibility
- *   onConfirmExit — () => void, the original logout/leave action
- *   onClose      — () => void, called to hide the modal (without exiting)
+ *   isOpen       - boolean, controls visibility
+ *   onConfirmExit - () => void, the original logout/leave action
+ *   onClose      - () => void, called to hide the modal (without exiting)
  */
 export default function ExitFeedbackModal({ isOpen, onConfirmExit, onClose }) {
   const [text, setText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const textareaRef = useRef(null);
+  const hasFeedback = text.trim().length > 0;
 
-  // Reset state when modal opens/closes
   useEffect(() => {
     if (!isOpen) {
       setText('');
@@ -29,7 +29,6 @@ export default function ExitFeedbackModal({ isOpen, onConfirmExit, onClose }) {
     }
   }, [isOpen]);
 
-  // Disable Phaser keyboard when textarea is focused
   function disablePhaserKeys() {
     const g = window.__phaserGame;
     const s = g?.scene?.getScene?.('RoomScene');
@@ -43,15 +42,13 @@ export default function ExitFeedbackModal({ isOpen, onConfirmExit, onClose }) {
   }
 
   async function handleSubmitAndExit() {
-    if (isSubmitting) return;
+    if (isSubmitting || !hasFeedback) return;
 
-    if (text.trim()) {
-      setIsSubmitting(true);
-      try {
-        await sendFeedback(text);
-      } catch {
-        // Swallow — don't block exit on feedback failure
-      }
+    setIsSubmitting(true);
+    try {
+      await sendFeedback(text);
+    } catch {
+      // Don't block exit if feedback submission fails.
     }
 
     enablePhaserKeys();
@@ -89,7 +86,6 @@ export default function ExitFeedbackModal({ isOpen, onConfirmExit, onClose }) {
             onClick={(e) => e.stopPropagation()}
           >
             <PixelPanel className="w-[calc(100vw-32px)] max-w-[380px] !p-0 overflow-hidden">
-              {/* ── Header ── */}
               <div className="bg-sunny text-ink border-b-4 border-ink px-5 py-3 flex items-center gap-3">
                 <div className="w-8 h-8 bg-cloud border-2 border-ink flex items-center justify-center flex-shrink-0 shadow-neo-sm">
                   <LogOut size={16} strokeWidth={3} className="text-ink" />
@@ -99,13 +95,10 @@ export default function ExitFeedbackModal({ isOpen, onConfirmExit, onClose }) {
                 </h3>
               </div>
 
-              {/* ── Body ── */}
               <div className="p-5 bg-sky/20">
                 <p className="font-pixel text-[9px] text-ink uppercase mb-3 leading-relaxed">
                   How was your session?{' '}
-                  <span className="text-action">
-                    Drop us a quick note!
-                  </span>
+                  <span className="text-action">Drop us a quick note!</span>
                 </p>
 
                 <PixelTextarea
@@ -124,7 +117,6 @@ export default function ExitFeedbackModal({ isOpen, onConfirmExit, onClose }) {
                   className="min-h-[80px] mb-4 !text-[10px]"
                 />
 
-                {/* ── Buttons ── */}
                 <div className="flex gap-3">
                   <PixelButton
                     onClick={handleSkip}
@@ -138,11 +130,11 @@ export default function ExitFeedbackModal({ isOpen, onConfirmExit, onClose }) {
                     onClick={handleSubmitAndExit}
                     variant="action"
                     className="flex-1 !py-2 text-[9px]"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || !hasFeedback}
                   >
                     {isSubmitting ? (
                       <span className="flex items-center justify-center gap-2">
-                        <Loader2 size={12} className="animate-spin" /> Sending…
+                        <Loader2 size={12} className="animate-spin" /> Sending...
                       </span>
                     ) : (
                       <span className="flex items-center justify-center gap-2">

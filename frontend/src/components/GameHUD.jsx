@@ -167,6 +167,7 @@ export default function GameHUD({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [pendingExitAction, setPendingExitAction] = useState(null);
+  const feedbackTriggeredRef = useRef(false);
   const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
 
   const runAndReleaseButton = useCallback(
@@ -189,11 +190,40 @@ export default function GameHUD({
     [],
   );
 
+  const triggerLeaveRoomFeedback = useCallback((exitFn = onLeaveRoom) => {
+    if (feedbackTriggeredRef.current) return;
+    feedbackTriggeredRef.current = true;
+    interceptExit(exitFn);
+  }, [interceptExit, onLeaveRoom]);
+
   const handleExitConfirm = useCallback(() => {
     setExitModalOpen(false);
     pendingExitAction?.();
     setPendingExitAction(null);
   }, [pendingExitAction]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (event) => {
+      if (feedbackTriggeredRef.current) return;
+      triggerLeaveRoomFeedback();
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        triggerLeaveRoomFeedback();
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [triggerLeaveRoomFeedback]);
 
   function toggleFullscreen() {
     if (!document.fullscreenElement) {
@@ -324,10 +354,12 @@ export default function GameHUD({
   const partnerNameMaxWidth = `${Math.min(160, Math.max(72, partnerLabel.length * 9))}px`;
 
   const openAboutUs = useCallback(() => {
-    navigate("/aboutUs", {
-      state: { backgroundLocation: location },
-    });
-  }, [location, navigate]);
+    triggerLeaveRoomFeedback(() =>
+      navigate("/aboutUs", {
+        state: { backgroundLocation: location },
+      }),
+    );
+  }, [location, navigate, triggerLeaveRoomFeedback]);
 
   return (
     <>
@@ -548,7 +580,7 @@ export default function GameHUD({
                 </button>
 
                 <PixelButton
-                  onClick={() => interceptExit(onLeaveRoom)}
+                  onClick={triggerLeaveRoomFeedback}
                   title="Leave room"
                   variant="danger"
                   className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
@@ -614,7 +646,7 @@ export default function GameHUD({
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
-                          interceptExit(onLeaveRoom);
+                          triggerLeaveRoomFeedback();
                         }}
                         className="flex items-center gap-3 px-4 py-3.5 border-b-4 border-ink hover:bg-alert hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
                         <X size={17} strokeWidth={3} /> Leave Room
@@ -809,6 +841,7 @@ export default function GameHUD({
         isOpen={exitModalOpen}
         onConfirmExit={handleExitConfirm}
         onClose={() => {
+          feedbackTriggeredRef.current = false;
           setExitModalOpen(false);
           setPendingExitAction(null);
         }}
