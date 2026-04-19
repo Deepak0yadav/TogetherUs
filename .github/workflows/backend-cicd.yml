@@ -113,14 +113,32 @@ jobs:
             exit 1
           fi
 
+          key_fp="$(ssh-keygen -lf ~/.ssh/id_ed25519.pub | awk '{print $2}')"
           echo "Loaded deploy key fingerprint:"
           ssh-keygen -lf ~/.ssh/id_ed25519.pub
+          echo "DEPLOY_KEY_FP=$key_fp" >> "$GITHUB_ENV"
+
+      - name: Optional fingerprint guardrail
+        env:
+          EXPECTED_DEPLOY_KEY_FP: ${{ secrets.VM_SSH_KEY_FINGERPRINT }}
+        run: |
+          if [[ -n "${EXPECTED_DEPLOY_KEY_FP:-}" && "$DEPLOY_KEY_FP" != "$EXPECTED_DEPLOY_KEY_FP" ]]; then
+            echo "::error::Deploy key fingerprint mismatch. Expected '$EXPECTED_DEPLOY_KEY_FP' but loaded '$DEPLOY_KEY_FP'. Update VM_SSH_PRIVATE_KEY or VM_SSH_KEY_FINGERPRINT secrets." >&2
+            exit 1
+          fi
 
       - name: Trust VM host key
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
         run: |
           ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts
+
+      - name: Preflight SSH auth
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 "$VM_USER@$VM_HOST" "echo 'ssh preflight ok'"
 
       - name: Sync deploy scripts to VM
         env:
