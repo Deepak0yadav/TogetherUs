@@ -179,19 +179,37 @@ export async function uploadPdf(file) {
 
   const token = getStoredAuthToken();
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
-  const endpoint = `${BASE}/upload-pdf`;
+  const primaryEndpoint = `${BASE}/upload-pdf`;
+  const fallbackEndpoint = '/api/upload-pdf';
+  const endpoints = [...new Set([primaryEndpoint, fallbackEndpoint])];
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    credentials: 'include',
-    headers,
-    body: formData,
-  });
+  let lastNetworkError = null;
 
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) useAuthStore.getState().logout();
-  if (!res.ok) throw new Error(data.error || res.statusText || 'Upload failed');
-  return data;
+  for (const endpoint of endpoints) {
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: formData,
+      });
+    } catch (error) {
+      lastNetworkError = error;
+      continue;
+    }
+
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) useAuthStore.getState().logout();
+    if (!res.ok) throw new Error(data.error || res.statusText || 'Upload failed');
+    return data;
+  }
+
+  const message =
+    lastNetworkError?.message && /failed to fetch|networkerror|network request failed/i.test(lastNetworkError.message)
+      ? 'Unable to reach the server while uploading PDF. Please check connection and try again.'
+      : (lastNetworkError?.message || 'Upload failed');
+  throw new Error(message);
 }
 
 export async function searchGiphyMedia({ q, type = 'gif', limit = 30, offset = 0 } = {}) {
