@@ -80,15 +80,15 @@ export default function SettingsPanel({
     setProfileError("");
 
     try {
-      const profile = await updateProfile({ name: trimmedName });
+      const profile = await updateProfile({ name: trimmedName, gender });
       const { token: nextToken, ...nextUser } = profile || {};
       if (nextUser?.id) {
         setAuth(nextUser, nextToken || token);
       } else {
-        updateUser({ name: trimmedName });
+        updateUser({ name: trimmedName, gender });
       }
     } catch (error) {
-      setProfileError(error?.message || "Failed to update profile name.");
+      setProfileError(error?.message || "Failed to update profile.");
       return;
     }
 

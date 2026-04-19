@@ -2,16 +2,32 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { FiMaximize, FiMinimize, FiZoomIn, FiZoomOut } from "react-icons/fi";
+import {
+  FiMaximize,
+  FiMinimize,
+  FiPause,
+  FiPlay,
+  FiSquare,
+  FiVolume2,
+  FiVolumeX,
+  FiZoomIn,
+  FiZoomOut,
+} from "react-icons/fi";
 import { Hourglass } from "lucide-react";
 import { uploadPdf } from "../api/client";
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 const TIMES_UP_SOUND_SRC = "/audio/together-us-times-up-sound.mp3";
+const TIMER_MUSIC_SRC = "/audio/together-us-music.mp3";
 const FULLSCREEN_MIN_ZOOM = 0.1;
 const FULLSCREEN_MAX_ZOOM = 4;
 const FULLSCREEN_ZOOM_STEP = 0.25;
+const MAX_PDF_UPLOAD_BYTES = 15 * 1024 * 1024;
+const PRESS_ANIM_CLASS =
+  "hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all";
+const PRESS_ANIM_SUBTLE_CLASS =
+  "active:translate-y-px active:translate-x-px transition-transform";
 
 const overlayStyle = {
   position: "fixed",
@@ -35,7 +51,18 @@ const panelStyle = {
   border: "4px solid #000",
   background: "#fff",
   boxShadow: "8px 8px 0 rgba(0,0,0,1)",
-  padding: 10,
+  padding: "2px 10px 10px",
+  color: "#000",
+};
+
+const compactPanelStyle = {
+  width: "min(94%, 520px)",
+  display: "flex",
+  flexDirection: "column",
+  border: "4px solid #000",
+  background: "#fff",
+  boxShadow: "8px 8px 0 rgba(0,0,0,1)",
+  padding: "2px 10px 10px",
   color: "#000",
 };
 
@@ -81,7 +108,6 @@ export default function PDFStudyPanel({
   isFullscreen = false,
 }) {
   const [isHelpOpen, setIsHelpOpen] = useState(false);
-  const [pendingUrl, setPendingUrl] = useState(null);
   const [pendingFileName, setPendingFileName] = useState("");
   const [pdfUrl, setPdfUrl] = useState(null);
   const [mode, setMode] = useState(null);
@@ -92,28 +118,34 @@ export default function PDFStudyPanel({
   const [pageInput, setPageInput] = useState("1");
   const [numPages, setNumPages] = useState(0);
   const [focusDurationMin, setFocusDurationMin] = useState("25");
+  const [focusDurationHours, setFocusDurationHours] = useState("0");
+  const [focusDurationMinutes, setFocusDurationMinutes] = useState("25");
   const [focusRemaining, setFocusRemaining] = useState(25 * 60);
   const [focusTotal, setFocusTotal] = useState(25 * 60);
   const [focusRunning, setFocusRunning] = useState(false);
   const [focusStarted, setFocusStarted] = useState(false);
+  const [musicEnabled, setMusicEnabled] = useState(true);
   const [showExitFocusConfirm, setShowExitFocusConfirm] = useState(false);
   const [showSharedStopConfirm, setShowSharedStopConfirm] = useState(false);
   const [focusNotice, setFocusNotice] = useState("");
   const [alarmActive, setAlarmActive] = useState(false);
-  const [showTimerPanel, setShowTimerPanel] = useState(false);
   const [isCompactViewport, setIsCompactViewport] = useState(false);
   const [pdfFullscreen, setPdfFullscreen] = useState(false);
-  const [showFsTimerSetup, setShowFsTimerSetup] = useState(false);
   const [fsZoom, setFsZoom] = useState(1);
   const [fsFitZoom, setFsFitZoom] = useState(1);
   const [isFsZoomAuto, setIsFsZoomAuto] = useState(true);
 
-  const canvasRef = useRef(null);
+  const normalScrollContainerRef = useRef(null);
+  const pageCanvasRefsRef = useRef(new Map());
+  const pageContainerRefsRef = useRef(new Map());
+  const pageViewportCoverageRef = useRef(new Map());
+  const pageRef = useRef(1);
+  const skipAutoScrollToPageRef = useRef(false);
   const fsCanvasRef = useRef(null);
   const fsContainerRef = useRef(null);
   const fsDragRef = useRef({ isDragging: false, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0 });
   const pdfDocRef = useRef(null);
-  const canvasRenderTaskRef = useRef(null);
+  const pageRenderTasksRef = useRef(new Map());
   const fsCanvasRenderTaskRef = useRef(null);
   const suppressSyncRef = useRef(false);
   const lastSharedRevisionRef = useRef(0);
@@ -125,20 +157,52 @@ export default function PDFStudyPanel({
   const noticeTimeoutRef = useRef(null);
   const pauseIntentTimeoutRef = useRef(null);
   const timesUpAudioRef = useRef(null);
+  const musicAudioRef = useRef(null);
   const audioCtxRef = useRef(null);
   const localMuteIntentRef = useRef(false);
 
   const normalizeFocusDuration = useCallback((value) => {
     const numeric = Number(value);
-    return Math.min(Math.max(Number.isFinite(numeric) ? numeric : 25, 1), 120);
+    return Math.min(Math.max(Number.isFinite(numeric) ? numeric : 25, 1), 720);
   }, []);
+
+  const normalizeDurationParts = useCallback((hoursValue, minutesValue) => {
+    const parsedHours = Number(hoursValue);
+    const parsedMinutes = Number(minutesValue);
+    const safeHours = Math.min(12, Math.max(0, Number.isFinite(parsedHours) ? Math.floor(parsedHours) : 0));
+    const safeMinutes = Math.min(59, Math.max(0, Number.isFinite(parsedMinutes) ? Math.floor(parsedMinutes) : 0));
+    const totalMinutes = normalizeFocusDuration(safeHours * 60 + safeMinutes);
+    const normalizedHours = Math.floor(totalMinutes / 60);
+    const normalizedMinutes = totalMinutes % 60;
+
+    return {
+      hours: normalizedHours,
+      minutes: normalizedMinutes,
+      totalMinutes,
+    };
+  }, [normalizeFocusDuration]);
+
+  const syncDurationInputsFromTotalMinutes = useCallback((value) => {
+    const safeMinutes = normalizeFocusDuration(value);
+    const hours = Math.floor(safeMinutes / 60);
+    const minutes = safeMinutes % 60;
+    setFocusDurationHours(String(hours));
+    setFocusDurationMinutes(String(minutes).padStart(2, "0"));
+  }, [normalizeFocusDuration]);
+
+  const commitDurationInputs = useCallback(() => {
+    const normalized = normalizeDurationParts(focusDurationHours, focusDurationMinutes);
+    setFocusDurationHours(String(normalized.hours));
+    setFocusDurationMinutes(String(normalized.minutes).padStart(2, "0"));
+    setFocusDurationMin(String(normalized.totalMinutes));
+  }, [focusDurationHours, focusDurationMinutes, normalizeDurationParts]);
 
   const isSharedMode = mode === "shared";
   const hasActiveFocusTimer = focusRunning || (focusStarted && focusRemaining > 0);
 
   useEffect(() => {
     const updateViewport = () => {
-      setIsCompactViewport(window.innerWidth < 900);
+      setIsCompactViewport(window.innerWidth < 640);
     };
 
     updateViewport();
@@ -228,6 +292,35 @@ export default function PDFStudyPanel({
     setAlarmActive(false);
   }, []);
 
+  const ensureMusicAudio = useCallback(() => {
+    if (musicAudioRef.current) return musicAudioRef.current;
+    const audio = new Audio(TIMER_MUSIC_SRC);
+    audio.loop = true;
+    audio.volume = 0.25;
+    audio.preload = "auto";
+    musicAudioRef.current = audio;
+    return audio;
+  }, []);
+
+  const startBackgroundMusic = useCallback(async () => {
+    if (!musicEnabled) return;
+    const ready = await ensureAudioReady();
+    if (!ready) return;
+    const audio = ensureMusicAudio();
+    try {
+      await audio.play();
+    } catch {
+      // No-op: browser autoplay policies can block sound before user interaction.
+    }
+  }, [ensureAudioReady, ensureMusicAudio, musicEnabled]);
+
+  const stopBackgroundMusic = useCallback((reset = false) => {
+    const audio = musicAudioRef.current;
+    if (!audio) return;
+    audio.pause();
+    if (reset) audio.currentTime = 0;
+  }, []);
+
   useEffect(() => {
     const unlock = () => {
       ensureAudioReady();
@@ -243,6 +336,14 @@ export default function PDFStudyPanel({
       window.removeEventListener("touchstart", unlock);
     };
   }, [ensureAudioReady]);
+
+  useEffect(() => {
+    if (focusStarted && focusRunning && focusRemaining > 0 && musicEnabled) {
+      startBackgroundMusic();
+      return;
+    }
+    stopBackgroundMusic(false);
+  }, [focusRemaining, focusRunning, focusStarted, musicEnabled, startBackgroundMusic, stopBackgroundMusic]);
 
   useEffect(() => {
     const localRoomId = normalizeRoomId(roomId);
@@ -264,7 +365,6 @@ export default function PDFStudyPanel({
     lastRemotePageRef.current = incomingPage;
     lastRemoteUrlRef.current = incomingUrl;
     setError("");
-    setPendingUrl(null);
     setPendingFileName("");
     setMode("shared");
     setPdfUrl(incomingUrl || null);
@@ -283,17 +383,23 @@ export default function PDFStudyPanel({
       return;
     }
 
+    if (file.size > MAX_PDF_UPLOAD_BYTES) {
+      setError("PDF is too large. Maximum size is 15MB.");
+      return;
+    }
+
     try {
       setUploading(true);
       setError("");
       const result = await uploadPdf(file);
-      setPendingUrl(result.url);
       setPendingFileName(
         typeof result?.originalName === "string" && result.originalName.trim()
           ? result.originalName.trim()
           : file.name,
       );
-      setMode(null);
+      setMode("private");
+      setPdfUrl(result.url);
+      setPage(1);
     } catch (uploadError) {
       setError(uploadError.message || "Upload failed.");
     } finally {
@@ -302,21 +408,12 @@ export default function PDFStudyPanel({
     }
   }, []);
 
-  const openPrivately = useCallback(() => {
-    if (!pendingUrl) return;
-    setMode("private");
-    setPdfUrl(pendingUrl);
-    setPage(1);
-  }, [pendingUrl]);
-
   const shareWithPartner = useCallback(() => {
-    if (!pendingUrl || !socket || !roomId) return;
+    if (!pdfUrl || !socket || !roomId) return;
     const normalizedRoomId = normalizeRoomId(roomId);
     setMode("shared");
-    setPdfUrl(pendingUrl);
-    setPage(1);
-    socket.emit("pdf:set", { roomId: normalizedRoomId, url: pendingUrl, page: 1 });
-  }, [pendingUrl, roomId, socket]);
+    socket.emit("pdf:set", { roomId: normalizedRoomId, url: pdfUrl, page });
+  }, [page, pdfUrl, roomId, socket]);
 
   useEffect(() => {
     if (!socket) return;
@@ -481,17 +578,24 @@ export default function PDFStudyPanel({
         stopCompletionSound();
         timesUpAudioRef.current = null;
       }
+      if (musicAudioRef.current) {
+        stopBackgroundMusic(true);
+        musicAudioRef.current = null;
+      }
       if (audioCtxRef.current) {
         audioCtxRef.current.close().catch(() => {});
         audioCtxRef.current = null;
       }
     };
-  }, [clearPrivateTimer, stopCompletionSound]);
+  }, [clearPrivateTimer, stopBackgroundMusic, stopCompletionSound]);
 
   const handleStartFocus = useCallback(() => {
     stopCompletionSound();
-    const duration = normalizeFocusDuration(focusDurationMin) * 60;
-    setShowTimerPanel(false);
+    const normalized = normalizeDurationParts(focusDurationHours, focusDurationMinutes);
+    const duration = normalized.totalMinutes * 60;
+    setFocusDurationHours(String(normalized.hours));
+    setFocusDurationMinutes(String(normalized.minutes).padStart(2, "0"));
+    setFocusDurationMin(String(normalized.totalMinutes));
 
     if (isSharedMode) {
       socket?.emit("focus:start", { duration });
@@ -502,7 +606,14 @@ export default function PDFStudyPanel({
     setFocusRemaining(duration);
     setFocusRunning(true);
     setFocusStarted(true);
-  }, [focusDurationMin, isSharedMode, normalizeFocusDuration, socket, stopCompletionSound]);
+  }, [
+    focusDurationHours,
+    focusDurationMinutes,
+    isSharedMode,
+    normalizeDurationParts,
+    socket,
+    stopCompletionSound,
+  ]);
 
   const handlePauseOrResumeFocus = useCallback(() => {
     if (!focusStarted) return;
@@ -560,13 +671,11 @@ export default function PDFStudyPanel({
   }, [hasActiveFocusTimer, onClose]);
 
   const openPdfFullscreen = useCallback(() => {
-    setShowFsTimerSetup(false);
     setIsFsZoomAuto(true);
     setPdfFullscreen(true);
   }, []);
 
   const exitPdfFullscreen = useCallback(() => {
-    setShowFsTimerSetup(false);
     setIsFsZoomAuto(true);
     setPdfFullscreen(false);
   }, []);
@@ -608,11 +717,20 @@ export default function PDFStudyPanel({
   }, [page]);
 
   useEffect(() => {
+    pageRef.current = page;
+  }, [page]);
+
+  useEffect(() => {
     if (isSharedMode || focusStarted) return;
     const duration = Math.max(1, Number(focusDurationMin) || 25) * 60;
     setFocusTotal(duration);
     setFocusRemaining(duration);
   }, [focusDurationMin, focusStarted, isSharedMode]);
+
+  useEffect(() => {
+    if (focusStarted) return;
+    syncDurationInputsFromTotalMinutes(focusDurationMin);
+  }, [focusDurationMin, focusStarted, syncDurationInputsFromTotalMinutes]);
 
   useEffect(() => {
     if (!pdfFullscreen || !pdfDocRef.current || !numPages) return;
@@ -709,70 +827,227 @@ export default function PDFStudyPanel({
   }, [pdfUrl]);
 
   useEffect(() => {
+    if (pdfFullscreen) return;
+    if (!pdfDocRef.current || !pdfUrl || !numPages) return;
+
+    let cancelled = false;
+    let requestId = 0;
+    let resizeObserver = null;
+
+    const renderAllPages = async () => {
+      const container = normalScrollContainerRef.current;
+      if (!container) return;
+
+      const currentRequestId = ++requestId;
+      const dpRatio = window.devicePixelRatio || 1;
+      const containerWidth = container.clientWidth || window.innerWidth;
+
+      for (let pageNumber = 1; pageNumber <= numPages; pageNumber += 1) {
+        if (cancelled || currentRequestId !== requestId) return;
+
+        const canvas = pageCanvasRefsRef.current.get(pageNumber);
+        if (!canvas) continue;
+
+        const pdfPage = await pdfDocRef.current.getPage(pageNumber);
+        if (cancelled || currentRequestId !== requestId) return;
+
+        const unscaledViewport = pdfPage.getViewport({ scale: 1.0 });
+        const desiredScale = (containerWidth / unscaledViewport.width) || 1.3;
+        const finalScale = Math.min(desiredScale, 2.5) * dpRatio;
+        const viewport = pdfPage.getViewport({ scale: finalScale });
+        const context = canvas.getContext("2d");
+        if (!context) continue;
+
+        pageRenderTasksRef.current.get(pageNumber)?.cancel();
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+
+        const renderTask = pdfPage.render({ canvasContext: context, viewport });
+        pageRenderTasksRef.current.set(pageNumber, renderTask);
+        await renderTask.promise;
+
+        if (pageRenderTasksRef.current.get(pageNumber) === renderTask) {
+          pageRenderTasksRef.current.delete(pageNumber);
+        }
+      }
+    };
+
+    const runRender = () => {
+      renderAllPages().catch((renderError) => {
+        if (!cancelled && !isPdfRenderCancellation(renderError)) {
+          setError("Failed to render page.");
+        }
+      });
+    };
+
+    runRender();
+
+    if (typeof ResizeObserver !== "undefined" && normalScrollContainerRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        runRender();
+      });
+      resizeObserver.observe(normalScrollContainerRef.current);
+    } else {
+      window.addEventListener("resize", runRender);
+    }
+
+    return () => {
+      cancelled = true;
+      requestId += 1;
+      pageRenderTasksRef.current.forEach((renderTask) => renderTask?.cancel());
+      pageRenderTasksRef.current.clear();
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", runRender);
+    };
+  }, [numPages, pdfFullscreen, pdfUrl]);
+
+  useEffect(() => {
+    if (pdfFullscreen || !pdfUrl || !numPages) return;
+    const root = normalScrollContainerRef.current;
+    if (!root) return;
+
+    const pageEntries = Array.from(pageContainerRefsRef.current.entries());
+    if (!pageEntries.length) return;
+
+    const updatePageFromGeometry = () => {
+      const rootRect = root.getBoundingClientRect();
+      const rootArea = Math.max(1, rootRect.width * rootRect.height);
+      let bestPage = pageRef.current;
+      let bestCoverage = 0;
+
+      for (const [pageNumber, element] of pageEntries) {
+        const rect = element.getBoundingClientRect();
+        const visibleWidth = Math.min(rect.right, rootRect.right) - Math.max(rect.left, rootRect.left);
+        const visibleHeight = Math.min(rect.bottom, rootRect.bottom) - Math.max(rect.top, rootRect.top);
+        if (visibleWidth <= 0 || visibleHeight <= 0) continue;
+
+        const coverage = (visibleWidth * visibleHeight) / rootArea;
+        if (coverage > bestCoverage) {
+          bestCoverage = coverage;
+          bestPage = pageNumber;
+        }
+      }
+
+      if (bestPage !== pageRef.current) {
+        skipAutoScrollToPageRef.current = true;
+        setPage(bestPage);
+      }
+    };
+
+    if (typeof IntersectionObserver === "undefined") {
+      const onScroll = () => {
+        updatePageFromGeometry();
+      };
+      root.addEventListener("scroll", onScroll, { passive: true });
+      updatePageFromGeometry();
+      return () => {
+        root.removeEventListener("scroll", onScroll);
+      };
+    }
+
+    pageViewportCoverageRef.current.clear();
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const rootArea = Math.max(
+          1,
+          (entries[0]?.rootBounds?.width || root.clientWidth || 1) *
+            (entries[0]?.rootBounds?.height || root.clientHeight || 1),
+        );
+
+        entries.forEach((entry) => {
+          const pageNumber = Number(entry.target.getAttribute("data-page-number"));
+          if (!Number.isFinite(pageNumber)) return;
+
+          const visibleArea = entry.intersectionRect.width * entry.intersectionRect.height;
+          const coverage = visibleArea > 0 ? visibleArea / rootArea : 0;
+          pageViewportCoverageRef.current.set(pageNumber, coverage);
+        });
+
+        let bestPage = pageRef.current;
+        let bestCoverage = -1;
+        pageViewportCoverageRef.current.forEach((coverage, pageNumber) => {
+          if (coverage > bestCoverage) {
+            bestCoverage = coverage;
+            bestPage = pageNumber;
+          }
+        });
+
+        if (bestCoverage <= 0) {
+          updatePageFromGeometry();
+          return;
+        }
+
+        if (bestPage !== pageRef.current) {
+          skipAutoScrollToPageRef.current = true;
+          setPage(bestPage);
+        }
+      },
+      {
+        root,
+        threshold: [0, 0.1, 0.25, 0.4, 0.5, 0.75, 1],
+      },
+    );
+
+    pageEntries.forEach(([, element]) => observer.observe(element));
+    updatePageFromGeometry();
+
+    return () => {
+      observer.disconnect();
+      pageViewportCoverageRef.current.clear();
+    };
+  }, [numPages, pdfFullscreen, pdfUrl]);
+
+  useEffect(() => {
+    if (pdfFullscreen || !pdfUrl || !numPages) return;
+
+    if (skipAutoScrollToPageRef.current) {
+      skipAutoScrollToPageRef.current = false;
+      return;
+    }
+
+    const container = normalScrollContainerRef.current;
+    const pageContainer = pageContainerRefsRef.current.get(page);
+    if (!container || !pageContainer) return;
+
+    const targetTop = Math.max(0, pageContainer.offsetTop - 8);
+    container.scrollTo({ top: targetTop, behavior: "auto" });
+  }, [numPages, page, pdfFullscreen, pdfUrl]);
+
+  useEffect(() => {
     let cancelled = false;
 
-    async function renderPage() {
-      if (!pdfDocRef.current || !numPages) return;
+    async function renderFullscreenPage() {
+      if (!pdfFullscreen || !pdfDocRef.current || !numPages || !fsCanvasRef.current) return;
 
       const safePage = Math.min(Math.max(page, 1), numPages);
       const pdfPage = await pdfDocRef.current.getPage(safePage);
+      const dpRatio = window.devicePixelRatio || 1;
+      const fsViewport = pdfPage.getViewport({ scale: fsZoom });
+      const fsRenderViewport = pdfPage.getViewport({ scale: fsZoom * dpRatio });
+      const fsCanvas = fsCanvasRef.current;
+      const fsContext = fsCanvas.getContext("2d");
+      if (!fsContext) return;
 
-      // Render to the normal canvas
-      if (canvasRef.current) {
-        const dpRatio = window.devicePixelRatio || 1;
-        // Make the base scale flexible relative to an average PDF A4 page (~600px width at 1.0)
-        const container = canvasRef.current.parentElement;
-        const containerWidth = container ? container.clientWidth : window.innerWidth;
-        const unscaledViewport = pdfPage.getViewport({ scale: 1.0 });
-        let desiredScale = (containerWidth / unscaledViewport.width) || 1.3;
-        
-        // Boost sharpness based on device screen density
-        const finalScale = Math.min(desiredScale, 2.5) * dpRatio;
-        
-        const viewport = pdfPage.getViewport({ scale: finalScale });
-        const canvas = canvasRef.current;
-        const context = canvas.getContext("2d");
-        if (context) {
-          canvasRenderTaskRef.current?.cancel();
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
-          const renderTask = pdfPage.render({ canvasContext: context, viewport });
-          canvasRenderTaskRef.current = renderTask;
-          await renderTask.promise;
-          if (canvasRenderTaskRef.current === renderTask) {
-            canvasRenderTaskRef.current = null;
-          }
-        }
-        if (cancelled) return;
-      }
+      fsCanvasRenderTaskRef.current?.cancel();
+      fsCanvas.width = fsRenderViewport.width;
+      fsCanvas.height = fsRenderViewport.height;
+      fsCanvas.style.width = `${fsViewport.width}px`;
+      fsCanvas.style.height = `${fsViewport.height}px`;
+      const fsRenderTask = pdfPage.render({
+        canvasContext: fsContext,
+        viewport: fsRenderViewport,
+      });
+      fsCanvasRenderTaskRef.current = fsRenderTask;
+      await fsRenderTask.promise;
 
-      // Also render to the fullscreen canvas if active
-      if (pdfFullscreen && fsCanvasRef.current) {
-        const dpRatio = window.devicePixelRatio || 1;
-        const fsViewport = pdfPage.getViewport({ scale: fsZoom });
-        const fsRenderViewport = pdfPage.getViewport({ scale: fsZoom * dpRatio });
-        const fsCanvas = fsCanvasRef.current;
-        const fsContext = fsCanvas.getContext("2d");
-        if (fsContext) {
-          fsCanvasRenderTaskRef.current?.cancel();
-          fsCanvas.width = fsRenderViewport.width;
-          fsCanvas.height = fsRenderViewport.height;
-          fsCanvas.style.width = `${fsViewport.width}px`;
-          fsCanvas.style.height = `${fsViewport.height}px`;
-          const fsRenderTask = pdfPage.render({
-            canvasContext: fsContext,
-            viewport: fsRenderViewport,
-          });
-          fsCanvasRenderTaskRef.current = fsRenderTask;
-          await fsRenderTask.promise;
-          if (fsCanvasRenderTaskRef.current === fsRenderTask) {
-            fsCanvasRenderTaskRef.current = null;
-          }
-        }
+      if (cancelled) return;
+      if (fsCanvasRenderTaskRef.current === fsRenderTask) {
+        fsCanvasRenderTaskRef.current = null;
       }
     }
 
-    renderPage().catch((renderError) => {
+    renderFullscreenPage().catch((renderError) => {
       if (!cancelled && !isPdfRenderCancellation(renderError)) {
         setError("Failed to render page.");
       }
@@ -780,7 +1055,6 @@ export default function PDFStudyPanel({
 
     return () => {
       cancelled = true;
-      canvasRenderTaskRef.current?.cancel();
       fsCanvasRenderTaskRef.current?.cancel();
     };
   }, [numPages, page, pdfFullscreen, fsZoom]);
@@ -788,6 +1062,7 @@ export default function PDFStudyPanel({
   const canGoPrev = page > 1;
   const canGoNext = numPages > 0 && page < numPages;
   const canPanFullscreen = fsZoom > fsFitZoom + 0.01;
+  const isExpandedPanel = Boolean(pdfUrl);
 
   const jumpToPage = useCallback(() => {
     const parsed = Number(pageInput);
@@ -825,20 +1100,25 @@ export default function PDFStudyPanel({
       style={{ ...overlayStyle, top: isFullscreen ? 0 : 48 }}
       onClick={(event) => event.target === event.currentTarget && requestClose()}>
       <div
-        style={panelStyle}
+        style={isExpandedPanel ? panelStyle : compactPanelStyle}
         className="feature-mobile-compact font-pixel">
         <div
           style={{
             display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
+            flexDirection: "column",
             marginBottom: 6,
             borderBottom: "4px solid #000",
             paddingBottom: 6,
-            flexWrap: "wrap",
             gap: 8,
           }}>
-          <div>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+            }}>
             <h3
               className="font-pixel"
               style={{
@@ -849,44 +1129,40 @@ export default function PDFStudyPanel({
               }}>
               Study PDF
             </h3>
-            <div
-              className="font-pixel"
-              style={{ marginTop: 2, fontSize: 9, color: "rgba(0,0,0,0.6)" }}>
-              Upload once, then choose private view or synchronized shared mode.
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto" }}>
+              {pdfUrl && (
+                <button
+                  className="bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs h-9 flex items-center justify-center hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                  style={{ padding: "0 12px", gap: "6px" }}
+                  onClick={openPdfFullscreen}
+                  aria-label="Enter full-screen PDF mode">
+                  <FiMaximize size={14} />
+                  <span>FULL SCREEN</span>
+                </button>
+              )}
+              <button
+                className="bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs w-9 h-9 flex items-center justify-center hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
+                onClick={() => setIsHelpOpen(true)}
+                aria-label="Open study help"
+                title="How to use study room">
+                ?
+              </button>
+              <button
+                className={`bg-red-500 border-4 border-ink shadow-neo font-pixel text-ink text-xs w-9 h-9 flex items-center justify-center ${PRESS_ANIM_CLASS}`}
+                onClick={requestClose}
+                aria-label="Close Study PDF"
+                title="Close Study PDF"
+                style={{
+                  lineHeight: 1,
+                }}>
+                X
+              </button>
             </div>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {pdfUrl && (
-              <button
-                className="bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs h-9 flex items-center justify-center hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
-                style={{ padding: "0 12px", gap: "6px" }}
-                onClick={openPdfFullscreen}
-                aria-label="Enter full-screen PDF mode">
-                <FiMaximize size={14} />
-                <span>FULL SCREEN</span>
-              </button>
-            )}
-            <button
-              className="bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs w-9 h-9 flex items-center justify-center hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
-              onClick={() => setIsHelpOpen(true)}
-              aria-label="Open study help"
-              title="How to use study room">
-              ?
-            </button>
-            <button
-              className="font-pixel"
-              onClick={requestClose}
-              style={{
-                border: "3px solid #000",
-                background: "red",
-                color: "#000",
-                fontSize: 10,
-                padding: "8px 10px",
-                boxShadow: "2px 2px 0 rgba(0,0,0,1)",
-                cursor: "pointer",
-              }}>
-              Close
-            </button>
+          <div
+            className="font-pixel"
+            style={{ marginTop: 0, fontSize: 9, color: "rgba(0,0,0,0.6)" }}>
+            Upload once. It opens privately by default, then share with your partner anytime.
           </div>
         </div>
 
@@ -899,7 +1175,7 @@ export default function PDFStudyPanel({
             marginBottom: 8,
           }}>
           <label
-            className="font-pixel"
+            className={`font-pixel ${PRESS_ANIM_SUBTLE_CLASS}`}
             style={{
               border: "3px solid #000",
               background: "#4CA8FF",
@@ -927,80 +1203,28 @@ export default function PDFStudyPanel({
             />
           </label>
 
-          <div style={{ position: "relative" }}>
+          {pdfUrl && mode !== "shared" && (
             <button
-              className="bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs w-9 h-9 flex items-center justify-center hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all"
-              onClick={() => setShowTimerPanel((value) => !value)}
-              aria-label="Open timer panel"
-              title="Focus timer"
+              className={`font-pixel ${PRESS_ANIM_CLASS}`}
+              onClick={shareWithPartner}
+              disabled={!socket || !roomId}
               style={{
-                background: "#FFE08A",
-                color: "#1D4ED8",
+                border: "4px solid #000",
+                background: !socket || !roomId ? "#fde68a" : "#FFD12B",
+                color: "#000",
+                textTransform: "uppercase",
+                padding: "8px 12px",
+                fontSize: 11,
+                boxShadow: "3px 3px 0 rgba(0,0,0,1)",
+                cursor: !socket || !roomId ? "not-allowed" : "pointer",
+                opacity: !socket || !roomId ? 0.7 : 1,
+                letterSpacing: 0.3,
               }}>
-              <Hourglass size={14} />
+              Share with partner
             </button>
+          )}
 
-            {showTimerPanel && !isCompactViewport && (
-              <div
-                className="font-pixel"
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  top: "calc(100% + 8px)",
-                  border: "4px solid #000",
-                  background: "#fff",
-                  boxShadow: "4px 4px 0 rgba(0,0,0,1)",
-                  padding: 10,
-                  zIndex: 30,
-                  minWidth: 220,
-                }}>
-                <div style={{ fontSize: 10, marginBottom: 8, textTransform: "uppercase" }}>
-                  Focus Timer Setup
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <input
-                    className="font-pixel"
-                    type="text"
-                    inputMode="numeric"
-                    value={focusDurationMin}
-                    onChange={(event) =>
-                      setFocusDurationMin(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))
-                    }
-                    onBlur={() => setFocusDurationMin(String(normalizeFocusDuration(focusDurationMin)))}
-                    style={{
-                      width: 58,
-                      border: "3px solid #000",
-                      background: "#fff",
-                      color: "#000",
-                      fontSize: 10,
-                      padding: "6px 6px",
-                      textAlign: "center",
-                      outline: "none",
-                    }}
-                    aria-label="Custom focus duration in minutes"
-                  />
-                  <span style={{ fontSize: 10, color: "rgba(0,0,0,0.7)" }}>min</span>
-                  <button
-                    className="font-pixel"
-                    onClick={handleStartFocus}
-                    style={{
-                      border: "3px solid #000",
-                      background: "#111827",
-                      color: "#fff",
-                      textTransform: "uppercase",
-                      padding: "6px 8px",
-                      fontSize: 10,
-                      boxShadow: "2px 2px 0 rgba(0,0,0,1)",
-                      cursor: "pointer",
-                    }}>
-                    Start
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {pendingUrl && pendingFileName && (
+          {pdfUrl && pendingFileName && (
             <span
               className="font-pixel"
               style={{
@@ -1010,41 +1234,6 @@ export default function PDFStudyPanel({
               }}>
               New PDF uploaded: {pendingFileName}
             </span>
-          )}
-
-          {pendingUrl && (
-            <>
-              <button
-                className="font-pixel"
-                onClick={openPrivately}
-                style={{
-                  border: "3px solid #000",
-                  background: "#FFD12B",
-                  color: "#000",
-                  textTransform: "uppercase",
-                  padding: "8px 10px",
-                  fontSize: 10,
-                  boxShadow: "2px 2px 0 rgba(0,0,0,1)",
-                  cursor: "pointer",
-                }}>
-                Share with me
-              </button>
-              <button
-                className="font-pixel"
-                onClick={shareWithPartner}
-                style={{
-                  border: "3px solid #000",
-                  background: "#3B82F6",
-                  color: "#fff",
-                  textTransform: "uppercase",
-                  padding: "8px 10px",
-                  fontSize: 10,
-                  boxShadow: "2px 2px 0 rgba(0,0,0,1)",
-                  cursor: "pointer",
-                }}>
-                Share with partner
-              </button>
-            </>
           )}
 
           {mode && (
@@ -1074,49 +1263,152 @@ export default function PDFStudyPanel({
               width: isCompactViewport ? "100%" : "auto",
               justifyContent: isCompactViewport ? "space-between" : "flex-start",
             }}>
-            <span style={{ fontSize: 11, color: "#111827", minWidth: 46, textAlign: "center" }}>
-              {formatTime(focusRemaining)}
-            </span>
+            <Hourglass size={12} color="rgba(0,0,0,0.75)" />
+            {!focusStarted ? (
+              <div style={{ display: "inline-flex", alignItems: "flex-start", gap: 6 }}>
+                <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+                  <input
+                    className="font-pixel"
+                    type="text"
+                    inputMode="numeric"
+                    value={focusDurationHours}
+                    onChange={(event) =>
+                      setFocusDurationHours(event.target.value.replace(/[^0-9]/g, "").slice(0, 2))
+                    }
+                    onBlur={commitDurationInputs}
+                    style={{
+                      width: 30,
+                      border: "2px solid #000",
+                      background: "#fff",
+                      color: "#000",
+                      fontSize: 10,
+                      padding: "3px 4px",
+                      textAlign: "center",
+                      outline: "none",
+                      borderRadius: 4,
+                    }}
+                    aria-label="Focus duration hours"
+                  />
+                  <span style={{ fontSize: 7, color: "rgba(0,0,0,0.75)", textTransform: "uppercase" }}>
+                    hours
+                  </span>
+                </div>
+                <span style={{ fontSize: 11, color: "#111827", marginTop: 6 }}>:</span>
+                <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+                  <input
+                    className="font-pixel"
+                    type="text"
+                    inputMode="numeric"
+                    value={focusDurationMinutes}
+                    onChange={(event) =>
+                      setFocusDurationMinutes(event.target.value.replace(/[^0-9]/g, "").slice(0, 2))
+                    }
+                    onBlur={commitDurationInputs}
+                    style={{
+                      width: 30,
+                      border: "2px solid #000",
+                      background: "#fff",
+                      color: "#000",
+                      fontSize: 10,
+                      padding: "3px 4px",
+                      textAlign: "center",
+                      outline: "none",
+                      borderRadius: 4,
+                    }}
+                    aria-label="Focus duration minutes"
+                  />
+                  <span style={{ fontSize: 7, color: "rgba(0,0,0,0.75)", textTransform: "uppercase" }}>
+                    minutes
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <span style={{ fontSize: 11, color: "#111827", minWidth: 54, textAlign: "center" }}>
+                {formatTime(focusRemaining)}
+              </span>
+            )}
+            {!focusStarted ? (
+              <button
+                className={`font-pixel ${PRESS_ANIM_CLASS}`}
+                onClick={handleStartFocus}
+                style={{
+                  border: "2px solid #000",
+                  background: "#111827",
+                  color: "#fff",
+                  borderRadius: 999,
+                  padding: "4px 10px",
+                  fontSize: 9,
+                  cursor: "pointer",
+                  minHeight: 28,
+                  textTransform: "uppercase",
+                }}>
+                Start
+              </button>
+            ) : (
+              <>
+                <button
+                  className={`font-pixel ${PRESS_ANIM_CLASS}`}
+                  onClick={handlePauseOrResumeFocus}
+                  title={focusRunning ? "Pause" : "Resume"}
+                  aria-label={focusRunning ? "Pause timer" : "Resume timer"}
+                  style={{
+                    border: "2px solid #000",
+                    background: "#fff",
+                    color: "#000",
+                    borderRadius: 999,
+                    padding: "4px 8px",
+                    fontSize: 9,
+                    cursor: "pointer",
+                    minHeight: 28,
+                    minWidth: 30,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}>
+                  {focusRunning ? <FiPause size={12} /> : <FiPlay size={12} />}
+                </button>
+                <button
+                  className={`font-pixel ${PRESS_ANIM_CLASS}`}
+                  onClick={handleStopFocus}
+                  title="Stop"
+                  aria-label="Stop timer"
+                  style={{
+                    border: "2px solid #000",
+                    background: "#fee2e2",
+                    color: "#7f1d1d",
+                    borderRadius: 999,
+                    padding: "4px 8px",
+                    fontSize: 9,
+                    cursor: "pointer",
+                    minHeight: 28,
+                    minWidth: 30,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}>
+                  <FiSquare size={11} />
+                </button>
+              </>
+            )}
             <button
-              className="font-pixel"
-              onClick={handlePauseOrResumeFocus}
-              disabled={!focusStarted}
+              className={`font-pixel ${PRESS_ANIM_CLASS}`}
+              onClick={() => setMusicEnabled((prev) => !prev)}
+              title={musicEnabled ? "Mute timer music" : "Unmute timer music"}
+              aria-label={musicEnabled ? "Mute timer music" : "Unmute timer music"}
               style={{
                 border: "2px solid #000",
-                background: focusStarted ? "#fff" : "#f3f4f6",
-                color: focusStarted ? "#000" : "rgba(0,0,0,0.35)",
+                background: musicEnabled ? "#ecfccb" : "#e5e7eb",
+                color: "#111827",
                 borderRadius: 999,
                 padding: "4px 8px",
                 fontSize: 9,
-                cursor: focusStarted ? "pointer" : "not-allowed",
+                cursor: "pointer",
                 minHeight: 28,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
               }}>
-              {focusRunning ? "Pause" : "Resume"}
-            </button>
-            <button
-              className="font-pixel"
-              onClick={handleStopFocus}
-              disabled={!focusStarted && focusRemaining === focusTotal}
-              style={{
-                border: "2px solid #000",
-                background:
-                  !focusStarted && focusRemaining === focusTotal
-                    ? "#f3f4f6"
-                    : "#fee2e2",
-                color:
-                  !focusStarted && focusRemaining === focusTotal
-                    ? "rgba(0,0,0,0.35)"
-                    : "#7f1d1d",
-                borderRadius: 999,
-                padding: "4px 8px",
-                fontSize: 9,
-                cursor:
-                  !focusStarted && focusRemaining === focusTotal
-                    ? "not-allowed"
-                    : "pointer",
-                minHeight: 28,
-              }}>
-              Stop
+              {musicEnabled ? <FiVolume2 size={12} /> : <FiVolumeX size={12} />}
             </button>
           </div>
         </div>
@@ -1172,7 +1464,7 @@ export default function PDFStudyPanel({
                 }}>
                 <span>Time up. Alarm is playing.</span>
                 <button
-                  className="font-pixel"
+                  className={`font-pixel ${PRESS_ANIM_CLASS}`}
                   onClick={handleMuteAlarm}
                   style={{
                     border: "2px solid #000",
@@ -1196,7 +1488,7 @@ export default function PDFStudyPanel({
                 marginBottom: 10,
               }}>
               <button
-                className="font-pixel"
+                className={`font-pixel ${PRESS_ANIM_SUBTLE_CLASS}`}
                 disabled={!canGoPrev}
                 onClick={() => setPage((value) => Math.max(1, value - 1))}
                 style={{
@@ -1211,7 +1503,7 @@ export default function PDFStudyPanel({
                 Previous
               </button>
               <button
-                className="font-pixel"
+                className={`font-pixel ${PRESS_ANIM_SUBTLE_CLASS}`}
                 disabled={!canGoNext}
                 onClick={() => setPage((value) => Math.min(numPages, value + 1))}
                 style={{
@@ -1289,7 +1581,7 @@ export default function PDFStudyPanel({
                 style={{
                   position: "absolute",
                   top: 10,
-                  right: 10,
+                  right: 18,
                   width: 30,
                   height: 30,
                   border: "2px solid #000",
@@ -1390,16 +1682,47 @@ export default function PDFStudyPanel({
               </button>
 
               <div
+                ref={normalScrollContainerRef}
                 style={{
                   width: "100%",
                   flex: "1 1 auto",
                   overflow: "auto",
                   minHeight: 0,
                 }}>
-                <canvas
-                  ref={canvasRef}
-                  style={{ width: "100%", height: "auto", display: "block" }}
-                />
+                <div
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 12,
+                  }}>
+                  {Array.from({ length: Math.max(numPages, 0) }, (_, index) => {
+                    const pageNumber = index + 1;
+                    return (
+                      <div
+                        key={pageNumber}
+                        data-page-number={pageNumber}
+                        ref={(node) => {
+                          if (node) {
+                            pageContainerRefsRef.current.set(pageNumber, node);
+                          } else {
+                            pageContainerRefsRef.current.delete(pageNumber);
+                          }
+                        }}>
+                        <canvas
+                          ref={(node) => {
+                            if (node) {
+                              pageCanvasRefsRef.current.set(pageNumber, node);
+                            } else {
+                              pageCanvasRefsRef.current.delete(pageNumber);
+                            }
+                          }}
+                          style={{ width: "100%", height: "auto", display: "block" }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </>
@@ -1561,17 +1884,174 @@ export default function PDFStudyPanel({
 
               {/* Right: exit fullscreen + timer area + close */}
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                {/* Timer capsule with inline start/pause/stop controls */}
+                <div
+                  className="font-pixel"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    border: "2px solid rgba(255,255,255,0.3)",
+                    background: focusRunning
+                      ? "rgba(72,187,120,0.25)"
+                      : focusStarted
+                        ? "rgba(237,201,80,0.25)"
+                        : "rgba(248,113,113,0.25)",
+                    borderRadius: 999,
+                    padding: "4px 10px",
+                  }}>
+                  <Hourglass size={12} color="rgba(255,255,255,0.8)" />
+                  {!focusStarted ? (
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      <input
+                        className="font-pixel"
+                        type="text"
+                        inputMode="numeric"
+                        value={focusDurationHours}
+                        onChange={(event) =>
+                          setFocusDurationHours(event.target.value.replace(/[^0-9]/g, "").slice(0, 2))
+                        }
+                        onBlur={commitDurationInputs}
+                        style={{
+                          width: 28,
+                          border: "2px solid rgba(255,255,255,0.35)",
+                          background: "rgba(255,255,255,0.12)",
+                          color: "#fff",
+                          fontSize: 10,
+                          padding: "3px 4px",
+                          textAlign: "center",
+                          outline: "none",
+                          borderRadius: 3,
+                        }}
+                        aria-label="Focus duration hours"
+                      />
+                      <span style={{ fontSize: 9, color: "rgba(255,255,255,0.75)", textTransform: "lowercase" }}>
+                        h
+                      </span>
+                      <span style={{ fontSize: 11, color: "rgba(255,255,255,0.9)" }}>:</span>
+                      <input
+                        className="font-pixel"
+                        type="text"
+                        inputMode="numeric"
+                        value={focusDurationMinutes}
+                        onChange={(event) =>
+                          setFocusDurationMinutes(event.target.value.replace(/[^0-9]/g, "").slice(0, 2))
+                        }
+                        onBlur={commitDurationInputs}
+                        style={{
+                          width: 28,
+                          border: "2px solid rgba(255,255,255,0.35)",
+                          background: "rgba(255,255,255,0.12)",
+                          color: "#fff",
+                          fontSize: 10,
+                          padding: "3px 4px",
+                          textAlign: "center",
+                          outline: "none",
+                          borderRadius: 3,
+                        }}
+                        aria-label="Focus duration minutes"
+                      />
+                      <span style={{ fontSize: 9, color: "rgba(255,255,255,0.75)", textTransform: "lowercase" }}>
+                        m
+                      </span>
+                    </div>
+                  ) : (
+                    <span style={{ fontSize: 11, color: "#fff", minWidth: 54, textAlign: "center" }}>
+                      {formatTime(focusRemaining)}
+                    </span>
+                  )}
+                  {!focusStarted ? (
+                    <button
+                      className={`font-pixel ${PRESS_ANIM_CLASS}`}
+                      onClick={handleStartFocus}
+                      style={{
+                        border: "2px solid rgba(255,255,255,0.3)",
+                        background: "rgba(255,255,255,0.12)",
+                        color: "#fff",
+                        borderRadius: 999,
+                        padding: "2px 8px",
+                        fontSize: 9,
+                        cursor: "pointer",
+                        textTransform: "uppercase",
+                      }}>
+                      Start
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        className={`font-pixel ${PRESS_ANIM_CLASS}`}
+                        onClick={handlePauseOrResumeFocus}
+                        title={focusRunning ? "Pause" : "Resume"}
+                        aria-label={focusRunning ? "Pause timer" : "Resume timer"}
+                        style={{
+                          border: "2px solid rgba(255,255,255,0.25)",
+                          background: "rgba(255,255,255,0.1)",
+                          color: "#fff",
+                          borderRadius: 999,
+                          padding: "2px 8px",
+                          fontSize: 9,
+                          cursor: "pointer",
+                          minWidth: 28,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}>
+                        {focusRunning ? <FiPause size={12} /> : <FiPlay size={12} />}
+                      </button>
+                      <button
+                        className={`font-pixel ${PRESS_ANIM_CLASS}`}
+                        onClick={handleStopFocus}
+                        title="Stop"
+                        aria-label="Stop timer"
+                        style={{
+                          border: "2px solid rgba(255,100,100,0.4)",
+                          background: "rgba(255,80,80,0.15)",
+                          color: "#fca5a5",
+                          borderRadius: 999,
+                          padding: "2px 8px",
+                          fontSize: 9,
+                          cursor: "pointer",
+                          minWidth: 28,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}>
+                        <FiSquare size={11} />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    className={`font-pixel ${PRESS_ANIM_CLASS}`}
+                    onClick={() => setMusicEnabled((prev) => !prev)}
+                    title={musicEnabled ? "Mute timer music" : "Unmute timer music"}
+                    aria-label={musicEnabled ? "Mute timer music" : "Unmute timer music"}
+                    style={{
+                      border: "2px solid rgba(255,255,255,0.3)",
+                      background: musicEnabled ? "rgba(236,252,203,0.2)" : "rgba(229,231,235,0.14)",
+                      color: "#fff",
+                      borderRadius: 999,
+                      padding: "2px 8px",
+                      fontSize: 9,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}>
+                    {musicEnabled ? <FiVolume2 size={12} /> : <FiVolumeX size={12} />}
+                  </button>
+                </div>
+
                 <button
                   className="font-pixel"
                   onClick={exitPdfFullscreen}
                   aria-label="Exit full-screen PDF mode"
                   title="Exit full-screen"
                   style={{
-                    border: "3px solid rgba(255,255,255,0.35)",
+                    border: "2px solid rgba(255,255,255,0.35)",
                     background: "rgba(255,255,255,0.12)",
                     color: "#fff",
                     fontSize: 14,
-                    width: 34,
+                    width: 40,
                     height: 34,
                     display: "flex",
                     alignItems: "center",
@@ -1587,198 +2067,6 @@ export default function PDFStudyPanel({
                     e.currentTarget.style.background = "rgba(255,255,255,0.12)";
                   }}>
                   <FiMinimize size={16} />
-                </button>
-
-                {/* Timer pill — only when a session is active */}
-                {focusStarted && (
-                  <div
-                    className="font-pixel"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 6,
-                      border: "2px solid rgba(255,255,255,0.3)",
-                      background: focusRunning
-                        ? "rgba(72,187,120,0.25)"
-                        : "rgba(237,201,80,0.25)",
-                      borderRadius: 999,
-                      padding: "4px 10px",
-                    }}>
-                    <Hourglass size={12} color="rgba(255,255,255,0.8)" />
-                    <span style={{ fontSize: 11, color: "#fff", minWidth: 42, textAlign: "center" }}>
-                      {formatTime(focusRemaining)}
-                    </span>
-                    <button
-                      className="font-pixel"
-                      onClick={handlePauseOrResumeFocus}
-                      style={{
-                        border: "2px solid rgba(255,255,255,0.25)",
-                        background: "rgba(255,255,255,0.1)",
-                        color: "#fff",
-                        borderRadius: 999,
-                        padding: "2px 8px",
-                        fontSize: 9,
-                        cursor: "pointer",
-                      }}>
-                      {focusRunning ? "Pause" : "Resume"}
-                    </button>
-                    <button
-                      className="font-pixel"
-                      onClick={handleStopFocus}
-                      style={{
-                        border: "2px solid rgba(255,100,100,0.4)",
-                        background: "rgba(255,80,80,0.15)",
-                        color: "#fca5a5",
-                        borderRadius: 999,
-                        padding: "2px 8px",
-                        fontSize: 9,
-                        cursor: "pointer",
-                      }}>
-                      Stop
-                    </button>
-                  </div>
-                )}
-
-                {/* Timer setup button — only when no session is active */}
-                {!focusStarted && (
-                  <div>
-                    <button
-                      className="font-pixel"
-                      onClick={() => setShowFsTimerSetup((v) => !v)}
-                      aria-label="Open timer setup"
-                      title="Focus timer"
-                      style={{
-                        border: "3px solid rgba(255,255,255,0.35)",
-                        background: "rgba(255,214,10,0.18)",
-                        color: "#ffd60a",
-                        fontSize: 14,
-                        width: 34,
-                        height: 34,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        cursor: "pointer",
-                        borderRadius: 4,
-                        transition: "background 150ms ease",
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.background = "rgba(255,214,10,0.32)";
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.background = "rgba(255,214,10,0.18)";
-                      }}>
-                      <Hourglass size={16} />
-                    </button>
-
-                    {/* Timer setup dropdown via portal to sit above PIP video */}
-                    {showFsTimerSetup && createPortal(
-                      <div
-                        className="font-pixel"
-                        style={{
-                          position: "fixed",
-                          right: 16,
-                          top: 58,
-                          border: "3px solid rgba(255,255,255,0.2)",
-                          background: "rgba(20,20,30,0.95)",
-                          backdropFilter: "blur(12px)",
-                          boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-                          padding: 12,
-                          zIndex: 23000,
-                          minWidth: 200,
-                          borderRadius: 6,
-                        }}>
-                        <div style={{
-                          fontSize: 10,
-                          marginBottom: 8,
-                          textTransform: "uppercase",
-                          color: "rgba(255,255,255,0.6)",
-                        }}>
-                          Focus Timer Setup
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <input
-                            className="font-pixel"
-                            type="text"
-                            inputMode="numeric"
-                            value={focusDurationMin}
-                            onChange={(e) =>
-                              setFocusDurationMin(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))
-                            }
-                            onBlur={() => setFocusDurationMin(String(normalizeFocusDuration(focusDurationMin)))}
-                            style={{
-                              width: 52,
-                              border: "2px solid rgba(255,255,255,0.25)",
-                              background: "rgba(255,255,255,0.08)",
-                              color: "#fff",
-                              fontSize: 11,
-                              padding: "6px 6px",
-                              textAlign: "center",
-                              outline: "none",
-                              borderRadius: 3,
-                            }}
-                            aria-label="Focus duration in minutes"
-                          />
-                          <span style={{ fontSize: 10, color: "rgba(255,255,255,0.5)" }}>min</span>
-                          <button
-                            className="font-pixel"
-                            onClick={() => {
-                              handleStartFocus();
-                              setShowFsTimerSetup(false);
-                            }}
-                            style={{
-                              border: "2px solid rgba(255,255,255,0.3)",
-                              background: "rgba(255,255,255,0.12)",
-                              color: "#fff",
-                              textTransform: "uppercase",
-                              padding: "6px 10px",
-                              fontSize: 10,
-                              cursor: "pointer",
-                              borderRadius: 4,
-                              transition: "background 150ms ease",
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.background = "rgba(255,255,255,0.25)";
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.background = "rgba(255,255,255,0.12)";
-                            }}>
-                            Start
-                          </button>
-                        </div>
-                      </div>,
-                      document.body
-                    )}
-                  </div>
-                )}
-
-                <button
-                  className="font-pixel"
-                  onClick={() => {
-                    exitPdfFullscreen();
-                    requestClose();
-                  }}
-                  title="Close Study PDF"
-                  style={{
-                    border: "2px solid rgba(255,80,80,0.5)",
-                    background: "rgba(255,80,80,0.18)",
-                    color: "#ff8888",
-                    fontSize: 12,
-                    width: 34,
-                    height: 34,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                    borderRadius: 4,
-                    transition: "background 150ms ease",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = "rgba(255,80,80,0.35)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = "rgba(255,80,80,0.18)";
-                  }}>
-                  ✕
                 </button>
               </div>
             </div>
@@ -1957,75 +2245,6 @@ export default function PDFStudyPanel({
         )}
       </div>
 
-      {showTimerPanel && isCompactViewport &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[13000] bg-ink/70 flex items-end justify-center p-3"
-            onClick={(event) => {
-              if (event.target === event.currentTarget) {
-                setShowTimerPanel(false);
-              }
-            }}>
-            <div
-              className="w-full max-w-xl bg-cloud border-4 border-ink shadow-neo rounded-t-sm"
-              onClick={(event) => event.stopPropagation()}>
-              <div className="px-4 py-3 bg-sky border-b-4 border-ink flex items-center justify-between">
-                <h3 className="font-pixel text-ink text-xs m-0">Focus Timer</h3>
-                <button
-                  className="w-8 h-8 bg-cloud border-4 border-ink shadow-neo font-pixel text-ink text-xs"
-                  onClick={() => setShowTimerPanel(false)}
-                  aria-label="Close timer setup">
-                  X
-                </button>
-              </div>
-              <div className="px-4 py-4 bg-cloud flex items-center gap-3">
-                <input
-                  className="font-pixel"
-                  type="text"
-                  inputMode="numeric"
-                  value={focusDurationMin}
-                  onChange={(event) =>
-                    setFocusDurationMin(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))
-                  }
-                  onBlur={() => setFocusDurationMin(String(normalizeFocusDuration(focusDurationMin)))}
-                  style={{
-                    width: 72,
-                    border: "3px solid #000",
-                    background: "#fff",
-                    color: "#000",
-                    fontSize: 12,
-                    padding: "8px 8px",
-                    textAlign: "center",
-                    outline: "none",
-                  }}
-                  aria-label="Custom focus duration in minutes"
-                />
-                <span className="font-pixel" style={{ fontSize: 11, color: "#374151" }}>
-                  minutes
-                </span>
-                <button
-                  className="font-pixel"
-                  onClick={handleStartFocus}
-                  style={{
-                    marginLeft: "auto",
-                    border: "3px solid #000",
-                    background: "#111827",
-                    color: "#fff",
-                    textTransform: "uppercase",
-                    padding: "8px 12px",
-                    fontSize: 11,
-                    boxShadow: "2px 2px 0 rgba(0,0,0,1)",
-                    cursor: "pointer",
-                    minHeight: 40,
-                  }}>
-                  Start
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
-
       {isHelpOpen &&
         createPortal(
           <div
@@ -2054,9 +2273,9 @@ export default function PDFStudyPanel({
                   <strong>Please select a PDF file.</strong>
                 </p>
                 <p>
-                  3. After upload, choose <strong>Open for me only</strong> for
-                  private mode or <strong>Share with partner</strong> for
-                  synchronized shared mode.
+                  3. After upload, the PDF opens for you automatically in
+                  private mode. Click <strong>Share with partner</strong> to
+                  switch to synchronized shared mode.
                 </p>
                 <p>
                   4. Confirm the active state from the label{" "}

@@ -13,7 +13,7 @@ if (envResult.error) {
   dotenv.config();
 }
 
-const PORT = process.env.PORT || 4000;
+const PORT = process.env.PORT || 4001;
 
 async function start() {
   if (!process.env.GEMINI_API_KEY && !process.env.OPENROUTER_API_KEY && !process.env.OPENAI_API_KEY) {}
@@ -45,6 +45,11 @@ async function start() {
   }
   const server = http.createServer(app);
   initSocket(server);
+
+  // Start polling worker for time-based event reminders (24h / 1h / 10m)
+  const { startNotificationWorker } = await import('./modules/public-room/notification-worker.js');
+  startNotificationWorker();
+
   server.listen(PORT, () => {});
 }
 

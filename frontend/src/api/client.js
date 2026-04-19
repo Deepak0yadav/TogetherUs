@@ -74,8 +74,8 @@ export async function login(email, password) {
   return api.post('/auth/login', { email, password });
 }
 
-export async function register(email, password, name) {
-  return api.post('/auth/register', { email, password, name });
+export async function register(email, password, name, gender = null) {
+  return api.post('/auth/register', { email, password, name, gender });
 }
 
 export async function loginWithFirebase(idToken) {
@@ -179,19 +179,37 @@ export async function uploadPdf(file) {
 
   const token = getStoredAuthToken();
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
-  const endpoint = `${BASE}/upload-pdf`;
+  const primaryEndpoint = `${BASE}/upload-pdf`;
+  const fallbackEndpoint = '/api/upload-pdf';
+  const endpoints = [...new Set([primaryEndpoint, fallbackEndpoint])];
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    credentials: 'include',
-    headers,
-    body: formData,
-  });
+  let lastNetworkError = null;
 
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) useAuthStore.getState().logout();
-  if (!res.ok) throw new Error(data.error || res.statusText || 'Upload failed');
-  return data;
+  for (const endpoint of endpoints) {
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: formData,
+      });
+    } catch (error) {
+      lastNetworkError = error;
+      continue;
+    }
+
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) useAuthStore.getState().logout();
+    if (!res.ok) throw new Error(data.error || res.statusText || 'Upload failed');
+    return data;
+  }
+
+  const message =
+    lastNetworkError?.message && /failed to fetch|networkerror|network request failed/i.test(lastNetworkError.message)
+      ? 'Unable to reach the server while uploading PDF. Please check connection and try again.'
+      : (lastNetworkError?.message || 'Upload failed');
+  throw new Error(message);
 }
 
 export async function searchGiphyMedia({ q, type = 'gif', limit = 30, offset = 0 } = {}) {
@@ -227,4 +245,46 @@ export async function uploadChatMedia(file) {
 
 export async function sendFeedback(text) {
   return api.post('/feedback', { text });
+}
+
+// ---------- Public Room ----------
+
+export async function checkPublicRoomEligibility() {
+  return api.get('/public-room/eligibility');
+}
+
+export async function getMyPublicProfile() {
+  return api.get('/public-room/profile');
+}
+
+export async function upsertMyPublicProfile(data) {
+  return api.patch('/public-room/profile', data);
+}
+
+export async function listPublicEvents(params = {}) {
+  const qs = new URLSearchParams(
+    Object.fromEntries(Object.entries(params).filter(([, v]) => v != null))
+  );
+  const query = qs.toString();
+  return api.get(`/public-room/events${query ? '?' + query : ''}`);
+}
+
+export async function getPublicEventSnapshot(eventId) {
+  return api.get(`/public-room/events/${eventId}/snapshot`);
+}
+
+export async function joinPublicEventWaitlist(eventId) {
+  return api.post(`/public-room/events/${eventId}/waitlist`, {});
+}
+
+export async function joinPublicEventLive(eventId) {
+  return api.post(`/public-room/events/${eventId}/join`, {});
+}
+
+export async function leavePublicEvent(eventId) {
+  return api.post(`/public-room/events/${eventId}/leave`, {});
+}
+
+export async function getMyPublicEventParticipation(eventId) {
+  return api.get(`/public-room/events/${eventId}/me`);
 }

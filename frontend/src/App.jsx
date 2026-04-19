@@ -12,6 +12,8 @@ import VerifyEmail from './pages/VerifyEmail';
 import Apartment from './pages/Apartment';
 import InviteRedirect from './pages/InviteRedirect';
 import AboutUs from './pages/AboutUs';
+import PublicRoom from './pages/PublicRoom';
+import PublicRoomEvent from './pages/PublicRoomEvent';
 import { OverlayProvider } from './context/OverlayContext';
 import { initializeAnalytics, trackPageView } from './lib/analytics';
 
@@ -91,6 +93,8 @@ export default function App() {
           <Route path="reset-password" element={<ResetPassword />} />
           <Route path="invite/:inviteCode" element={<InviteRedirect />} />
           <Route path="home" element={<ApartmentRoute />} />
+          <Route path="public-room" element={<ProtectedRoute><PublicRoom /></ProtectedRoute>} />
+          <Route path="public-room/events/:eventId" element={<ProtectedRoute><PublicRoomEvent /></ProtectedRoute>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

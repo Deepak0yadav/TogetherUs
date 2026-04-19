@@ -21,6 +21,7 @@ const PENDING_INVITE_KEY = 'togetherus-pending-invite';
 
 export default function Register() {
   const [name, setName] = useState('');
+  const [gender, setGender] = useState('male');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -68,7 +69,7 @@ export default function Register() {
     setError('');
     setLoading(true);
     try {
-      const data = await register(email, password, name.trim());
+      const data = await register(email, password, name.trim(), gender);
       trackEvent({
         category: 'auth',
         action: 'register_success',
@@ -206,6 +207,28 @@ export default function Register() {
                   id="register-email"
                   autoComplete="email"
                 />
+              </div>
+              <div>
+                <PixelLabel>Avatar</PixelLabel>
+                <div className="flex gap-3">
+                  {[
+                    ['male', 'Guy'],
+                    ['female', 'Girl'],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setGender(value)}
+                      className={`flex-1 border-4 py-2 font-pixel text-[10px] uppercase cursor-pointer transition-none ${
+                        gender === value
+                          ? 'bg-sunny border-ink text-ink shadow-neo-sm'
+                          : 'bg-cloud border-ink/30 text-ink/50 hover:bg-sky/20'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div>
                 <PixelLabel>Password</PixelLabel>

@@ -372,6 +372,13 @@ export default function PixelNavBar() {
                 {responsiveProfile.spaceLabel}
               </Link>
             )}
+            {!location.pathname.startsWith("/public-room") && (
+              <Link
+                to="/public-room"
+                className={isTabletLikeDevice ? compactNavBoxClass : navBoxClass}>
+                {isTabletLikeDevice ? "Public" : "Public Room"}
+              </Link>
+            )}
             <PixelButton
               onClick={() => useAuthStore.getState().logout()}
               variant="secondary"

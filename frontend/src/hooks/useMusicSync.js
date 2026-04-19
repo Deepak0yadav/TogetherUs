@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 /**
  * Manages all music: socket events for a room.
  *
- * roomState shape: { trackUri, isPlaying, position, updatedAt }
+ * roomState shape: { trackUri, trackMeta, isPlaying, position, updatedAt }
  *   position is in milliseconds (Spotify units)
  *
  * remoteEvent: { type: 'sync'|'load'|'play'|'pause'|'seek', payload }
@@ -26,9 +26,9 @@ export function useMusicSync(socket) {
       }
     });
 
-    const onLoad = ({ trackUri }) => {
-      setRoomState((prev) => ({ ...(prev || {}), trackUri, isPlaying: false, position: 0 }));
-      setRemoteEvent({ type: 'load', payload: { trackUri } });
+    const onLoad = ({ trackUri, trackMeta }) => {
+      setRoomState((prev) => ({ ...(prev || {}), trackUri, trackMeta: trackMeta || null, isPlaying: false, position: 0 }));
+      setRemoteEvent({ type: 'load', payload: { trackUri, trackMeta: trackMeta || null } });
     };
 
     const onPlay = ({ position, updatedAt }) => {
@@ -60,10 +60,10 @@ export function useMusicSync(socket) {
   }, [socket]);
 
   // ── Emitters ────────────────────────────────────────────────────────────
-  const emitLoad = useCallback((trackUri) => {
-    socket?.emit('music:load', { trackUri });
+  const emitLoad = useCallback((trackUri, trackMeta = null) => {
+    socket?.emit('music:load', { trackUri, trackMeta });
     // Sender is excluded from the broadcast, so update local state here
-    setRoomState({ trackUri, isPlaying: false, position: 0, updatedAt: Date.now() });
+    setRoomState({ trackUri, trackMeta, isPlaying: false, position: 0, updatedAt: Date.now() });
   }, [socket]);
 
   const emitPlay = useCallback((position) => {

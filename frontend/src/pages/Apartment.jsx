@@ -446,6 +446,9 @@ export default function Apartment() {
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
+  const arcadeNotice = useArcadeStore((s) => s.arcadeNotice);
+  const setArcadeNotice = useArcadeStore((s) => s.setArcadeNotice);
+  const clearArcadeNotice = useArcadeStore((s) => s.clearArcadeNotice);
   const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
   const [showRoomCodePanel, setShowRoomCodePanel] = useState(false);
   const controlsLocked =
@@ -473,12 +476,17 @@ export default function Apartment() {
   useEffect(() => {
     const desiredName =
       typeof character?.name === "string" ? character.name.trim() : "";
+    const desiredGender =
+      typeof character?.gender === "string" ? character.gender.trim().toLowerCase() : "";
     const currentName = typeof user?.name === "string" ? user.name.trim() : "";
+    const currentGender =
+      typeof user?.gender === "string" ? user.gender.trim().toLowerCase() : "";
 
-    if (!token || !desiredName || desiredName === currentName) return;
+    if (!token || !desiredName) return;
+    if (desiredName === currentName && desiredGender === currentGender) return;
 
     let cancelled = false;
-    updateProfile({ name: desiredName })
+    updateProfile({ name: desiredName, gender: desiredGender || null })
       .then((profile) => {
         if (cancelled) return;
         const { token: profileToken, ...nextUser } = profile || {};
@@ -1298,6 +1306,22 @@ export default function Apartment() {
     };
   }, [setIncomingGameSelect, socket, room?.id]);
 
+  useEffect(() => {
+    if (!socket?.on) return;
+
+    const handleSocketError = (message) => {
+      if (message === "Game not allowed when a mobile user is present") {
+        setArcadeNotice("Both you and your partner should be on Laptop or Tablet.");
+      }
+    };
+
+    socket.on("error", handleSocketError);
+
+    return () => {
+      socket?.off?.("error", handleSocketError);
+    };
+  }, [setArcadeNotice, socket]);
+
   const closeOverlay = useCallback(() => {
     setActiveFeature(null);
     setStudyTool(null);
@@ -1726,7 +1750,7 @@ export default function Apartment() {
                   )}
                   <div className="flex flex-col sm:flex-row gap-3">
                     <PixelButton
-                      onClick={() => setRoomType('public')}
+                      onClick={() => navigate('/public-room')}
                       variant="secondary"
                       className="w-full sm:w-1/2 py-4 text-[10px] bg-cloud text-ink border-ink border-4 hover:bg-sky/50 uppercase">
                       Public Room
@@ -1738,11 +1762,6 @@ export default function Apartment() {
                       Private Room
                     </PixelButton>
                   </div>
-                </div>
-              ) : roomType === 'public' ? (
-                <div className="text-center font-pixel p-4 bg-sunny border-4 border-ink shadow-neo-sm">
-                  <p className="text-sm text-ink mb-2 uppercase tracking-wide">Coming Soon!</p>
-                  <p className="text-[10px] text-ink/80">Public rooms are under construction.</p>
                 </div>
               ) : (
                 <>
@@ -1807,7 +1826,10 @@ export default function Apartment() {
           localStorage.setItem("togetheros-character", JSON.stringify(c));
           setCharacter(c);
           try {
-            const profile = await updateProfile({ name: c?.name || "" });
+            const profile = await updateProfile({
+              name: c?.name || "",
+              gender: c?.gender || null,
+            });
             const { token: profileToken, ...nextUser } = profile || {};
             if (nextUser?.id) {
               setAuth(nextUser, profileToken || token);
@@ -1987,6 +2009,33 @@ export default function Apartment() {
               <button
                 type="button"
                 onClick={() => setGamesMobileNoticeOpen(false)}
+                className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer active:translate-y-0.5 active:shadow-none">
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {arcadeNotice && (
+        <div
+          className="fixed inset-0 z-[12021] bg-ink/70 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              clearArcadeNotice();
+            }
+          }}>
+          <div className="w-full max-w-[340px] bg-cloud border-4 border-ink shadow-neo p-5">
+            <div className="font-pixel text-xs text-ink uppercase mb-3">
+              Play Together
+            </div>
+            <p className="m-0 font-pixel text-[10px] text-ink/70 leading-relaxed">
+              {arcadeNotice}
+            </p>
+            <div className="flex justify-end mt-4">
+              <button
+                type="button"
+                onClick={clearArcadeNotice}
                 className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer active:translate-y-0.5 active:shadow-none">
                 OK
               </button>

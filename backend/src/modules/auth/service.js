@@ -12,6 +12,7 @@ async function ensureUsersAuthSchema() {
           id UUID PRIMARY KEY,
           email TEXT UNIQUE NOT NULL,
           name TEXT,
+          gender TEXT,
           password_hash TEXT,
           google_id TEXT UNIQUE,
           is_verified BOOLEAN NOT NULL DEFAULT FALSE,
@@ -26,6 +27,7 @@ async function ensureUsersAuthSchema() {
         );
 
         ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS gender TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS is_verified BOOLEAN NOT NULL DEFAULT FALSE;
@@ -90,19 +92,19 @@ async function withUsersSchemaRepair(operation) {
   }
 }
 
-export async function createUser({ email, name, password_hash, google_id }) {
+export async function createUser({ email, name, gender, password_hash, google_id }) {
   const id = uuidv4();
   await withUsersSchemaRepair(() => query(
-    `INSERT INTO users (id, email, name, password_hash, google_id, is_verified)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [id, email, name, password_hash || null, google_id || null, Boolean(google_id)]
+    `INSERT INTO users (id, email, name, gender, password_hash, google_id, is_verified)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [id, email, name, gender ?? null, password_hash || null, google_id || null, Boolean(google_id)]
   ));
   return findUserById(id);
 }
 
 export async function findUserByEmail(email) {
   const { rows } = await withUsersSchemaRepair(() => query(
-    `SELECT id, email, name, password_hash, google_id, is_verified,
+    `SELECT id, email, name, gender, password_hash, google_id, is_verified,
             verification_token_hash, verification_expires_at, verification_sent_at,
             reset_token_hash, reset_expires_at, reset_sent_at,
             token_version
@@ -115,7 +117,7 @@ export async function findUserByEmail(email) {
 
 export async function findUserByGoogleId(google_id) {
   const { rows } = await withUsersSchemaRepair(() => query(
-    `SELECT id, email, name, password_hash, google_id, is_verified,
+    `SELECT id, email, name, gender, password_hash, google_id, is_verified,
             verification_token_hash, verification_expires_at, verification_sent_at,
             reset_token_hash, reset_expires_at, reset_sent_at,
             token_version
@@ -128,7 +130,7 @@ export async function findUserByGoogleId(google_id) {
 
 export async function findUserById(id) {
   const { rows } = await withUsersSchemaRepair(() => query(
-    `SELECT id, email, name, password_hash, google_id, is_verified,
+    `SELECT id, email, name, gender, password_hash, google_id, is_verified,
             verification_token_hash, verification_expires_at, verification_sent_at,
             reset_token_hash, reset_expires_at, reset_sent_at,
             token_version
@@ -141,7 +143,7 @@ export async function findUserById(id) {
 
 export async function findUserByVerificationTokenHash(tokenHash) {
   const { rows } = await withUsersSchemaRepair(() => query(
-    `SELECT id, email, name, password_hash, google_id, is_verified,
+    `SELECT id, email, name, gender, password_hash, google_id, is_verified,
             verification_token_hash, verification_expires_at, verification_sent_at,
             reset_token_hash, reset_expires_at, reset_sent_at,
             token_version
@@ -154,7 +156,7 @@ export async function findUserByVerificationTokenHash(tokenHash) {
 
 export async function findUserByResetTokenHash(tokenHash) {
   const { rows } = await withUsersSchemaRepair(() => query(
-    `SELECT id, email, name, password_hash, google_id, is_verified,
+    `SELECT id, email, name, gender, password_hash, google_id, is_verified,
             verification_token_hash, verification_expires_at, verification_sent_at,
             reset_token_hash, reset_expires_at, reset_sent_at,
             token_version
@@ -174,7 +176,7 @@ export async function linkGoogleId(userId, googleId) {
          verification_expires_at = NULL,
          verification_sent_at = NULL
      WHERE id = $1
-     RETURNING id, email, name, password_hash, google_id, is_verified, token_version`,
+     RETURNING id, email, name, gender, password_hash, google_id, is_verified, token_version`,
     [userId, googleId]
   ));
   return rows[0];
@@ -187,19 +189,20 @@ export async function updateUserPassword(userId, password_hash) {
          reset_token_hash = NULL,
          reset_expires_at = NULL
      WHERE id = $1
-     RETURNING id, email, name, password_hash, google_id, is_verified, token_version`,
+     RETURNING id, email, name, gender, password_hash, google_id, is_verified, token_version`,
     [userId, password_hash]
   ));
   return rows[0];
 }
 
-export async function updateUserName(userId, name) {
+export async function updateUserProfile(userId, { name, gender }) {
   const { rows } = await withUsersSchemaRepair(() => query(
     `UPDATE users
-     SET name = $2
+     SET name = $2,
+         gender = $3
      WHERE id = $1
-     RETURNING id, email, name, password_hash, google_id, is_verified, token_version`,
-    [userId, name]
+     RETURNING id, email, name, gender, password_hash, google_id, is_verified, token_version`,
+    [userId, name, gender ?? null]
   ));
   return rows[0];
 }
@@ -209,7 +212,7 @@ export async function incrementTokenVersion(userId) {
     `UPDATE users
      SET token_version = COALESCE(token_version, 0) + 1
      WHERE id = $1
-     RETURNING id, email, name, password_hash, google_id, is_verified, token_version`,
+     RETURNING id, email, name, gender, password_hash, google_id, is_verified, token_version`,
     [userId]
   ));
   return rows[0];
@@ -222,7 +225,7 @@ export async function saveVerificationToken(userId, tokenHash, expiresAt) {
          verification_expires_at = $3,
          verification_sent_at = NOW()
      WHERE id = $1
-     RETURNING id, email, name, password_hash, google_id, is_verified,
+     RETURNING id, email, name, gender, password_hash, google_id, is_verified,
                verification_token_hash, verification_expires_at, verification_sent_at,
                reset_token_hash, reset_expires_at, reset_sent_at, token_version`,
     [userId, tokenHash, expiresAt]
@@ -238,7 +241,7 @@ export async function markUserEmailVerified(userId) {
          verification_expires_at = NULL,
          verification_sent_at = NULL
      WHERE id = $1
-     RETURNING id, email, name, password_hash, google_id, is_verified, token_version`,
+     RETURNING id, email, name, gender, password_hash, google_id, is_verified, token_version`,
     [userId]
   ));
   return rows[0];
@@ -250,7 +253,7 @@ export async function clearVerificationToken(userId) {
      SET verification_token_hash = NULL,
          verification_expires_at = NULL
      WHERE id = $1
-     RETURNING id, email, name, is_verified`,
+     RETURNING id, email, name, gender, is_verified`,
     [userId]
   ));
   return rows[0];
@@ -263,7 +266,7 @@ export async function saveResetToken(userId, tokenHash, expiresAt) {
          reset_expires_at = $3,
          reset_sent_at = NOW()
      WHERE id = $1
-     RETURNING id, email, name, password_hash, google_id, is_verified,
+     RETURNING id, email, name, gender, password_hash, google_id, is_verified,
                verification_token_hash, verification_expires_at, verification_sent_at,
                reset_token_hash, reset_expires_at, reset_sent_at, token_version`,
     [userId, tokenHash, expiresAt]
@@ -277,7 +280,7 @@ export async function clearResetToken(userId) {
      SET reset_token_hash = NULL,
          reset_expires_at = NULL
      WHERE id = $1
-     RETURNING id, email, name, is_verified`,
+     RETURNING id, email, name, gender, is_verified`,
     [userId]
   ));
   return rows[0];

@@ -524,14 +524,14 @@ export default function GameHUD({
                 <button
                   onClick={openAboutUs}
                   title="About Us"
-                  className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
+                  className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud hover:-translate-y-1 hover:shadow-neo active:translate-y-0.5 active:translate-x-0.5 active:shadow-none shadow-neo-sm transition-all">
                   <Info size={12} />
                 </button>
 
                 <button
                   onClick={onOpenSettings}
                   title="Settings"
-                  className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
+                  className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny hover:-translate-y-1 hover:shadow-neo active:translate-y-0.5 active:translate-x-0.5 active:shadow-none shadow-neo-sm transition-all">
                   <Settings size={12} />
                 </button>
 
@@ -645,8 +645,14 @@ export default function GameHUD({
 
             {switchRoomType === 'public' ? (
               <div className="text-center font-pixel p-4 bg-sunny border-4 border-ink shadow-neo-sm mb-5">
-                <p className="text-sm text-ink mb-2 uppercase tracking-wide">Coming Soon!</p>
-                <p className="text-[10px] text-ink/80">Public rooms are under construction.</p>
+                <p className="text-[10px] text-ink mb-3 uppercase tracking-wide">
+                  Explore live group events!
+                </p>
+                <button
+                  onClick={() => navigate('/public-room')}
+                  className="font-pixel text-[9px] uppercase px-4 py-2 bg-action text-cloud border-4 border-ink shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:shadow-none transition-all duration-100 cursor-pointer">
+                  Go to Public Room →
+                </button>
               </div>
             ) : (
               <>
