@@ -1551,7 +1551,7 @@ export default function Apartment() {
       copyNoticeTimeoutRef.current = null;
     }
     setCopied(false);
-    setShowRoomCodePanel((current) => !current);
+    setShowRoomCodePanel(true);
   }
 
   async function handleCopySpaceCode() {
@@ -1563,7 +1563,7 @@ export default function Apartment() {
         category: "invite",
         action: "invite_code_copied",
       });
-      setShowRoomCodePanel(true);
+      setShowRoomCodePanel(false);
       setCopiedMessage("Space Code copied!");
       setCopied(true);
       if (copyNoticeTimeoutRef.current) {
@@ -1871,14 +1871,14 @@ export default function Apartment() {
             top: 64,
             right: 20,
             zIndex: 12050,
-            width: "min(220px, calc(100vw - 32px))",
+            width: "min(188px, calc(100vw - 40px))",
           }}>
-          <div className="flex items-center gap-2 px-3 py-2">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5">
             <div className="min-w-0">
-              <div className="font-pixel text-[8px] uppercase text-ink/60 mb-1">
+              <div className="font-pixel text-[7px] uppercase text-ink/60 mb-0.5">
                 Room Code
               </div>
-              <div className="font-pixel text-[10px] text-ink tracking-[0.12em] break-all">
+              <div className="font-pixel text-[7px] text-ink tracking-[0.06em] whitespace-nowrap overflow-hidden text-ellipsis leading-tight max-w-[88px] sm:max-w-[96px]">
                 {spaceCode}
               </div>
             </div>
@@ -1886,8 +1886,8 @@ export default function Apartment() {
               type="button"
               onClick={handleCopySpaceCode}
               variant="action"
-              className="!px-2.5 !py-2 text-[8px] shadow-neo-sm shrink-0">
-              <Copy size={14} />
+              className="!px-2 !py-1.5 text-[7px] shadow-neo-sm shrink-0">
+              <Copy size={12} />
               <span>Copy</span>
             </PixelButton>
           </div>

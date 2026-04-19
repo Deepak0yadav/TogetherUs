@@ -251,11 +251,11 @@ export default function GameHUD({
   const isExtremeMobileNav =
     isCompactResponsiveNav && mobileViewportWidth > 0 && mobileViewportWidth <= 230;
   const topBarIconSize = isExtremeMobileNav
-    ? 11
+    ? 10
     : isUltraNarrowMobileNav
-      ? 12
+      ? 11
       : isVeryNarrowMobileNav
-        ? 13
+        ? 12
         : isNarrowMobileNav
           ? 14
           : 16;
@@ -371,7 +371,13 @@ export default function GameHUD({
                 isTabletViewport
                   ? { gap: 4 }
                   : isCompactResponsiveNav
-                    ? { gap: isExtremeMobileNav ? 0 : isUltraNarrowMobileNav ? 1 : isNarrowMobileNav ? 2 : 3 }
+                    ? {
+                        gap: isExtremeMobileNav ? 0 : isUltraNarrowMobileNav ? 0.5 : isNarrowMobileNav ? 1 : 3,
+                        paddingLeft: isExtremeMobileNav ? 2 : isUltraNarrowMobileNav ? 3 : isNarrowMobileNav ? 4 : undefined,
+                        paddingRight: isExtremeMobileNav ? 2 : isUltraNarrowMobileNav ? 3 : isNarrowMobileNav ? 4 : undefined,
+                        paddingTop: isExtremeMobileNav ? 2 : isUltraNarrowMobileNav ? 3 : undefined,
+                        paddingBottom: isExtremeMobileNav ? 2 : isUltraNarrowMobileNav ? 3 : undefined,
+                      }
                     : undefined
               }>
               {/* User 1 (Local) */}
@@ -391,11 +397,11 @@ export default function GameHUD({
                   variant="action"
                   className={`text-[8px] md:text-[9px] py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0 ${
                     isExtremeMobileNav
-                      ? "h-5 px-1"
+                      ? "h-4 px-[3px]"
                       : isUltraNarrowMobileNav
-                        ? "h-5 px-1"
+                        ? "h-[18px] px-[4px]"
                         : isNarrowMobileNav
-                          ? "h-6 px-1.5"
+                          ? "h-5 px-1"
                           : isCompactResponsiveNav
                             ? "h-7 px-2"
                             : "h-7 px-2.5 md:px-3"
@@ -409,11 +415,11 @@ export default function GameHUD({
                   variant="primary"
                   className={`text-[8px] md:text-[9px] py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0 ${
                     isExtremeMobileNav
-                      ? "h-5 px-1"
+                      ? "h-4 px-[3px]"
                       : isUltraNarrowMobileNav
-                        ? "h-5 px-1"
+                        ? "h-[18px] px-[4px]"
                         : isNarrowMobileNav
-                          ? "h-6 px-1.5"
+                          ? "h-5 px-1"
                           : isCompactResponsiveNav
                             ? "h-7 px-2"
                             : "h-7 px-2.5 md:px-3"
@@ -430,11 +436,11 @@ export default function GameHUD({
                   variant="secondary"
                   className={`text-[8px] md:text-[9px] py-0.5 shadow-neo-sm flex items-center justify-center flex-shrink-0 ${
                     isExtremeMobileNav
-                      ? "h-5 px-1"
+                      ? "h-4 px-[3px]"
                       : isUltraNarrowMobileNav
-                        ? "h-5 px-1"
+                        ? "h-[18px] px-[4px]"
                         : isNarrowMobileNav
-                          ? "h-6 px-1.5"
+                          ? "h-5 px-1"
                           : isCompactResponsiveNav
                             ? "h-7 px-2"
                             : "h-7 px-2.5 md:px-3"
