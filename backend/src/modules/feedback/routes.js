@@ -36,7 +36,7 @@ router.post('/', requireAuth, async (req, res) => {
     // The receiver(s).
     // IMPORTANT: On Resend's Free Tier, this MUST be the email address you signed up for Resend with!
     // Unless you verify your own domain (e.g., togetherus.in) on their dashboard.
-    const targetEmailConfig = process.env.RESEND_TO_EMAILS || process.env.NODEMAILER_TO_EMAILS || process.env.NODEMAILER_EMAIL;
+    const targetEmailConfig = process.env.RESEND_TO_EMAILS ;
 
     if (!targetEmailConfig) {
       return res.status(503).json({ error: 'Target email is not configured on the server' });

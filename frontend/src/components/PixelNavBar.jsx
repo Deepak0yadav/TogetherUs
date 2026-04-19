@@ -3,12 +3,14 @@ import { Link, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { detectTabletLikeDevice } from "../lib/deviceLayout";
 import { PixelButton } from "./PixelUIComponents";
+import ExitFeedbackModal from "./ExitFeedbackModal";
 
 export default function PixelNavBar() {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
   const isHome = location.pathname === "/";
   const [isTabletLikeDevice, setIsTabletLikeDevice] = useState(false);
+  const [exitModalOpen, setExitModalOpen] = useState(false);
 
   useEffect(() => {
     const handleResize = () => {
@@ -93,13 +95,23 @@ export default function PixelNavBar() {
               </Link>
             )}
             <PixelButton
-              onClick={() => useAuthStore.getState().logout()}
+              onClick={() => setExitModalOpen(true)}
               variant="secondary"
               className={isTabletLikeDevice
                 ? "text-[10px] md:text-[11px] px-2.5 md:px-3 py-2 md:py-2 shadow-neo-sm"
                 : "text-[12px] sm:text-[10px] md:text-[11px] px-3.5 sm:px-3 md:px-4 py-2.5 sm:py-2 md:py-2.5 shadow-neo-sm"}>
               {isTabletLikeDevice ? "Log Out" : "Logout"}
             </PixelButton>
+
+            {/* Exit-intent feedback interceptor */}
+            <ExitFeedbackModal
+              isOpen={exitModalOpen}
+              onConfirmExit={() => {
+                setExitModalOpen(false);
+                useAuthStore.getState().logout();
+              }}
+              onClose={() => setExitModalOpen(false)}
+            />
           </>
         ) : null}
       </nav>
