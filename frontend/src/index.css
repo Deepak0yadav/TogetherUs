@@ -1426,15 +1426,12 @@ body {
 
 /* ─── GameHUD top bar — compact on mobile ─── */
 @media (max-width: 640px) {
-
-  /* Top bar height already sm:h-12 but ensure text doesn't overflow */
-  .fixed.top-0.left-0.right-0 .font-pixel {
-    font-size: 6px !important;
+  .game-hud-topbar .font-pixel {
+    line-height: 1;
   }
 
-  /* Leave / Logout buttons */
-  .fixed.top-0.left-0.right-0 .shadow-neo-sm {
-    padding: 0 !important;
+  .game-hud-topbar .shadow-neo-sm {
+    min-width: 0;
   }
 }
 
@@ -1614,10 +1611,6 @@ body {
 
   .font-pixel.text-base {
     font-size: 9px !important;
-  }
-
-  .fixed.top-0.left-0.right-0 .font-pixel {
-    font-size: 5px !important;
   }
 
   .auth-pixel-button {

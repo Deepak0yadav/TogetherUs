@@ -37,6 +37,7 @@ import { useOverlay } from "../context/OverlayContext";
 import { API_ORIGIN, SOCKET_ORIGIN } from "../lib/runtimeConfig";
 import { trackEvent } from "../lib/analytics";
 import { motion } from "framer-motion";
+import { Copy } from "lucide-react";
 import FloatingHearts from "../components/FloatingHearts";
 import PixelNavBar from "../components/PixelNavBar";
 import {
@@ -377,6 +378,7 @@ export default function Apartment() {
     Boolean(document.fullscreenElement),
   );
   const socketRef = useRef(null);
+  const copyNoticeTimeoutRef = useRef(null);
   const activeCallControlsRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const latestPdfRevisionRef = useRef(0);
@@ -448,6 +450,7 @@ export default function Apartment() {
   const setArcadeNotice = useArcadeStore((s) => s.setArcadeNotice);
   const clearArcadeNotice = useArcadeStore((s) => s.clearArcadeNotice);
   const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
+  const [showRoomCodePanel, setShowRoomCodePanel] = useState(false);
   const controlsLocked =
     tutorialOpen ||
     chatOpen ||
@@ -520,9 +523,20 @@ export default function Apartment() {
   }, [user]);
 
   useEffect(() => {
-    if (!roomJoined || !room?.id) return;
+    if (showSelectionScreen || !room?.id || !token) return;
+    if (sessionIdRef.current) return;
 
     let mounted = true;
+    let cleanedUp = false;
+
+    const sendLeaveBeacon = (sessionId) => {
+      if (!sessionId) return;
+      const payload = new Blob(
+        [JSON.stringify({ sessionId, token })],
+        { type: "application/json" },
+      );
+      navigator.sendBeacon(`${API_BASE}/session/leave`, payload);
+    };
 
     // Join Session
     fetch(`${API_BASE}/session/join`, {
@@ -535,20 +549,25 @@ export default function Apartment() {
     })
       .then((res) => res.json())
       .then((data) => {
-        if (mounted && data.sessionId) {
-          sessionIdRef.current = data.sessionId;
+        const joinedSessionId = data?.sessionId;
+        if (!joinedSessionId) return;
+
+        if (mounted) {
+          sessionIdRef.current = joinedSessionId;
+          return;
+        }
+
+        // If join resolved after unmount/cleanup, immediately close it so analytics
+        // doesn't keep counting an orphan session forever.
+        if (cleanedUp) {
+          sendLeaveBeacon(joinedSessionId);
         }
       })
       .catch(console.error);
 
     const handleUnload = () => {
       if (sessionIdRef.current) {
-        // Send Beacon to leave session
-        const payload = new Blob(
-          [JSON.stringify({ sessionId: sessionIdRef.current, token })],
-          { type: "application/json" },
-        );
-        navigator.sendBeacon(`${API_BASE}/session/leave`, payload);
+        sendLeaveBeacon(sessionIdRef.current);
       }
     };
 
@@ -556,15 +575,24 @@ export default function Apartment() {
 
     return () => {
       mounted = false;
+      cleanedUp = true;
       handleUnload();
       window.removeEventListener("beforeunload", handleUnload);
       sessionIdRef.current = null;
     };
-  }, [roomJoined, room?.id, token]);
+  }, [showSelectionScreen, room?.id, token]);
 
   useEffect(() => {
     socketRef.current = socket;
   }, [socket]);
+
+  useEffect(() => {
+    return () => {
+      if (copyNoticeTimeoutRef.current) {
+        clearTimeout(copyNoticeTimeoutRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (activeFeature?.feature !== "study") return;
@@ -1559,14 +1587,34 @@ export default function Apartment() {
 
   function copyInvite() {
     if (!spaceCode) return;
-    navigator.clipboard.writeText(spaceCode);
-    trackEvent({
-      category: "invite",
-      action: "invite_code_copied",
-    });
-    setCopiedMessage("Space Code copied!");
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (copyNoticeTimeoutRef.current) {
+      clearTimeout(copyNoticeTimeoutRef.current);
+      copyNoticeTimeoutRef.current = null;
+    }
+    setCopied(false);
+    setShowRoomCodePanel(true);
+  }
+
+  async function handleCopySpaceCode() {
+    if (!spaceCode) return;
+
+    try {
+      await navigator.clipboard.writeText(spaceCode);
+      trackEvent({
+        category: "invite",
+        action: "invite_code_copied",
+      });
+      setShowRoomCodePanel(false);
+      setCopiedMessage("Space Code copied!");
+      setCopied(true);
+      if (copyNoticeTimeoutRef.current) {
+        clearTimeout(copyNoticeTimeoutRef.current);
+      }
+      copyNoticeTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copyNoticeTimeoutRef.current = null;
+      }, 2000);
+    } catch (error) {}
   }
 
   async function shareInviteLink() {
@@ -1591,9 +1639,16 @@ export default function Apartment() {
         category: "invite",
         action: "invite_link_copied",
       });
+      setShowRoomCodePanel(false);
       setCopiedMessage("Invite link copied!");
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyNoticeTimeoutRef.current) {
+        clearTimeout(copyNoticeTimeoutRef.current);
+      }
+      copyNoticeTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copyNoticeTimeoutRef.current = null;
+      }, 2000);
     } catch (error) {}
   }
 
@@ -1834,7 +1889,7 @@ export default function Apartment() {
       />
 
       {/* Copy feedback toast */}
-      {copied && (
+      {copied && !showRoomCodePanel && (
         <div
           className="bg-action border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo"
           style={{
@@ -1844,6 +1899,37 @@ export default function Apartment() {
             zIndex: 12050,
           }}>
           ✓ {copiedMessage}
+        </div>
+      )}
+
+      {showRoomCodePanel && (
+        <div
+          className="bg-cloud border-4 border-ink text-ink shadow-neo"
+          style={{
+            position: "fixed",
+            top: 64,
+            right: 20,
+            zIndex: 12050,
+            width: "min(188px, calc(100vw - 40px))",
+          }}>
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5">
+            <div className="min-w-0">
+              <div className="font-pixel text-[7px] uppercase text-ink/60 mb-0.5">
+                Room Code
+              </div>
+              <div className="font-pixel text-[7px] text-ink tracking-[0.06em] whitespace-nowrap overflow-hidden text-ellipsis leading-tight max-w-[88px] sm:max-w-[96px]">
+                {spaceCode}
+              </div>
+            </div>
+            <PixelButton
+              type="button"
+              onClick={handleCopySpaceCode}
+              variant="action"
+              className="!px-2 !py-1.5 text-[7px] shadow-neo-sm shrink-0">
+              <Copy size={12} />
+              <span>Copy</span>
+            </PixelButton>
+          </div>
         </div>
       )}
 

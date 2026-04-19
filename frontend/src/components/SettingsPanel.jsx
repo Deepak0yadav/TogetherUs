@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ExitFeedbackModal from "./ExitFeedbackModal";
 import {
   changePassword,
   leaveCouple,
@@ -32,6 +33,7 @@ export default function SettingsPanel({
   const [securityError, setSecurityError] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [exitModalOpen, setExitModalOpen] = useState(false);
   const canChangePassword = user?.hasPassword !== false;
 
   const accountDisplayName = (
@@ -186,7 +188,7 @@ export default function SettingsPanel({
               </div>
             </div>
             <PixelButton
-              onClick={handleLogout}
+              onClick={() => setExitModalOpen(true)}
               variant="danger"
               className="w-full text-[10px]">
               Sign Out
@@ -419,7 +421,7 @@ export default function SettingsPanel({
           <div className="bg-sky/10 border-4 border-ink p-4">
             {[
               ["App", "TogetherUs"],
-              ["Version", "1.0.0"],
+              ["Version", "1.0.2"],
             ].map(([label, value]) => (
               <div
                 key={label}
@@ -439,6 +441,16 @@ export default function SettingsPanel({
           </div>
         </div>
       </PixelPanel>
+
+      {/* Exit-intent feedback interceptor */}
+      <ExitFeedbackModal
+        isOpen={exitModalOpen}
+        onConfirmExit={() => {
+          setExitModalOpen(false);
+          handleLogout();
+        }}
+        onClose={() => setExitModalOpen(false)}
+      />
     </div>
   );
 }

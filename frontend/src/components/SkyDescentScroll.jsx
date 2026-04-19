@@ -9,49 +9,91 @@ import {
 } from "framer-motion";
 import { Link } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
+import { detectTabletLikeDevice } from "../lib/deviceLayout";
 import ScrollIndicator from "./ScrollIndicator";
 
 const FRAME_COUNT = 192; // Number of frames extracted
 const INITIAL_READY_FRAMES = 32;
+const MOBILE_MAX_FRAME_INDEX = 135;
+const IPAD_MAX_FRAME_INDEX = 169;
+const SKY_DESCENT_LOADED_KEY = "togetherus-sky-descent-loaded";
 
 export default function SkyDescentScroll() {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
-  const [loadedPercent, setLoadedPercent] = useState(() => {
-    try {
-      return sessionStorage.getItem('sky-scroll-loaded') === 'true' ? 100 : 0;
-    } catch {
-      return 0;
-    }
-  });
-  const [fullyLoaded, setFullyLoaded] = useState(() => {
-    try {
-      return sessionStorage.getItem('sky-scroll-loaded') === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [hasRenderedFrame, setHasRenderedFrame] = useState(false);
   const hasRenderedFrameRef = useRef(false);
+  const [loadedPercent, setLoadedPercent] = useState(0);
+  const [fullyLoaded, setFullyLoaded] = useState(false);
+  const [hasRenderedFrame, setHasRenderedFrame] = useState(false);
+  const [hasLoadedBefore, setHasLoadedBefore] = useState(false);
+  const [isPhoneOnlyViewport, setIsPhoneOnlyViewport] = useState(false);
+  const [isIpadViewport, setIsIpadViewport] = useState(false);
   const imagesRef = useRef([]);
   const user = useAuthStore((s) => s.user);
 
-  const [hasLoadedBefore, setHasLoadedBefore] = useState(() => {
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
     try {
-      return sessionStorage.getItem('sky-scroll-loaded') === 'true';
+      setHasLoadedBefore(sessionStorage.getItem(SKY_DESCENT_LOADED_KEY) === "true");
     } catch {
-      return false;
+      setHasLoadedBefore(false);
     }
-  });
+  }, []);
 
   useEffect(() => {
-    if (fullyLoaded && hasRenderedFrame && !hasLoadedBefore) {
-      try {
-        sessionStorage.setItem('sky-scroll-loaded', 'true');
-        setHasLoadedBefore(true);
-      } catch {}
+    if (!hasRenderedFrame || typeof window === "undefined") return;
+
+    try {
+      sessionStorage.setItem(SKY_DESCENT_LOADED_KEY, "true");
+      setHasLoadedBefore(true);
+    } catch {
+      // Ignore storage failures and keep the current in-memory state.
     }
-  }, [fullyLoaded, hasRenderedFrame, hasLoadedBefore]);
+  }, [hasRenderedFrame]);
+
+  useEffect(() => {
+    const updateViewportBuckets = () => {
+      if (typeof window === "undefined" || typeof navigator === "undefined") {
+        setIsPhoneOnlyViewport(false);
+        setIsIpadViewport(false);
+        return;
+      }
+
+      const ua = navigator.userAgent || "";
+      const platform = navigator.platform || "";
+      const maxTouchPoints = navigator.maxTouchPoints || 0;
+      const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
+      const viewportWidth = Math.min(
+        window.innerWidth || Number.MAX_SAFE_INTEGER,
+        window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
+      );
+      const isTabletLike = detectTabletLikeDevice();
+      const isPhoneUa = /Android.*Mobile|iPhone|iPod|Mobile/i.test(ua) && !/iPad/i.test(ua);
+      const isPhoneSizedViewport = viewportWidth < 768;
+      const isIpadUa = /iPad/i.test(ua);
+      const isIpadDesktopMode = platform === "MacIntel" && maxTouchPoints > 1;
+      const isIpad = Boolean(coarsePointer && (isIpadUa || isIpadDesktopMode));
+
+      setIsPhoneOnlyViewport(Boolean(!isTabletLike && coarsePointer && isPhoneUa && isPhoneSizedViewport));
+      setIsIpadViewport(isIpad);
+    };
+
+    updateViewportBuckets();
+    window.addEventListener("resize", updateViewportBuckets);
+    return () => window.removeEventListener("resize", updateViewportBuckets);
+  }, []);
+
+  const getRenderableFrameIndex = (progress) => {
+    const clampedProgress = Math.max(0, Math.min(1, progress));
+    const rawIndex = Math.floor(clampedProgress * (FRAME_COUNT - 1));
+    const cappedIndex = isPhoneOnlyViewport
+      ? Math.min(rawIndex, MOBILE_MAX_FRAME_INDEX)
+      : isIpadViewport
+        ? Math.min(rawIndex, IPAD_MAX_FRAME_INDEX)
+        : rawIndex;
+    return Math.max(0, Math.min(FRAME_COUNT - 1, cappedIndex));
+  };
 
   // Preload Images
   useEffect(() => {
@@ -224,8 +266,7 @@ export default function SkyDescentScroll() {
   // Sync smooth scroll with frame sequence
   useMotionValueEvent(smoothProgress, "change", (latest) => {
     if (!fullyLoaded) return;
-    let frameIndex = Math.floor(latest * (FRAME_COUNT - 1));
-    frameIndex = Math.max(0, Math.min(FRAME_COUNT - 1, frameIndex));
+    const frameIndex = getRenderableFrameIndex(latest);
     requestAnimationFrame(() => drawFrame(frameIndex));
   });
 
@@ -243,10 +284,7 @@ export default function SkyDescentScroll() {
 
         const initialIndex = Math.max(
           0,
-          Math.min(
-            FRAME_COUNT - 1,
-            Math.floor(smoothProgress.get() * (FRAME_COUNT - 1)),
-          ),
+          getRenderableFrameIndex(smoothProgress.get()),
         );
         requestAnimationFrame(() => drawFrame(initialIndex));
       }
@@ -256,7 +294,7 @@ export default function SkyDescentScroll() {
 
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [loadedPercent, smoothProgress]);
+  }, [loadedPercent, smoothProgress, isPhoneOnlyViewport, isIpadViewport]);
 
   // Framer Motion transforms for scroll-tied animations (tied to smoothProgress)
   const o1 = useTransform(smoothProgress, [0, 0.15, 0.2], [1, 1, 0]);
@@ -488,15 +526,15 @@ export default function SkyDescentScroll() {
           style={{ opacity: endOpacity, y: endY, pointerEvents: endPointer }}
           className="absolute bottom-28 w-full flex justify-center px-6">
           {/* RPG Dialog CTA Box — 8-bit design system */}
-          <div className="w-full max-w-[450px] bg-ink/85 border-4 border-cloud shadow-neo p-4 sm:p-5 md:p-6 backdrop-blur-sm">
-            <p className="font-pixel text-[10px] md:text-[11px] text-cloud mb-4 drop-shadow-[2px_2px_0_#000] leading-relaxed">
+          <div className="w-full max-w-[420px] bg-ink/85 border-4 border-cloud shadow-neo p-3 sm:p-5 md:p-6 backdrop-blur-sm">
+            <p className="font-pixel text-[9px] md:text-[11px] text-cloud mb-3 sm:mb-4 drop-shadow-[2px_2px_0_#000] leading-relaxed">
               * You have arrived in a safe place. Our shared pixel world awaits.
             </p>
-            <div className="flex flex-wrap gap-4 sm:gap-6 justify-center items-center pb-1">
+            <div className="flex flex-wrap gap-3 sm:gap-6 justify-center items-center pb-1">
               <Link
                 to={user ? "/home" : "/register"}
                 className="block no-underline">
-                <button className="font-pixel text-[9px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-4 sm:px-5 py-2.5 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
+                <button className="font-pixel text-[8px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-3 sm:px-5 py-2 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
                   {user ? "Enter Your Room" : "Start our journey"}
                 </button>
               </Link>
@@ -504,7 +542,7 @@ export default function SkyDescentScroll() {
                 <Link
                   to="/login"
                   className="block no-underline">
-                  <button className="font-pixel text-[9px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-action text-cloud border-4 border-ink px-4 sm:px-5 py-2.5 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
+                  <button className="font-pixel text-[8px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-action text-cloud border-4 border-ink px-3 sm:px-5 py-2 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
                     Login
                   </button>
                 </Link>
