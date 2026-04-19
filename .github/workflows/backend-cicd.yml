@@ -160,9 +160,30 @@ jobs:
 
           ssh-keyscan -H "$normalized_host" >> ~/.ssh/known_hosts
 
+      - name: Optional host fingerprint guardrail
+        env:
+          EXPECTED_VM_HOST_ED25519_FP: ${{ secrets.VM_HOST_ED25519_FINGERPRINT }}
+        run: |
+          remote_host_fp="$(ssh-keyscan -t ed25519 "$VM_HOST_NORMALIZED" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk 'NR==1 {print $2}')"
+          if [[ -z "${remote_host_fp:-}" ]]; then
+            echo "::error::Could not read remote ED25519 host fingerprint from $VM_HOST_NORMALIZED." >&2
+            exit 1
+          fi
+
+          echo "Remote VM host key fingerprint: $remote_host_fp"
+          if [[ -n "${EXPECTED_VM_HOST_ED25519_FP:-}" && "$remote_host_fp" != "$EXPECTED_VM_HOST_ED25519_FP" ]]; then
+            echo "::error::VM host fingerprint mismatch. Expected '$EXPECTED_VM_HOST_ED25519_FP' but got '$remote_host_fp'. Update VM_HOST or VM_HOST_ED25519_FINGERPRINT secret." >&2
+            exit 1
+          fi
+
       - name: Preflight SSH auth
         run: |
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" "echo 'ssh preflight ok'"
+          if ! ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" "echo 'ssh preflight ok'"; then
+            echo "::error::SSH preflight failed for $VM_USER_NORMALIZED@$VM_HOST_NORMALIZED. Check VM_HOST/VM_USER/VM_SSH_PRIVATE_KEY secrets and ensure the same public key exists in ~/.ssh/authorized_keys on the target VM." >&2
+            echo "--- ssh -vv preflight diagnostic ---"
+            ssh -vv -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" "echo 'ssh preflight ok'" || true
+            exit 1
+          fi
 
       - name: Sync deploy scripts to VM
         run: |
