@@ -402,14 +402,14 @@ export default function GameHUD({
                 <button
                   onClick={openAboutUs}
                   title="About Us"
-                  className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
+                  className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud hover:-translate-y-1 hover:shadow-neo active:translate-y-0.5 active:translate-x-0.5 active:shadow-none shadow-neo-sm transition-all">
                   <Info size={12} />
                 </button>
 
                 <button
                   onClick={onOpenSettings}
                   title="Settings"
-                  className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny active:translate-y-0.5 active:shadow-none shadow-neo-sm transition-none">
+                  className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny hover:-translate-y-1 hover:shadow-neo active:translate-y-0.5 active:translate-x-0.5 active:shadow-none shadow-neo-sm transition-all">
                   <Settings size={12} />
                 </button>
 

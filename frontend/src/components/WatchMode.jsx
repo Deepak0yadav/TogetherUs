@@ -13,6 +13,86 @@ const NETFLIX_ICON_URL =
   "https://cdn-icons-png.flaticon.com/512/2504/2504929.png";
 const YOUTUBE_ICON_URL =
   "https://cdn-icons-png.flaticon.com/512/1384/1384060.png";
+const HOTSTAR_ICON_URL =
+  "https://upload.wikimedia.org/wikipedia/commons/1/1e/Disney%2B_Hotstar_logo.svg";
+const PRIME_ICON_URL =
+  "https://upload.wikimedia.org/wikipedia/commons/f/f1/Prime_Video.png";
+const DESKTOP_ONLY_WATCH_PROVIDERS = new Set([
+  "netmirror",
+  "hotstar",
+  "prime",
+  "netflix",
+]);
+const WATCH_PROVIDER_CONFIG = {
+  netmirror: {
+    label: "NetMirror",
+    icon: NETFLIX_ICON_URL,
+    launchUrl: "https://netmirror.gg/",
+  },
+  youtube: {
+    label: "YouTube",
+    icon: YOUTUBE_ICON_URL,
+    launchUrl: "https://www.youtube.com/",
+  },
+  hotstar: {
+    label: "Hotstar",
+    icon: HOTSTAR_ICON_URL,
+    launchUrl: "https://www.hotstar.com/",
+  },
+  prime: {
+    label: "Prime",
+    icon: PRIME_ICON_URL,
+    launchUrl: "https://www.amazon.com/prime",
+  },
+  netflix: {
+    label: "Netflix",
+    icon: NETFLIX_ICON_URL,
+    launchUrl: "https://www.netflix.com/",
+  },
+};
+
+function ProviderIcon({ src, alt, label, size = 16 }) {
+  return (
+    <span
+      style={{
+        minWidth: size,
+        width: size,
+        height: size,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}>
+      <img
+        src={src}
+        alt={alt}
+        style={{ width: size, height: size, objectFit: "contain" }}
+        onError={(event) => {
+          event.currentTarget.style.display = "none";
+          const fallback = event.currentTarget.nextElementSibling;
+          if (fallback) fallback.style.display = "inline-flex";
+        }}
+      />
+      <span
+        aria-hidden="true"
+        style={{
+          display: "none",
+          width: size,
+          height: size,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 4,
+          border: "1px solid #111827",
+          background: "#ffffff",
+          color: "#111827",
+          fontFamily: "'Press Start 2P', monospace",
+          fontSize: Math.max(7, Math.floor(size * 0.45)),
+          lineHeight: 1,
+        }}>
+        {String(label || "?").slice(0, 1).toUpperCase()}
+      </span>
+    </span>
+  );
+}
 
 // ─── YouTube IFrame API loader (shared singleton) ──────────────────────────
 let _ytState = "idle";
@@ -1507,6 +1587,8 @@ export default function WatchMode({
   const [mobileNetMirrorToastMessage, setMobileNetMirrorToastMessage] = useState(
     "Use desktop to access NetMirror.",
   );
+  const currentWatchProvider =
+    WATCH_PROVIDER_CONFIG[watchSource] || WATCH_PROVIDER_CONFIG.netmirror;
 
   const mobileNetMirrorToastTimerRef = useRef(null);
 
@@ -1528,31 +1610,53 @@ export default function WatchMode({
 
   useEffect(() => {
     if (!socket) return;
-    socket.emit("watch:sync-tab", null, ({ tab }) => {
-      if (tab === "youtube" || tab === "netmirror") setWatchSource(tab);
+    socket.emit("watch:sync-tab", null, ({ tab, provider }) => {
+      const nextTab = provider || tab;
+      if (
+        nextTab === "youtube" ||
+        nextTab === "netmirror" ||
+        nextTab === "hotstar" ||
+        nextTab === "prime" ||
+        nextTab === "netflix"
+      ) {
+        setWatchSource(nextTab);
+      }
     });
-    const onTabChange = ({ tab }) => {
-      if (tab === "youtube" || tab === "netmirror") setWatchSource(tab);
+    const onTabChange = ({ tab, provider }) => {
+      const nextTab = provider || tab;
+      if (
+        nextTab === "youtube" ||
+        nextTab === "netmirror" ||
+        nextTab === "hotstar" ||
+        nextTab === "prime" ||
+        nextTab === "netflix"
+      ) {
+        setWatchSource(nextTab);
+      }
     };
     const onVideoLoad = () => setWatchSource("youtube");
-    const onNetMirrorBlock = ({ message }) => {
+    const onWatchBlock = ({ message }) => {
       setWatchSource("youtube");
       showMobileNetMirrorToast(
         message || "Your partner is on phone - can't watch together.",
       );
     };
-    const onNetMirrorBlockedMobile = ({ message }) => {
-      showMobileNetMirrorToast(message || "NetMirror works on desktop only.");
+    const onWatchBlockedMobile = ({ message }) => {
+      showMobileNetMirrorToast(message || "This feature works on desktop only.");
     };
     socket.on("watch:tab-change", onTabChange);
     socket.on("watch:load", onVideoLoad);
-    socket.on("netmirror:block", onNetMirrorBlock);
-    socket.on("netmirror:blockedMobile", onNetMirrorBlockedMobile);
+    socket.on("watch:block", onWatchBlock);
+    socket.on("watch:blockedMobile", onWatchBlockedMobile);
+    socket.on("netmirror:block", onWatchBlock);
+    socket.on("netmirror:blockedMobile", onWatchBlockedMobile);
     return () => {
       socket.off("watch:tab-change", onTabChange);
       socket.off("watch:load", onVideoLoad);
-      socket.off("netmirror:block", onNetMirrorBlock);
-      socket.off("netmirror:blockedMobile", onNetMirrorBlockedMobile);
+      socket.off("watch:block", onWatchBlock);
+      socket.off("watch:blockedMobile", onWatchBlockedMobile);
+      socket.off("netmirror:block", onWatchBlock);
+      socket.off("netmirror:blockedMobile", onWatchBlockedMobile);
     };
   }, [socket]);
 
@@ -2048,8 +2152,9 @@ export default function WatchMode({
   }, [destroyPeerConnection]);
 
   const handleOpenNetMirrorAndShare = useCallback(async () => {
+    if (watchSource === "youtube") return;
     const netMirrorTab = window.open(
-      "https://netmirror.gg/",
+      currentWatchProvider.launchUrl,
       "_blank",
       "noopener,noreferrer",
     );
@@ -2062,14 +2167,15 @@ export default function WatchMode({
 
     setNetMirrorOpened(true);
     setStatusMessage(
-      "NetMirror opened in a normal tab. Sign in there, then come back and click Start Sharing NetMirror Tab.",
+      `${currentWatchProvider.label} opened in a normal tab. Sign in there, then come back and click Start Sharing Browser Tab.`,
     );
-  }, []);
+  }, [currentWatchProvider, watchSource]);
 
   const handleStartNetMirrorTabShare = useCallback(async () => {
+    if (watchSource === "youtube") return;
     setJoinError(null);
     setStatusMessage(
-      "In the picker, choose the NetMirror browser tab and enable tab audio before sharing.",
+      `In the picker, choose the ${currentWatchProvider.label} browser tab and enable tab audio before sharing.`,
     );
 
     const stream = await startShareFromPicker();
@@ -2078,9 +2184,9 @@ export default function WatchMode({
     }
 
     setStatusMessage(
-      "Sharing started. Keep NetMirror in the shared tab and log in/play from that tab.",
+      `Sharing started. Keep ${currentWatchProvider.label} in the shared tab and log in/play from that tab.`,
     );
-  }, [startShareFromPicker]);
+  }, [currentWatchProvider, startShareFromPicker, watchSource]);
 
   const handleFullscreenRemote = useCallback(async () => {
     const video = remoteVideoRef.current || localVideoRef.current;
@@ -2140,7 +2246,7 @@ export default function WatchMode({
           type: "watch_together",
           duration,
           metadata: {
-            provider: "netmirror",
+            provider: watchSource,
             room: watchRoomId,
             participantCount: users.length,
           },
@@ -2155,6 +2261,7 @@ export default function WatchMode({
     onClose,
     roomId,
     socket,
+    watchSource,
     users.length,
     watchRoomId,
   ]);
@@ -2176,12 +2283,12 @@ export default function WatchMode({
   const handleSourceTabClick = useCallback(
     (key, comingSoon) => {
       if (comingSoon) return;
-      if (key === "netmirror" && isMobileViewport) {
+      if (DESKTOP_ONLY_WATCH_PROVIDERS.has(key) && isMobileViewport) {
         showMobileNetMirrorToast();
         return;
       }
       setWatchSource(key);
-      socket?.emit("watch:tab-change", { tab: key });
+      socket?.emit("watch:tab-change", { tab: key, provider: key });
     },
     [isMobileViewport, showMobileNetMirrorToast, socket],
   );
@@ -2245,14 +2352,11 @@ export default function WatchMode({
                   flexShrink: 0,
                   boxShadow: "3px 3px 0 rgba(0,0,0,0.85)",
                 }}>
-                <img
-                  src={
-                    watchSource === "netmirror"
-                      ? NETFLIX_ICON_URL
-                      : YOUTUBE_ICON_URL
-                  }
-                  alt={watchSource === "netmirror" ? "Netflix" : "YouTube"}
-                  style={{ width: 24, height: 24, objectFit: "contain" }}
+                <ProviderIcon
+                  src={currentWatchProvider.icon}
+                  alt={currentWatchProvider.label}
+                  label={currentWatchProvider.label}
+                  size={24}
                 />
               </div>
               <div>
@@ -2328,9 +2432,27 @@ export default function WatchMode({
                 icon: YOUTUBE_ICON_URL,
                 color: "#ff0000",
               },
+              {
+                key: "hotstar",
+                label: "Hotstar",
+                icon: HOTSTAR_ICON_URL,
+                color: "#1f2937",
+              },
+              {
+                key: "prime",
+                label: "Prime",
+                icon: PRIME_ICON_URL,
+                color: "#00a8e1",
+              },
+              {
+                key: "netflix",
+                label: "Netflix",
+                icon: NETFLIX_ICON_URL,
+                color: "#e50914",
+              },
             ].map(({ key, label, icon, color, comingSoon }) => {
-              const isNetMirrorLockedOnMobile =
-                key === "netmirror" && isMobileViewport;
+              const isDesktopProviderLockedOnMobile =
+                DESKTOP_ONLY_WATCH_PROVIDERS.has(key) && isMobileViewport;
               return (
                 <button
                 key={key}
@@ -2350,7 +2472,7 @@ export default function WatchMode({
                   fontWeight: 700,
                   fontFamily: "'Press Start 2P', monospace",
                   cursor:
-                    comingSoon || isNetMirrorLockedOnMobile
+                    comingSoon || isDesktopProviderLockedOnMobile
                       ? "not-allowed"
                       : "pointer",
                   transition: "transform 0.1s, box-shadow 0.1s",
@@ -2361,30 +2483,19 @@ export default function WatchMode({
                   flex: isNarrowMobile ? 1 : "0 0 auto",
                   minWidth: isNarrowMobile ? 0 : "auto",
                   whiteSpace: "nowrap",
-                  opacity: comingSoon || isNetMirrorLockedOnMobile ? 0.75 : 1,
+                  opacity:
+                    comingSoon || isDesktopProviderLockedOnMobile ? 0.75 : 1,
                   boxShadow:
                     watchSource === key
                       ? "3px 3px 0 rgba(0,0,0,0.9)"
                       : "2px 2px 0 rgba(0,0,0,0.55)",
                 }}>
-                <span
-                  style={{
-                    minWidth: isNarrowMobile ? 12 : 16,
-                    height: isNarrowMobile ? 12 : 16,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}>
-                  <img
-                    src={icon}
-                    alt={label}
-                    style={{
-                      width: isNarrowMobile ? 10 : 12,
-                      height: isNarrowMobile ? 10 : 12,
-                      objectFit: "contain",
-                    }}
-                  />
-                </span>
+                <ProviderIcon
+                  src={icon}
+                  alt={label}
+                  label={label}
+                  size={isNarrowMobile ? 10 : 12}
+                />
                 <span>{label}</span>
                 {comingSoon && (
                   <span
@@ -2481,8 +2592,8 @@ export default function WatchMode({
             </>
           )}
 
-          {/* NetMirror watch flow */}
-          {watchSource === "netmirror" && (
+          {/* Desktop browser-tab watch flow */}
+          {DESKTOP_ONLY_WATCH_PROVIDERS.has(watchSource) && (
             <>
               {joinError && (
                 <div
@@ -2528,7 +2639,7 @@ export default function WatchMode({
                         color: "#0f172a",
                         textTransform: "uppercase",
                       }}>
-                      NetMirror Room
+                      {currentWatchProvider.label} Room
                     </div>
                     <div
                       style={{
@@ -2564,7 +2675,7 @@ export default function WatchMode({
                           fontSize: 12,
                           boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
                         }}>
-                        Open NetMirror Tab
+                        Open {currentWatchProvider.label} Tab
                       </button>
                     )}
                     {isHost && !sharing && (
@@ -2581,7 +2692,7 @@ export default function WatchMode({
                           opacity: netMirrorOpened ? 1 : 0.92,
                           boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
                         }}>
-                        Start Sharing NetMirror Tab
+                        Start Sharing Browser Tab
                       </button>
                     )}
                     {isHost && sharing && (
@@ -2661,7 +2772,7 @@ export default function WatchMode({
                             fontSize: 16,
                             fontWeight: 600,
                           }}>
-                          NetMirror room is ready
+                          {currentWatchProvider.label} room is ready
                         </div>
                         <div
                           style={{
@@ -2671,8 +2782,8 @@ export default function WatchMode({
                             lineHeight: 1.6,
                           }}>
                           {isHost
-                            ? "Open NetMirror in a normal tab, sign in there, then share that NetMirror tab with tab audio."
-                            : "Waiting for the host to share the NetMirror window."}
+                            ? `Open ${currentWatchProvider.label} in a normal tab, sign in there, then share that browser tab with tab audio.`
+                            : `Waiting for the host to share the ${currentWatchProvider.label} window.`}
                         </div>
                       </div>
                     )}
