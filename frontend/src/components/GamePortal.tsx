@@ -3,7 +3,16 @@ import { CircleHelp, X } from "lucide-react";
 import CrazyGamesPlayer from "./CrazyGamesPlayer";
 import { useArcadeStore } from "../store/arcadeStore";
 
-const mockGames = [
+interface Game {
+  id: number;
+  title: string;
+  slug: string;
+  type: string;
+  image: string;
+  directUrl?: string;
+}
+
+const mockGames: Game[] = [
   {
     id: 1,
     title: "Splatmans",
@@ -42,27 +51,35 @@ const mockGames = [
   },
   {
     id: 6,
+    title: "Chess Free",
+    slug: "chess-free",
+    type: "Multiplayer",
+    image: "https://imgs.crazygames.com/chess-free_16x9/20241227034433/chess-free_16x9-cover?metadata=none&quality=85&width=273&fit=crop",
+    directUrl: "https://www.crazygames.com/game/chess-free?instantJoin=true",
+  },
+  {
+    id: 7,
     title: "WorldGuessr",
     slug: "worldguessr",
     type: "Multiplayer",
     image: "https://imgs.crazygames.com/worldguessr_16x9/20241018082520/worldguessr_16x9-cover?metadata=none&quality=85&width=273&fit=crop",
   },
   {
-    id: 7,
+    id: 8,
     title: "Racing Limits",
     slug: "racing-limits",
     type: "Multiplayer",
     image: "https://imgs.crazygames.com/racing-limits_16x9/20250711091800/racing-limits_16x9-cover?metadata=none&quality=85&width=273&fit=crop",
   },
   {
-    id: 8,
+    id: 9,
     title: "GoKarts.io",
     slug: "gokarts-io",
     type: "Multiplayer",
     image: "https://imgs.crazygames.com/gokarts-io_16x9/20250513021946/gokarts-io_16x9-cover?metadata=none&quality=85&width=273&fit=crop",
   },
   {
-    id: 9,
+    id: 10,
     title: "BuildNow GG",
     slug: "buildnow-gg",
     type: "Multiplayer",
@@ -200,7 +217,7 @@ export default function GamePortal({
     [currentGameSlug],
   );
 
-  function openGame(game: { slug: any; }) {
+  function openGame(game: Game) {
     setCurrentGameSlug(game.slug);
     socket?.emit?.("game:select", { gameSlug: game.slug }, (response: any) => {
       if (response?.error === "Game not allowed when a mobile user is present") {
@@ -218,6 +235,7 @@ export default function GamePortal({
         activeGameSlug={activeGame.slug}
         directUrl={activeGame.directUrl}
         title={activeGame.title}
+        directUrl={activeGame.directUrl}
         socket={socket}
         isFullscreen={isFullscreen}
         onShareScreen={onShareScreen}
