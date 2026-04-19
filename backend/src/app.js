@@ -13,6 +13,7 @@ import pdfRoutes from './modules/pdf/routes.js';
 import chatRoutes from './modules/chat/routes.js';
 import feedbackRoutes from './modules/feedback/routes.js';
 import userSessionRoutes from './modules/session/session.routes.js';
+import publicRoomRoutes from './modules/public-room/routes.js';
 import { getRedis } from './db/redis.js';
 
 const app = express();
@@ -98,6 +99,7 @@ app.use('/api/music', musicRoutes);
 app.use('/api', pdfRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/feedback', feedbackRoutes);
+app.use('/api/public-room', publicRoomRoutes);
 app.get('/api/health', (_, res) => res.json({ status: 'ok' }));
 
 app.use((err, req, res, next) => {
