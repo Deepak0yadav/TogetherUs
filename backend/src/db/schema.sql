@@ -334,11 +334,6 @@ BEGIN
 END $$;
 
 ALTER TABLE user_sessions DROP COLUMN IF EXISTS total_seconds;
-    SELECT 1 FROM pg_constraint WHERE conname = 'public_profiles_user_id_key'
-  ) THEN
-    ALTER TABLE public_profiles ADD CONSTRAINT public_profiles_user_id_key UNIQUE (user_id);
-  END IF;
-END $$;
 
 -- Live events (scheduled group sessions in Public Room)
 -- Valid status values: scheduled | live | ended | cancelled
