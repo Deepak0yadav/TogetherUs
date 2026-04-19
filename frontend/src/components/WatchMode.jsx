@@ -1536,10 +1536,12 @@ export default function WatchMode({
   onClose,
   isFullscreen = false,
 }) {
-  const isMobileViewport =
-    typeof window !== "undefined" ? window.innerWidth <= 768 : false;
-  const isNarrowMobile =
-    typeof window !== "undefined" ? window.innerWidth <= 360 : false;
+  const [viewportWidth, setViewportWidth] = useState(
+    typeof window !== "undefined" ? window.innerWidth : 1200,
+  );
+  const isMobileViewport = viewportWidth <= 768;
+  const isNarrowMobile = viewportWidth <= 360;
+  const isCompactMobile = viewportWidth <= 480;
   const topOffset = isFullscreen ? 0 : 48;
   const panelBottomOffset = 0;
   const resolvedOverlayStyle = {
@@ -1547,9 +1549,14 @@ export default function WatchMode({
     top: topOffset,
     bottom: 0,
     zIndex: 50,
+    padding: isCompactMobile ? "0 6px 8px" : overlayStyle.padding,
   };
   const resolvedPanelStyle = {
     ...panelStyle,
+    border: isCompactMobile ? "3px solid #000000" : panelStyle.border,
+    boxShadow: isCompactMobile
+      ? "4px 4px 0 rgba(0,0,0,0.95)"
+      : panelStyle.boxShadow,
     height: `calc(100vh - ${topOffset}px - ${panelBottomOffset}px - 12px)`,
     maxHeight: `calc(100vh - ${topOffset}px - ${panelBottomOffset}px - 12px)`,
   };
@@ -1591,6 +1598,13 @@ export default function WatchMode({
     WATCH_PROVIDER_CONFIG[watchSource] || WATCH_PROVIDER_CONFIG.netmirror;
 
   const mobileNetMirrorToastTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   useEffect(() => {
     warnIfMissingTurn("watch-together");
@@ -2329,7 +2343,7 @@ export default function WatchMode({
             background:
               "linear-gradient(180deg, rgba(76,168,255,0.18) 0%, rgba(255,255,255,1) 100%)",
             borderBottom: "4px solid #000",
-            padding: "10px 16px 0",
+            padding: isCompactMobile ? "8px 10px 0" : "10px 16px 0",
             flexShrink: 0,
           }}>
           <div
@@ -2337,13 +2351,19 @@ export default function WatchMode({
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              gap: 12,
+              gap: isCompactMobile ? 8 : 12,
             }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: isCompactMobile ? 8 : 12,
+                minWidth: 0,
+              }}>
               <div
                 style={{
-                  width: 42,
-                  height: 42,
+                  width: isCompactMobile ? 34 : 42,
+                  height: isCompactMobile ? 34 : 42,
                   border: "3px solid #000",
                   background: "#fff",
                   display: "flex",
@@ -2356,18 +2376,19 @@ export default function WatchMode({
                   src={currentWatchProvider.icon}
                   alt={currentWatchProvider.label}
                   label={currentWatchProvider.label}
-                  size={24}
+                  size={isCompactMobile ? 18 : 24}
                 />
               </div>
               <div>
                 <h3
                   style={{
                     color: "#000",
-                    fontSize: 14,
+                    fontSize: isCompactMobile ? 11 : 14,
                     fontFamily: "'Press Start 2P', monospace",
                     textTransform: "uppercase",
                     margin: 0,
                     lineHeight: 1.45,
+                    whiteSpace: "nowrap",
                   }}>
                   Watch Together
                 </h3>
@@ -2414,10 +2435,13 @@ export default function WatchMode({
           <div
             style={{
               display: "flex",
-              gap: 10,
+              gap: isCompactMobile ? 8 : 10,
               marginTop: 10,
               paddingBottom: 8,
-              flexWrap: isNarrowMobile ? "nowrap" : "wrap",
+              flexWrap: isMobileViewport ? "nowrap" : "wrap",
+              overflowX: isMobileViewport ? "auto" : "visible",
+              overflowY: "hidden",
+              WebkitOverflowScrolling: "touch",
             }}>
             {[
               {
@@ -2480,8 +2504,8 @@ export default function WatchMode({
                   alignItems: "center",
                   gap: isNarrowMobile ? 4 : 8,
                   justifyContent: "center",
-                  flex: isNarrowMobile ? 1 : "0 0 auto",
-                  minWidth: isNarrowMobile ? 0 : "auto",
+                  flex: "0 0 auto",
+                  minWidth: isMobileViewport ? 112 : "auto",
                   whiteSpace: "nowrap",
                   opacity:
                     comingSoon || isDesktopProviderLockedOnMobile ? 0.75 : 1,
@@ -2520,7 +2544,14 @@ export default function WatchMode({
         {/* ── Body ─────────────────────────────────────────────── */}
         <div
           style={{
-            padding: watchSource === "youtube" ? "8px 16px 16px" : "16px",
+            padding:
+              watchSource === "youtube"
+                ? isCompactMobile
+                  ? "8px 10px 10px"
+                  : "8px 16px 16px"
+                : isCompactMobile
+                  ? "10px"
+                  : "16px",
             flex: 1,
             minHeight: 0,
             overflowY: "auto",
@@ -2658,7 +2689,7 @@ export default function WatchMode({
                   <div
                     style={{
                       display: "flex",
-                      gap: 10,
+                      gap: isCompactMobile ? 8 : 10,
                       marginBottom: 14,
                       flexWrap: "wrap",
                     }}>
@@ -2669,10 +2700,11 @@ export default function WatchMode({
                           background: "#dbeafe",
                           color: "#0f172a",
                           border: "3px solid #000",
-                          padding: "10px 16px",
+                          padding: isCompactMobile ? "9px 10px" : "10px 16px",
                           cursor: "pointer",
                           fontWeight: 600,
-                          fontSize: 12,
+                          fontSize: isCompactMobile ? 11 : 12,
+                          flex: isMobileViewport ? "1 1 160px" : "0 0 auto",
                           boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
                         }}>
                         Open {currentWatchProvider.label} Tab
@@ -2685,11 +2717,12 @@ export default function WatchMode({
                           background: "#3b82f6",
                           color: "#fff",
                           border: "3px solid #000",
-                          padding: "10px 16px",
+                          padding: isCompactMobile ? "9px 10px" : "10px 16px",
                           cursor: "pointer",
                           fontWeight: 700,
-                          fontSize: 12,
+                          fontSize: isCompactMobile ? 11 : 12,
                           opacity: netMirrorOpened ? 1 : 0.92,
+                          flex: isMobileViewport ? "1 1 180px" : "0 0 auto",
                           boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
                         }}>
                         Start Sharing Browser Tab
@@ -2702,10 +2735,11 @@ export default function WatchMode({
                           background: "#fee2e2",
                           color: "#991b1b",
                           border: "3px solid #991b1b",
-                          padding: "10px 16px",
+                          padding: isCompactMobile ? "9px 10px" : "10px 16px",
                           cursor: "pointer",
                           fontWeight: 600,
-                          fontSize: 12,
+                          fontSize: isCompactMobile ? 11 : 12,
+                          flex: isMobileViewport ? "1 1 150px" : "0 0 auto",
                           boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
                         }}>
                         Stop Sharing
@@ -2718,10 +2752,11 @@ export default function WatchMode({
                           background: "#bfdbfe",
                           color: "#0f172a",
                           border: "3px solid #1e3a8a",
-                          padding: "10px 16px",
+                          padding: isCompactMobile ? "9px 10px" : "10px 16px",
                           cursor: "pointer",
                           fontWeight: 600,
-                          fontSize: 12,
+                          fontSize: isCompactMobile ? 11 : 12,
+                          flex: isMobileViewport ? "1 1 140px" : "0 0 auto",
                           boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
                         }}>
                         Full Screen
@@ -2731,7 +2766,7 @@ export default function WatchMode({
 
                   <div
                     style={{
-                      minHeight: 420,
+                      minHeight: isMobileViewport ? 260 : 420,
                       overflow: "hidden",
                       background: "#05070d",
                       border: "3px solid #000",
@@ -2748,7 +2783,7 @@ export default function WatchMode({
                         playsInline
                         style={{
                           width: "100%",
-                          maxHeight: 520,
+                          maxHeight: isMobileViewport ? 340 : 520,
                           background: "#000",
                         }}
                       />
@@ -2759,17 +2794,27 @@ export default function WatchMode({
                         playsInline
                         style={{
                           width: "100%",
-                          maxHeight: 520,
+                          maxHeight: isMobileViewport ? 340 : 520,
                           background: "#000",
                         }}
                       />
                     ) : (
-                      <div style={{ padding: 24, textAlign: "center" }}>
-                        <div style={{ fontSize: 48, marginBottom: 12 }}>N</div>
+                      <div
+                        style={{
+                          padding: isCompactMobile ? 14 : 24,
+                          textAlign: "center",
+                        }}>
+                        <div
+                          style={{
+                            fontSize: isCompactMobile ? 34 : 48,
+                            marginBottom: 12,
+                          }}>
+                          N
+                        </div>
                         <div
                           style={{
                             color: "#e8e8f0",
-                            fontSize: 16,
+                            fontSize: isCompactMobile ? 14 : 16,
                             fontWeight: 600,
                           }}>
                           {currentWatchProvider.label} room is ready
@@ -2777,7 +2822,7 @@ export default function WatchMode({
                         <div
                           style={{
                             color: "#6b7280",
-                            fontSize: 13,
+                            fontSize: isCompactMobile ? 12 : 13,
                             marginTop: 8,
                             lineHeight: 1.6,
                           }}>
