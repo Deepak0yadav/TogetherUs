@@ -18,6 +18,7 @@ import {
 const router = Router();
 const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
 const MAX_DISPLAY_NAME_LENGTH = 48;
+const ALLOWED_GENDERS = new Set(['male', 'female']);
 
 function normalizeEmail(value) {
   if (typeof value !== 'string') return '';
@@ -51,7 +52,14 @@ function readAuthPayload(body) {
   const email = normalizeEmail(safeBody.email);
   const password = typeof safeBody.password === 'string' ? safeBody.password : '';
   const name = typeof safeBody.name === 'string' ? safeBody.name.trim() : '';
-  return { email, password, name };
+  const gender = normalizeGender(safeBody.gender);
+  return { email, password, name, gender };
+}
+
+function normalizeGender(value) {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toLowerCase();
+  return ALLOWED_GENDERS.has(normalized) ? normalized : null;
 }
 
 function readToken(value) {
@@ -76,6 +84,7 @@ function toPublicUser(user) {
     id: user.id,
     email: user.email,
     name: user.name,
+    gender: user.gender || null,
     hasPassword: Boolean(user.password_hash),
     isVerified: Boolean(user.is_verified),
   };
@@ -114,7 +123,7 @@ router.get(
 
 router.post('/register', async (req, res) => {
   try {
-    const { email, password, name } = readAuthPayload(req.body);
+    const { email, password, name, gender } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
 
     const emailValidation = await validateEmailForSignup(email);
@@ -157,6 +166,7 @@ router.post('/register', async (req, res) => {
     const user = await authService.createUser({
       email,
       name: normalizeDisplayName(name, email, 'Adventurer'),
+      gender,
       password_hash,
     });
 
@@ -231,6 +241,7 @@ router.post('/firebase/google', async (req, res) => {
         user = await authService.createUser({
           email,
           name: normalizeDisplayName(name, email, 'Adventurer'),
+          gender: null,
           google_id: firebaseUid,
         });
       }
@@ -250,18 +261,28 @@ router.post('/firebase/google', async (req, res) => {
 
 router.patch('/profile', requireAuth, async (req, res) => {
   try {
-    const nextNameInput = typeof req.body?.name === 'string' ? req.body.name : '';
+    const hasName = typeof req.body?.name === 'string';
+    const hasGender = Object.prototype.hasOwnProperty.call(req.body || {}, 'gender');
+    if (!hasName && !hasGender) {
+      return res.status(400).json({ error: 'No profile changes provided' });
+    }
+
+    const nextNameInput = hasName ? req.body.name : req.user?.name;
     const nextName = normalizeDisplayName(
       nextNameInput,
       req.user?.email,
       req.user?.name || getEmailPrefix(req.user?.email) || 'Adventurer'
     );
+    const nextGender = hasGender ? normalizeGender(req.body?.gender) : (req.user?.gender || null);
 
     if (!nextName) {
       return res.status(400).json({ error: 'Name is required' });
     }
 
-    const updatedUser = await authService.updateUserName(req.user.id, nextName);
+    const updatedUser = await authService.updateUserProfile(req.user.id, {
+      name: nextName,
+      gender: nextGender,
+    });
     if (!updatedUser) {
       return res.status(404).json({ error: 'User not found' });
     }
