@@ -166,7 +166,7 @@ export default function GameHUD({
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
-  const [pendingExitAction, setPendingExitAction] = useState(null);
+  const [pendingExitIntent, setPendingExitIntent] = useState(null);
   const feedbackTriggeredRef = useRef(false);
   const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
 
@@ -183,25 +183,29 @@ export default function GameHUD({
 
   // Exit-intent interceptor: shows feedback modal before executing exit action
   const interceptExit = useCallback(
-    (exitFn) => {
-      setPendingExitAction(() => exitFn);
+    (intent) => {
+      setPendingExitIntent(intent);
       setExitModalOpen(true);
     },
     [],
   );
 
-  const triggerLeaveRoomFeedback = useCallback((exitFn = onLeaveRoom) => {
+  const triggerLeaveRoomFeedback = useCallback(() => {
     if (feedbackTriggeredRef.current) return;
     feedbackTriggeredRef.current = true;
-    interceptExit(exitFn);
-  }, [interceptExit, onLeaveRoom]);
+    interceptExit("leave-room");
+  }, [interceptExit]);
 
   const handleExitConfirm = useCallback(() => {
     feedbackTriggeredRef.current = false;
     setExitModalOpen(false);
-    pendingExitAction?.();
-    setPendingExitAction(null);
-  }, [pendingExitAction]);
+    if (pendingExitIntent === "leave-room") {
+      onLeaveRoom?.();
+    } else if (pendingExitIntent === "logout") {
+      onLogout?.();
+    }
+    setPendingExitIntent(null);
+  }, [onLeaveRoom, onLogout, pendingExitIntent]);
 
   function toggleFullscreen() {
     if (!document.fullscreenElement) {
@@ -574,7 +578,7 @@ export default function GameHUD({
                 </PixelButton>
 
                 <PixelButton
-                  onClick={() => interceptExit(onLogout)}
+                  onClick={() => interceptExit("logout")}
                   title="Logout"
                   variant="secondary"
                   className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
@@ -636,7 +640,7 @@ export default function GameHUD({
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
-                          interceptExit(onLogout);
+                          interceptExit("logout");
                         }}
                         className="flex items-center gap-3 px-4 py-3.5 hover:bg-action hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
                         <LogOut size={17} strokeWidth={3} /> Logout
@@ -831,7 +835,7 @@ export default function GameHUD({
         onClose={() => {
           feedbackTriggeredRef.current = false;
           setExitModalOpen(false);
-          setPendingExitAction(null);
+          setPendingExitIntent(null);
         }}
       />
     </>
