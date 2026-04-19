@@ -4,17 +4,265 @@ import { useAuthStore } from "../store/authStore";
 import { detectTabletLikeDevice } from "../lib/deviceLayout";
 import { PixelButton } from "./PixelUIComponents";
 
+function getNavResponsiveProfile({
+  width,
+  height,
+  isTabletLikeDevice,
+  isPhoneViewport,
+  isHome,
+  isRoomSelectionPage,
+  forceTabletLandingMode,
+}) {
+  if (forceTabletLandingMode) {
+    return {
+      headerClass: "h-10 sm:h-12 md:h-14 px-3 sm:px-5 md:px-8 py-2 sm:py-2.5",
+      headerStyle: { paddingLeft: 16, paddingRight: 16 },
+      brandClass: "gap-2 sm:gap-3 min-w-0",
+      brandTextClass: "text-[10px] sm:text-xs md:text-sm",
+      brandTextStyle: undefined,
+      logoClass: "w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7",
+      navClass: "flex-[0_1_52%] gap-2 sm:gap-3 md:gap-4 min-w-0",
+      actionsClass: "flex items-center justify-end gap-2 sm:gap-3 md:gap-4 min-w-0 flex-1",
+      linkClass:
+        "font-pixel no-underline px-3.5 sm:px-3 md:px-4 py-2.5 sm:py-2 md:py-2.5 uppercase border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm md:shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center min-w-0 overflow-hidden text-ellipsis whitespace-nowrap",
+      linkStyle: { fontSize: "9px" },
+      buttonClass:
+        "min-w-0 px-3.5 sm:px-3 md:px-4 py-2.5 sm:py-2 md:py-2.5 shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap",
+      buttonStyle: { fontSize: "9px" },
+      logoutLabel: "Logout",
+      aboutLabel: "About Us",
+      spaceLabel: "Your Space",
+    };
+  }
+
+  if (isTabletLikeDevice) {
+    if (width >= 1180) {
+      if (isRoomSelectionPage) {
+        return {
+          headerClass: "h-13 px-3 py-2",
+          headerStyle: { paddingLeft: 14, paddingRight: 14 },
+          brandClass: "gap-2 flex-[1_1_56%] min-w-0 pr-2",
+          brandTextClass: "min-w-0 truncate whitespace-nowrap",
+          brandTextStyle: { fontSize: "7px" },
+          logoClass: "w-6 h-6 md:w-7 md:h-7",
+          navClass: "flex-[0_1_44%] gap-1 min-w-0",
+          actionsClass: "flex items-center justify-end gap-1 min-w-0 flex-1",
+          linkClass:
+            "font-pixel no-underline px-1.5 md:px-2 py-1 md:py-1.5 uppercase border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center flex-1 basis-0 min-w-0 max-w-[76px] overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+          linkStyle: { fontSize: "6px" },
+          buttonClass:
+            "!flex-1 !basis-0 min-w-0 max-w-[76px] px-1.5 md:px-2 py-1 md:py-1.5 shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+          buttonStyle: { fontSize: "6px" },
+          logoutLabel: "Exit",
+          aboutLabel: "About",
+          spaceLabel: "Space",
+        };
+      }
+
+      if (isHome) {
+        return {
+          headerClass: "h-13 px-3 py-2",
+          headerStyle: { paddingLeft: 14, paddingRight: 14 },
+          brandClass: "gap-2 flex-[1_1_58%] min-w-0 pr-2",
+          brandTextClass: "min-w-0 truncate whitespace-nowrap",
+          brandTextStyle: { fontSize: "7px" },
+          logoClass: "w-6 h-6 md:w-7 md:h-7",
+          navClass: "flex-[0_1_42%] gap-1 min-w-0",
+          actionsClass: "flex items-center justify-end gap-1 min-w-0 flex-1",
+          linkClass:
+            "font-pixel no-underline px-1.5 md:px-2 py-1 md:py-1.5 uppercase border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center flex-1 basis-0 min-w-0 max-w-[74px] overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+          linkStyle: { fontSize: "6px" },
+          buttonClass:
+            "!flex-1 !basis-0 min-w-0 max-w-[74px] px-1.5 md:px-2 py-1 md:py-1.5 shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+          buttonStyle: { fontSize: "6px" },
+          logoutLabel: "Exit",
+          aboutLabel: "About",
+          spaceLabel: "Space",
+        };
+      }
+
+      return {
+        headerClass: "h-14 px-5 py-2.5",
+        headerStyle: { paddingLeft: 20, paddingRight: 20 },
+        brandClass: "gap-2.5 flex-[1_1_44%] min-w-0 pr-3",
+        brandTextClass: "min-w-0 truncate whitespace-nowrap text-[10px] md:text-[11px]",
+        brandTextStyle: undefined,
+        logoClass: "w-7 h-7 md:w-8 md:h-8",
+        navClass: "flex-[0_1_56%] gap-2 md:gap-2.5 min-w-0",
+        actionsClass: "flex items-center justify-end gap-2 md:gap-2.5 min-w-0 flex-1",
+        linkClass:
+          "font-pixel text-[9px] md:text-[10px] no-underline px-2.5 md:px-3 py-1.5 md:py-2 uppercase border-4 border-ink bg-cloud text-ink shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center flex-none shrink min-w-0 max-w-[112px] overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+        buttonClass:
+          "min-w-0 max-w-[112px] text-[9px] md:text-[10px] px-2.5 md:px-3 py-1.5 md:py-2 shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+        logoutLabel: "Logout",
+        aboutLabel: "About",
+        spaceLabel: "Space",
+      };
+    }
+
+    if (isRoomSelectionPage) {
+      return {
+        headerClass: "h-11 px-2 py-1.5",
+        headerStyle: { paddingLeft: 10, paddingRight: 10 },
+        brandClass: "gap-1.5 flex-[1_1_60%] min-w-0 pr-1.5",
+        brandTextClass: "min-w-0 truncate whitespace-nowrap",
+        brandTextStyle: { fontSize: "5px" },
+        logoClass: "w-5 h-5 md:w-6 md:h-6",
+        navClass: "flex-[0_1_40%] gap-0.5 min-w-0",
+        actionsClass: "flex items-center justify-end gap-1 min-w-0 flex-1",
+        linkClass:
+          "font-pixel no-underline px-1 py-1 uppercase border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center flex-1 basis-0 min-w-0 max-w-[64px] overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+        linkStyle: { fontSize: "5px" },
+        buttonClass:
+          "!flex-1 !basis-0 min-w-0 max-w-[64px] px-1 py-1 shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+        buttonStyle: { fontSize: "5px" },
+        logoutLabel: "Exit",
+        aboutLabel: "About",
+        spaceLabel: "Space",
+      };
+    }
+
+    if (isHome) {
+      return {
+        headerClass: "h-11 px-2 py-1.5",
+        headerStyle: { paddingLeft: 10, paddingRight: 10 },
+        brandClass: "gap-1.5 flex-[1_1_60%] min-w-0 pr-1.5",
+        brandTextClass: "min-w-0 truncate whitespace-nowrap",
+        brandTextStyle: { fontSize: "5px" },
+        logoClass: "w-5 h-5 md:w-6 md:h-6",
+        navClass: "flex-[0_1_40%] gap-0.5 min-w-0",
+        actionsClass: "flex items-center justify-end gap-1 min-w-0 flex-1",
+        linkClass:
+          "font-pixel no-underline px-1 py-1 uppercase border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center flex-1 basis-0 min-w-0 max-w-[62px] overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+        linkStyle: { fontSize: "5px" },
+        buttonClass:
+          "!flex-1 !basis-0 min-w-0 max-w-[62px] px-1 py-1 shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+        buttonStyle: { fontSize: "5px" },
+        logoutLabel: "Exit",
+        aboutLabel: "About",
+        spaceLabel: "Space",
+      };
+    }
+
+    return {
+      headerClass: "h-12 px-3 py-2",
+      headerStyle: { paddingLeft: 14, paddingRight: 14 },
+      brandClass: "gap-2 flex-[1_1_48%] min-w-0 pr-2",
+      brandTextClass: "min-w-0 truncate whitespace-nowrap text-[8px] md:text-[9px]",
+      brandTextStyle: undefined,
+      logoClass: "w-6 h-6 md:w-7 md:h-7",
+      navClass: "flex-[0_1_52%] gap-1 md:gap-1.5 min-w-0",
+      actionsClass: "flex items-center justify-end gap-1 md:gap-1.5 min-w-0 flex-1",
+      linkClass:
+        "font-pixel text-[8px] md:text-[9px] no-underline px-1.5 md:px-2 py-1.5 md:py-2 uppercase border-4 border-ink bg-cloud text-ink shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center flex-none shrink min-w-0 max-w-[88px] overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+      buttonClass:
+        "min-w-0 max-w-[88px] text-[8px] md:text-[9px] px-1.5 md:px-2 py-1.5 md:py-2 shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+      logoutLabel: "Logout",
+      aboutLabel: "About",
+      spaceLabel: "Space",
+    };
+  }
+
+  if (isPhoneViewport) {
+    if (width <= 360) {
+      return {
+        headerClass: "h-11 px-2 py-1",
+        headerStyle: undefined,
+        brandClass: "gap-1 flex-[1_1_42%] min-w-0 pr-1",
+        brandTextClass: "min-w-0 truncate whitespace-nowrap",
+        brandTextStyle: { fontSize: "9px", maxWidth: "100%" },
+        logoClass: "w-5 h-5",
+        navClass: "flex-[0_1_58%] gap-0.5 min-w-0",
+        actionsClass: "flex items-center justify-end gap-1 min-w-0 flex-1",
+        linkClass:
+          "font-pixel no-underline px-1 py-1 uppercase border-2 border-ink bg-cloud text-ink shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center min-w-0 min-h-[30px] max-w-[62px] overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+        linkStyle: { fontSize: "7px" },
+        buttonClass:
+          "!flex-1 !basis-0 min-w-0 max-w-[62px] px-1 py-1 min-h-[30px] shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+        buttonStyle: { fontSize: "7px" },
+        logoutLabel: "Exit",
+        aboutLabel: "About",
+        spaceLabel: "Space",
+      };
+    }
+
+    if (width <= 430) {
+      return {
+        headerClass: "h-11 px-2.5 py-1",
+        headerStyle: undefined,
+        brandClass: "gap-1.25 flex-[1_1_44%] min-w-0 pr-1.5",
+        brandTextClass: "min-w-0 truncate whitespace-nowrap",
+        brandTextStyle: { fontSize: "10px", maxWidth: "100%" },
+        logoClass: "w-6 h-6",
+        navClass: "flex-[0_1_56%] gap-0.75 min-w-0",
+        actionsClass: "flex items-center justify-end gap-1 min-w-0 flex-1",
+        linkClass:
+          "font-pixel no-underline px-1.5 py-1.25 uppercase border-2 border-ink bg-cloud text-ink shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center min-w-0 min-h-[31px] max-w-[72px] overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+        linkStyle: { fontSize: "8px" },
+        buttonClass:
+          "!flex-1 !basis-0 min-w-0 max-w-[72px] px-1.5 py-1.25 min-h-[31px] shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+        buttonStyle: { fontSize: "8px" },
+        logoutLabel: "Exit",
+        aboutLabel: "About",
+        spaceLabel: "Space",
+      };
+    }
+
+    const isShortPhone = height > 0 && height <= 760;
+    return {
+      headerClass: "h-11 px-3 py-1.5",
+      headerStyle: undefined,
+      brandClass: "gap-1.5 flex-[1_1_46%] min-w-0 pr-2",
+      brandTextClass: "min-w-0 truncate whitespace-nowrap",
+      brandTextStyle: {
+        fontSize: isShortPhone ? "10px" : "11px",
+        maxWidth: "100%",
+      },
+      logoClass: "w-6 h-6",
+      navClass: "flex-[0_1_54%] gap-1 min-w-0",
+      actionsClass: "flex items-center justify-end gap-1.5 min-w-0 flex-1",
+      linkClass:
+        "font-pixel no-underline px-2 py-1.25 uppercase border-2 border-ink bg-cloud text-ink shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center min-w-0 min-h-[32px] max-w-[84px] overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+      linkStyle: { fontSize: "8px" },
+      buttonClass:
+        "!flex-1 !basis-0 min-w-0 max-w-[84px] px-2 py-1.25 min-h-[32px] shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+      buttonStyle: { fontSize: "8px" },
+      logoutLabel: "Exit",
+      aboutLabel: "About",
+      spaceLabel: "Your Space",
+    };
+  }
+
+    return {
+      headerClass: "h-10 sm:h-12 md:h-14 px-3 sm:px-5 md:px-8 py-2 sm:py-2.5",
+      headerStyle: undefined,
+      brandClass: "gap-2 sm:gap-3 min-w-0",
+      brandTextClass: "text-[10px] sm:text-xs md:text-sm",
+      brandTextStyle: undefined,
+      logoClass: "w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7",
+      navClass: "flex-[0_1_52%] gap-2 sm:gap-3 md:gap-4 min-w-0",
+      actionsClass: "flex items-center justify-end gap-2 sm:gap-3 md:gap-4 min-w-0 flex-1",
+      linkClass:
+      "font-pixel text-[12px] sm:text-[10px] md:text-[11px] no-underline px-3.5 sm:px-3 md:px-4 py-2.5 sm:py-2 md:py-2.5 uppercase border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm md:shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center min-w-0 overflow-hidden text-ellipsis whitespace-nowrap",
+      linkStyle: undefined,
+      buttonClass:
+      "min-w-0 text-[12px] sm:text-[10px] md:text-[11px] px-3.5 sm:px-3 md:px-4 py-2.5 sm:py-2 md:py-2.5 shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap",
+      buttonStyle: undefined,
+      logoutLabel: "Logout",
+      aboutLabel: "About Us",
+      spaceLabel: "Your Space",
+    };
+  }
+
 export default function PixelNavBar() {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
   const isHome = location.pathname === "/";
-  const isAboutPage = location.pathname === "/aboutUs";
   const isRoomSelectionPage = location.pathname === "/home";
-  const isAuthPage =
-    location.pathname === "/login" || location.pathname === "/register";
   const [isTabletLikeDevice, setIsTabletLikeDevice] = useState(false);
   const [isPhoneViewport, setIsPhoneViewport] = useState(false);
   const [phoneViewportHeight, setPhoneViewportHeight] = useState(0);
+  const [viewportWidth, setViewportWidth] = useState(0);
 
   useEffect(() => {
     const handleResize = () => {
@@ -33,6 +281,7 @@ export default function PixelNavBar() {
       const isPhoneUa = /Android.*Mobile|iPhone|iPod|Mobile/i.test(ua) && !/iPad/i.test(ua);
       setIsPhoneViewport(Boolean(!isTablet && coarsePointer && isPhoneUa && viewportWidth < 768));
       setPhoneViewportHeight(viewportHeight);
+      setViewportWidth(viewportWidth);
     };
 
     handleResize();
@@ -56,165 +305,58 @@ export default function PixelNavBar() {
   const rawName =
     characterName || user?.name || user?.email?.split("@")[0] || "";
   const displayName = rawName.split(" ")[0];
-  const navBoxClass =
-    "font-pixel text-[12px] sm:text-[10px] md:text-[11px] no-underline px-3.5 sm:px-3 md:px-4 py-2.5 sm:py-2 md:py-2.5 uppercase border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm md:shadow-neo " +
-    "hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center";
-  const compactNavBoxClass = `${navBoxClass} px-2.5 md:px-3 py-2 md:py-2 min-w-0`;
-  const landingTabletNavBoxClass = `${compactNavBoxClass} min-w-[110px]`;
+  const forceTabletLandingMode =
+    Boolean(user) && isHome && viewportWidth >= 768 && viewportWidth <= 1366;
+  const responsiveProfile = getNavResponsiveProfile({
+    width: viewportWidth,
+    height: phoneViewportHeight,
+    isTabletLikeDevice,
+    isPhoneViewport,
+    isHome,
+    isRoomSelectionPage,
+    forceTabletLandingMode,
+  });
   const headerStyle = {
-    ...(isTabletLikeDevice ? { paddingLeft: 16, paddingRight: 16 } : {}),
+    ...(responsiveProfile.headerStyle || {}),
     ...(isHome ? { background: "transparent" } : {}),
   };
-  const showLandingPhoneLayout = isHome && isPhoneViewport;
-  const showAboutPhoneLayout = isAboutPage && isPhoneViewport;
-  const showRoomSelectionPhoneLayout = isRoomSelectionPage && isPhoneViewport;
-  const showAuthPhoneLayout = isAuthPage && isPhoneViewport;
-  const showCompactPhoneLayout =
-    showLandingPhoneLayout ||
-    showAboutPhoneLayout ||
-    showRoomSelectionPhoneLayout ||
-    showAuthPhoneLayout;
-  const authViewportWidth = typeof window !== "undefined" ? window.innerWidth : 0;
-  const isNarrowAboutPhone = showAboutPhoneLayout && authViewportWidth <= 390;
-  const isNarrowRoomSelectionPhone =
-    showRoomSelectionPhoneLayout && authViewportWidth <= 390;
-  const isNarrowAuthPhone = showAuthPhoneLayout && authViewportWidth <= 380;
-  const isVeryNarrowAuthPhone = showAuthPhoneLayout && authViewportWidth <= 370;
-  const isShortLandingPhone = showLandingPhoneLayout && phoneViewportHeight > 0 && phoneViewportHeight <= 760;
-  const isTallLandingPhone = showLandingPhoneLayout && phoneViewportHeight >= 830;
-  const landingPhoneButtonSizeClass = isShortLandingPhone
-    ? "text-[9px] px-1.5 py-1 min-h-[28px] min-w-[56px]"
-    : isTallLandingPhone
-      ? "text-[7px] px-1 py-1 min-h-[26px] min-w-[50px]"
-      : "text-[8px] px-1 py-1 min-h-[27px] min-w-[52px]";
-  const landingPhoneNavBoxClass = `${navBoxClass} ${landingPhoneButtonSizeClass} text-center leading-none whitespace-nowrap`;
-  const landingPhonePixelButtonClass = `${landingPhoneButtonSizeClass} text-center leading-none whitespace-nowrap shadow-neo-sm`;
-  const landingPhoneBrandStyle = isShortLandingPhone
-    ? {
-        fontSize: "11px",
-        maxWidth: "100%",
-        textShadow: "0 2px 8px rgba(0,0,0,0.7)",
-      }
-    : isTallLandingPhone
-      ? {
-          fontSize: "10px",
-          maxWidth: "100%",
-          textShadow: "0 2px 8px rgba(0,0,0,0.7)",
-        }
-      : {
-          fontSize: "clamp(10px, 3vw, 11px)",
-          maxWidth: "100%",
-          textShadow: "0 2px 8px rgba(0,0,0,0.7)",
-        };
-  const authPhoneButtonSizeClass =
-    isVeryNarrowAuthPhone
-      ? "text-[11px] px-3 py-2 min-h-[36px] min-w-[92px]"
-      : isNarrowAuthPhone
-      ? "text-[10px] px-2.5 py-2 min-h-[35px] min-w-[86px]"
-      : "text-[clamp(10px,3vw,11px)] px-[clamp(0.55rem,2.5vw,0.85rem)] py-[clamp(0.5rem,2vw,0.7rem)] min-h-[34px] min-w-[82px]";
-  const authPhoneNavBoxClass = `${navBoxClass} ${authPhoneButtonSizeClass} text-center leading-none whitespace-nowrap`;
-  const authPhonePixelButtonClass = `${authPhoneButtonSizeClass} text-center leading-none whitespace-nowrap shadow-neo-sm`;
-  const authPhoneBrandStyle = {
-    fontSize: isVeryNarrowAuthPhone
-      ? "13px"
-      : isNarrowAuthPhone
-        ? "12px"
-        : "clamp(12px, 4vw, 13px)",
-    maxWidth: "100%",
-  };
-  const aboutPhoneButtonSizeClass = isNarrowAboutPhone
-    ? "text-[9px] px-2 py-2 min-h-[34px] min-w-[94px]"
-    : "text-[clamp(8px,2.5vw,9px)] px-[clamp(0.45rem,2vw,0.68rem)] py-[clamp(0.45rem,1.9vw,0.62rem)] min-h-[33px] min-w-[90px]";
-  const aboutPhoneNavBoxClass = `${navBoxClass} ${aboutPhoneButtonSizeClass} text-center leading-none whitespace-nowrap`;
-  const aboutPhonePixelButtonClass = `${aboutPhoneButtonSizeClass} text-center leading-none whitespace-nowrap shadow-neo-sm`;
-  const aboutPhoneBrandStyle = {
-    fontSize: isNarrowAboutPhone ? "12px" : "clamp(11px, 3.6vw, 12px)",
-    maxWidth: "100%",
-  };
-  const roomSelectionPhoneButtonSizeClass = isNarrowRoomSelectionPhone
-    ? "text-[9px] px-2 py-2 min-h-[33px] min-w-[72px]"
-    : "text-[clamp(8px,2.4vw,9px)] px-[clamp(0.42rem,1.9vw,0.65rem)] py-[clamp(0.42rem,1.8vw,0.6rem)] min-h-[32px] min-w-[68px]";
-  const roomSelectionPhoneNavBoxClass = `${navBoxClass} ${roomSelectionPhoneButtonSizeClass} text-center leading-none whitespace-nowrap`;
-  const roomSelectionPhonePixelButtonClass = `${roomSelectionPhoneButtonSizeClass} text-center leading-none whitespace-nowrap shadow-neo-sm`;
-  const roomSelectionPhoneBrandStyle = {
-    fontSize: isNarrowRoomSelectionPhone ? "11px" : "clamp(10px, 3.2vw, 11px)",
-    maxWidth: "100%",
-  };
-  const compactBrandClass = showAuthPhoneLayout
-    ? "gap-1.5 flex-[1_1_58%] mr-1"
-    : showAboutPhoneLayout
-      ? "gap-1.5 flex-[1_1_52%] mr-1"
-    : showRoomSelectionPhoneLayout
-      ? "gap-1.5 flex-[1_1_54%] mr-1"
-    : showLandingPhoneLayout
-      ? "gap-1.5 flex-[1_1_48%] mr-1.5"
-      : "gap-2 sm:gap-3";
-  const compactNavClass = showAuthPhoneLayout
-    ? "flex-[0_1_42%] gap-0.5"
-    : showAboutPhoneLayout
-      ? "flex-[0_1_48%] gap-0.75"
-    : showRoomSelectionPhoneLayout
-      ? "flex-[0_1_46%] gap-0.5"
-    : showLandingPhoneLayout
-      ? "flex-[0_1_52%] gap-1"
-      : isTabletLikeDevice
-        ? "gap-2"
-        : "gap-2 sm:gap-3 md:gap-4";
-  const linkButtonClass = isHome && isTabletLikeDevice
-    ? landingTabletNavBoxClass
-    : showLandingPhoneLayout
-      ? landingPhoneNavBoxClass
-      : showAboutPhoneLayout
-        ? aboutPhoneNavBoxClass
-      : showRoomSelectionPhoneLayout
-        ? roomSelectionPhoneNavBoxClass
-      : showAuthPhoneLayout
-        ? authPhoneNavBoxClass
-      : isTabletLikeDevice
-        ? compactNavBoxClass
-        : navBoxClass;
 
   return (
     <header
-      className={`pixel-navbar fixed top-0 left-0 right-0 ${showCompactPhoneLayout ? "h-10 px-2 py-1" : "h-10 sm:h-12 md:h-14 px-3 sm:px-5 md:px-8 py-2 sm:py-2.5"} flex items-center justify-between z-[60] box-border ${isHome ? "" : "bg-cloud border-b-4 border-ink"
+      className={`pixel-navbar fixed top-0 left-0 right-0 ${responsiveProfile.headerClass} flex items-center justify-between z-[60] box-border ${isHome ? "" : "bg-cloud border-b-4 border-ink"
         }`}
       style={Object.keys(headerStyle).length > 0 ? headerStyle : undefined}>
       <Link
         to="/"
-        className={`no-underline flex items-center min-w-0 ${showCompactPhoneLayout ? compactBrandClass : "gap-2 sm:gap-3"}`}>
+        className={`no-underline flex items-center ${responsiveProfile.brandClass}`}>
         <img
           src="/logo.png"
           alt="TogetherUs Logo"
-          className={`pixelated flex-shrink-0 ${showLandingPhoneLayout ? "w-[clamp(1.5rem,6vw,1.9rem)] h-[clamp(1.5rem,6vw,1.9rem)]" : showAboutPhoneLayout ? "w-[clamp(1.55rem,6.2vw,1.9rem)] h-[clamp(1.55rem,6.2vw,1.9rem)]" : showRoomSelectionPhoneLayout ? "w-[clamp(1.45rem,5.8vw,1.75rem)] h-[clamp(1.45rem,5.8vw,1.75rem)]" : showAuthPhoneLayout ? isVeryNarrowAuthPhone ? "w-8 h-8" : "w-[clamp(1.65rem,6.8vw,2rem)] h-[clamp(1.65rem,6.8vw,2rem)]" : "w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7"}`}
+          className={`pixelated flex-shrink-0 ${responsiveProfile.logoClass}`}
         />
         <span
-          className={`font-pixel leading-none ${showAuthPhoneLayout || showAboutPhoneLayout ? "min-w-0 whitespace-nowrap" : showCompactPhoneLayout ? "min-w-0 truncate" : "text-[10px] sm:text-xs md:text-sm"} ${isHome ? "text-cloud" : "text-ink"}`}
-          style={showLandingPhoneLayout
-            ? landingPhoneBrandStyle
-            : showAboutPhoneLayout
-              ? aboutPhoneBrandStyle
-            : showRoomSelectionPhoneLayout
-              ? roomSelectionPhoneBrandStyle
-            : showAuthPhoneLayout
-              ? authPhoneBrandStyle
-            : isHome
-              ? { textShadow: "0 2px 8px rgba(0,0,0,0.7)" }
-              : undefined}>
+          className={`font-pixel leading-none ${responsiveProfile.brandTextClass} ${isHome ? "text-cloud" : "text-ink"}`}
+          style={{
+            ...(responsiveProfile.brandTextStyle || {}),
+            ...(isHome ? { textShadow: "0 2px 8px rgba(0,0,0,0.7)" } : {}),
+          }}>
           TogetherUs
         </span>
       </Link>
 
       <nav
-        className={`flex items-center min-w-0 justify-end ${showCompactPhoneLayout ? compactNavClass : "flex-[0_1_52%]"} ${showCompactPhoneLayout ? "" : isTabletLikeDevice ? "gap-2" : "gap-2 sm:gap-3 md:gap-4"}`}>
-        {location.pathname !== "/aboutUs" && (
-          <Link
-            to="/aboutUs"
-            className={linkButtonClass}>
-            {showCompactPhoneLayout ? "About" : isTabletLikeDevice ? "About" : "About Us"}
-          </Link>
-        )}
-        {user ? (
-          <>
+        className={`flex items-center justify-end ${responsiveProfile.navClass}`}>
+        <div className={responsiveProfile.actionsClass}>
+          {location.pathname !== "/aboutUs" && (
+            <Link
+              to="/aboutUs"
+              className={responsiveProfile.linkClass}
+              style={responsiveProfile.linkStyle}>
+              {responsiveProfile.aboutLabel}
+            </Link>
+          )}
+          {user ? (
+            <>
             {displayName && !isTabletLikeDevice && (
               <span
                 className="hidden sm:inline-flex font-pixel text-[9px] md:text-[11px] px-3 md:px-4 py-2 md:py-2.5 border-2 md:border-4 border-ink uppercase bg-cloud text-ink shadow-neo-sm max-w-[120px] sm:max-w-[150px] truncate"
@@ -225,30 +367,21 @@ export default function PixelNavBar() {
             {location.pathname !== "/home" && (
               <Link
                 to="/home"
-                className={linkButtonClass}>
-                {showAboutPhoneLayout ? "Your Space" : showCompactPhoneLayout ? "Space" : isTabletLikeDevice ? "Space" : "Your Space"}
+                className={responsiveProfile.linkClass}
+                style={responsiveProfile.linkStyle}>
+                {responsiveProfile.spaceLabel}
               </Link>
             )}
             <PixelButton
               onClick={() => useAuthStore.getState().logout()}
               variant="secondary"
-              className={isHome && isTabletLikeDevice
-                ? "text-[10px] md:text-[11px] px-2.5 md:px-3 py-2 md:py-2 shadow-neo-sm min-w-[110px]"
-                : showAboutPhoneLayout
-                ? aboutPhonePixelButtonClass
-                : showRoomSelectionPhoneLayout
-                ? roomSelectionPhonePixelButtonClass
-                : showAuthPhoneLayout
-                ? authPhonePixelButtonClass
-                : showLandingPhoneLayout
-                ? landingPhonePixelButtonClass
-                : isTabletLikeDevice
-                ? "text-[10px] md:text-[11px] px-2.5 md:px-3 py-2 md:py-2 shadow-neo-sm"
-                : "text-[12px] sm:text-[10px] md:text-[11px] px-3.5 sm:px-3 md:px-4 py-2.5 sm:py-2 md:py-2.5 shadow-neo-sm"}>
-              {showCompactPhoneLayout ? "Exit" : isTabletLikeDevice ? "Log Out" : "Logout"}
+              className={responsiveProfile.buttonClass}
+              style={responsiveProfile.buttonStyle}>
+              {responsiveProfile.logoutLabel}
             </PixelButton>
-          </>
-        ) : null}
+            </>
+          ) : null}
+        </div>
       </nav>
     </header>
   );

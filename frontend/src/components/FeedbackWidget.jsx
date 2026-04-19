@@ -4,7 +4,12 @@ import { MessageSquarePlus, X, Send, Loader2 } from 'lucide-react';
 import { sendFeedback } from '../api/client';
 import { PixelButton, PixelPanel, PixelTextarea } from './PixelUIComponents';
 
-export default function FeedbackWidget() {
+export default function FeedbackWidget({
+  buttonSize = 48,
+  iconSize = 20,
+  borderWidth = 3,
+  compactOffset = false,
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [text, setText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -34,16 +39,27 @@ export default function FeedbackWidget() {
 
   return (
     <>
-      <div className="fixed bottom-[18px] right-5 sm:right-6 z-[45]">
+      <div
+        className="fixed z-[45]"
+        style={{
+          bottom: compactOffset ? 14 : 18,
+          right: compactOffset ? 14 : 20,
+        }}
+      >
         <button
           id="hud-feedback"
           onClick={() => setIsOpen(!isOpen)}
           className={`hud-btn${isOpen ? " active" : ""}`}
-          style={{ position: "relative" }}
+          style={{
+            position: "relative",
+            width: buttonSize,
+            height: buttonSize,
+            borderWidth,
+          }}
         >
           <span className="tooltip">Feedback</span>
-          <span style={{ fontSize: 20, lineHeight: 1 }}>
-            <MessageSquarePlus size={20} strokeWidth={2.5} color="currentColor" />
+          <span style={{ fontSize: iconSize, lineHeight: 1 }}>
+            <MessageSquarePlus size={iconSize} strokeWidth={2.5} color="currentColor" />
           </span>
         </button>
       </div>

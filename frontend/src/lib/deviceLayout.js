@@ -26,7 +26,18 @@ export function detectTabletLikeDevice() {
     viewportWidth <= 1366 &&
     viewportHeight >= 700;
 
+  const likelyTabletViewport =
+    viewportWidth >= 768 &&
+    viewportWidth <= 1180 &&
+    viewportHeight >= 700;
+
   return Boolean(
-    isTabletSizedViewport && (coarsePointer || explicitTabletUa || ipadOsDesktopMode),
+    isTabletSizedViewport &&
+      (
+        coarsePointer ||
+        explicitTabletUa ||
+        ipadOsDesktopMode ||
+        likelyTabletViewport
+      ),
   );
 }
