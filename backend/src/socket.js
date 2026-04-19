@@ -68,6 +68,8 @@ export function initSocket(server) {
   })();
 
   io.on('connection', (socket) => {
+    const isMobile = /mobile|android|iphone/i.test(socket.handshake.headers['user-agent'] || '');
+    socket.user = { ...socket.user, isMobile };
     registerRoomHandlers(io, socket);
     registerMovementHandlers(io, socket);
     registerZoneHandlers(io, socket);

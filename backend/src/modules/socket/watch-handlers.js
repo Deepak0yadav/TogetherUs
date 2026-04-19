@@ -15,6 +15,15 @@ function debounceGuard(roomId, eventType, fromUserId) {
 }
 
 export function registerWatchHandlers(io, socket) {
+  async function getRoomUsers() {
+    if (!socket.roomId) return [];
+    const roomSockets = await io.in(socket.roomId).fetchSockets();
+    return roomSockets.map((s) => ({
+      socketId: s.id,
+      isMobile: Boolean(s.user?.isMobile),
+    }));
+  }
+
   socket.on('watch:load', async ({ url }) => {
     if (!socket.roomId) return;
     const redis = getRedis();
@@ -145,6 +154,26 @@ export function registerWatchHandlers(io, socket) {
   socket.on('watch:tab-change', async ({ tab }) => {
     if (!socket.roomId) return;
     const t = tab === 'youtube' ? 'youtube' : 'netmirror';
+    if (t === 'netmirror') {
+      const roomUsers = await getRoomUsers();
+      const hasMobileUser = roomUsers.some((user) => user.isMobile);
+
+      if (hasMobileUser) {
+        socket.emit('netmirror:block', {
+          message: "Your partner is on phone - can't watch together.",
+        });
+
+        roomUsers.forEach((user) => {
+          if (user.isMobile) {
+            io.to(user.socketId).emit('netmirror:blockedMobile', {
+              message: 'NetMirror works on desktop only.',
+            });
+          }
+        });
+
+        return;
+      }
+    }
     const redis = getRedis();
     await redis.set(watchTabKey(socket.roomId), t, 'EX', 3600);
     socket.to(socket.roomId).emit('watch:tab-change', { tab: t, userId: socket.user.id });

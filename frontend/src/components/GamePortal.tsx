@@ -168,6 +168,7 @@ export default function GamePortal({
   const currentGameSlug = useArcadeStore((s) => s.currentGameSlug);
   const setCurrentGameSlug = useArcadeStore((s) => s.setCurrentGameSlug);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
+  const setArcadeNotice = useArcadeStore((s) => s.setArcadeNotice);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const featuredGames = useMemo(() => mockGames.slice(0, 6), []);
 
@@ -191,7 +192,12 @@ export default function GamePortal({
 
   function openGame(game: { slug: any; }) {
     setCurrentGameSlug(game.slug);
-    socket?.emit?.("game:select", { gameSlug: game.slug });
+    socket?.emit?.("game:select", { gameSlug: game.slug }, (response: any) => {
+      if (response?.error === "Game not allowed when a mobile user is present") {
+        setCurrentGameSlug("");
+        setArcadeNotice("Both you and your partner should be on Laptop or Tablet.");
+      }
+    });
   }
 
   if (!open) return null;

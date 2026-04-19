@@ -167,6 +167,7 @@ export function registerRoomHandlers(io, socket) {
             dbUser?.email || s.user?.email || s.data?.email,
             'Anon'
           ),
+          isMobile: Boolean(s.user?.isMobile),
         });
       }
     }

@@ -444,6 +444,9 @@ export default function Apartment() {
   const isArcadeOpen = useArcadeStore((s) => s.isArcadeOpen);
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
+  const arcadeNotice = useArcadeStore((s) => s.arcadeNotice);
+  const setArcadeNotice = useArcadeStore((s) => s.setArcadeNotice);
+  const clearArcadeNotice = useArcadeStore((s) => s.clearArcadeNotice);
   const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
   const controlsLocked =
     tutorialOpen ||
@@ -1287,6 +1290,22 @@ export default function Apartment() {
     };
   }, [setIncomingGameSelect, socket, room?.id]);
 
+  useEffect(() => {
+    if (!socket?.on) return;
+
+    const handleSocketError = (message) => {
+      if (message === "Game not allowed when a mobile user is present") {
+        setArcadeNotice("Both you and your partner should be on Laptop or Tablet.");
+      }
+    };
+
+    socket.on("error", handleSocketError);
+
+    return () => {
+      socket?.off?.("error", handleSocketError);
+    };
+  }, [setArcadeNotice, socket]);
+
   const closeOverlay = useCallback(() => {
     setActiveFeature(null);
     setStudyTool(null);
@@ -1918,6 +1937,33 @@ export default function Apartment() {
               <button
                 type="button"
                 onClick={() => setGamesMobileNoticeOpen(false)}
+                className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer active:translate-y-0.5 active:shadow-none">
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {arcadeNotice && (
+        <div
+          className="fixed inset-0 z-[12021] bg-ink/70 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              clearArcadeNotice();
+            }
+          }}>
+          <div className="w-full max-w-[340px] bg-cloud border-4 border-ink shadow-neo p-5">
+            <div className="font-pixel text-xs text-ink uppercase mb-3">
+              Play Together
+            </div>
+            <p className="m-0 font-pixel text-[10px] text-ink/70 leading-relaxed">
+              {arcadeNotice}
+            </p>
+            <div className="flex justify-end mt-4">
+              <button
+                type="button"
+                onClick={clearArcadeNotice}
                 className="px-4 py-2 bg-sunny border-4 border-ink shadow-neo font-pixel text-ink text-[10px] cursor-pointer active:translate-y-0.5 active:shadow-none">
                 OK
               </button>

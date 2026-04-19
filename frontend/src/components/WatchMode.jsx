@@ -1504,6 +1504,9 @@ export default function WatchMode({
   const [netMirrorOpened, setNetMirrorOpened] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [mobileNetMirrorToast, setMobileNetMirrorToast] = useState(false);
+  const [mobileNetMirrorToastMessage, setMobileNetMirrorToastMessage] = useState(
+    "Use desktop to access NetMirror.",
+  );
 
   const mobileNetMirrorToastTimerRef = useRef(null);
 
@@ -1532,11 +1535,24 @@ export default function WatchMode({
       if (tab === "youtube" || tab === "netmirror") setWatchSource(tab);
     };
     const onVideoLoad = () => setWatchSource("youtube");
+    const onNetMirrorBlock = ({ message }) => {
+      setWatchSource("youtube");
+      showMobileNetMirrorToast(
+        message || "Your partner is on phone - can't watch together.",
+      );
+    };
+    const onNetMirrorBlockedMobile = ({ message }) => {
+      showMobileNetMirrorToast(message || "NetMirror works on desktop only.");
+    };
     socket.on("watch:tab-change", onTabChange);
     socket.on("watch:load", onVideoLoad);
+    socket.on("netmirror:block", onNetMirrorBlock);
+    socket.on("netmirror:blockedMobile", onNetMirrorBlockedMobile);
     return () => {
       socket.off("watch:tab-change", onTabChange);
       socket.off("watch:load", onVideoLoad);
+      socket.off("netmirror:block", onNetMirrorBlock);
+      socket.off("netmirror:blockedMobile", onNetMirrorBlockedMobile);
     };
   }, [socket]);
 
@@ -2143,7 +2159,10 @@ export default function WatchMode({
     watchRoomId,
   ]);
 
-  const showMobileNetMirrorToast = useCallback(() => {
+  const showMobileNetMirrorToast = useCallback((message) => {
+    setMobileNetMirrorToastMessage(
+      message || "Use desktop to access NetMirror.",
+    );
     setMobileNetMirrorToast(true);
     if (mobileNetMirrorToastTimerRef.current) {
       clearTimeout(mobileNetMirrorToastTimerRef.current);
@@ -2194,7 +2213,7 @@ export default function WatchMode({
               color: "#111827",
               textTransform: "uppercase",
             }}>
-            Use desktop to access NetMirror.
+            {mobileNetMirrorToastMessage}
           </div>
         )}
         {/* ── Pixel header ─────────────────────────────────────── */}

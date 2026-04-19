@@ -4,6 +4,7 @@ export const useArcadeStore = create((set, get) => ({
   isArcadeOpen: false,
   currentGameSlug: "",
   incomingGameSelect: null, // { gameSlug, senderName, sentAt }
+  arcadeNotice: "",
 
   openArcade: (gameSlug = "") =>
     set({ isArcadeOpen: true, currentGameSlug: gameSlug || "" }),
@@ -16,6 +17,8 @@ export const useArcadeStore = create((set, get) => ({
 
   setIncomingGameSelect: (data) => set({ incomingGameSelect: data || null }),
   dismissGameSelect: () => set({ incomingGameSelect: null }),
+  setArcadeNotice: (message = "") => set({ arcadeNotice: message || "" }),
+  clearArcadeNotice: () => set({ arcadeNotice: "" }),
 
   acceptGameSelect: () => {
     const gs = get().incomingGameSelect;

@@ -31,9 +31,24 @@ function normalizeSenderName(socket, payload) {
 }
 
 export function registerArcadeHandlers(io, socket) {
+  async function getRoomUsers() {
+    if (!socket.roomId) return [];
+    const roomSockets = await io.in(socket.roomId).fetchSockets();
+    return roomSockets.map((s) => ({
+      socketId: s.id,
+      isMobile: Boolean(s.user?.isMobile),
+    }));
+  }
   // Host picked a game — notify partner with a toast + cache for late joiners
-  socket.on("game:select", (payload = {}, cb) => {
+  socket.on("game:select", async (payload = {}, cb) => {
     if (!socket.roomId) { cb?.({ error: "Not in a room" }); return; }
+    const roomUsers = await getRoomUsers();
+    const hasMobileUser = roomUsers.some((user) => user.isMobile);
+    if (hasMobileUser) {
+      socket.emit("error", "Game not allowed when a mobile user is present");
+      cb?.({ error: "Game not allowed when a mobile user is present" });
+      return;
+    }
     const gameSlug = sanitizeSlug(payload.gameSlug);
     if (!gameSlug) { cb?.({ error: "Invalid game slug" }); return; }
     const data = {
@@ -44,7 +59,11 @@ export function registerArcadeHandlers(io, socket) {
     };
     // Cache so a partner who connects late can still get the invite
     pendingGameSelect.set(socket.roomId, data);
-    socket.to(socket.roomId).emit("game:select", data);
+    roomUsers.forEach((user) => {
+      if (!user.isMobile && user.socketId !== socket.id) {
+        io.to(user.socketId).emit("game:select", data);
+      }
+    });
     cb?.({ ok: true });
   });
 
@@ -53,6 +72,11 @@ export function registerArcadeHandlers(io, socket) {
   // (this can arrive before room:join completes on the backend).
   socket.on("game:select:fetch", (payload, cb) => {
     if (typeof cb !== "function") return;
+    if (socket.user?.isMobile) {
+      socket.emit("error", "Mobile users cannot join the game");
+      cb(null);
+      return;
+    }
     // Prefer socket.roomId (set after room:join), fall back to client-provided roomId
     const roomId = socket.roomId || (typeof payload === "string" ? payload : payload?.roomId);
     if (!roomId) { cb(null); return; }
@@ -70,8 +94,12 @@ export function registerArcadeHandlers(io, socket) {
   });
 
   // Ephemeral in-game chat — NOT stored in the main chat history
-  socket.on("game:chat:message", (payload = {}) => {
+  socket.on("game:chat:message", async (payload = {}) => {
     if (!socket.roomId) return;
+    if (socket.user?.isMobile) {
+      socket.emit("error", "Mobile users cannot join the game");
+      return;
+    }
     const text = sanitizeString(payload.text, MAX_GAME_CHAT_TEXT);
     if (!text) return;
 
@@ -87,11 +115,21 @@ export function registerArcadeHandlers(io, socket) {
     history.push(msg);
     if (history.length > MAX_GAME_CHAT_HISTORY) history.shift();
 
-    io.to(socket.roomId).emit("game:chat:message", msg);
+    const roomUsers = await getRoomUsers();
+    roomUsers.forEach((user) => {
+      if (!user.isMobile) {
+        io.to(user.socketId).emit("game:chat:message", msg);
+      }
+    });
   });
 
   socket.on("game:chat:history", (_, cb) => {
     if (typeof cb !== "function") return;
+    if (socket.user?.isMobile) {
+      socket.emit("error", "Mobile users cannot join the game");
+      cb([]);
+      return;
+    }
     const history = gameChatHistory.get(socket.roomId) || [];
     cb(history.slice(-MAX_GAME_CHAT_HISTORY));
   });
