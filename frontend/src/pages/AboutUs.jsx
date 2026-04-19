@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
-import { FaGithub, FaInstagram, FaLinkedinIn } from "react-icons/fa";
+import { FaGithub, FaGlobe, FaInstagram, FaLinkedinIn } from "react-icons/fa";
+import { FaXTwitter } from "react-icons/fa6";
+import { SOCIAL_LINK_ITEMS } from "../constants/socials";
 
 const contributors = [
   {
@@ -82,6 +84,11 @@ const SECTION_TITLE_CLASS =
   "mt-0 mb-4 font-pixel text-sm text-ink uppercase leading-relaxed";
 const BODY_TEXT_CLASS =
   "m-0 font-pixel text-[10px] text-ink/75 leading-7 sm:leading-8";
+const socialIcons = {
+  instagram: FaInstagram,
+  twitter: FaXTwitter,
+  linkedin: FaLinkedinIn,
+};
 
 export default function AboutUs({ isModal = false, onClose = null }) {
   const backControl = onClose ? (
@@ -258,56 +265,34 @@ export default function AboutUs({ isModal = false, onClose = null }) {
 
         <section
           className={`${OUTER_BOX} border-4 border-ink shadow-neo p-6 sm:p-8`}>
-          <h2 className={SECTION_TITLE_CLASS}>Contributors</h2>
-          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {contributors.map((contributor, index) => (
-              <div
-                key={contributor.name}
-                className={`border-4 border-ink p-5 shadow-neo-sm ${INNER_BOX}`}>
-                <div className="flex items-start gap-3 mb-4">
-                  <div className="w-11 h-11 border-4 border-ink bg-cloud flex items-center justify-center font-pixel text-[12px] text-ink shadow-neo-sm flex-shrink-0">
-                    {contributor.name
-                      .split(" ")
-                      .map((part) => part[0])
-                      .join("")
-                      .slice(0, 2)
-                      .toUpperCase()}
-                  </div>
-                  <h3 className="m-0 font-pixel text-sm text-ink uppercase leading-relaxed">
-                    {contributor.name}
-                  </h3>
-                </div>
-                <div className="flex items-center gap-3 font-pixel text-sm">
+          <h2 className={SECTION_TITLE_CLASS}>Follow Us</h2>
+          <div className={`${INNER_BOX} border-4 border-ink p-5 shadow-neo-sm`}>
+            <p className={`${BODY_TEXT_CLASS} mb-5`}>
+              Stay connected with TogetherUs across our official platforms.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              {SOCIAL_LINK_ITEMS.map((item) => {
+                const Icon = socialIcons[item.key];
+                if (!Icon) return null;
+
+                return (
                   <a
-                    href={contributor.github}
+                    key={item.key}
+                    href={item.href}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center justify-center w-9 h-9 border-2 border-ink bg-cloud text-action no-underline shadow-neo-sm hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none"
-                    aria-label={`${contributor.name} GitHub`}
-                    title="GitHub">
-                    <FaGithub className="text-[16px] text-ink" />
+                    aria-label={`TogetherUs ${item.label}`}
+                    title={item.label}
+                    className="inline-flex items-center gap-2 border-4 border-ink bg-cloud text-ink no-underline px-4 py-3 shadow-neo-sm hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none"
+                  >
+                    <Icon className="text-[16px]" />
+                    <span className="font-pixel text-[10px] uppercase">
+                      {item.label}
+                    </span>
                   </a>
-                  <a
-                    href={contributor.linkedin}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center justify-center w-9 h-9 border-2 border-ink bg-cloud text-action no-underline shadow-neo-sm hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none"
-                    aria-label={`${contributor.name} LinkedIn`}
-                    title="LinkedIn">
-                    <FaLinkedinIn className="text-[16px] text-[#0A66C2]" />
-                  </a>
-                  <a
-                    href={contributor.instagram}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center justify-center w-9 h-9 border-2 border-ink bg-cloud text-action no-underline shadow-neo-sm hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none"
-                    aria-label={`${contributor.name} Instagram`}
-                    title="Instagram">
-                    <FaInstagram className="text-[16px] text-[#E4405F]" />
-                  </a>
-                </div>
-              </div>
-            ))}
+                );
+              })}
+            </div>
           </div>
         </section>
       </div>

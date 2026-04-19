@@ -104,7 +104,7 @@ export default function FeedbackWidget({
                 ) : (
                   <>
                     <p className="font-pixel text-[9px] text-ink uppercase mb-3 leading-relaxed">
-                      Report a bug or suggest a feature!
+                      Share Your Thoughts
                     </p>
                     <PixelTextarea
                       value={text}

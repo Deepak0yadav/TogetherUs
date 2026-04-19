@@ -23,6 +23,7 @@ import {
   PixelBadge,
 } from "./PixelUIComponents";
 import FeedbackWidget from "./FeedbackWidget";
+import ExitFeedbackModal from "./ExitFeedbackModal";
 import { detectTabletLikeDevice } from "../lib/deviceLayout";
 
 function HudButton({
@@ -164,6 +165,9 @@ export default function GameHUD({
   const [switchRoomType, setSwitchRoomType] = useState('private');
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [exitModalOpen, setExitModalOpen] = useState(false);
+  const [pendingExitAction, setPendingExitAction] = useState(null);
+  const feedbackTriggeredRef = useRef(false);
   const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
 
   const runAndReleaseButton = useCallback(
@@ -176,6 +180,42 @@ export default function GameHUD({
     },
     [],
   );
+
+  // Exit-intent interceptor: shows feedback modal before executing exit action
+  const interceptExit = useCallback(
+    (exitFn) => {
+      setPendingExitAction(() => exitFn);
+      setExitModalOpen(true);
+    },
+    [],
+  );
+
+  const triggerLeaveRoomFeedback = useCallback((exitFn = onLeaveRoom) => {
+    if (feedbackTriggeredRef.current) return;
+    feedbackTriggeredRef.current = true;
+    interceptExit(exitFn);
+  }, [interceptExit, onLeaveRoom]);
+
+  const handleExitConfirm = useCallback(() => {
+    feedbackTriggeredRef.current = false;
+    setExitModalOpen(false);
+    pendingExitAction?.();
+    setPendingExitAction(null);
+  }, [pendingExitAction]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        triggerLeaveRoomFeedback();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [triggerLeaveRoomFeedback]);
 
   function toggleFullscreen() {
     if (!document.fullscreenElement) {
@@ -536,7 +576,7 @@ export default function GameHUD({
                 </button>
 
                 <PixelButton
-                  onClick={onLeaveRoom}
+                  onClick={triggerLeaveRoomFeedback}
                   title="Leave room"
                   variant="danger"
                   className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
@@ -548,7 +588,7 @@ export default function GameHUD({
                 </PixelButton>
 
                 <PixelButton
-                  onClick={onLogout}
+                  onClick={() => interceptExit(onLogout)}
                   title="Logout"
                   variant="secondary"
                   className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
@@ -602,7 +642,7 @@ export default function GameHUD({
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onLeaveRoom();
+                          triggerLeaveRoomFeedback();
                         }}
                         className="flex items-center gap-3 px-4 py-3.5 border-b-4 border-ink hover:bg-alert hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
                         <X size={17} strokeWidth={3} /> Leave Room
@@ -610,7 +650,7 @@ export default function GameHUD({
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onLogout();
+                          interceptExit(onLogout);
                         }}
                         className="flex items-center gap-3 px-4 py-3.5 hover:bg-action hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
                         <LogOut size={17} strokeWidth={3} /> Logout
@@ -796,11 +836,17 @@ export default function GameHUD({
         </div>
       )}
 
-      <FeedbackWidget
-        buttonSize={feedbackButtonSize}
-        iconSize={feedbackIconSize}
-        borderWidth={feedbackBorderWidth}
-        compactOffset={isNarrowMobileNav}
+      <FeedbackWidget />
+
+      {/* Exit-intent feedback interceptor */}
+      <ExitFeedbackModal
+        isOpen={exitModalOpen}
+        onConfirmExit={handleExitConfirm}
+        onClose={() => {
+          feedbackTriggeredRef.current = false;
+          setExitModalOpen(false);
+          setPendingExitAction(null);
+        }}
       />
     </>
   );

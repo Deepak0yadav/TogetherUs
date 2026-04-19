@@ -162,8 +162,45 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   room_id VARCHAR(100),
   join_time TIMESTAMPTZ,
   leave_time TIMESTAMPTZ,
+  last_join_time TIMESTAMPTZ,
+  last_leave_time TIMESTAMPTZ,
+  total_duration INTERVAL NOT NULL DEFAULT INTERVAL '0 seconds',
+  session_count INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS last_join_time TIMESTAMPTZ;
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS last_leave_time TIMESTAMPTZ;
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS total_duration INTERVAL NOT NULL DEFAULT INTERVAL '0 seconds';
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS session_count INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE user_sessions DROP COLUMN IF EXISTS total_hms;
+ALTER TABLE user_sessions DROP COLUMN IF EXISTS total_hours;
+ALTER TABLE user_sessions DROP COLUMN IF EXISTS total_minutes;
+ALTER TABLE user_sessions DROP COLUMN IF EXISTS total_seconds_part;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'user_sessions'
+      AND column_name = 'total_seconds'
+  ) THEN
+    EXECUTE $q$
+      UPDATE user_sessions
+      SET total_duration = COALESCE(total_duration, INTERVAL '0 seconds')
+        + make_interval(secs => COALESCE(total_seconds, 0)::double precision)
+      WHERE COALESCE(total_seconds, 0) > 0
+    $q$;
+  END IF;
+END $$;
+
+UPDATE user_sessions
+SET
+  last_join_time = COALESCE(last_join_time, join_time),
+  last_leave_time = COALESCE(last_leave_time, leave_time);
 
 DO $$
 BEGIN
@@ -185,6 +222,66 @@ BEGIN
   END IF;
 END $$;
 
+-- Migrate historical multi-row session history into one summary row per user.
+WITH per_user AS (
+  SELECT
+    user_id,
+    MIN(id) AS keep_id,
+    GREATEST(
+      COALESCE(MAX(total_duration), INTERVAL '0 seconds'),
+      COALESCE(
+        SUM(
+          CASE
+            -- Only closed legacy sessions should contribute to persisted totals.
+            WHEN join_time IS NOT NULL AND leave_time IS NOT NULL
+              THEN GREATEST(INTERVAL '0 seconds', leave_time - join_time)
+            ELSE INTERVAL '0 seconds'
+          END
+        ),
+        INTERVAL '0 seconds'
+      )
+    ) AS agg_total_duration,
+    COALESCE(
+      SUM(
+        CASE
+          WHEN join_time IS NOT NULL AND leave_time IS NOT NULL THEN 1
+          ELSE 0
+        END
+      )::int,
+      0
+    ) AS agg_session_count,
+    MAX(join_time) AS agg_last_join_time,
+    MAX(leave_time) AS agg_last_leave_time,
+    MAX(room_id) FILTER (WHERE join_time IS NOT NULL AND leave_time IS NULL) AS active_room_id,
+    MAX(join_time) FILTER (WHERE leave_time IS NULL) AS active_join_time,
+    MAX(leave_time) AS last_leave_time
+  FROM user_sessions
+  WHERE user_id IS NOT NULL
+  GROUP BY user_id
+),
+apply_summary AS (
+  UPDATE user_sessions us
+  SET
+    room_id = COALESCE(p.active_room_id, us.room_id),
+    total_duration = p.agg_total_duration,
+    session_count = p.agg_session_count,
+    last_join_time = COALESCE(p.agg_last_join_time, us.last_join_time),
+    last_leave_time = COALESCE(p.agg_last_leave_time, us.last_leave_time),
+    join_time = p.active_join_time,
+    leave_time = CASE
+      WHEN p.active_join_time IS NULL THEN p.last_leave_time
+      ELSE NULL
+    END
+  FROM per_user p
+  WHERE us.id = p.keep_id
+  RETURNING us.id
+)
+DELETE FROM user_sessions d
+USING per_user p
+WHERE d.user_id = p.user_id
+  AND d.id <> p.keep_id;
+
+DROP INDEX IF EXISTS idx_user_sessions_user_unique;
 -- ============================================================
 -- PUBLIC ROOM FEATURE TABLES
 -- ============================================================
@@ -226,6 +323,17 @@ END $$;
 DO $$
 BEGIN
   IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'user_sessions_user_id_unique'
+      AND conrelid = 'user_sessions'::regclass
+  ) THEN
+    ALTER TABLE user_sessions
+      ADD CONSTRAINT user_sessions_user_id_unique UNIQUE (user_id);
+  END IF;
+END $$;
+
+ALTER TABLE user_sessions DROP COLUMN IF EXISTS total_seconds;
     SELECT 1 FROM pg_constraint WHERE conname = 'public_profiles_user_id_key'
   ) THEN
     ALTER TABLE public_profiles ADD CONSTRAINT public_profiles_user_id_key UNIQUE (user_id);

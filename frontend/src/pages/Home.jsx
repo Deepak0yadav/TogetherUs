@@ -3,21 +3,34 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import SkyDescentScroll from '../components/SkyDescentScroll';
 
-const HOME_POSTER_SEEN_KEY = 'togetherus-home-poster-seen';
+const HOME_POSTER_SRC = '/public_space_poster.png';
 
 export default function Home() {
   const [showPoster, setShowPoster] = useState(false);
 
   useEffect(() => {
-    try {
-      const hasSeenPoster = sessionStorage.getItem(HOME_POSTER_SEEN_KEY) === 'true';
-      if (hasSeenPoster) return;
+    let isMounted = true;
+
+    const posterImage = new Image();
+    posterImage.src = HOME_POSTER_SRC;
+
+    const revealPoster = () => {
+      if (!isMounted) return;
       setShowPoster(true);
-      sessionStorage.setItem(HOME_POSTER_SEEN_KEY, 'true');
-    } catch {
-      // If storage is unavailable, still show the poster for this session.
-      setShowPoster(true);
+    };
+
+    if (posterImage.complete) {
+      revealPoster();
+    } else {
+      posterImage.onload = revealPoster;
+      posterImage.onerror = revealPoster;
     }
+
+    return () => {
+      isMounted = false;
+      posterImage.onload = null;
+      posterImage.onerror = null;
+    };
   }, []);
 
   return (
@@ -50,8 +63,13 @@ export default function Home() {
                   Coming Soon!
                 </h2>
                 <img 
-                  src="/public_space_poster.png" 
+                  src={HOME_POSTER_SRC}
                   alt="Coming Soon: Public Spaces" 
+                  width="1200"
+                  height="896"
+                  loading="eager"
+                  decoding="async"
+                  fetchPriority="high"
                   className="w-full max-h-[70vh] h-auto object-contain border-4 border-ink shadow-neo-sm"
                 />
               </div>
