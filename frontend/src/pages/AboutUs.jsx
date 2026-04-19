@@ -1,7 +1,49 @@
 import { Link } from "react-router-dom";
-import { FaInstagram, FaLinkedinIn } from "react-icons/fa";
+import { FaGithub, FaGlobe, FaInstagram, FaLinkedinIn } from "react-icons/fa";
 import { FaXTwitter } from "react-icons/fa6";
 import { SOCIAL_LINK_ITEMS } from "../constants/socials";
+
+const contributors = [
+  {
+    name: "Shanidhya Kumar",
+    github: "https://github.com/Shanidhya01",
+    linkedin: "https://www.linkedin.com/in/shanidhya-kumar/",
+    instagram: "https://www.instagram.com/kshanidhya",
+  },
+  {
+    name: "Deepak Yadav",
+    github: "https://github.com/Deepak0yadav",
+    linkedin: "https://www.linkedin.com/in/deepak-yadav-25686217a",
+    instagram:
+      "https://www.instagram.com/deepak__yaduvanshi10?igsh=dGR6M3Zyd2hyYTFi",
+  },
+  {
+    name: "Shobhit Aryan",
+    github: "https://github.com/Shobhit1729Aryan",
+    linkedin: "https://www.linkedin.com/in/shobhit-aryan-6b2219334/",
+    instagram:
+      "https://www.instagram.com/shobhit__aryan?igsh=a253aHJ3ZHR4ZW5h&utm_source=qr",
+  },
+  {
+    name: "Kumar Yash Raj",
+    github: "https://github.com/KrYash1511",
+    linkedin: "https://www.linkedin.com/in/kumar-yash-raj-749a4528b/",
+    instagram: "https://www.instagram.com/yshh_yrr?igsh=MXYxNjd2ZG12MXd1dA==",
+  },
+  {
+    name: "Abhishek Chahar",
+    github: "https://github.com/Abhichahar123",
+    linkedin:
+      "https://www.linkedin.com/in/abhishek-chahar-366ab2287?utm_source=share_via&utm_content=profile&utm_medium=member_android",
+    instagram: "https://www.instagram.com/abhi_chahar05/",
+  },
+  {
+    name: "Mayur Pawar",
+    github: "https://github.com/mayurCoder2004",
+    linkedin: "https://www.linkedin.com/in/mayur-pawar-551a05278",
+    instagram: "https://www.instagram.com/mayur_pawar9138",
+  },
+];
 
 const featureCards = [
   {
@@ -223,7 +265,7 @@ export default function AboutUs({ isModal = false, onClose = null }) {
 
         <section
           className={`${OUTER_BOX} border-4 border-ink shadow-neo p-6 sm:p-8`}>
-          <h2 className={SECTION_TITLE_CLASS}>Follow TogetherUs</h2>
+          <h2 className={SECTION_TITLE_CLASS}>Follow Us</h2>
           <div className={`${INNER_BOX} border-4 border-ink p-5 shadow-neo-sm`}>
             <p className={`${BODY_TEXT_CLASS} mb-5`}>
               Stay connected with TogetherUs across our official platforms.
