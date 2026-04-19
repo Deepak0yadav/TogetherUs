@@ -15,6 +15,17 @@ function isStringArray(value) {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
+function isInterestGenresObject(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+
+  return Object.entries(value).every(
+    ([key, genres]) =>
+      typeof key === 'string' &&
+      Array.isArray(genres) &&
+      genres.every((genre) => typeof genre === 'string')
+  );
+}
+
 export async function upsertMyProfile(req, res, next) {
   try {
     const {
@@ -26,6 +37,7 @@ export async function upsertMyProfile(req, res, next) {
       city_region,
       languages,
       interests,
+      interest_genres,
       avatar_url,
       additional_photo_urls,
       intro_video_url,
@@ -37,6 +49,7 @@ export async function upsertMyProfile(req, res, next) {
       drinking,
       fitness_level,
       sleep_schedule,
+      work_study_status,
       preferred_event_times,
       preferred_session_types,
       comfortable_age_min,
@@ -101,6 +114,9 @@ export async function upsertMyProfile(req, res, next) {
         return res.status(400).json({ error: `${fieldName} must be an array of strings` });
       }
     }
+    if (interest_genres !== undefined && !isInterestGenresObject(interest_genres)) {
+      return res.status(400).json({ error: 'interest_genres must be an object with string-array values' });
+    }
 
     const profile = await profileService.upsertProfile(req.user.id, {
       display_name,
@@ -111,6 +127,7 @@ export async function upsertMyProfile(req, res, next) {
       city_region,
       languages,
       interests,
+      interest_genres,
       avatar_url,
       additional_photo_urls,
       intro_video_url,
@@ -122,6 +139,7 @@ export async function upsertMyProfile(req, res, next) {
       drinking,
       fitness_level,
       sleep_schedule,
+      work_study_status,
       preferred_event_times,
       preferred_session_types,
       comfortable_age_min,

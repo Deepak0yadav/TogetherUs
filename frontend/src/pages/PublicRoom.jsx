@@ -241,8 +241,12 @@ export default function PublicRoom() {
         const { eligible: ok } = await checkPublicRoomEligibility();
         setEligible(ok);
         if (!ok) {
-          const { profile } = await getMyPublicProfile();
-          setInitialProfile(profile);
+          try {
+            const { profile } = await getMyPublicProfile();
+            setInitialProfile(profile);
+          } catch {
+            setInitialProfile(null);
+          }
           setShowStepper(true);
         }
       } catch {
