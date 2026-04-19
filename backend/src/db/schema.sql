@@ -299,6 +299,7 @@ CREATE TABLE IF NOT EXISTS public_profiles (
   city_region TEXT,
   languages TEXT[] DEFAULT '{}',
   interests TEXT[] DEFAULT '{}',
+  interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb,
   avatar_url TEXT,
   additional_photo_urls TEXT[] DEFAULT '{}',
   intro_video_url TEXT,
@@ -310,6 +311,7 @@ CREATE TABLE IF NOT EXISTS public_profiles (
   drinking TEXT,
   fitness_level TEXT,
   sleep_schedule TEXT,
+  work_study_status TEXT,
   preferred_event_times TEXT[] DEFAULT '{}',
   preferred_session_types TEXT[] DEFAULT '{}',
   comfortable_age_min INTEGER,
@@ -331,6 +333,7 @@ ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interested_in TEXT[] DEFAUL
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS city_region TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS languages TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interests TEXT[] DEFAULT '{}';
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS additional_photo_urls TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS intro_video_url TEXT;
@@ -342,6 +345,7 @@ ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS smoking TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS drinking TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS fitness_level TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS sleep_schedule TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS work_study_status TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS preferred_event_times TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS preferred_session_types TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS comfortable_age_min INTEGER;

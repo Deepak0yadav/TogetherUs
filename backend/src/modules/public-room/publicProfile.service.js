@@ -22,6 +22,24 @@ function cleanStringArray(value, limit = 10, itemMax = 80) {
   return unique;
 }
 
+function cleanInterestGenres(value, allowedInterests = []) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+
+  const allowedSet = new Set(Array.isArray(allowedInterests) ? allowedInterests : []);
+  const next = {};
+
+  for (const [interest, genres] of Object.entries(value)) {
+    const cleanInterest = cleanText(interest, 40);
+    if (!cleanInterest || !allowedSet.has(cleanInterest)) continue;
+    const cleanGenres = cleanStringArray(genres, 5, 40);
+    if (cleanGenres.length) {
+      next[cleanInterest] = cleanGenres;
+    }
+  }
+
+  return next;
+}
+
 function parseInteger(value) {
   if (value === undefined || value === null || value === '') return null;
   const parsed = parseInt(value, 10);
@@ -106,6 +124,7 @@ const PROFILE_COLS = `
   city_region,
   languages,
   interests,
+  interest_genres,
   avatar_url,
   additional_photo_urls,
   intro_video_url,
@@ -117,6 +136,7 @@ const PROFILE_COLS = `
   drinking,
   fitness_level,
   sleep_schedule,
+  work_study_status,
   preferred_event_times,
   preferred_session_types,
   comfortable_age_min,
@@ -142,6 +162,8 @@ export async function upsertProfile(userId, payload = {}) {
   const inferredAge = computeAgeFromDateOfBirth(cleanDateOfBirth);
   const cleanAge = parseInteger(payload.age) ?? inferredAge;
   const cleanGender = VALID_GENDERS.includes(payload.gender) ? payload.gender : null;
+  const cleanInterests = cleanStringArray(payload.interests, 5, 40);
+  const cleanInterestGenresValue = cleanInterestGenres(payload.interest_genres, cleanInterests);
 
   const { rows } = await query(
     `INSERT INTO public_profiles (
@@ -154,6 +176,7 @@ export async function upsertProfile(userId, payload = {}) {
        city_region,
        languages,
        interests,
+       interest_genres,
        avatar_url,
        additional_photo_urls,
        intro_video_url,
@@ -165,6 +188,7 @@ export async function upsertProfile(userId, payload = {}) {
        drinking,
        fitness_level,
        sleep_schedule,
+       work_study_status,
        preferred_event_times,
        preferred_session_types,
        comfortable_age_min,
@@ -175,8 +199,8 @@ export async function upsertProfile(userId, payload = {}) {
        updated_at
      )
      VALUES (
-       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-       $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, NOW()
+       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15,
+       $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, NOW()
      )
      ON CONFLICT (user_id) DO UPDATE SET
        display_name = EXCLUDED.display_name,
@@ -187,6 +211,7 @@ export async function upsertProfile(userId, payload = {}) {
        city_region = EXCLUDED.city_region,
        languages = EXCLUDED.languages,
        interests = EXCLUDED.interests,
+       interest_genres = EXCLUDED.interest_genres,
        avatar_url = EXCLUDED.avatar_url,
        additional_photo_urls = EXCLUDED.additional_photo_urls,
        intro_video_url = EXCLUDED.intro_video_url,
@@ -198,6 +223,7 @@ export async function upsertProfile(userId, payload = {}) {
        drinking = EXCLUDED.drinking,
        fitness_level = EXCLUDED.fitness_level,
        sleep_schedule = EXCLUDED.sleep_schedule,
+       work_study_status = EXCLUDED.work_study_status,
        preferred_event_times = EXCLUDED.preferred_event_times,
        preferred_session_types = EXCLUDED.preferred_session_types,
        comfortable_age_min = EXCLUDED.comfortable_age_min,
@@ -216,7 +242,8 @@ export async function upsertProfile(userId, payload = {}) {
       cleanStringArray(payload.interested_in, 4, 50),
       cleanText(payload.city_region, 120),
       cleanStringArray(payload.languages, 6, 40),
-      cleanStringArray(payload.interests, 5, 40),
+      cleanInterests,
+      JSON.stringify(cleanInterestGenresValue),
       cleanText(payload.avatar_url, 500000),
       cleanStringArray(payload.additional_photo_urls, 3, 500000),
       cleanText(payload.intro_video_url, 500),
@@ -228,6 +255,7 @@ export async function upsertProfile(userId, payload = {}) {
       cleanText(payload.drinking, 40),
       cleanText(payload.fitness_level, 40),
       cleanText(payload.sleep_schedule, 40),
+      cleanText(payload.work_study_status, 40),
       cleanStringArray(payload.preferred_event_times, 3, 30),
       cleanStringArray(payload.preferred_session_types, 3, 40),
       parseInteger(payload.comfortable_age_min),
