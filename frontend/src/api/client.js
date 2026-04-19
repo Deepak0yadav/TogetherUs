@@ -74,8 +74,8 @@ export async function login(email, password) {
   return api.post('/auth/login', { email, password });
 }
 
-export async function register(email, password, name) {
-  return api.post('/auth/register', { email, password, name });
+export async function register(email, password, name, gender = null) {
+  return api.post('/auth/register', { email, password, name, gender });
 }
 
 export async function loginWithFirebase(idToken) {
