@@ -62,7 +62,7 @@ export default function ExitFeedbackModal({ isOpen, onConfirmExit, onClose }) {
 
   function handleOverlayClick(e) {
     if (e.target === e.currentTarget) {
-      handleSkip();
+      onClose?.();
     }
   }
 

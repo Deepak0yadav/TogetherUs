@@ -197,6 +197,7 @@ export default function GameHUD({
   }, [interceptExit, onLeaveRoom]);
 
   const handleExitConfirm = useCallback(() => {
+    feedbackTriggeredRef.current = false;
     setExitModalOpen(false);
     pendingExitAction?.();
     setPendingExitAction(null);
