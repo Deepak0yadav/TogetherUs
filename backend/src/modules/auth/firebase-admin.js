@@ -59,6 +59,23 @@ export async function verifyFirebaseIdToken(idToken) {
     const decoded = await getAuth(app).verifyIdToken(idToken);
     return decoded;
   } catch (e) {
+    const code = String(e?.code || '');
+    const message = String(e?.message || '').toLowerCase();
+    const isCredentialBootstrapIssue =
+      code.startsWith('app/') ||
+      message.includes('could not load the default credentials') ||
+      message.includes('credential implementation') ||
+      message.includes('failed to determine project id') ||
+      message.includes('service account');
+
+    if (isCredentialBootstrapIssue) {
+      const err = new Error(
+        'Firebase auth is not configured on server. Set FIREBASE_PROJECT_ID + service account credentials (or GOOGLE_APPLICATION_CREDENTIALS).'
+      );
+      err.code = 'firebase/config-missing';
+      err.statusCode = 503;
+      throw err;
+    }
     throw e;
   }
 }

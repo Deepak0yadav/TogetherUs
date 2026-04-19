@@ -251,11 +251,12 @@ router.post('/firebase/google', async (req, res) => {
       token: createToken(user),
     });
   } catch (e) {
-    const status =
+    const status = e?.statusCode || (
       isUniqueViolation(e) ? 409
         : String(e?.code || '').startsWith('auth/') ? 401
-          : 500;
-    res.status(status).json({ error: toSafeAuthErrorMessage(e) });
+          : 500
+    );
+    res.status(status).json({ error: e?.message || toSafeAuthErrorMessage(e) });
   }
 });
 
