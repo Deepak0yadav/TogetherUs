@@ -512,9 +512,20 @@ export default function Apartment() {
   }, [user]);
 
   useEffect(() => {
-    if (!roomJoined || !room?.id) return;
+    if (showSelectionScreen || !room?.id || !token) return;
+    if (sessionIdRef.current) return;
 
     let mounted = true;
+    let cleanedUp = false;
+
+    const sendLeaveBeacon = (sessionId) => {
+      if (!sessionId) return;
+      const payload = new Blob(
+        [JSON.stringify({ sessionId, token })],
+        { type: "application/json" },
+      );
+      navigator.sendBeacon(`${API_BASE}/session/leave`, payload);
+    };
 
     // Join Session
     fetch(`${API_BASE}/session/join`, {
@@ -527,20 +538,25 @@ export default function Apartment() {
     })
       .then((res) => res.json())
       .then((data) => {
-        if (mounted && data.sessionId) {
-          sessionIdRef.current = data.sessionId;
+        const joinedSessionId = data?.sessionId;
+        if (!joinedSessionId) return;
+
+        if (mounted) {
+          sessionIdRef.current = joinedSessionId;
+          return;
+        }
+
+        // If join resolved after unmount/cleanup, immediately close it so analytics
+        // doesn't keep counting an orphan session forever.
+        if (cleanedUp) {
+          sendLeaveBeacon(joinedSessionId);
         }
       })
       .catch(console.error);
 
     const handleUnload = () => {
       if (sessionIdRef.current) {
-        // Send Beacon to leave session
-        const payload = new Blob(
-          [JSON.stringify({ sessionId: sessionIdRef.current, token })],
-          { type: "application/json" },
-        );
-        navigator.sendBeacon(`${API_BASE}/session/leave`, payload);
+        sendLeaveBeacon(sessionIdRef.current);
       }
     };
 
@@ -548,11 +564,12 @@ export default function Apartment() {
 
     return () => {
       mounted = false;
+      cleanedUp = true;
       handleUnload();
       window.removeEventListener("beforeunload", handleUnload);
       sessionIdRef.current = null;
     };
-  }, [roomJoined, room?.id, token]);
+  }, [showSelectionScreen, room?.id, token]);
 
   useEffect(() => {
     socketRef.current = socket;
