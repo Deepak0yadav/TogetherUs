@@ -473,12 +473,17 @@ export default function Apartment() {
   useEffect(() => {
     const desiredName =
       typeof character?.name === "string" ? character.name.trim() : "";
+    const desiredGender =
+      typeof character?.gender === "string" ? character.gender.trim().toLowerCase() : "";
     const currentName = typeof user?.name === "string" ? user.name.trim() : "";
+    const currentGender =
+      typeof user?.gender === "string" ? user.gender.trim().toLowerCase() : "";
 
-    if (!token || !desiredName || desiredName === currentName) return;
+    if (!token || !desiredName) return;
+    if (desiredName === currentName && desiredGender === currentGender) return;
 
     let cancelled = false;
-    updateProfile({ name: desiredName })
+    updateProfile({ name: desiredName, gender: desiredGender || null })
       .then((profile) => {
         if (cancelled) return;
         const { token: profileToken, ...nextUser } = profile || {};
@@ -1788,7 +1793,10 @@ export default function Apartment() {
           localStorage.setItem("togetheros-character", JSON.stringify(c));
           setCharacter(c);
           try {
-            const profile = await updateProfile({ name: c?.name || "" });
+            const profile = await updateProfile({
+              name: c?.name || "",
+              gender: c?.gender || null,
+            });
             const { token: profileToken, ...nextUser } = profile || {};
             if (nextUser?.id) {
               setAuth(nextUser, profileToken || token);
