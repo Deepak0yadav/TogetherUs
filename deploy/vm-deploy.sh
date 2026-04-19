@@ -7,6 +7,50 @@ ENV_FILE="${ENV_FILE:-$ROOT_DIR/.env.deploy}"
 COMPOSE_FILE="${COMPOSE_FILE:-$ROOT_DIR/docker-compose.prod.yml}"
 OVERRIDE_APP_IMAGE="${APP_IMAGE:-}"
 
+load_env_file_safely() {
+  local env_path="$1"
+  local line key value
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+
+    # Ignore empty lines and comments.
+    [[ -z "${line//[[:space:]]/}" || "$line" =~ ^[[:space:]]*# ]] && continue
+
+    # Support optional "export KEY=VALUE" lines.
+    line="${line#"${line%%[![:space:]]*}"}"
+    if [[ "$line" == export[[:space:]]* ]]; then
+      line="${line#export}"
+      line="${line#"${line%%[![:space:]]*}"}"
+    fi
+
+    if [[ "$line" != *=* ]]; then
+      echo "Skipping invalid env entry in $env_path: $line" >&2
+      continue
+    fi
+
+    key="${line%%=*}"
+    value="${line#*=}"
+    key="${key%"${key##*[![:space:]]}"}"
+
+    if [[ ! "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      echo "Skipping invalid env variable name in $env_path: $key" >&2
+      continue
+    fi
+
+    # Strip matching single or double quotes around the entire value.
+    if (( ${#value} >= 2 )); then
+      if [[ "$value" == \"*\" && "$value" == *\" ]]; then
+        value="${value:1:${#value}-2}"
+      elif [[ "$value" == \'*\' && "$value" == *\' ]]; then
+        value="${value:1:${#value}-2}"
+      fi
+    fi
+
+    export "$key=$value"
+  done < "$env_path"
+}
+
 resolve_registry() {
   local image_ref="$1"
   local first_segment
@@ -24,16 +68,15 @@ resolve_registry() {
 
   echo "docker.io"
 }
-
+docker compose --env-file .env.deploy -f docker-compose.prod.yml exec -T postgres \
+  psql -U "${POSTGRES_USER:-togetheros}" -d "${POSTGRES_DB:-togetheros}" \
+  -c "SELECT NOW();"
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "Missing deploy env file: $ENV_FILE" >&2
   exit 1
 fi
 
-set -a
-# shellcheck disable=SC1090
-source "$ENV_FILE"
-set +a
+load_env_file_safely "$ENV_FILE"
 
 if [[ -n "$OVERRIDE_APP_IMAGE" ]]; then
   export APP_IMAGE="$OVERRIDE_APP_IMAGE"

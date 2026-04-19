@@ -55,7 +55,7 @@ export default function Register() {
         label: 'after_register',
       });
       sessionStorage.removeItem(PENDING_INVITE_KEY);
-      navigate('/home');
+      navigate('/home', { state: { autoJoin: true } });
       return;
     }
 
@@ -161,19 +161,10 @@ export default function Register() {
           </div>
 
           {/* Right: Form */}
-          <div
-            className={`p-3 sm:p-5 md:p-3 flex flex-col justify-center ${
-              isTabletLikeDevice ? '' : 'lg:p-8'
-            }`}>
-            <div
-              className={`text-center mb-3 md:mb-2 ${
-                isTabletLikeDevice ? '' : 'lg:mb-5'
-              }`}>
-              <h2
-                className={`font-pixel text-sm md:text-base text-ink my-1 md:my-1 ${
-                  isTabletLikeDevice ? '' : 'lg:my-3'
-                }`}>
-                Create Your Space
+          <div className="p-3 sm:p-5 md:p-8 flex flex-col justify-center relative">
+            <div className="text-center mb-3 md:mb-5">
+              <h2 className="font-pixel text-sm md:text-base text-ink my-1 md:my-3">
+                Create Your Room
               </h2>
               <p className="font-sans text-ink/70 text-sm">
                 Build a shared pixel world with your partner
@@ -235,7 +226,7 @@ export default function Register() {
                 id="register-submit"
                 className="mt-2 w-full"
               >
-                {loading ? 'WAIT...' : 'CREATE OUR SPACE 💕'}
+                {loading ? 'WAIT...' : 'CREATE YOUR ROOM 💕'}
               </PixelButton>
             </form>
 

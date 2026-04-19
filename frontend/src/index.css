@@ -1616,7 +1616,7 @@ body {
     font-size: 9px !important;
   }
 
-  .fixed.top-0.left-0.right-0 .font-pixel {
+  .fixed.top-0.left-0.right-0:not(.pixel-navbar):not(.game-hud-topbar) .font-pixel {
     font-size: 5px !important;
   }
 

@@ -16,17 +16,42 @@ const FRAME_COUNT = 192; // Number of frames extracted
 const INITIAL_READY_FRAMES = 32;
 const MOBILE_MAX_FRAME_INDEX = 135;
 const IPAD_MAX_FRAME_INDEX = 169;
+const SKY_DESCENT_LOADED_KEY = "togetherus-sky-descent-loaded";
 
 export default function SkyDescentScroll() {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
+  const hasRenderedFrameRef = useRef(false);
   const [loadedPercent, setLoadedPercent] = useState(0);
   const [fullyLoaded, setFullyLoaded] = useState(false);
+  const [hasRenderedFrame, setHasRenderedFrame] = useState(false);
+  const [hasLoadedBefore, setHasLoadedBefore] = useState(false);
   const [isPhoneOnlyViewport, setIsPhoneOnlyViewport] = useState(false);
   const [isIpadViewport, setIsIpadViewport] = useState(false);
   const imagesRef = useRef([]);
-
   const user = useAuthStore((s) => s.user);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    try {
+      setHasLoadedBefore(sessionStorage.getItem(SKY_DESCENT_LOADED_KEY) === "true");
+    } catch {
+      setHasLoadedBefore(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hasRenderedFrame || typeof window === "undefined") return;
+
+    try {
+      sessionStorage.setItem(SKY_DESCENT_LOADED_KEY, "true");
+      setHasLoadedBefore(true);
+    } catch {
+      // Ignore storage failures and keep the current in-memory state.
+    }
+  }, [hasRenderedFrame]);
+
   useEffect(() => {
     const updateViewportBuckets = () => {
       if (typeof window === "undefined" || typeof navigator === "undefined") {
@@ -231,6 +256,11 @@ export default function SkyDescentScroll() {
     ctx.imageSmoothingEnabled = false;
 
     ctx.drawImage(img, x, y, renderW, renderH);
+
+    if (!hasRenderedFrameRef.current) {
+      hasRenderedFrameRef.current = true;
+      setHasRenderedFrame(true);
+    }
   };
 
   // Sync smooth scroll with frame sequence
@@ -298,7 +328,7 @@ export default function SkyDescentScroll() {
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-[600vh] bg-ink">
+      className="relative w-full h-[600vh] bg-[#4ca8ff]">
       {/* Hide scrollbar for immersive experience */}
       <style>{`
                 .page-scroll::-webkit-scrollbar { width: 0px; background: transparent; }
@@ -308,10 +338,10 @@ export default function SkyDescentScroll() {
       {/* Subtle Navigation handled by Layout */}
 
       {/* Loading Overlay — Premium animated loader */}
-      {!fullyLoaded && (
+      {(!fullyLoaded || !hasRenderedFrame) && !hasLoadedBefore && (
         <motion.div
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center"
-          style={{ background: "#4ca8ff" }}>
+           className="fixed inset-0 z-[100] flex flex-col items-center justify-center"
+           style={{ background: "#4ca8ff" }}>
           <div className="text-center flex flex-col items-center gap-6">
             {/* Floating heart with glow */}
             <motion.div
@@ -372,6 +402,19 @@ export default function SkyDescentScroll() {
 
       {/* Sticky Canvas Container */}
       <div className="sticky top-0 h-[100dvh] w-full overflow-hidden">
+        {/* Fallback Image to eliminate empty canvas flash */}
+        {!hasRenderedFrame && hasLoadedBefore && (
+          <img 
+            src="/frames3/00001.jpg" 
+            alt="Sky Fallback"
+            className="absolute inset-0 w-full h-[100dvh] object-cover"
+            style={{
+              imageRendering: "pixelated",
+              filter: "contrast(1.15) brightness(1.05) saturate(1.1) drop-shadow(0 0 1px rgba(0,0,0,0.3))"
+            }}
+          />
+        )}
+        
         {/* The Frame Renderer */}
         <canvas
           ref={canvasRef}
@@ -492,7 +535,7 @@ export default function SkyDescentScroll() {
                 to={user ? "/home" : "/register"}
                 className="block no-underline">
                 <button className="font-pixel text-[9px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-4 sm:px-5 py-2.5 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
-                  {user ? "Enter Your Space" : "Start our journey"}
+                  {user ? "Enter Your Room" : "Start our journey"}
                 </button>
               </Link>
               {!user && (

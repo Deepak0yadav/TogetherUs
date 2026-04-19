@@ -144,6 +144,7 @@ export default function GameHUD({
   const [isTabletViewport, setIsTabletViewport] = useState(false);
   const [isCompactResponsiveNav, setIsCompactResponsiveNav] = useState(false);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
+  const [switchRoomType, setSwitchRoomType] = useState('private');
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
@@ -237,7 +238,9 @@ export default function GameHUD({
       {/* ── Top bar ─────────────────────────────────────────── */}
       {!isFullscreen && (
         <div
-          className={`fixed top-0 left-0 right-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 pointer-events-auto box-border overflow-hidden ${
+          className={`game-hud-topbar fixed top-0 left-0 right-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 pointer-events-auto box-border ${
+            isMenuOpen ? "overflow-visible" : "overflow-hidden"
+          } ${
             isMenuOpen ? "z-[26000]" : "z-[1001]"
           }`}
           style={
@@ -256,10 +259,8 @@ export default function GameHUD({
                   : undefined
             }>
             <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
-            <span
-              className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide truncate"
-              style={isCompactResponsiveNav ? { maxWidth: 72 } : undefined}>
-              {roomName || "Your Space"}
+            <span className="font-pixel text-[10px] sm:text-[10px] md:text-[11px] text-ink tracking-wide truncate">
+              {roomName || "Your Room"}
             </span>
           </div>
 
@@ -284,19 +285,9 @@ export default function GameHUD({
                     : undefined
               }>
               {/* User 1 (Local) */}
-              <div
-                className="flex items-center gap-1 min-w-0"
-                style={
-                  isTabletViewport
-                    ? { gap: 4 }
-                    : isCompactResponsiveNav
-                      ? { gap: 3 }
-                      : undefined
-                }>
-                <span
-                  className="hidden md:inline font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1"
-                  style={isTabletViewport ? { display: "none" } : undefined}>
-                  Space Code
+              <div className="flex items-center gap-1">
+                <span className="hidden md:inline font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-1">
+                  Room Code
                 </span>
                 <input
                   readOnly
@@ -455,6 +446,8 @@ export default function GameHUD({
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
                   title="Menu"
                   variant="secondary"
+                  aria-expanded={isMenuOpen}
+                  aria-haspopup="menu"
                   className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
                   <Menu
                     size={16}
@@ -469,38 +462,38 @@ export default function GameHUD({
                       className="fixed inset-0 z-[1040]"
                       onClick={() => setIsMenuOpen(false)}
                     />
-                    <div className="absolute top-full right-0 mt-2 w-48 bg-cloud border-4 border-ink shadow-neo z-[1050] flex flex-col font-pixel text-[10px] sm:text-xs">
+                    <div className="absolute top-full right-0 mt-2 w-52 bg-cloud border-4 border-ink shadow-neo z-[1050] flex flex-col font-pixel text-[11px] sm:text-xs">
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
                           openAboutUs();
                         }}
-                        className="flex items-center gap-3 px-4 py-3 border-b-4 border-ink hover:bg-grass hover:text-cloud text-ink text-left uppercase transition-colors">
-                        <Info size={16} strokeWidth={3} /> About Us
+                        className="flex items-center gap-3 px-4 py-3.5 border-b-4 border-ink hover:bg-grass hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
+                        <Info size={17} strokeWidth={3} /> About Us
                       </button>
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
                           onOpenSettings();
                         }}
-                        className="flex items-center gap-3 px-4 py-3 border-b-4 border-ink hover:bg-sunny hover:text-ink text-ink text-left uppercase transition-colors">
-                        <Settings size={16} strokeWidth={3} /> Settings
+                        className="flex items-center gap-3 px-4 py-3.5 border-b-4 border-ink hover:bg-sunny hover:text-ink text-ink text-left uppercase leading-none transition-colors">
+                        <Settings size={17} strokeWidth={3} /> Settings
                       </button>
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
                           onLeaveRoom();
                         }}
-                        className="flex items-center gap-3 px-4 py-3 border-b-4 border-ink hover:bg-alert hover:text-cloud text-ink text-left uppercase transition-colors">
-                        <X size={16} strokeWidth={3} /> Leave Room
+                        className="flex items-center gap-3 px-4 py-3.5 border-b-4 border-ink hover:bg-alert hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
+                        <X size={17} strokeWidth={3} /> Leave Room
                       </button>
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
                           onLogout();
                         }}
-                        className="flex items-center gap-3 px-4 py-3 hover:bg-action hover:text-cloud text-ink text-left uppercase transition-colors">
-                        <LogOut size={16} strokeWidth={3} /> Logout
+                        className="flex items-center gap-3 px-4 py-3.5 hover:bg-action hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
+                        <LogOut size={17} strokeWidth={3} /> Logout
                       </button>
                     </div>
                   </>
@@ -515,32 +508,56 @@ export default function GameHUD({
       {showSwitchModal && (
         <div className="fixed inset-0 z-[1050] bg-ink/60 flex items-center justify-center">
           <PixelPanel className="w-[90%] max-w-[380px] p-6 sm:p-8 text-center mx-auto">
-            <h3 className="font-pixel text-sm text-ink mb-3">Switch Space</h3>
-            <p className="font-sans text-ink/60 text-sm mb-5">
-              Enter the Space Code for the room you want to join.
-            </p>
-            <PixelInput
-              autoFocus
-              type="text"
-              placeholder="e.g. 74424b7f7d37"
-              value={joinCodeInput}
-              onChange={(e) => setJoinCodeInput(e.target.value)}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === "Enter") handleSwitchSubmit();
-              }}
-              onFocus={() => {
-                const g = window.__phaserGame;
-                const s = g?.scene?.getScene?.("RoomScene");
-                if (s?.input?.keyboard) s.input.keyboard.enabled = false;
-              }}
-              onBlur={() => {
-                const g = window.__phaserGame;
-                const s = g?.scene?.getScene?.("RoomScene");
-                if (s?.input?.keyboard) s.input.keyboard.enabled = true;
-              }}
-              className="text-center mb-5 min-w-0 box-border"
-            />
+            <h3 className="font-pixel text-sm text-ink mb-3">Switch Room</h3>
+            
+            <div className="flex justify-center border-2 border-ink w-fit mx-auto bg-cloud p-1 shadow-neo-sm mb-5">
+              <button 
+                onClick={() => setSwitchRoomType('private')} 
+                className={`font-pixel text-[9px] uppercase px-4 py-2 cursor-pointer ${switchRoomType === 'private' ? 'bg-action text-cloud border-2 border-ink' : 'bg-transparent text-ink/60 border-2 border-transparent hover:text-ink'}`}>
+                Private Room
+              </button>
+              <button 
+                onClick={() => setSwitchRoomType('public')} 
+                className={`font-pixel text-[9px] uppercase px-4 py-2 cursor-pointer ${switchRoomType === 'public' ? 'bg-action text-cloud border-2 border-ink' : 'bg-transparent text-ink/60 border-2 border-transparent hover:text-ink'}`}>
+                Public Room
+              </button>
+            </div>
+
+            {switchRoomType === 'public' ? (
+              <div className="text-center font-pixel p-4 bg-sunny border-4 border-ink shadow-neo-sm mb-5">
+                <p className="text-sm text-ink mb-2 uppercase tracking-wide">Coming Soon!</p>
+                <p className="text-[10px] text-ink/80">Public rooms are under construction.</p>
+              </div>
+            ) : (
+              <>
+                <p className="font-sans text-ink/60 text-sm mb-5">
+                  Enter the Room Code for the room you want to join.
+                </p>
+                <PixelInput
+                  autoFocus
+                  type="text"
+                  placeholder="e.g. 74424b7f7d37"
+                  value={joinCodeInput}
+                  onChange={(e) => setJoinCodeInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === "Enter") handleSwitchSubmit();
+                  }}
+                  onFocus={() => {
+                    const g = window.__phaserGame;
+                    const s = g?.scene?.getScene?.("RoomScene");
+                    if (s?.input?.keyboard) s.input.keyboard.enabled = false;
+                  }}
+                  onBlur={() => {
+                    const g = window.__phaserGame;
+                    const s = g?.scene?.getScene?.("RoomScene");
+                    if (s?.input?.keyboard) s.input.keyboard.enabled = true;
+                  }}
+                  className="text-center mb-5 min-w-0 box-border"
+                />
+              </>
+            )}
+
             <div className="flex gap-3">
               <PixelButton
                 onClick={() => setShowSwitchModal(false)}
@@ -548,13 +565,15 @@ export default function GameHUD({
                 className="flex-1">
                 Cancel
               </PixelButton>
-              <PixelButton
-                onClick={handleSwitchSubmit}
-                disabled={!joinCodeInput.trim()}
-                variant="action"
-                className="flex-1">
-                Join
-              </PixelButton>
+              {switchRoomType === 'private' && (
+                <PixelButton
+                  onClick={handleSwitchSubmit}
+                  disabled={!joinCodeInput.trim()}
+                  variant="action"
+                  className="flex-1">
+                  Join
+                </PixelButton>
+              )}
             </div>
           </PixelPanel>
         </div>
@@ -562,7 +581,7 @@ export default function GameHUD({
 
       {!isFullscreen && !hideBottomStrip && (
         <div
-          className="fixed left-0 right-0 bottom-0 h-[116px] sm:h-[116px] md:h-[88px] border-t-4 border-black z-[40] pointer-events-none"
+          className="fixed left-0 right-0 bottom-0 h-[76px] sm:h-[76px] md:h-[88px] border-t-4 border-black z-[40] pointer-events-none"
           style={{
             background: "#ffffff",
             backdropFilter: "blur(12px)",

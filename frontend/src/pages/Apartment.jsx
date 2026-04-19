@@ -6,7 +6,7 @@ import React, {
   lazy,
   Suspense,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   getMyCouple,
   getMyRoom,
@@ -34,9 +34,10 @@ import ChatNotification from "../components/ChatNotification";
 import SupportPayment from "../components/SupportPayment";
 import { getTogetherMapData } from "../game/tiledMapData";
 import { useOverlay } from "../context/OverlayContext";
-import { SOCKET_ORIGIN } from "../lib/runtimeConfig";
+import { API_ORIGIN, SOCKET_ORIGIN } from "../lib/runtimeConfig";
 import { trackEvent } from "../lib/analytics";
 import { motion } from "framer-motion";
+import { Copy } from "lucide-react";
 import FloatingHearts from "../components/FloatingHearts";
 import PixelNavBar from "../components/PixelNavBar";
 import {
@@ -51,11 +52,11 @@ const FocusMode = lazy(() => import("../components/FocusMode"));
 const ProximityVideo = lazy(() => import("../components/ProximityVideo"));
 const loadWhiteboard = () => import("../components/Whiteboard");
 const Whiteboard = lazy(loadWhiteboard);
-const AIChatPanel = lazy(() => import("../components/AIChatPanel"));
 const PDFStudyPanel = lazy(() => import("../components/PDFStudyPanel"));
 const GardenVideoCall = lazy(() => import("../components/GardenVideoCall"));
 
 const SOCKET_URL = SOCKET_ORIGIN;
+const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api` : "/api";
 const MAP_ZONE_FEATURES = (getTogetherMapData().featureZones || [])
   .filter(
     (zone) =>
@@ -112,8 +113,8 @@ const MAP_WIDE_VIDEO_FEATURE = {
   source: "shared",
 };
 
-const MOBILE_BOTTOM_UI_HEIGHT = 116;
-const MOBILE_ACTION_BUTTON_BOTTOM = 110;
+const MOBILE_BOTTOM_UI_HEIGHT = 76;
+const MOBILE_ACTION_BUTTON_BOTTOM = 84;
 const TABLET_VIEWPORT_MIN = 768;
 const TABLET_VIEWPORT_MAX = 1023;
 
@@ -173,7 +174,9 @@ function detectMobileViewport() {
     window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
   );
 
-  return Boolean(mobileUa || coarsePointer || touchCapable || viewportWidth < 768);
+  return Boolean(
+    mobileUa || coarsePointer || touchCapable || viewportWidth < 768,
+  );
 }
 
 function detectTabletViewport() {
@@ -184,7 +187,9 @@ function detectTabletViewport() {
     window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
   );
 
-  return viewportWidth >= TABLET_VIEWPORT_MIN && viewportWidth <= TABLET_VIEWPORT_MAX;
+  return (
+    viewportWidth >= TABLET_VIEWPORT_MIN && viewportWidth <= TABLET_VIEWPORT_MAX
+  );
 }
 
 const TUTORIAL_STORAGE_PREFIX = "togetherus-apartment-tutorial-complete:";
@@ -324,6 +329,28 @@ class OverlayErrorBoundary extends React.Component {
 }
 
 export default function Apartment() {
+  const location = useLocation();
+  const searchParams = new URLSearchParams(location.search);
+  const [showCreateFlow, setShowCreateFlow] = useState(searchParams.get("forceNew") === "true");
+  const [showSelectionScreen, setShowSelectionScreen] = useState(() => {
+    if (location.state?.autoJoin) return false;
+    try {
+      return sessionStorage.getItem('togetherus-in-room') !== 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      if (!showSelectionScreen) {
+        sessionStorage.setItem('togetherus-in-room', 'true');
+      } else {
+        sessionStorage.removeItem('togetherus-in-room');
+      }
+    } catch {}
+  }, [showSelectionScreen]);
+
   // Core state (not moved to context)
   const [couple, setCouple] = useState(null);
   const [room, setRoom] = useState(null);
@@ -335,6 +362,7 @@ export default function Apartment() {
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [roomType, setRoomType] = useState(null);
   const [character, setCharacter] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("togetheros-character"));
@@ -350,6 +378,7 @@ export default function Apartment() {
     Boolean(document.fullscreenElement),
   );
   const socketRef = useRef(null);
+  const copyNoticeTimeoutRef = useRef(null);
   const activeCallControlsRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const latestPdfRevisionRef = useRef(0);
@@ -418,6 +447,7 @@ export default function Apartment() {
   const closeArcade = useArcadeStore((s) => s.closeArcade);
   const setIncomingGameSelect = useArcadeStore((s) => s.setIncomingGameSelect);
   const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
+  const [showRoomCodePanel, setShowRoomCodePanel] = useState(false);
   const controlsLocked =
     tutorialOpen ||
     chatOpen ||
@@ -490,10 +520,10 @@ export default function Apartment() {
     let mounted = true;
 
     // Join Session
-    fetch('/api/session/join', {
-      method: 'POST',
+    fetch(`${API_BASE}/session/join`, {
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ roomId: room.id }),
@@ -511,18 +541,18 @@ export default function Apartment() {
         // Send Beacon to leave session
         const payload = new Blob(
           [JSON.stringify({ sessionId: sessionIdRef.current, token })],
-          { type: 'application/json' }
+          { type: "application/json" },
         );
-        navigator.sendBeacon('/api/session/leave', payload);
+        navigator.sendBeacon(`${API_BASE}/session/leave`, payload);
       }
     };
 
-    window.addEventListener('beforeunload', handleUnload);
+    window.addEventListener("beforeunload", handleUnload);
 
     return () => {
       mounted = false;
       handleUnload();
-      window.removeEventListener('beforeunload', handleUnload);
+      window.removeEventListener("beforeunload", handleUnload);
       sessionIdRef.current = null;
     };
   }, [roomJoined, room?.id, token]);
@@ -530,6 +560,14 @@ export default function Apartment() {
   useEffect(() => {
     socketRef.current = socket;
   }, [socket]);
+
+  useEffect(() => {
+    return () => {
+      if (copyNoticeTimeoutRef.current) {
+        clearTimeout(copyNoticeTimeoutRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (activeFeature?.feature !== "study") return;
@@ -967,12 +1005,17 @@ export default function Apartment() {
     const onPdfState = (payload = {}) => {
       const normalizedPayloadRoomId = String(payload?.roomId ?? "").trim();
       const normalizedLocalRoomId = String(room.id ?? "").trim();
-      if (!normalizedPayloadRoomId || normalizedPayloadRoomId !== normalizedLocalRoomId) {
+      if (
+        !normalizedPayloadRoomId ||
+        normalizedPayloadRoomId !== normalizedLocalRoomId
+      ) {
         return;
       }
 
       const state =
-        payload?.state && typeof payload.state === "object" ? payload.state : {};
+        payload?.state && typeof payload.state === "object"
+          ? payload.state
+          : {};
       const revision = Number(state?.revision || 0);
       if (Number.isFinite(revision) && revision > 0) {
         if (revision < latestPdfRevisionRef.current) return;
@@ -1035,14 +1078,13 @@ export default function Apartment() {
 
       const notifId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const senderNameRaw = String(msg.userName || "").trim();
-      const senderName = (
+      const senderName =
         (senderNameRaw.includes("@")
           ? senderNameRaw.split("@")[0]
           : senderNameRaw
         )
           .split(/\s+/)
-          .filter(Boolean)[0] || "Partner"
-      );
+          .filter(Boolean)[0] || "Partner";
       setNotifications((prev) => [
         ...prev,
         {
@@ -1289,9 +1331,14 @@ export default function Apartment() {
       activeFeature?.zone || activeFeature?.backendZone || localZoneRef.current;
 
     const hasActiveSharedPdfUrl =
-      typeof incomingSharedPdf?.url === "string" && incomingSharedPdf.url.trim();
+      typeof incomingSharedPdf?.url === "string" &&
+      incomingSharedPdf.url.trim();
 
-    if (studyTool === "pdf" && hasActiveSharedPdfUrl && incomingSharedPdf?.open) {
+    if (
+      studyTool === "pdf" &&
+      hasActiveSharedPdfUrl &&
+      incomingSharedPdf?.open
+    ) {
       const normalizedRoomId = String(room?.id || "").trim();
       if (normalizedRoomId) {
         socket?.emit("pdf:close", { roomId: normalizedRoomId });
@@ -1310,7 +1357,17 @@ export default function Apartment() {
     setAiOpen(false);
     setStudyTool(null);
     closeOverlay();
-  }, [activeFeature, closeOverlay, dismissZoneFeature, incomingSharedPdf?.open, incomingSharedPdf?.url, room?.id, setStudyTool, socket, studyTool]);
+  }, [
+    activeFeature,
+    closeOverlay,
+    dismissZoneFeature,
+    incomingSharedPdf?.open,
+    incomingSharedPdf?.url,
+    room?.id,
+    setStudyTool,
+    socket,
+    studyTool,
+  ]);
 
   const closeGardenRoom = useCallback(() => {
     const gardenZone =
@@ -1424,6 +1481,9 @@ export default function Apartment() {
         category: "room",
         action: "room_create_success",
       });
+      setShowCreateFlow(false);
+      setShowSelectionScreen(false);
+      setRoomType(null);
     } catch (e) {
       const msg = e?.message || "Create failed";
       setError(
@@ -1448,6 +1508,9 @@ export default function Apartment() {
         action: "room_join_success",
         label: "manual_code",
       });
+      setShowCreateFlow(false);
+      setShowSelectionScreen(false);
+      setRoomType(null);
     } catch (e) {
       setError(
         e?.message || "Failed to join space. Check the code and try again.",
@@ -1460,12 +1523,12 @@ export default function Apartment() {
   async function handleLeaveRoom() {
     try {
       socketRef.current?.emit("room:leave");
-      await leaveCouple();
       trackEvent({
         category: "room",
         action: "room_leave",
       });
-    } catch (e) {} finally {
+    } catch (e) {
+    } finally {
       closeAllOverlays();
       setChatOpen(false);
       setRoomJoined(false);
@@ -1474,24 +1537,43 @@ export default function Apartment() {
       setActiveFeature(null);
       setIncomingSharedPdf(null);
       setPartner(null);
-      setSpaceCode("");
-      setCouple(null);
-      setRoom(null);
       setError(null);
+      setShowSelectionScreen(true);
+      setShowCreateFlow(false);
       setJoinCodeInput("");
     }
   }
 
   function copyInvite() {
     if (!spaceCode) return;
-    navigator.clipboard.writeText(spaceCode);
-    trackEvent({
-      category: "invite",
-      action: "invite_code_copied",
-    });
-    setCopiedMessage("Space Code copied!");
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (copyNoticeTimeoutRef.current) {
+      clearTimeout(copyNoticeTimeoutRef.current);
+      copyNoticeTimeoutRef.current = null;
+    }
+    setCopied(false);
+    setShowRoomCodePanel((current) => !current);
+  }
+
+  async function handleCopySpaceCode() {
+    if (!spaceCode) return;
+
+    try {
+      await navigator.clipboard.writeText(spaceCode);
+      trackEvent({
+        category: "invite",
+        action: "invite_code_copied",
+      });
+      setShowRoomCodePanel(true);
+      setCopiedMessage("Space Code copied!");
+      setCopied(true);
+      if (copyNoticeTimeoutRef.current) {
+        clearTimeout(copyNoticeTimeoutRef.current);
+      }
+      copyNoticeTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copyNoticeTimeoutRef.current = null;
+      }, 2000);
+    } catch (error) {}
   }
 
   async function shareInviteLink() {
@@ -1516,14 +1598,37 @@ export default function Apartment() {
         category: "invite",
         action: "invite_link_copied",
       });
+      setShowRoomCodePanel(false);
       setCopiedMessage("Invite link copied!");
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyNoticeTimeoutRef.current) {
+        clearTimeout(copyNoticeTimeoutRef.current);
+      }
+      copyNoticeTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copyNoticeTimeoutRef.current = null;
+      }, 2000);
     } catch (error) {}
   }
 
   async function handleLogout() {
-    await handleLeaveRoom();
+    try {
+      socketRef.current?.emit("room:leave");
+    } catch(e) {}
+    closeAllOverlays();
+    setChatOpen(false);
+    setRoomJoined(false);
+    setRoomPresence([]);
+    setActiveInteractableZone(null);
+    setActiveFeature(null);
+    setIncomingSharedPdf(null);
+    setPartner(null);
+    setSpaceCode("");
+    setCouple(null);
+    setRoom(null);
+    setError(null);
+    setJoinCodeInput("");
+
     logout();
     navigate("/login", { replace: true });
   }
@@ -1556,8 +1661,9 @@ export default function Apartment() {
     );
   }
 
-  // ── No couple yet: onboarding screen ───────────────────────
-  if (!room) {
+  // ── No couple yet OR forced new OR selection: onboarding ──
+  if (!room || showCreateFlow || showSelectionScreen) {
+
     return (
       <div className="min-h-[100dvh] flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky page-scroll">
         <PixelNavBar />
@@ -1568,15 +1674,36 @@ export default function Apartment() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
           className="w-full max-w-lg z-10">
-          <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center">
+          <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center relative">
+            {roomType ? (
+              <div className="absolute top-4 left-4 z-10">
+                <PixelButton 
+                  onClick={() => setRoomType(null)} 
+                  variant="secondary"
+                  className="!px-3 !py-1.5 text-[8px] sm:text-[9px]">
+                  BACK
+                </PixelButton>
+              </div>
+            ) : room && showCreateFlow ? (
+              <div className="absolute top-4 left-4 z-10">
+                <PixelButton 
+                  onClick={() => setShowCreateFlow(false)} 
+                  variant="secondary"
+                  className="!px-3 !py-1.5 text-[8px] sm:text-[9px]">
+                  BACK
+                </PixelButton>
+              </div>
+            ) : null}
             <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
             <h2 className="font-pixel text-base text-ink mb-4 leading-relaxed my-3">
-              Join or Create a Space
+              {!roomType ? "Join or Create a Room" : roomType === 'private' ? "Private Room" : "Public Room"}
             </h2>
-            <p className="font-sans text-ink/70 text-sm leading-relaxed mb-8">
-              Create a new shared world, or enter your partner's Space Code to
-              join theirs.
-            </p>
+            {!roomType && (
+              <p className="font-sans text-ink/70 text-sm leading-relaxed mb-8">
+                Create a new shared world, or enter your partner's Room Code to
+                join theirs.
+              </p>
+            )}
             {error && (
               <div className="bg-alert/15 border-4 border-alert text-alert px-4 py-3 text-sm mb-4 font-sans text-left">
                 {error}
@@ -1584,33 +1711,72 @@ export default function Apartment() {
             )}
 
             <div className="flex flex-col gap-6">
-              <PixelButton
-                onClick={handleCreateCouple}
-                disabled={creating || joining}
-                id="create-couple-btn"
-                variant="action"
-                className="w-full py-4 text-[10px]">
-                {creating ? "✨ CREATING…" : "✨ CREATE NEW SPACE"}
-              </PixelButton>
+              {!roomType ? (
+                <div className="flex flex-col gap-3">
+                  {room && (
+                    <PixelButton
+                      onClick={() => {
+                        setShowSelectionScreen(false);
+                        setShowCreateFlow(false);
+                      }}
+                      variant="action"
+                      className="w-full py-4 text-[10px] sm:text-[11px] uppercase tracking-wider mb-2">
+                      Join Existing Room
+                    </PixelButton>
+                  )}
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <PixelButton
+                      onClick={() => setRoomType('public')}
+                      variant="secondary"
+                      className="w-full sm:w-1/2 py-4 text-[10px] bg-cloud text-ink border-ink border-4 hover:bg-sky/50 uppercase">
+                      Public Room
+                    </PixelButton>
+                    <PixelButton
+                      onClick={() => setRoomType('private')}
+                      variant="primary"
+                      className="w-full sm:w-1/2 py-4 text-[10px] uppercase">
+                      Private Room
+                    </PixelButton>
+                  </div>
+                </div>
+              ) : roomType === 'public' ? (
+                <div className="text-center font-pixel p-4 bg-sunny border-4 border-ink shadow-neo-sm">
+                  <p className="text-sm text-ink mb-2 uppercase tracking-wide">Coming Soon!</p>
+                  <p className="text-[10px] text-ink/80">Public rooms are under construction.</p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <PixelButton
+                      onClick={handleCreateCouple}
+                      disabled={creating || joining}
+                      id="create-couple-btn"
+                      variant="action"
+                      className="w-full py-4 text-[10px]">
+                      {creating ? "✨ CREATING…" : "✨ CREATE A PRIVATE ROOM"}
+                    </PixelButton>
+                  </div>
 
-              <PixelDivider label="OR" />
+                  <PixelDivider label="OR" />
 
-              <div className="flex flex-col sm:flex-row gap-3">
-                <PixelInput
-                  type="text"
-                  placeholder="Enter Space Code..."
-                  value={joinCodeInput}
-                  onChange={(e) => setJoinCodeInput(e.target.value)}
-                  className="flex-1"
-                />
-                <PixelButton
-                  onClick={handleJoinSpace}
-                  disabled={joining || creating || !joinCodeInput.trim()}
-                  variant="primary"
-                  className="w-full sm:w-auto px-6 text-[10px]">
-                  {joining ? "JOINING…" : "JOIN"}
-                </PixelButton>
-              </div>
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <PixelInput
+                      type="text"
+                      placeholder="Enter Room Code..."
+                      value={joinCodeInput}
+                      onChange={(e) => setJoinCodeInput(e.target.value)}
+                      className="flex-1"
+                    />
+                    <PixelButton
+                      onClick={handleJoinSpace}
+                      disabled={joining || creating || !joinCodeInput.trim()}
+                      variant="primary"
+                      className="w-full sm:w-auto px-6 text-[10px]">
+                      {joining ? "JOINING…" : "JOIN ROOM"}
+                    </PixelButton>
+                  </div>
+                </>
+              )}
             </div>
           </PixelPanel>
         </motion.div>
@@ -1684,7 +1850,7 @@ export default function Apartment() {
       />
 
       {/* Copy feedback toast */}
-      {copied && (
+      {copied && !showRoomCodePanel && (
         <div
           className="bg-action border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo"
           style={{
@@ -1694,6 +1860,37 @@ export default function Apartment() {
             zIndex: 12050,
           }}>
           ✓ {copiedMessage}
+        </div>
+      )}
+
+      {showRoomCodePanel && (
+        <div
+          className="bg-cloud border-4 border-ink text-ink shadow-neo"
+          style={{
+            position: "fixed",
+            top: 64,
+            right: 20,
+            zIndex: 12050,
+            width: "min(220px, calc(100vw - 32px))",
+          }}>
+          <div className="flex items-center gap-2 px-3 py-2">
+            <div className="min-w-0">
+              <div className="font-pixel text-[8px] uppercase text-ink/60 mb-1">
+                Room Code
+              </div>
+              <div className="font-pixel text-[10px] text-ink tracking-[0.12em] break-all">
+                {spaceCode}
+              </div>
+            </div>
+            <PixelButton
+              type="button"
+              onClick={handleCopySpaceCode}
+              variant="action"
+              className="!px-2.5 !py-2 text-[8px] shadow-neo-sm shrink-0">
+              <Copy size={14} />
+              <span>Copy</span>
+            </PixelButton>
+          </div>
         </div>
       )}
 
@@ -1715,19 +1912,19 @@ export default function Apartment() {
 
       {/* Full-screen Phaser canvas (padded for top/bottom HUD) */}
       <div
-        className={isFullscreenActive ? "fixed inset-0 z-40 bg-ink" : ""}
+        className={isFullscreenActive ? "fixed inset-0 z-40 bg-ink overflow-hidden" : "overflow-hidden"}
         style={{
           position: isFullscreenActive ? "fixed" : "absolute",
-          top: isFullscreenActive ? 0 : (isMobileDevice ? 40 : 48),
+          top: isFullscreenActive ? 0 : isMobileDevice ? 40 : 48,
           left: 0,
           right: 0,
           bottom: isFullscreenActive
             ? 0
-            : (isTabletViewport
-                ? 88
-                : isMobileDevice
+            : isTabletViewport
+              ? 88
+              : isMobileDevice
                 ? `calc(${MOBILE_BOTTOM_UI_HEIGHT}px + env(safe-area-inset-bottom, 0px))`
-                : 88),
+                : 88,
           minHeight: 200,
           zIndex: isFullscreenActive ? 40 : 1,
         }}>
@@ -1904,7 +2101,9 @@ export default function Apartment() {
                           incomingSharedPdf.url.trim();
 
                         if (normalizedRoomId && hasActiveSharedPdfUrl) {
-                          socket?.emit("pdf:open", { roomId: normalizedRoomId });
+                          socket?.emit("pdf:open", {
+                            roomId: normalizedRoomId,
+                          });
                         }
                       }}
                       className="border-4 border-ink bg-sky/30 text-ink px-4 py-3 text-left cursor-pointer font-pixel text-[10px] uppercase hover:bg-sky transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
@@ -2040,25 +2239,6 @@ export default function Apartment() {
         </Suspense>
       </OverlayErrorBoundary>
 
-      {/* Chat panel */}
-      <Suspense fallback={null}>
-        <AIChatPanel
-          socket={socket}
-          roomId={room.id}
-          open={
-            aiOpen || (activeFeature?.feature === "study" && studyTool === "ai")
-          }
-          onClose={() => {
-            socket?.emit("ai:close");
-            setAiOpen(false);
-            setStudyTool((current) => (current === "ai" ? null : current));
-            if (activeFeature?.feature === "study") {
-              closeOverlay();
-            }
-          }}
-        />
-      </Suspense>
-
       <div className="fixed inset-0 z-[20000] pointer-events-none">
         <div className="pointer-events-auto">
           <ChatPanel
@@ -2108,7 +2288,9 @@ export default function Apartment() {
           socket={socket}
           roomId={String(room.id)}
           onClose={() => closePipCall()}
-          myName={(user?.name || user?.email?.split("@")[0] || "You").split(" ")[0]}
+          myName={
+            (user?.name || user?.email?.split("@")[0] || "You").split(" ")[0]
+          }
           partnerName={(hudPartner?.name || "Partner").split(" ")[0]}
           micOn={micOn}
           camOn={camOn}

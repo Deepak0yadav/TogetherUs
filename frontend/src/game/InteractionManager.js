@@ -7,6 +7,17 @@
 import Phaser from 'phaser';
 import { buildObjectRegistry } from './ObjectRegistry.js';
 
+const DEFAULT_BOUNDS_SHIFT = { left: 0, right: 0, top: 0, bottom: 0 };
+
+function normalizeBoundsShift(shift = {}) {
+  return {
+    left: Number.isFinite(shift.left) ? shift.left : 0,
+    right: Number.isFinite(shift.right) ? shift.right : 0,
+    top: Number.isFinite(shift.top) ? shift.top : 0,
+    bottom: Number.isFinite(shift.bottom) ? shift.bottom : 0,
+  };
+}
+
 /** Safe tile adjacent to door (for tweening player out before close). */
 function getSafeTileForDoor(doorObj) {
   if (!doorObj?.doorData) return null;
@@ -56,10 +67,20 @@ export class InteractionManager {
     return null;
   }
 
-  getFeatureZoneAt(gx, gy) {
+  getFeatureZoneAt(gx, gy, worldX = null, worldY = null) {
+    const tileSize = this.scene?.tileSize || 32;
     for (const zone of this.featureZones) {
+      if (!zone?.tileBounds) continue;
       const { x1, y1, x2, y2 } = zone.tileBounds;
-      if (gx >= x1 && gx <= x2 && gy >= y1 && gy <= y2) {
+      const boundsShiftPx = normalizeBoundsShift(zone.activationBoundsShiftPx || DEFAULT_BOUNDS_SHIFT);
+      const hasWorldPosition = Number.isFinite(worldX) && Number.isFinite(worldY);
+      const isInsideShiftedBounds = hasWorldPosition &&
+        worldX >= x1 * tileSize + boundsShiftPx.left &&
+        worldX <= (x2 + 1) * tileSize + boundsShiftPx.right &&
+        worldY >= y1 * tileSize + boundsShiftPx.top &&
+        worldY <= (y2 + 1) * tileSize + boundsShiftPx.bottom;
+      const isInsideTileBounds = gx >= x1 && gx <= x2 && gy >= y1 && gy <= y2;
+      if (isInsideShiftedBounds || isInsideTileBounds) {
         return zone;
       }
     }
@@ -189,9 +210,9 @@ export class InteractionManager {
    * Update: detect zone, show hint or trigger interaction.
    * @returns {{ inZone: boolean, object: object|null, shouldLock: boolean, position?: number[], tweenOutThenCloseDoor?: boolean, safeTile?: { gx: number, gy: number }, doorData?: object }}
    */
-  update(gx, gy) {
+  update(gx, gy, worldX = null, worldY = null) {
     const obj = this.getObjectAt(gx, gy);
-    const featureZone = this.getFeatureZoneAt(gx, gy);
+    const featureZone = this.getFeatureZoneAt(gx, gy, worldX, worldY);
     const inZone = !!obj;
     const isInteracting = this.stateMachine.isInteracting();
     const isMobileDevice = Boolean(this.scene?.isMobileDevice);

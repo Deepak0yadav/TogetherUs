@@ -52,7 +52,7 @@ export default function InviteRedirect() {
         try {
           sessionStorage.removeItem(PENDING_INVITE_KEY);
         } catch {}
-        if (!cancelled) navigate("/home", { replace: true });
+        if (!cancelled) navigate("/home", { replace: true, state: { autoJoin: true } });
       } catch (joinError) {
         if (!cancelled) {
           setError(joinError?.message || "Failed to join room from invite link.");

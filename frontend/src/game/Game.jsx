@@ -53,9 +53,7 @@ function getScaleModeForViewport() {
   );
   const compactWidth = viewportWidth <= 1024;
   const portrait = window.innerHeight > window.innerWidth;
-  return coarsePointer || (compactWidth && portrait)
-    ? Phaser.Scale.ENVELOP
-    : Phaser.Scale.FIT;
+  return Phaser.Scale.FIT;
 }
 
 function getPixelPerfectZoom(gameWidth, gameHeight) {
@@ -75,7 +73,8 @@ function getPixelPerfectZoom(gameWidth, gameHeight) {
 
 function createGameConfig() {
   const isMobile = isMobileViewport();
-  const dynamicHeight = isMobile ? 1216 : GAME_H;
+  // Using 1408 (32 * 44) makes the FIT height ratio taller than the previous 1216, but clean
+  const dynamicHeight = isMobile ? 1408 : GAME_H;
   const zoom = getPixelPerfectZoom(GAME_W, dynamicHeight);
 
   return {
@@ -363,6 +362,7 @@ function GameComponent({
           position: "absolute",
           inset: 0,
           touchAction: "none",
+          overflow: "hidden",
         }}
       />
       {!sceneReady && (
