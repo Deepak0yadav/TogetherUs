@@ -346,12 +346,10 @@ export default function GameHUD({
   const partnerNameMaxWidth = `${Math.min(160, Math.max(72, partnerLabel.length * 9))}px`;
 
   const openAboutUs = useCallback(() => {
-    triggerLeaveRoomFeedback(() =>
-      navigate("/aboutUs", {
-        state: { backgroundLocation: location },
-      }),
-    );
-  }, [location, navigate, triggerLeaveRoomFeedback]);
+    navigate("/aboutUs", {
+      state: { backgroundLocation: location },
+    });
+  }, [location, navigate]);
 
   return (
     <>
