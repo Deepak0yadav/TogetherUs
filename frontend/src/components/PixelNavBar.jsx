@@ -377,7 +377,8 @@ export default function PixelNavBar() {
             {!location.pathname.startsWith("/public-room") && (
               <Link
                 to="/public-room"
-                className={isTabletLikeDevice ? compactNavBoxClass : navBoxClass}>
+                className={responsiveProfile.linkClass}
+                style={responsiveProfile.linkStyle}>
                 {isTabletLikeDevice ? "Public" : "Public Room"}
               </Link>
             )}
