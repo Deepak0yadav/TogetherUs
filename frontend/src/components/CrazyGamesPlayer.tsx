@@ -12,6 +12,8 @@ interface CrazyGamesPlayerProps {
 }
 
 const CRAZYGAMES_EMBED = "https://www.crazygames.com/embed";
+const CRAZYGAMES_IFRAME_ALLOW =
+  "autoplay; fullscreen; gamepad; clipboard-read; clipboard-write;";
 
 // ── URL / room-code helpers ───────────────────────────────────────────────────
 function findUrls(text: string): string[] {
@@ -31,10 +33,45 @@ function extractRoomCode(url: string): string | null {
   return null;
 }
 
+function normalizeSharedUrl(url: string): string {
+  return String(url || "").trim().replace(/[),.;!?]+$/g, "");
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  const value = String(text || "");
+  if (!value) return false;
+
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // Fall through to legacy copy path.
+  }
+
+  try {
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-9999px";
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 // ── Compact in-game chat ──────────────────────────────────────────────────────
 function GameChat({ socket }: { socket: any }) {
   const [messages, setMessages] = useState<any[]>([]);
   const [text, setText] = useState("");
+  const [copiedState, setCopiedState] = useState<"" | "ok" | "error">("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -63,6 +100,12 @@ function GameChat({ socket }: { socket: any }) {
     if (!trimmed || !socket) return;
     socket.emit("game:chat:message", { text });
     setText("");
+  }
+
+  async function handleCopy(value: string) {
+    const ok = await copyTextToClipboard(value);
+    setCopiedState(ok ? "ok" : "error");
+    setTimeout(() => setCopiedState(""), 1400);
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -106,6 +149,7 @@ function GameChat({ socket }: { socket: any }) {
             </p>
             {/* URL detection — extract room code or show tip */}
             {findUrls(m.text).map((url, i) => {
+              const normalizedUrl = normalizeSharedUrl(url);
               const code = extractRoomCode(url);
               if (code) {
                 return (
@@ -117,22 +161,40 @@ function GameChat({ socket }: { socket: any }) {
                       Room code:{" "}
                       <strong className="tracking-wide text-action">{code}</strong>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => navigator.clipboard.writeText(code)}
-                      className="shrink-0 cursor-pointer border-2 border-ink bg-action text-cloud px-2 py-0.5 text-[10px] font-pixel transition-none"
-                    >
-                      Copy
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(code)}
+                        className="shrink-0 cursor-pointer border-2 border-ink bg-action text-cloud px-2 py-0.5 text-[10px] font-pixel transition-none"
+                      >
+                        Copy Code
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(normalizedUrl)}
+                        className="shrink-0 cursor-pointer border-2 border-ink bg-cloud text-ink px-2 py-0.5 text-[10px] font-pixel transition-none"
+                      >
+                        Copy Link
+                      </button>
+                    </div>
                   </div>
                 );
               }
               return (
                 <div
                   key={i}
-                  className="mt-1.5 border-2 border-ink bg-sunny/30 px-2.5 py-1.5 text-[11px] leading-relaxed text-ink"
+                  className="mt-1.5 flex items-center justify-between gap-2 border-2 border-ink bg-sunny/30 px-2.5 py-1.5"
                 >
-                  💡 Open in new tab · copy the room code · paste in game&apos;s Join dialog
+                  <span className="text-[11px] leading-relaxed text-ink">
+                    Open in new tab, then paste the room code in Join.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(normalizedUrl)}
+                    className="shrink-0 cursor-pointer border-2 border-ink bg-cloud text-ink px-2 py-0.5 text-[10px] font-pixel transition-none"
+                  >
+                    Copy Link
+                  </button>
                 </div>
               );
             })}
@@ -143,6 +205,12 @@ function GameChat({ socket }: { socket: any }) {
 
       {/* Input */}
       <div className="border-t-4 border-ink p-3 bg-cloud">
+        {copiedState === "ok" && (
+          <p className="mb-2 text-[10px] text-grass-700">Copied to clipboard.</p>
+        )}
+        {copiedState === "error" && (
+          <p className="mb-2 text-[10px] text-alert">Copy failed. Please copy manually.</p>
+        )}
         <div className="flex gap-2">
           <textarea
             ref={inputRef}
@@ -258,7 +326,8 @@ export default function CrazyGamesPlayer({
               key={activeGameSlug}
               src={src}
               title={title}
-              allow="gamepad *; clipboard-write; clipboard-read; autoplay; fullscreen; cross-origin-isolated;"
+              allow={CRAZYGAMES_IFRAME_ALLOW}
+              allowFullScreen
               referrerPolicy="no-referrer-when-downgrade"
               className="h-full w-full border-0"
             />
