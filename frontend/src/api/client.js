@@ -288,3 +288,7 @@ export async function leavePublicEvent(eventId) {
 export async function getMyPublicEventParticipation(eventId) {
   return api.get(`/public-room/events/${eventId}/me`);
 }
+
+export async function joinEvent(eventId) {
+  return api.post(`/events/${eventId}/join`, {});
+}

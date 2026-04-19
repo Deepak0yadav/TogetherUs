@@ -13,7 +13,12 @@ import Apartment from './pages/Apartment';
 import InviteRedirect from './pages/InviteRedirect';
 import AboutUs from './pages/AboutUs';
 import PublicRoom from './pages/PublicRoom';
-import PublicRoomEvent from './pages/PublicRoomEvent';
+import EventsHub from './pages/EventsHub';
+import FindAMatch from './pages/FindAMatch';
+import JoinEvent from './pages/JoinEvent';
+import AdminLogin from './pages/AdminLogin';
+import AdminDashboard from './pages/AdminDashboard';
+import AdminRoute from './components/AdminRoute';
 import { OverlayProvider } from './context/OverlayContext';
 import { initializeAnalytics, trackPageView } from './lib/analytics';
 
@@ -46,8 +51,12 @@ function RouteLoader() {
 }
 
 function ProtectedRoute({ children }) {
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    const from = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to="/login" replace state={{ from }} />;
+  }
   return children;
 }
 
@@ -93,8 +102,20 @@ export default function App() {
           <Route path="reset-password" element={<ResetPassword />} />
           <Route path="invite/:inviteCode" element={<InviteRedirect />} />
           <Route path="home" element={<ApartmentRoute />} />
+          <Route path="public-space" element={<ProtectedRoute><EventsHub /></ProtectedRoute>} />
+          <Route path="public-space/list" element={<ProtectedRoute><PublicRoom /></ProtectedRoute>} />
+          <Route path="find-match" element={<ProtectedRoute><FindAMatch /></ProtectedRoute>} />
+          <Route path="public-space/:eventId/join" element={<ProtectedRoute><JoinEvent /></ProtectedRoute>} />
           <Route path="public-room" element={<ProtectedRoute><PublicRoom /></ProtectedRoute>} />
-          <Route path="public-room/events/:eventId" element={<ProtectedRoute><PublicRoomEvent /></ProtectedRoute>} />
+          <Route path="admin/login" element={<AdminLogin />} />
+          <Route
+            path="admin/dashboard"
+            element={
+              <AdminRoute>
+                <AdminDashboard />
+              </AdminRoute>
+            }
+          />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
