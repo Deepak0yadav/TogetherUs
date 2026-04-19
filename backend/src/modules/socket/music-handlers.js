@@ -1,16 +1,37 @@
 import { getRedis, musicStateKey } from '../../db/redis.js';
 
 function defaultState() {
-  return { trackUri: null, isPlaying: false, position: 0, updatedAt: Date.now() };
+  return {
+    trackUri: null,
+    trackMeta: null,
+    isPlaying: false,
+    position: 0,
+    updatedAt: Date.now(),
+  };
 }
 
 export function registerMusicHandlers(_io, socket) {
   // Load a Spotify track into the room (broadcast to OTHERS — sender handles locally)
-  socket.on('music:load', async ({ trackUri }) => {
+  socket.on('music:load', async ({ trackUri, trackMeta }) => {
     if (!socket.roomId || !trackUri) return;
-    const state = { trackUri, isPlaying: false, position: 0, updatedAt: Date.now() };
+    const normalizedMeta =
+      trackMeta && typeof trackMeta === 'object'
+        ? {
+            videoId: typeof trackMeta.videoId === 'string' ? trackMeta.videoId : trackUri,
+            title: typeof trackMeta.title === 'string' ? trackMeta.title : '',
+            channel: typeof trackMeta.channel === 'string' ? trackMeta.channel : '',
+            thumbnail: typeof trackMeta.thumbnail === 'string' ? trackMeta.thumbnail : '',
+          }
+        : null;
+    const state = {
+      trackUri,
+      trackMeta: normalizedMeta,
+      isPlaying: false,
+      position: 0,
+      updatedAt: Date.now(),
+    };
     await getRedis().set(musicStateKey(socket.roomId), JSON.stringify(state), 'EX', 3600);
-    socket.to(socket.roomId).emit('music:load', { trackUri, userId: socket.user.id });
+    socket.to(socket.roomId).emit('music:load', { trackUri, trackMeta: normalizedMeta, userId: socket.user.id });
   });
 
   // Play — position is in milliseconds (Spotify)

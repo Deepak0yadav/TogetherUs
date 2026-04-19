@@ -190,11 +190,13 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
 
     if (type === "load") {
       setVideoId(payload.trackUri);
+      setNowPlaying(payload.trackMeta || null);
     } else if (type === "sync") {
       if (!payload.trackUri) {
         clearRemoteEvent();
         return;
       }
+      setNowPlaying(payload.trackMeta || null);
       const elapsed = payload.isPlaying
         ? Date.now() - (payload.updatedAt || Date.now())
         : 0;
@@ -237,7 +239,9 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
 
   // ── Auto-load room track on open ──────────────────────────────────────────
   useEffect(() => {
-    if (roomState?.trackUri && !videoId) setVideoId(roomState.trackUri);
+    if (!roomState?.trackUri) return;
+    if (!videoId) setVideoId(roomState.trackUri);
+    if (roomState.trackMeta) setNowPlaying(roomState.trackMeta);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -265,7 +269,12 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
     (track) => {
       setNowPlaying(track);
       setVideoId(track.videoId);
-      emitLoad(track.videoId);
+      emitLoad(track.videoId, {
+        videoId: track.videoId,
+        title: track.title,
+        channel: track.channel,
+        thumbnail: track.thumbnail,
+      });
       setSearchResults([]);
       setSearchQuery("");
     },
