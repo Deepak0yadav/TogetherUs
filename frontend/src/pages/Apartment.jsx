@@ -1783,7 +1783,7 @@ export default function Apartment() {
                   )}
                   <div className="flex flex-col sm:flex-row gap-3">
                     <PixelButton
-                      onClick={() => setRoomType("public")}
+                      onClick={() => navigate('/public-room')}
                       variant="secondary"
                       className="w-full sm:w-1/2 py-4 text-[10px] bg-cloud text-ink border-ink border-4 hover:bg-sky/50 uppercase">
                       Public Room
