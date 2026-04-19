@@ -740,10 +740,16 @@ class RoomScene extends Phaser.Scene {
       },
       'watch-movie': {
         roomZone: 'lounge',
-        insetX: 18,
+        insetX: 18 - this.tileSize / 4,
         insetTop: 10,
-        insetBottom: 8,
+        insetBottom: 8 - this.tileSize / 2,
         activationMode: 'feature',
+        activationInsetPx: {
+          left: this.tileSize / 4,
+          right: this.tileSize / 4,
+          top: 0,
+          bottom: this.tileSize / 2,
+        },
         activationInset: { left: 0, right: 0, top: 0, bottom: 0 },
         boundsShiftPx: {
           left: -this.tileSize / 2,

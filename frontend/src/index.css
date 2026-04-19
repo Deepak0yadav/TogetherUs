@@ -1428,12 +1428,12 @@ body {
 @media (max-width: 640px) {
 
   /* Top bar height already sm:h-12 but ensure text doesn't overflow */
-  .fixed.top-0.left-0.right-0 .font-pixel {
+  .fixed.top-0.left-0.right-0:not(.pixel-navbar) .font-pixel {
     font-size: 6px !important;
   }
 
   /* Leave / Logout buttons */
-  .fixed.top-0.left-0.right-0 .shadow-neo-sm {
+  .fixed.top-0.left-0.right-0:not(.pixel-navbar) .shadow-neo-sm {
     padding: 0 !important;
   }
 }
@@ -1616,7 +1616,7 @@ body {
     font-size: 9px !important;
   }
 
-  .fixed.top-0.left-0.right-0 .font-pixel {
+  .fixed.top-0.left-0.right-0:not(.pixel-navbar):not(.game-hud-topbar) .font-pixel {
     font-size: 5px !important;
   }
 

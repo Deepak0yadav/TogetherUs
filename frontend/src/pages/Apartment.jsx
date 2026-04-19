@@ -37,6 +37,7 @@ import { useOverlay } from "../context/OverlayContext";
 import { API_ORIGIN, SOCKET_ORIGIN } from "../lib/runtimeConfig";
 import { trackEvent } from "../lib/analytics";
 import { motion } from "framer-motion";
+import { Copy } from "lucide-react";
 import FloatingHearts from "../components/FloatingHearts";
 import PixelNavBar from "../components/PixelNavBar";
 import {
@@ -377,6 +378,7 @@ export default function Apartment() {
     Boolean(document.fullscreenElement),
   );
   const socketRef = useRef(null);
+  const copyNoticeTimeoutRef = useRef(null);
   const activeCallControlsRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const latestPdfRevisionRef = useRef(0);
@@ -448,6 +450,7 @@ export default function Apartment() {
   const setArcadeNotice = useArcadeStore((s) => s.setArcadeNotice);
   const clearArcadeNotice = useArcadeStore((s) => s.clearArcadeNotice);
   const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
+  const [showRoomCodePanel, setShowRoomCodePanel] = useState(false);
   const controlsLocked =
     tutorialOpen ||
     chatOpen ||
@@ -560,6 +563,14 @@ export default function Apartment() {
   useEffect(() => {
     socketRef.current = socket;
   }, [socket]);
+
+  useEffect(() => {
+    return () => {
+      if (copyNoticeTimeoutRef.current) {
+        clearTimeout(copyNoticeTimeoutRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (activeFeature?.feature !== "study") return;
@@ -1554,14 +1565,34 @@ export default function Apartment() {
 
   function copyInvite() {
     if (!spaceCode) return;
-    navigator.clipboard.writeText(spaceCode);
-    trackEvent({
-      category: "invite",
-      action: "invite_code_copied",
-    });
-    setCopiedMessage("Space Code copied!");
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (copyNoticeTimeoutRef.current) {
+      clearTimeout(copyNoticeTimeoutRef.current);
+      copyNoticeTimeoutRef.current = null;
+    }
+    setCopied(false);
+    setShowRoomCodePanel((current) => !current);
+  }
+
+  async function handleCopySpaceCode() {
+    if (!spaceCode) return;
+
+    try {
+      await navigator.clipboard.writeText(spaceCode);
+      trackEvent({
+        category: "invite",
+        action: "invite_code_copied",
+      });
+      setShowRoomCodePanel(true);
+      setCopiedMessage("Space Code copied!");
+      setCopied(true);
+      if (copyNoticeTimeoutRef.current) {
+        clearTimeout(copyNoticeTimeoutRef.current);
+      }
+      copyNoticeTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copyNoticeTimeoutRef.current = null;
+      }, 2000);
+    } catch (error) {}
   }
 
   async function shareInviteLink() {
@@ -1586,9 +1617,16 @@ export default function Apartment() {
         category: "invite",
         action: "invite_link_copied",
       });
+      setShowRoomCodePanel(false);
       setCopiedMessage("Invite link copied!");
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyNoticeTimeoutRef.current) {
+        clearTimeout(copyNoticeTimeoutRef.current);
+      }
+      copyNoticeTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copyNoticeTimeoutRef.current = null;
+      }, 2000);
     } catch (error) {}
   }
 
@@ -1831,7 +1869,7 @@ export default function Apartment() {
       />
 
       {/* Copy feedback toast */}
-      {copied && (
+      {copied && !showRoomCodePanel && (
         <div
           className="bg-action border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo"
           style={{
@@ -1841,6 +1879,37 @@ export default function Apartment() {
             zIndex: 12050,
           }}>
           ✓ {copiedMessage}
+        </div>
+      )}
+
+      {showRoomCodePanel && (
+        <div
+          className="bg-cloud border-4 border-ink text-ink shadow-neo"
+          style={{
+            position: "fixed",
+            top: 64,
+            right: 20,
+            zIndex: 12050,
+            width: "min(220px, calc(100vw - 32px))",
+          }}>
+          <div className="flex items-center gap-2 px-3 py-2">
+            <div className="min-w-0">
+              <div className="font-pixel text-[8px] uppercase text-ink/60 mb-1">
+                Room Code
+              </div>
+              <div className="font-pixel text-[10px] text-ink tracking-[0.12em] break-all">
+                {spaceCode}
+              </div>
+            </div>
+            <PixelButton
+              type="button"
+              onClick={handleCopySpaceCode}
+              variant="action"
+              className="!px-2.5 !py-2 text-[8px] shadow-neo-sm shrink-0">
+              <Copy size={14} />
+              <span>Copy</span>
+            </PixelButton>
+          </div>
         </div>
       )}
 

@@ -238,7 +238,9 @@ export default function GameHUD({
       {/* ── Top bar ─────────────────────────────────────────── */}
       {!isFullscreen && (
         <div
-          className={`fixed top-0 left-0 right-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 pointer-events-auto box-border overflow-hidden ${
+          className={`game-hud-topbar fixed top-0 left-0 right-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 pointer-events-auto box-border ${
+            isMenuOpen ? "overflow-visible" : "overflow-hidden"
+          } ${
             isMenuOpen ? "z-[26000]" : "z-[1001]"
           }`}
           style={
@@ -257,7 +259,7 @@ export default function GameHUD({
                   : undefined
             }>
             <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
-            <span className="font-pixel text-[7px] md:text-[8px] text-ink tracking-wide truncate">
+            <span className="font-pixel text-[10px] sm:text-[10px] md:text-[11px] text-ink tracking-wide truncate">
               {roomName || "Your Room"}
             </span>
           </div>
@@ -444,6 +446,8 @@ export default function GameHUD({
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
                   title="Menu"
                   variant="secondary"
+                  aria-expanded={isMenuOpen}
+                  aria-haspopup="menu"
                   className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
                   <Menu
                     size={16}
@@ -458,38 +462,38 @@ export default function GameHUD({
                       className="fixed inset-0 z-[1040]"
                       onClick={() => setIsMenuOpen(false)}
                     />
-                    <div className="absolute top-full right-0 mt-2 w-48 bg-cloud border-4 border-ink shadow-neo z-[1050] flex flex-col font-pixel text-[10px] sm:text-xs">
+                    <div className="absolute top-full right-0 mt-2 w-52 bg-cloud border-4 border-ink shadow-neo z-[1050] flex flex-col font-pixel text-[11px] sm:text-xs">
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
                           openAboutUs();
                         }}
-                        className="flex items-center gap-3 px-4 py-3 border-b-4 border-ink hover:bg-grass hover:text-cloud text-ink text-left uppercase transition-colors">
-                        <Info size={16} strokeWidth={3} /> About Us
+                        className="flex items-center gap-3 px-4 py-3.5 border-b-4 border-ink hover:bg-grass hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
+                        <Info size={17} strokeWidth={3} /> About Us
                       </button>
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
                           onOpenSettings();
                         }}
-                        className="flex items-center gap-3 px-4 py-3 border-b-4 border-ink hover:bg-sunny hover:text-ink text-ink text-left uppercase transition-colors">
-                        <Settings size={16} strokeWidth={3} /> Settings
+                        className="flex items-center gap-3 px-4 py-3.5 border-b-4 border-ink hover:bg-sunny hover:text-ink text-ink text-left uppercase leading-none transition-colors">
+                        <Settings size={17} strokeWidth={3} /> Settings
                       </button>
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
                           onLeaveRoom();
                         }}
-                        className="flex items-center gap-3 px-4 py-3 border-b-4 border-ink hover:bg-alert hover:text-cloud text-ink text-left uppercase transition-colors">
-                        <X size={16} strokeWidth={3} /> Leave Room
+                        className="flex items-center gap-3 px-4 py-3.5 border-b-4 border-ink hover:bg-alert hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
+                        <X size={17} strokeWidth={3} /> Leave Room
                       </button>
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
                           onLogout();
                         }}
-                        className="flex items-center gap-3 px-4 py-3 hover:bg-action hover:text-cloud text-ink text-left uppercase transition-colors">
-                        <LogOut size={16} strokeWidth={3} /> Logout
+                        className="flex items-center gap-3 px-4 py-3.5 hover:bg-action hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
+                        <LogOut size={17} strokeWidth={3} /> Logout
                       </button>
                     </div>
                   </>
