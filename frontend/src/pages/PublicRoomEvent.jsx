@@ -222,7 +222,14 @@ export default function PublicRoomEvent() {
   const liveSlots    = {
     available: slots?.available ?? snapshot?.available_slots,
     used:      slots?.used      ?? snapshot?.used_slots,
+    registered: slots?.registered ?? snapshot?.registered_slots ?? snapshot?.used_slots,
+    joined_count: slots?.joined_count ?? snapshot?.joined_count ?? 0,
   };
+  const displayUsed = liveSlots.registered ?? liveSlots.used ?? {};
+  const maleUsed = displayUsed?.male ?? 0;
+  const femaleUsed = displayUsed?.female ?? 0;
+  const otherUsed = displayUsed?.other ?? 0;
+  const joinedCount = Number(liveSlots.joined_count ?? (maleUsed + femaleUsed + otherUsed));
   const pStatus      = participation?.status;
 
   const isScheduled  = liveStage === 'scheduled';
@@ -324,26 +331,29 @@ export default function PublicRoomEvent() {
           {/* Slot counters */}
           <div className="mb-3 sm:mb-4">
             <p className="font-pixel text-[8px] sm:text-[9px] uppercase tracking-widest text-ink/50 mb-2">
-              Available Slots
+              Registered Slots
+            </p>
+            <p className="font-pixel text-[7px] sm:text-[8px] uppercase text-ink/50 mb-2">
+              Joined: {joinedCount}
             </p>
             <div className="grid grid-cols-3 gap-2 sm:gap-3">
               <SlotCard
                 label="Male"
-                used={liveSlots.used?.male   ?? 0}
+                used={maleUsed}
                 max={event.max_male_slots    ?? 0}
-                available={liveSlots.available?.male ?? 0}
+                available={Math.max(0, (event.max_male_slots ?? 0) - maleUsed)}
               />
               <SlotCard
                 label="Female"
-                used={liveSlots.used?.female ?? 0}
+                used={femaleUsed}
                 max={event.max_female_slots  ?? 0}
-                available={liveSlots.available?.female ?? 0}
+                available={Math.max(0, (event.max_female_slots ?? 0) - femaleUsed)}
               />
               <SlotCard
                 label="Other"
-                used={liveSlots.used?.other  ?? 0}
+                used={otherUsed}
                 max={event.max_other_slots   ?? 0}
-                available={liveSlots.available?.other ?? 0}
+                available={Math.max(0, (event.max_other_slots ?? 0) - otherUsed)}
               />
             </div>
           </div>
