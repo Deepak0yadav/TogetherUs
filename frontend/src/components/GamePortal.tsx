@@ -43,12 +43,11 @@ const mockGames: Game[] = [
     image: "https://imgs.crazygames.com/duo-with-friends/20211116161001/duo-with-friends-cover?metadata=none&quality=85&width=273&fit=crop",
   },
   {
-    id: 6,
-    title: "Chess Free",
-    slug: "chess-free",
+    id: 5,
+    title: "Master Chess",
+    slug: "master-chess",
     type: "Multiplayer",
-    image: "https://imgs.crazygames.com/chess-free_16x9/20241227034433/chess-free_16x9-cover?metadata=none&quality=85&width=273&fit=crop",
-    directUrl: "https://www.crazygames.com/game/chess-free?instantJoin=true",
+    image: "https://imgs.crazygames.com/games/master-chess/cover-1624894080822.png?metadata=none&quality=85&width=273&fit=crop",
   },
   {
     id: 7,
