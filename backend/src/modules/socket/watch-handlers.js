@@ -5,6 +5,23 @@ const DEBOUNCE_MS = 150;
 const lastEventByRoom = new Map();
 const AUTO_NEXT_LOCK_MS = 5000;
 const AUTO_NEXT_PLAY_DELAY_MS = 350;
+const TITLE_STOP_WORDS = new Set([
+  'official',
+  'video',
+  'lyrical',
+  'lyrics',
+  'song',
+  'full',
+  'hd',
+  '4k',
+  'audio',
+  'music',
+  'version',
+  'feat',
+  'ft',
+  'new',
+  'latest',
+]);
 
 function parseDurationToSeconds(duration = '') {
   if (!duration || typeof duration !== 'string') return null;
@@ -19,39 +36,105 @@ function parseDurationToSeconds(duration = '') {
   return null;
 }
 
-function buildAutoNextQuery(current = {}) {
+function normalizeText(value = '') {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function tokenizeTitle(title = '') {
+  return normalizeText(title)
+    .split(' ')
+    .filter((token) => token && token.length > 2 && !TITLE_STOP_WORDS.has(token));
+}
+
+function buildAutoNextQueries(current = {}) {
   const title = typeof current.title === 'string' ? current.title.trim() : '';
   const channel = typeof current.channel === 'string' ? current.channel.trim() : '';
-  if (title && channel) return `${title} ${channel} official`;
-  if (title) return `${title} official video`;
-  if (channel) return `${channel} songs`;
-  return 'latest hindi songs';
+  const queries = [];
+  if (channel) {
+    queries.push(`${channel} hit songs`);
+    queries.push(`${channel} songs playlist`);
+  }
+  if (title && channel) {
+    queries.push(`${title} ${channel}`);
+  }
+  if (title) {
+    queries.push(`${title} similar songs`);
+  }
+  queries.push('latest hindi songs');
+  return [...new Set(queries.map((query) => query.trim()).filter(Boolean))];
+}
+
+function isTooSimilarToCurrentTitle(candidateTitle, currentTitle) {
+  const currentNorm = normalizeText(currentTitle);
+  if (!currentNorm) return false;
+  const candidateNorm = normalizeText(candidateTitle);
+  if (!candidateNorm) return false;
+  if (candidateNorm.includes(currentNorm)) return true;
+
+  const currentTokens = tokenizeTitle(currentTitle);
+  if (!currentTokens.length) return false;
+  const candidateTokens = new Set(tokenizeTitle(candidateTitle));
+  if (!candidateTokens.size) return false;
+  const overlap = currentTokens.filter((token) => candidateTokens.has(token)).length;
+  const overlapRatio = overlap / currentTokens.length;
+  return overlapRatio >= 0.6;
 }
 
 async function fetchNextTrack(current = {}) {
   const currentVideoId = typeof current.videoId === 'string' ? current.videoId : '';
-  const query = buildAutoNextQuery(current);
-  const results = await ytsr(query, { limit: 30 });
-  const candidates = (results.items || [])
-    .filter((item) => item?.type === 'video' && item?.id && item.id !== currentVideoId)
+  const queries = buildAutoNextQueries(current);
+  const mergedById = new Map();
+
+  for (const query of queries) {
+    const results = await ytsr(query, { limit: 25 });
+    for (const item of results.items || []) {
+      if (item?.type !== 'video' || !item?.id || item.id === currentVideoId) continue;
+      if (isTooSimilarToCurrentTitle(item.title || '', current.title || '')) continue;
+      if (!mergedById.has(item.id)) {
+        mergedById.set(item.id, item);
+      }
+    }
+  }
+
+  const candidates = [...mergedById.values()]
     .map((video) => {
       const seconds = parseDurationToSeconds(video.duration || '');
-      const durationScore = seconds == null ? 0 : seconds >= 90 && seconds <= 900 ? 2 : 1;
+      const durationScore = seconds == null ? 0 : seconds >= 120 && seconds <= 480 ? 3 : 1;
       const title = String(video.title || '').toLowerCase();
-      const titleBoost =
+      const qualityBoost =
         title.includes('official') || title.includes('lyrical') || title.includes('video') ? 1 : 0;
+      const diversityBoost = isTooSimilarToCurrentTitle(video.title || '', current.title || '') ? -10 : 2;
       return {
         videoId: video.id,
         title: video.title || '',
         channel: video.author?.name || '',
         thumbnail: video.bestThumbnail?.url || video.thumbnails?.[0]?.url || '',
         duration: video.duration || '',
-        score: durationScore + titleBoost,
+        score: durationScore + qualityBoost + diversityBoost,
       };
     })
     .sort((a, b) => b.score - a.score);
 
-  return candidates[0] || null;
+  if (candidates[0]) return candidates[0];
+
+  const fallbackQuery = queries[queries.length - 1] || 'latest hindi songs';
+  const fallbackResults = await ytsr(fallbackQuery, { limit: 20 });
+  const fallback = (fallbackResults.items || []).find(
+    (item) => item?.type === 'video' && item?.id && item.id !== currentVideoId,
+  );
+  if (!fallback) return null;
+  return {
+    videoId: fallback.id,
+    title: fallback.title || '',
+    channel: fallback.author?.name || '',
+    thumbnail: fallback.bestThumbnail?.url || fallback.thumbnails?.[0]?.url || '',
+    duration: fallback.duration || '',
+    score: 0,
+  };
 }
 
 function debounceGuard(roomId, eventType, fromUserId) {
