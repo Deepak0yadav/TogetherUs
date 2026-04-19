@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { detectTabletLikeDevice } from "../lib/deviceLayout";
 import { PixelButton } from "./PixelUIComponents";
+import ExitFeedbackModal from "./ExitFeedbackModal";
 
 function getNavResponsiveProfile({
   width,
@@ -263,6 +264,7 @@ export default function PixelNavBar() {
   const [isPhoneViewport, setIsPhoneViewport] = useState(false);
   const [phoneViewportHeight, setPhoneViewportHeight] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
+  const [exitModalOpen, setExitModalOpen] = useState(false);
 
   useEffect(() => {
     const handleResize = () => {
@@ -373,15 +375,25 @@ export default function PixelNavBar() {
               </Link>
             )}
             <PixelButton
-              onClick={() => useAuthStore.getState().logout()}
+              onClick={() => setExitModalOpen(true)}
               variant="secondary"
               className={responsiveProfile.buttonClass}
               style={responsiveProfile.buttonStyle}>
               {responsiveProfile.logoutLabel}
             </PixelButton>
-            </>
-          ) : null}
-        </div>
+
+            {/* Exit-intent feedback interceptor */}
+            <ExitFeedbackModal
+              isOpen={exitModalOpen}
+              onConfirmExit={() => {
+                setExitModalOpen(false);
+                useAuthStore.getState().logout();
+              }}
+              onClose={() => setExitModalOpen(false)}
+            />
+          </>
+        ) : null}
+          </div>
       </nav>
     </header>
   );
