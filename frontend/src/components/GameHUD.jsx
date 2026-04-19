@@ -203,24 +203,15 @@ export default function GameHUD({
   }, [pendingExitAction]);
 
   useEffect(() => {
-    const handleBeforeUnload = (event) => {
-      if (feedbackTriggeredRef.current) return;
-      triggerLeaveRoomFeedback();
-      event.preventDefault();
-      event.returnValue = "";
-    };
-
     const handleVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
         triggerLeaveRoomFeedback();
       }
     };
 
-    window.addEventListener("beforeunload", handleBeforeUnload);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
-      window.removeEventListener("beforeunload", handleBeforeUnload);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [triggerLeaveRoomFeedback]);
