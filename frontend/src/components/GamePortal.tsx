@@ -5,6 +5,14 @@ import { useArcadeStore } from "../store/arcadeStore";
 
 const mockGames = [
   {
+    id: 1,
+    title: "Splatmans",
+    slug: "splatmans",
+    type: "Multiplayer",
+    image: "https://imgs.crazygames.com/splatmans_1x1/20251117105203/splatmans_1x1-cover?metadata=none&quality=85&width=273&fit=crop",
+    directUrl: "https://www.crazygames.com/game/splatmans?instantJoin=true",
+  },
+  {
     id: 2,
     title: "Smash Karts",
     slug: "smash-karts",
@@ -68,6 +76,7 @@ interface Game {
   slug: string;
   type: string;
   image: string;
+  directUrl?: string;
 }
 
 interface GamePortalProps {
@@ -185,6 +194,7 @@ export default function GamePortal({
               .join(" "),
             type: "Multiplayer",
             image: "",
+            directUrl: undefined,
           }
         : null),
     [currentGameSlug],
@@ -206,6 +216,7 @@ export default function GamePortal({
     return (
       <CrazyGamesPlayer
         activeGameSlug={activeGame.slug}
+        directUrl={activeGame.directUrl}
         title={activeGame.title}
         socket={socket}
         isFullscreen={isFullscreen}
