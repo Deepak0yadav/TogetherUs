@@ -299,9 +299,29 @@ CREATE TABLE IF NOT EXISTS public_profiles (
   display_name TEXT,
   bio TEXT,
   gender TEXT CHECK (gender IN ('male','female','other')),
+  date_of_birth DATE,
+  interested_in TEXT[] DEFAULT '{}',
+  city_region TEXT,
+  languages TEXT[] DEFAULT '{}',
   interests TEXT[] DEFAULT '{}',
   avatar_url TEXT,
+  additional_photo_urls TEXT[] DEFAULT '{}',
+  intro_video_url TEXT,
   age INTEGER,
+  personality TEXT,
+  conversation_styles TEXT[] DEFAULT '{}',
+  relationship_intent TEXT,
+  smoking TEXT,
+  drinking TEXT,
+  fitness_level TEXT,
+  sleep_schedule TEXT,
+  preferred_event_times TEXT[] DEFAULT '{}',
+  preferred_session_types TEXT[] DEFAULT '{}',
+  comfortable_age_min INTEGER,
+  comfortable_age_max INTEGER,
+  phone_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  selfie_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  community_rules_accepted BOOLEAN NOT NULL DEFAULT FALSE,
   is_complete BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW(),
@@ -311,9 +331,29 @@ CREATE TABLE IF NOT EXISTS public_profiles (
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS display_name TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS bio TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS gender TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS date_of_birth DATE;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interested_in TEXT[] DEFAULT '{}';
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS city_region TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS languages TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interests TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS additional_photo_urls TEXT[] DEFAULT '{}';
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS intro_video_url TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS age INTEGER;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS personality TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS conversation_styles TEXT[] DEFAULT '{}';
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS relationship_intent TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS smoking TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS drinking TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS fitness_level TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS sleep_schedule TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS preferred_event_times TEXT[] DEFAULT '{}';
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS preferred_session_types TEXT[] DEFAULT '{}';
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS comfortable_age_min INTEGER;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS comfortable_age_max INTEGER;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS selfie_verified BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS community_rules_accepted BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS is_complete BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
