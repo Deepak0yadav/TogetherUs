@@ -222,6 +222,7 @@ BEGIN
   END IF;
 END $$;
 
+<<<<<<< HEAD
 -- Migrate historical multi-row session history into one summary row per user.
 WITH per_user AS (
   SELECT
@@ -282,10 +283,50 @@ WHERE d.user_id = p.user_id
   AND d.id <> p.keep_id;
 
 DROP INDEX IF EXISTS idx_user_sessions_user_unique;
+=======
+-- ============================================================
+-- PUBLIC ROOM FEATURE TABLES
+-- ============================================================
+
+-- Public profiles (required to enter Public Room)
+CREATE TABLE IF NOT EXISTS public_profiles (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  display_name TEXT,
+  bio TEXT,
+  gender TEXT CHECK (gender IN ('male','female','other')),
+  interests TEXT[] DEFAULT '{}',
+  avatar_url TEXT,
+  age INTEGER,
+  is_complete BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (user_id)
+);
+
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS display_name TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS bio TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS gender TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interests TEXT[] DEFAULT '{}';
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS age INTEGER;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS is_complete BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'public_profiles_gender_check'
+  ) THEN
+    ALTER TABLE public_profiles ADD CONSTRAINT public_profiles_gender_check
+      CHECK (gender IN ('male','female','other'));
+  END IF;
+END $$;
+>>>>>>> e05eee0a6d96c963b522008a24e039f74ac04e0f
 
 DO $$
 BEGIN
   IF NOT EXISTS (
+<<<<<<< HEAD
     SELECT 1
     FROM pg_constraint
     WHERE conname = 'user_sessions_user_id_unique'
@@ -297,4 +338,160 @@ BEGIN
 END $$;
 
 ALTER TABLE user_sessions DROP COLUMN IF EXISTS total_seconds;
+=======
+    SELECT 1 FROM pg_constraint WHERE conname = 'public_profiles_user_id_key'
+  ) THEN
+    ALTER TABLE public_profiles ADD CONSTRAINT public_profiles_user_id_key UNIQUE (user_id);
+  END IF;
+END $$;
+
+-- Live events (scheduled group sessions in Public Room)
+-- Valid status values: scheduled | live | ended | cancelled
+CREATE TABLE IF NOT EXISTS live_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title TEXT NOT NULL,
+  description TEXT,
+  host_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'scheduled',
+  scheduled_at TIMESTAMPTZ NOT NULL,
+  live_at TIMESTAMPTZ,
+  ended_at TIMESTAMPTZ,
+  max_male_slots INTEGER NOT NULL DEFAULT 10,
+  max_female_slots INTEGER NOT NULL DEFAULT 10,
+  max_other_slots INTEGER NOT NULL DEFAULT 5,
+  duration_minutes INTEGER NOT NULL DEFAULT 60,
+  metadata JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS description TEXT;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS host_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS live_at TIMESTAMPTZ;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS ended_at TIMESTAMPTZ;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS max_male_slots INTEGER NOT NULL DEFAULT 10;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS max_female_slots INTEGER NOT NULL DEFAULT 10;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS max_other_slots INTEGER NOT NULL DEFAULT 5;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS duration_minutes INTEGER NOT NULL DEFAULT 60;
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE live_events ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Guard: status must be a valid event state
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'live_events_status_check'
+  ) THEN
+    ALTER TABLE live_events
+      ADD CONSTRAINT live_events_status_check
+      CHECK (status IN ('scheduled', 'live', 'ended', 'cancelled'));
+  END IF;
+END $$;
+
+-- Event participants
+-- Valid status values: waitlisted | confirmed | joined_live | left_live | no_show
+CREATE TABLE IF NOT EXISTS event_participants (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_id UUID NOT NULL REFERENCES live_events(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'waitlisted',
+  gender_at_join TEXT,
+  joined_waitlist_at TIMESTAMPTZ DEFAULT NOW(),
+  confirmed_at TIMESTAMPTZ,
+  joined_live_at TIMESTAMPTZ,
+  left_live_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (event_id, user_id)
+);
+
+ALTER TABLE event_participants ADD COLUMN IF NOT EXISTS gender_at_join TEXT;
+ALTER TABLE event_participants ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+ALTER TABLE event_participants ADD COLUMN IF NOT EXISTS joined_live_at TIMESTAMPTZ;
+ALTER TABLE event_participants ADD COLUMN IF NOT EXISTS left_live_at TIMESTAMPTZ;
+ALTER TABLE event_participants ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Guard: participant status must be a valid state
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'event_participants_status_check'
+  ) THEN
+    ALTER TABLE event_participants
+      ADD CONSTRAINT event_participants_status_check
+      CHECK (status IN ('waitlisted', 'confirmed', 'joined_live', 'left_live', 'no_show'));
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'event_participants_event_user_key'
+  ) THEN
+    ALTER TABLE event_participants ADD CONSTRAINT event_participants_event_user_key UNIQUE (event_id, user_id);
+  END IF;
+END $$;
+
+-- Notification idempotency log
+-- UNIQUE (event_id, user_id, notification_type) ensures each template is sent once
+-- Valid notification_type values: waitlist_joined | seat_confirmed | reminder_24h |
+--   reminder_1h | reminder_10m | event_live_now
+CREATE TABLE IF NOT EXISTS event_notification_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_id UUID NOT NULL REFERENCES live_events(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  notification_type TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'sent',
+  error_message TEXT,
+  attempt_count INTEGER NOT NULL DEFAULT 1,
+  sent_at TIMESTAMPTZ DEFAULT NOW(),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (event_id, user_id, notification_type)
+);
+
+ALTER TABLE event_notification_logs ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'sent';
+ALTER TABLE event_notification_logs ADD COLUMN IF NOT EXISTS error_message TEXT;
+ALTER TABLE event_notification_logs ADD COLUMN IF NOT EXISTS attempt_count INTEGER NOT NULL DEFAULT 1;
+
+-- Guard: idempotency unique key
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'event_notification_logs_idempotency_key'
+  ) THEN
+    ALTER TABLE event_notification_logs
+      ADD CONSTRAINT event_notification_logs_idempotency_key
+      UNIQUE (event_id, user_id, notification_type);
+  END IF;
+END $$;
+
+-- Guard: notification status must be valid
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'event_notification_logs_status_check'
+  ) THEN
+    ALTER TABLE event_notification_logs
+      ADD CONSTRAINT event_notification_logs_status_check
+      CHECK (status IN ('sent', 'failed', 'pending'));
+  END IF;
+END $$;
+
+-- Indexes for public room tables
+CREATE INDEX IF NOT EXISTS idx_public_profiles_user_id ON public_profiles(user_id);
+CREATE INDEX IF NOT EXISTS idx_public_profiles_is_complete ON public_profiles(is_complete);
+
+CREATE INDEX IF NOT EXISTS idx_live_events_status ON live_events(status);
+CREATE INDEX IF NOT EXISTS idx_live_events_scheduled_at ON live_events(scheduled_at);
+CREATE INDEX IF NOT EXISTS idx_live_events_status_scheduled ON live_events(status, scheduled_at);
+
+CREATE INDEX IF NOT EXISTS idx_event_participants_event_id ON event_participants(event_id);
+CREATE INDEX IF NOT EXISTS idx_event_participants_user_id ON event_participants(user_id);
+CREATE INDEX IF NOT EXISTS idx_event_participants_status ON event_participants(event_id, status);
+CREATE INDEX IF NOT EXISTS idx_event_participants_gender ON event_participants(event_id, gender_at_join, status);
+
+CREATE INDEX IF NOT EXISTS idx_event_notification_logs_event_user ON event_notification_logs(event_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_event_notification_logs_status ON event_notification_logs(status);
+CREATE INDEX IF NOT EXISTS idx_event_notification_logs_type ON event_notification_logs(notification_type);
+>>>>>>> e05eee0a6d96c963b522008a24e039f74ac04e0f
 

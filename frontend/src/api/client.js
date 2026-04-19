@@ -246,3 +246,45 @@ export async function uploadChatMedia(file) {
 export async function sendFeedback(text) {
   return api.post('/feedback', { text });
 }
+
+// ---------- Public Room ----------
+
+export async function checkPublicRoomEligibility() {
+  return api.get('/public-room/eligibility');
+}
+
+export async function getMyPublicProfile() {
+  return api.get('/public-room/profile');
+}
+
+export async function upsertMyPublicProfile(data) {
+  return api.patch('/public-room/profile', data);
+}
+
+export async function listPublicEvents(params = {}) {
+  const qs = new URLSearchParams(
+    Object.fromEntries(Object.entries(params).filter(([, v]) => v != null))
+  );
+  const query = qs.toString();
+  return api.get(`/public-room/events${query ? '?' + query : ''}`);
+}
+
+export async function getPublicEventSnapshot(eventId) {
+  return api.get(`/public-room/events/${eventId}/snapshot`);
+}
+
+export async function joinPublicEventWaitlist(eventId) {
+  return api.post(`/public-room/events/${eventId}/waitlist`, {});
+}
+
+export async function joinPublicEventLive(eventId) {
+  return api.post(`/public-room/events/${eventId}/join`, {});
+}
+
+export async function leavePublicEvent(eventId) {
+  return api.post(`/public-room/events/${eventId}/leave`, {});
+}
+
+export async function getMyPublicEventParticipation(eventId) {
+  return api.get(`/public-room/events/${eventId}/me`);
+}
