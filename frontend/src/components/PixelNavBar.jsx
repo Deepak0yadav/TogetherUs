@@ -375,20 +375,12 @@ export default function PixelNavBar() {
               </Link>
             )}
             {!location.pathname.startsWith("/public-room") && !location.pathname.startsWith("/public-space") && (
-              <>
-                <Link
-                  to="/public-space"
-                  className={responsiveProfile.linkClass}
-                  style={responsiveProfile.linkStyle}>
-                  Events
-                </Link>
-                <Link
-                  to="/public-room"
-                  className={responsiveProfile.linkClass}
-                  style={responsiveProfile.linkStyle}>
-                  {isTabletLikeDevice ? "Public" : "Public Room"}
-                </Link>
-              </>
+              <Link
+                to="/public-space"
+                className={responsiveProfile.linkClass}
+                style={responsiveProfile.linkStyle}>
+                Events
+              </Link>
             )}
             <PixelButton
               onClick={() => setExitModalOpen(true)}
