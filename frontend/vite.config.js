@@ -10,6 +10,9 @@ export default defineConfig({
     host: '0.0.0.0',
     strictPort: true,
     port: 5173,
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+    },
     hmr: {
       host: 'localhost',
       clientPort: 5173,
@@ -21,7 +24,7 @@ export default defineConfig({
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on('error', (err) => {
-            if (err.code === 'ECONNREFUSED') {}
+            if (err.code === 'ECONNREFUSED') { }
             // ECONNRESET = backend restarted mid-request (e.g. node --watch); avoid log spam
             if (err.code === 'ECONNRESET') return;
           });

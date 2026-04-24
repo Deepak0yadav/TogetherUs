@@ -385,7 +385,6 @@ BEGIN
 END $$;
 
 ALTER TABLE user_sessions DROP COLUMN IF EXISTS total_seconds;
-
 DO $$
 BEGIN
   IF NOT EXISTS (

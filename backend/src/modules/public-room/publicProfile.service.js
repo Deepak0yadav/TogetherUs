@@ -42,6 +42,8 @@ async function ensurePublicProfileSchema() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
 
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS id UUID DEFAULT gen_random_uuid();
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS user_id UUID;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS display_name TEXT;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS bio TEXT;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS gender TEXT;
@@ -82,6 +84,8 @@ async function ensurePublicProfileSchema() {
           ALTER TABLE public_profiles ADD CONSTRAINT public_profiles_user_id_key UNIQUE (user_id);
         END IF;
       END $$;
+      CREATE INDEX IF NOT EXISTS idx_public_profiles_user_id ON public_profiles(user_id);
+      CREATE INDEX IF NOT EXISTS idx_public_profiles_is_complete ON public_profiles(is_complete);
     `).catch((error) => {
       publicProfileSchemaReadyPromise = null;
       throw error;
