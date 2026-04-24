@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   checkPublicRoomEligibility,
   getMyPublicProfile,
   listPublicEvents,
   joinPublicEventWaitlist,
+  joinPublicEventLive,
+  leavePublicEvent,
+  getMyPublicEventParticipation,
 } from '../api/client';
 import {
   PixelButton,
   PixelPanel,
-  PixelBadge,
 } from '../components/PixelUIComponents';
 import PublicProfileStepper from '../components/PublicProfileStepper';
 import FloatingHearts from '../components/FloatingHearts';
@@ -23,32 +24,84 @@ function formatDate(iso) {
   });
 }
 
+function formatRemaining(seconds) {
+  const safe = Math.max(0, Number(seconds) || 0);
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  if (h > 0) return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function getEventTimerMeta(event) {
+  const now = Date.now();
+  const scheduledAt = event?.scheduled_at ? new Date(event.scheduled_at).getTime() : null;
+  const durationMins = Number(event?.duration_minutes ?? 60);
+  const liveAt = event?.live_at ? new Date(event.live_at).getTime() : null;
+
+  if (event?.status === 'live') {
+    const start = liveAt || scheduledAt || now;
+    const remaining = Math.max(0, Math.floor(((start + durationMins * 60 * 1000) - now) / 1000));
+    return { label: 'Live ends in', value: formatRemaining(remaining) };
+  }
+
+  if (event?.status === 'scheduled' && scheduledAt) {
+    const remaining = Math.max(0, Math.floor((scheduledAt - now) / 1000));
+    return { label: 'Starts in', value: formatRemaining(remaining) };
+  }
+
+  return null;
+}
+
+function getEventTheme(event) {
+  const themes = [
+    { from: '#FCD34D', to: '#F59E0B', accent: '#1F2937', chip: '#FDE68A' },
+    { from: '#86EFAC', to: '#22C55E', accent: '#052E16', chip: '#DCFCE7' },
+    { from: '#7DD3FC', to: '#0EA5E9', accent: '#082F49', chip: '#E0F2FE' },
+    { from: '#F9A8D4', to: '#EC4899', accent: '#500724', chip: '#FCE7F3' },
+  ];
+  const seed = String(event?.id || event?.title || '');
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash += seed.charCodeAt(i);
+  return themes[hash % themes.length];
+}
+
 function SlotRow({ label, used = 0, max = 0 }) {
   const available = Math.max(0, max - used);
   const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
   const full = available === 0;
   return (
-    <div className="flex items-center gap-2">
-      <span className="font-pixel text-[7px] sm:text-[8px] uppercase w-10 sm:w-12 flex-shrink-0 text-ink/60">
+    <div className="flex items-center gap-3">
+      <span className="font-pixel text-[10px] sm:text-xs uppercase w-16 sm:w-20 flex-shrink-0 text-ink/70">
         {label}
       </span>
-      <div className="flex-1 h-1.5 sm:h-2 bg-ink/10 border border-ink/20 overflow-hidden">
+      <div className="flex-1 h-2.5 sm:h-3 bg-ink/10 border border-ink/20 overflow-hidden">
         <div
           className={`h-full transition-all duration-500 ${full ? 'bg-alert' : 'bg-ink'}`}
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className={`font-pixel text-[7px] sm:text-[8px] w-10 text-right flex-shrink-0 ${full ? 'text-alert' : 'text-ink/60'}`}>
+      <span className={`font-pixel text-[10px] sm:text-xs w-16 text-right flex-shrink-0 ${full ? 'text-alert' : 'text-ink/70'}`}>
         {full ? 'FULL' : `${available} left`}
       </span>
     </div>
   );
 }
 
-function EventCard({ event, onJoin, joining }) {
+function EventCard({ event, participationStatus, onAction, acting }) {
   const isLive = event.status === 'live';
-  const used = event.used_slots ?? {};
-  const myJoining = joining === event.id;
+  const isEnded = event.status === 'ended' || event.status === 'cancelled';
+  const used = event.registered_slots ?? event.used_slots ?? {};
+  const myActing = acting === event.id;
+  const occupiedCount = (used.male ?? 0) + (used.female ?? 0) + (used.other ?? 0);
+  const joinedCount =
+    Number(event.joined_count ?? (Number(event.waitlist_count ?? 0) + occupiedCount));
+  const timerMeta = getEventTimerMeta(event);
+
+  const canWaitlist = !isEnded && !participationStatus;
+  const canJoinLive = isLive && (participationStatus === 'waitlisted' || participationStatus === 'confirmed');
+  const canLeave = participationStatus === 'joined_live';
+  const theme = getEventTheme(event);
 
   return (
     <motion.div
@@ -57,61 +110,111 @@ function EventCard({ event, onJoin, joining }) {
       transition={{ duration: 0.3 }}
       className="bg-cloud border-4 border-ink shadow-neo"
     >
-      {/* Card top bar */}
-      <div className={`border-b-4 border-ink px-3 sm:px-4 py-2 sm:py-3 flex items-start justify-between gap-2 ${isLive ? 'bg-grass/20' : 'bg-sunny/40'}`}>
-        <div className="min-w-0 flex-1">
-          <h3 className="font-pixel text-[9px] sm:text-[10px] md:text-[11px] text-ink leading-snug line-clamp-2">
-            {event.title}
-          </h3>
-          <p className="font-sans text-[10px] sm:text-xs text-ink/60 mt-0.5">
-            {formatDate(event.scheduled_at)}
-          </p>
-          {event.description && (
-            <p className="font-sans text-[10px] sm:text-xs text-ink/50 mt-1 line-clamp-2">
-              {event.description}
+      {/* Event banner */}
+      <div
+        className="relative border-b-4 border-ink px-4 sm:px-6 py-4 sm:py-5 overflow-hidden"
+        style={{
+          background: `linear-gradient(120deg, ${theme.from}, ${theme.to})`,
+          color: theme.accent,
+        }}
+      >
+        <div
+          className="absolute inset-0 opacity-20 pointer-events-none"
+          style={{
+            background:
+              'repeating-linear-gradient(45deg, rgba(255,255,255,0.35) 0px, rgba(255,255,255,0.35) 8px, transparent 8px, transparent 16px)',
+          }}
+        />
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="font-pixel text-[10px] sm:text-xs uppercase tracking-wider opacity-85 mb-2">
+              TogetherUs Event
             </p>
-          )}
+            <h3 className="font-pixel text-xl sm:text-2xl md:text-3xl leading-snug line-clamp-2">
+              {event.title}
+            </h3>
+            <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
+              <span
+                className="font-pixel text-[10px] sm:text-xs uppercase border-2 border-ink px-2 py-1"
+                style={{ backgroundColor: theme.chip }}
+              >
+                {formatDate(event.scheduled_at)}
+              </span>
+              <span
+                className="font-pixel text-[10px] sm:text-xs uppercase border-2 border-ink px-2 py-1"
+                style={{ backgroundColor: theme.chip }}
+              >
+                {event.duration_minutes ?? 60} min
+              </span>
+              <span
+                className="font-pixel text-[10px] sm:text-xs uppercase border-2 border-ink px-2 py-1"
+                style={{ backgroundColor: theme.chip }}
+              >
+                Joined {joinedCount}
+              </span>
+            </div>
+            {event.description && (
+              <p className="font-sans text-base sm:text-lg mt-3 opacity-90 line-clamp-2">
+                {event.description}
+              </p>
+            )}
+          </div>
         </div>
-        <PixelBadge variant={isLive ? 'success' : 'default'} className="flex-shrink-0">
-          {isLive ? '● LIVE' : 'SOON'}
-        </PixelBadge>
       </div>
 
-      {/* Slots */}
-      <div className="px-3 sm:px-4 py-2 sm:py-3 border-b-4 border-ink/20 grid gap-1.5 sm:gap-2">
+      {/* Details */}
+      <div className="px-4 sm:px-6 py-3 sm:py-4 border-b-4 border-ink/20 grid gap-3 sm:gap-4">
+        {timerMeta && (
+          <p className="font-pixel text-[10px] sm:text-xs uppercase text-ink/60 mb-1">
+            {timerMeta.label}: {timerMeta.value}
+          </p>
+        )}
+        {participationStatus ? (
+          <p className="font-pixel text-[10px] sm:text-xs uppercase text-action mb-1">
+            Your Status: {String(participationStatus).replace('_', ' ')}
+          </p>
+        ) : null}
+        <p className="font-pixel text-[10px] sm:text-xs uppercase text-ink/60 mb-1">
+          Registered by slot
+        </p>
         <SlotRow label="Male"   used={used.male   ?? 0} max={event.max_male_slots   ?? 0} />
         <SlotRow label="Female" used={used.female ?? 0} max={event.max_female_slots ?? 0} />
         <SlotRow label="Other"  used={used.other  ?? 0} max={event.max_other_slots  ?? 0} />
       </div>
 
       {/* Actions */}
-      <div className="px-3 sm:px-4 py-2 sm:py-3 flex items-center gap-2">
-        <PixelButton
-          variant="secondary"
-          className="text-[8px] sm:text-[9px] px-2.5 sm:px-4 py-1.5 sm:py-2"
-          onClick={() => onJoin(event, 'view')}
-          disabled={myJoining}
-        >
-          View
-        </PixelButton>
-        {isLive ? (
+      <div className="px-4 sm:px-6 py-3 sm:py-4 flex items-center gap-3">
+        {canJoinLive ? (
           <PixelButton
             variant="action"
-            className="flex-1 text-[8px] sm:text-[9px] py-1.5 sm:py-2"
-            onClick={() => onJoin(event, 'live')}
-            disabled={myJoining}
+            className="flex-1 text-xs sm:text-sm py-2.5 sm:py-3"
+            onClick={() => onAction(event, 'live')}
+            disabled={myActing}
           >
-            {myJoining ? 'Opening...' : '→ Join Live'}
+            {myActing ? 'Joining...' : '→ Join Live Now'}
           </PixelButton>
-        ) : (
+        ) : canLeave ? (
+          <PixelButton
+            variant="danger"
+            className="flex-1 text-xs sm:text-sm py-2.5 sm:py-3"
+            onClick={() => onAction(event, 'leave')}
+            disabled={myActing}
+          >
+            {myActing ? 'Leaving...' : 'Leave Event'}
+          </PixelButton>
+        ) : canWaitlist ? (
           <PixelButton
             variant="primary"
-            className="flex-1 text-[8px] sm:text-[9px] py-1.5 sm:py-2"
-            onClick={() => onJoin(event, 'waitlist')}
-            disabled={myJoining}
+            className="flex-1 text-xs sm:text-sm py-2.5 sm:py-3"
+            onClick={() => onAction(event, 'waitlist')}
+            disabled={myActing}
           >
-            {myJoining ? 'Adding...' : '+ Waitlist'}
+            {myActing ? 'Joining...' : '+ Join'}
           </PixelButton>
+        ) : (
+          <p className="font-pixel text-[10px] sm:text-xs uppercase text-ink/50">
+            {isEnded ? 'Event ended' : 'Registered'}
+          </p>
         )}
       </div>
     </motion.div>
@@ -119,8 +222,6 @@ function EventCard({ event, onJoin, joining }) {
 }
 
 export default function PublicRoom() {
-  const navigate = useNavigate();
-
   const [checking, setChecking]           = useState(true);
   const [eligible, setEligible]           = useState(false);
   const [showStepper, setShowStepper]     = useState(false);
@@ -128,9 +229,11 @@ export default function PublicRoom() {
 
   const [events, setEvents]               = useState([]);
   const [loadingEvents, setLoadingEvents] = useState(false);
-  const [joining, setJoining]             = useState(null);
+  const [acting, setActing]               = useState(null);
+  const [participations, setParticipations] = useState({});
   const [error, setError]                 = useState('');
   const [feedback, setFeedback]           = useState('');
+  const loadingEventsRef = useRef(false);
 
   useEffect(() => {
     (async () => {
@@ -138,8 +241,12 @@ export default function PublicRoom() {
         const { eligible: ok } = await checkPublicRoomEligibility();
         setEligible(ok);
         if (!ok) {
-          const { profile } = await getMyPublicProfile();
-          setInitialProfile(profile);
+          try {
+            const { profile } = await getMyPublicProfile();
+            setInitialProfile(profile);
+          } catch {
+            setInitialProfile(null);
+          }
           setShowStepper(true);
         }
       } catch {
@@ -150,41 +257,86 @@ export default function PublicRoom() {
     })();
   }, []);
 
-  useEffect(() => {
-    if (eligible) loadEvents();
-  }, [eligible]);
-
-  async function loadEvents() {
-    setLoadingEvents(true);
-    setError('');
+  const loadEvents = useCallback(async ({ silent = false } = {}) => {
+    if (loadingEventsRef.current) return;
+    loadingEventsRef.current = true;
+    if (!silent) {
+      setLoadingEvents(true);
+      setError('');
+    }
     try {
       const [liveRes, upcomingRes] = await Promise.all([
         listPublicEvents({ status: 'live', limit: 10 }),
         listPublicEvents({ status: 'scheduled', limit: 20 }),
       ]);
-      setEvents([...(liveRes.events ?? []), ...(upcomingRes.events ?? [])]);
-    } catch {
-      setError('Failed to load events. Please try refreshing.');
-    } finally {
-      setLoadingEvents(false);
-    }
-  }
+      const mergedEvents = [...(liveRes.events ?? []), ...(upcomingRes.events ?? [])];
+      setEvents(mergedEvents);
 
-  async function handleJoin(event, mode) {
+      const participationPairs = await Promise.all(
+        mergedEvents.map(async (event) => {
+          try {
+            const res = await getMyPublicEventParticipation(event.id);
+            return [event.id, res?.participant?.status ?? null];
+          } catch {
+            return [event.id, null];
+          }
+        })
+      );
+      setParticipations(Object.fromEntries(participationPairs));
+    } catch {
+      if (!silent) {
+        setError('Failed to load events. Please try refreshing.');
+      }
+    } finally {
+      loadingEventsRef.current = false;
+      if (!silent) setLoadingEvents(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!eligible) return;
+
+    loadEvents();
+
+    const intervalId = setInterval(() => {
+      loadEvents({ silent: true });
+    }, 4000);
+
+    const onFocus = () => loadEvents({ silent: true });
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [eligible, loadEvents]);
+
+  async function handleAction(event, mode) {
     setError('');
     setFeedback('');
-    if (mode === 'view' || mode === 'live') {
-      navigate(`/public-room/events/${event.id}`);
-      return;
-    }
-    setJoining(event.id);
+    setActing(event.id);
     try {
-      const res = await joinPublicEventWaitlist(event.id);
-      setFeedback(
-        res.created
-          ? `You're on the waitlist for "${event.title}". We'll email you when a seat opens!`
-          : `You're already registered for "${event.title}".`
-      );
+      if (mode === 'waitlist') {
+        const res = await joinPublicEventWaitlist(event.id);
+        setFeedback(
+          res.created
+            ? `You're on the waitlist for "${event.title}". We'll email you when a seat opens!`
+            : `You're already registered for "${event.title}".`
+        );
+      } else if (mode === 'live') {
+        await joinPublicEventLive(event.id);
+        setFeedback(`You joined "${event.title}" live.`);
+      } else if (mode === 'leave') {
+        await leavePublicEvent(event.id);
+        setFeedback(`You left "${event.title}".`);
+      }
+
+      const participationRes = await getMyPublicEventParticipation(event.id);
+      setParticipations((prev) => ({
+        ...prev,
+        [event.id]: participationRes?.participant?.status ?? null,
+      }));
+      await loadEvents({ silent: true });
     } catch (err) {
       if (err.response?.code === 'PROFILE_INCOMPLETE') {
         setShowStepper(true);
@@ -192,7 +344,7 @@ export default function PublicRoom() {
         setError(err.message || 'Action failed. Please try again.');
       }
     } finally {
-      setJoining(null);
+      setActing(null);
     }
   }
 
@@ -225,20 +377,23 @@ export default function PublicRoom() {
       </AnimatePresence>
 
       {/* Page content — starts below fixed nav */}
-      <div className="relative z-10 pt-12 sm:pt-14 md:pt-16 pb-10 sm:pb-14 px-4 sm:px-6 md:px-8">
+      <div className="relative z-10 pt-14 sm:pt-16 md:pt-20 pb-12 sm:pb-16 px-4 sm:px-8 md:px-10">
         <motion.div
           initial={{ opacity: 0, y: 40 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="max-w-xl mx-auto"
+          className="max-w-6xl mx-auto"
         >
           {/* Page header */}
-          <div className="mb-5 sm:mb-6">
-            <h1 className="font-pixel text-sm sm:text-base md:text-lg text-ink leading-snug">
-              Public Room
+          <div className="mb-7 sm:mb-8">
+            <h1 className="font-pixel text-2xl sm:text-3xl md:text-4xl text-ink leading-snug">
+              Events
             </h1>
-            <p className="font-sans text-xs sm:text-sm text-ink/60 mt-1.5">
-              Join live group events and meet new people.
+            <p className="font-sans text-lg sm:text-xl text-ink/70 mt-2">
+              Explore live and upcoming events. Register to join instantly.
+            </p>
+            <p className="font-sans text-sm sm:text-base text-ink/65 mt-2 max-w-3xl">
+              Our live events are carefully curated, time-bound experiences with limited access to ensure meaningful participation. Reserve your seat in advance, join at launch, and engage in structured, real-time sessions with like-minded participants. Whether you are here to connect, discover new communities, or enjoy high-quality social experiences, each event is designed to deliver clear value in every minute.
             </p>
           </div>
 
@@ -259,18 +414,10 @@ export default function PublicRoom() {
           {eligible && (
             <>
               {/* Toolbar */}
-              <div className="flex items-center justify-between mb-3 sm:mb-4">
-                <span className="font-pixel text-[8px] sm:text-[9px] uppercase tracking-widest text-ink/50">
+              <div className="flex items-center mb-5 sm:mb-6">
+                <span className="font-pixel text-[10px] sm:text-xs uppercase tracking-widest text-ink/60">
                   {events.length} Event{events.length !== 1 ? 's' : ''}
                 </span>
-                <PixelButton
-                  variant="secondary"
-                  className="text-[8px] sm:text-[9px] px-2.5 sm:px-3 py-1 sm:py-1.5"
-                  onClick={loadEvents}
-                  disabled={loadingEvents}
-                >
-                  {loadingEvents ? '...' : 'Refresh'}
-                </PixelButton>
               </div>
 
               {/* Events list */}
@@ -288,13 +435,14 @@ export default function PublicRoom() {
                   </p>
                 </PixelPanel>
               ) : (
-                <div className="grid gap-3 sm:gap-4">
+                <div className="grid gap-5 sm:gap-6">
                   {events.map((ev) => (
                     <EventCard
                       key={ev.id}
                       event={ev}
-                      onJoin={handleJoin}
-                      joining={joining}
+                      participationStatus={participations[ev.id] ?? null}
+                      onAction={handleAction}
+                      acting={acting}
                     />
                   ))}
                 </div>

@@ -8,7 +8,7 @@ export function useEventRoom(eventId) {
   const socketRef = useRef(null);
 
   const [connected, setConnected]   = useState(false);
-  const [slots, setSlots]           = useState(null);   // { available, used }
+  const [slots, setSlots]           = useState(null);   // { available, used, registered, joined_count, waitlist_count }
   const [timer, setTimer]           = useState(null);   // { phase, remaining_seconds }
   const [stage, setStage]           = useState(null);   // 'scheduled'|'live'|'ended'|'cancelled'
   const [presence, setPresence]     = useState([]);     // [{ userId, name, gender }]
@@ -30,6 +30,9 @@ export function useEventRoom(eventId) {
           setSlots({
             available: res.snapshot.available_slots,
             used:      res.snapshot.used_slots,
+            registered: res.snapshot.registered_slots,
+            joined_count: res.snapshot.joined_count ?? 0,
+            waitlist_count: res.snapshot.waitlist_count ?? 0,
           });
           setStage(res.snapshot.event?.status ?? null);
         }
@@ -40,7 +43,13 @@ export function useEventRoom(eventId) {
     socket.on('disconnect', () => setConnected(false));
 
     socket.on('event:slots:update', (data) => {
-      setSlots({ available: data.available_slots, used: data.used_slots });
+      setSlots({
+        available: data.available_slots,
+        used: data.used_slots,
+        registered: data.registered_slots,
+        joined_count: data.joined_count ?? 0,
+        waitlist_count: data.waitlist_count ?? 0,
+      });
     });
 
     socket.on('event:timer:update', (data) => {

@@ -69,7 +69,7 @@ export default function Home() {
                   height="896"
                   loading="eager"
                   decoding="async"
-                  fetchPriority="high"
+                  fetchpriority="high"
                   className="w-full max-h-[70vh] h-auto object-contain border-4 border-ink shadow-neo-sm"
                 />
               </div>
