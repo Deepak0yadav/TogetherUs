@@ -387,11 +387,6 @@ ALTER TABLE user_sessions DROP COLUMN IF EXISTS total_seconds;
 DO $$
 BEGIN
   IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint WHERE conname = 'public_profiles_user_id_key'
-
-DO $$
-BEGIN
-  IF NOT EXISTS (
     SELECT 1
     FROM pg_constraint
     WHERE conname = 'public_profiles_user_id_key'

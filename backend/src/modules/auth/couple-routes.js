@@ -34,20 +34,23 @@ async function ensureCoupleSchema() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
 
+      ALTER TABLE couples ADD COLUMN IF NOT EXISTS id UUID DEFAULT gen_random_uuid();
       ALTER TABLE couples ADD COLUMN IF NOT EXISTS invite_code TEXT;
       ALTER TABLE couples ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+      ALTER TABLE couple_members ADD COLUMN IF NOT EXISTS couple_id UUID;
+      ALTER TABLE couple_members ADD COLUMN IF NOT EXISTS user_id UUID;
+      ALTER TABLE couple_members ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'member';
+      ALTER TABLE couple_members ADD COLUMN IF NOT EXISTS joined_at TIMESTAMPTZ DEFAULT NOW();
+      ALTER TABLE rooms ADD COLUMN IF NOT EXISTS id UUID DEFAULT gen_random_uuid();
+      ALTER TABLE rooms ADD COLUMN IF NOT EXISTS couple_id UUID;
       ALTER TABLE rooms ADD COLUMN IF NOT EXISTS layout_json JSONB NOT NULL DEFAULT '{"furniture":[],"theme":"night"}';
       ALTER TABLE rooms ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
       ALTER TABLE rooms ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
-      DO $$
-      BEGIN
-        IF NOT EXISTS (
-          SELECT 1 FROM pg_constraint WHERE conname = 'couples_invite_code_key'
-        ) THEN
-          ALTER TABLE couples ADD CONSTRAINT couples_invite_code_key UNIQUE (invite_code);
-        END IF;
-      END $$;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_couples_invite_code ON couples(invite_code);
+      CREATE INDEX IF NOT EXISTS idx_couple_members_user_id ON couple_members(user_id);
+      CREATE INDEX IF NOT EXISTS idx_couple_members_couple_id ON couple_members(couple_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_rooms_couple_id ON rooms(couple_id);
     `).catch((error) => {
       coupleSchemaReadyPromise = null;
       throw error;
@@ -121,6 +124,7 @@ router.post('/create', async (req, res) => {
       room_id: roomId,
     });
   } catch (e) {
+    console.error('[couples/create] failed', e);
     res.status(500).json({ error: e.message });
   }
 });
@@ -177,14 +181,16 @@ router.post('/join', async (req, res) => {
     const { rows: [room] } = await query('SELECT id FROM rooms WHERE couple_id = $1', [coupleId]);
     res.json({ couple_id: coupleId, room_id: room.id });
   } catch (e) {
+    console.error('[couples/join] failed', e);
     res.status(500).json({ error: e.message });
   }
 });
 
 router.delete('/leave', async (req, res) => {
-  await ensureCoupleSchema();
-  const client = await pool.connect();
+  let client;
   try {
+    await ensureCoupleSchema();
+    client = await pool.connect();
     const userId = req.user.id;
     await client.query('BEGIN');
 
@@ -214,10 +220,11 @@ router.delete('/leave', async (req, res) => {
     await client.query('COMMIT');
     return res.json({ ok: true, left: true });
   } catch (e) {
-    await client.query('ROLLBACK').catch(() => { });
+    console.error('[couples/leave] failed', e);
+    await client?.query('ROLLBACK').catch(() => { });
     return res.status(500).json({ error: e.message });
   } finally {
-    client.release();
+    client?.release();
   }
 });
 
@@ -251,6 +258,7 @@ router.get('/my', async (req, res) => {
       partner: partnerRows.length ? partnerRows[0] : null,
     });
   } catch (e) {
+    console.error('[couples/my] failed', e);
     res.status(500).json({ error: e.message });
   }
 });
