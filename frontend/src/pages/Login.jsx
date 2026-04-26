@@ -245,7 +245,7 @@ export default function Login() {
                 variant="primary"
                 disabled={loading}
                 id="login-submit"
-                className="mt-1 sm:mt-2 w-full text-[9px] sm:text-[10px] md:text-xs">
+                className="mt-1 sm:mt-2 w-full text-[8px] sm:text-[10px] md:text-xs leading-tight whitespace-normal text-center px-2 sm:px-4 min-h-[42px] sm:min-h-[48px]">
                 {loading ? "WAIT..." : "ENTER OUR WORLD"}
               </PixelButton>
             </form>
@@ -286,7 +286,7 @@ export default function Login() {
               variant="action"
               onClick={handleGoogleLogin}
               disabled={googleLoading}
-              className="w-full text-[8px] sm:text-[10px] md:text-xs">
+              className="w-full text-[8px] sm:text-[10px] md:text-xs leading-tight whitespace-normal text-center px-2 sm:px-4 min-h-[42px] sm:min-h-[48px]">
               <svg
                 width="16"
                 height="16"
