@@ -190,7 +190,8 @@ function FeatureList({ items }) {
 // ══════════════════════════════════════════════════════════════════════════════
 export default function LandingPage() {
   const navigate = useNavigate();
-  const handleGetStarted = () => navigate("/public-space/list");
+  const handleGetStarted = () => navigate("/app");
+  const handleExploreEvents = () => navigate("/public-space/list");
 
   return (
     <div className="lp-root">
@@ -352,7 +353,7 @@ export default function LandingPage() {
               />
               <button
                 id="events-cta"
-                onClick={handleGetStarted}
+                onClick={handleExploreEvents}
                 className="lp-btn-primary mt-8"
               >
                 Explore Events

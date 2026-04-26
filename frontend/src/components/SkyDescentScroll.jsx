@@ -19,7 +19,8 @@ const IPAD_MAX_FRAME_INDEX = 169;
 const SKY_DESCENT_LOADED_KEY = "togetherus-sky-descent-loaded";
 const SCROLL_IDLE_SNAP_DELAY_MS = 220;
 const SNAP_ANIMATION_MS = 650;
-const SCROLL_SNAP_POINTS = [0, 0.3, 0.675, 0.92];
+const SCROLL_SNAP_POINTS = [0, 0.3, 0.675, 0.92, 1];
+const END_SNAP_THRESHOLD = 0.94;
 
 export default function SkyDescentScroll() {
   const containerRef = useRef(null);
@@ -274,6 +275,11 @@ export default function SkyDescentScroll() {
       }
 
       snapTimeoutRef.current = window.setTimeout(() => {
+        if (currentProgress >= END_SNAP_THRESHOLD) {
+          animateScrollToProgress(1);
+          return;
+        }
+
         const nearestSnapPoint = SCROLL_SNAP_POINTS.reduce((closest, point) =>
           Math.abs(point - currentProgress) < Math.abs(closest - currentProgress)
             ? point
@@ -611,17 +617,19 @@ export default function SkyDescentScroll() {
         <motion.div
           id="auth-section"
           style={{ opacity: endOpacity, y: endY, pointerEvents: endPointer }}
-          className="absolute bottom-28 w-full flex justify-center px-6">
+          className="absolute bottom-8 sm:bottom-10 w-full flex justify-center px-4 sm:px-6">
           {/* RPG Dialog CTA Box — 8-bit design system */}
-          <div className="w-full max-w-[420px] bg-ink/85 border-4 border-cloud shadow-neo p-3 sm:p-5 md:p-6 backdrop-blur-sm">
-            <p className="font-pixel text-[9px] md:text-[11px] text-cloud mb-3 sm:mb-4 drop-shadow-[2px_2px_0_#000] leading-relaxed">
+          <div
+            className="max-w-full bg-ink/85 border-4 border-cloud shadow-neo p-2.5 sm:p-4 md:p-5 backdrop-blur-sm"
+            style={{ width: "clamp(260px, 72vw, 420px)" }}>
+            <p className="font-pixel text-[8px] sm:text-[9px] md:text-[10px] text-cloud mb-2.5 sm:mb-3 drop-shadow-[2px_2px_0_#000] leading-relaxed">
               * You have arrived in a safe place. Our shared pixel world awaits.
             </p>
-            <div className="flex flex-wrap gap-3 sm:gap-6 justify-center items-center pb-1">
+            <div className="flex flex-wrap gap-2 sm:gap-3 justify-center items-center pb-0.5">
               <Link
                 to={user ? "/home" : "/register"}
                 className="block no-underline">
-                <button className="font-pixel text-[8px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-3 sm:px-5 py-2 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
+                <button className="font-pixel text-[7px] sm:text-[9px] md:text-[10px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-2.5 sm:px-4 py-1.5 sm:py-2.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
                   {user ? "Enter Your Room" : "Start our journey"}
                 </button>
               </Link>
@@ -629,7 +637,7 @@ export default function SkyDescentScroll() {
                 <Link
                   to="/login"
                   className="block no-underline">
-                  <button className="font-pixel text-[8px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-action text-cloud border-4 border-ink px-3 sm:px-5 py-2 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
+                  <button className="font-pixel text-[7px] sm:text-[9px] md:text-[10px] uppercase tracking-wider bg-action text-cloud border-4 border-ink px-2.5 sm:px-4 py-1.5 sm:py-2.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
                     Login
                   </button>
                 </Link>

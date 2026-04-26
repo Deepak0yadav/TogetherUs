@@ -1,51 +1,19 @@
-import React, { useRef, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import { motion } from 'framer-motion';
 
-const SCROLL_DURATION_MS = 4500; // Medium-speed descent to the auth section
-
 const ScrollIndicator = () => {
-  const animFrameRef = useRef(null);
-
-  const smoothScrollToBottom = useCallback(() => {
+  const scrollToBottom = useCallback(() => {
     const scrollContainer = document.querySelector('.page-scroll');
     if (!scrollContainer) return;
 
-    // Cancel any in-progress scroll
-    if (animFrameRef.current) {
-      cancelAnimationFrame(animFrameRef.current);
-    }
-
     const maxScroll = scrollContainer.scrollHeight - scrollContainer.clientHeight;
-    const startScroll = scrollContainer.scrollTop;
-    const distance = maxScroll - startScroll;
-    if (distance <= 0) return;
-
-    const startTime = performance.now();
-
-    // Ease-in-out cubic for a natural feel
-    const easeInOutCubic = (t) =>
-      t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-
-    const step = (now) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(elapsed / SCROLL_DURATION_MS, 1);
-      const easedProgress = easeInOutCubic(progress);
-
-      scrollContainer.scrollTop = startScroll + distance * easedProgress;
-
-      if (progress < 1) {
-        animFrameRef.current = requestAnimationFrame(step);
-      } else {
-        animFrameRef.current = null;
-      }
-    };
-
-    animFrameRef.current = requestAnimationFrame(step);
+    if (maxScroll <= 0) return;
+    scrollContainer.scrollTop = maxScroll;
   }, []);
 
   return (
     <div
-      onClick={smoothScrollToBottom}
+      onClick={scrollToBottom}
       className="absolute bottom-16 sm:bottom-20 left-1/2 -translate-x-1/2 flex flex-col items-center justify-center cursor-pointer z-50 group"
       aria-label="Scroll down to explore"
       role="button"
@@ -53,7 +21,7 @@ const ScrollIndicator = () => {
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          smoothScrollToBottom();
+          scrollToBottom();
         }
       }}
     >
