@@ -947,7 +947,7 @@ const styles = {
     display: "flex",
     alignItems: "center",
     gap: 4,
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
   },
   title: {
     margin: 0,
@@ -955,7 +955,7 @@ const styles = {
     fontSize: "clamp(14px, 2.4vw, 18px)",
     lineHeight: 1.3,
     fontWeight: 800,
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
   },
   subtitle: {
     margin: "4px 0 0",
@@ -984,7 +984,7 @@ const styles = {
     boxShadow: "4px 4px 0px 0px #000",
     transition: "all 100ms ease",
     outline: "none",
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
   },
   fullscreenCloseButton: {
     position: "absolute",
@@ -1007,7 +1007,7 @@ const styles = {
     boxShadow: "4px 4px 0px 0px #000",
     transition: "all 100ms ease",
     outline: "none",
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
   },
   errorBanner: {
     borderRadius: 2,
@@ -1153,14 +1153,14 @@ const styles = {
     color: "#000",
     fontSize: 28,
     fontWeight: 800,
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
     boxShadow: "3px 3px 0px 0px #000",
   },
   placeholderTitle: {
     color: "#f8fafc",
     fontWeight: 700,
     fontSize: 14,
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
   },
   placeholderText: {
     color: "#94a3b8",
@@ -1181,7 +1181,7 @@ const styles = {
     fontSize: 10,
     fontWeight: 700,
     boxShadow: "2px 2px 0px 0px #000",
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
   },
   mutedBadge: {
     position: "absolute",
@@ -1195,7 +1195,7 @@ const styles = {
     fontSize: 10,
     fontWeight: 700,
     boxShadow: "2px 2px 0px 0px #000",
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
   },
   expandButton: {
     position: "absolute",
@@ -1361,7 +1361,7 @@ const styles = {
     marginBottom: 8,
     fontSize: 12,
     color: "#000",
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
   },
   hintsList: {
     display: "grid",
@@ -1393,8 +1393,9 @@ const styles = {
     justifyContent: "center",
     minWidth: 44,
     boxShadow: "4px 4px 0px 0px #000",
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
   },
 };
 
 export default React.memo(GardenVideoCall);
+

@@ -10,7 +10,8 @@ export default function Layout() {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
   const isGameRoute = GAME_ROUTES.some((r) => location.pathname.startsWith(r));
-  const isHome = location.pathname === "/";
+  const isLandingPage = location.pathname === "/";
+  const isAppRoute = location.pathname === "/app";
 
   async function handleLogout() {
     try {
@@ -29,14 +30,14 @@ export default function Layout() {
   }
 
   return (
-    <div className={`page-scroll relative ${isHome ? "bg-ink" : "bg-sky"}`}>
-      <PixelNavBar />
+    <div className={`page-scroll relative ${isAppRoute ? "bg-ink" : "bg-sky"}`}>
+      {!isLandingPage && <PixelNavBar />}
 
       <main>
         <AnimatePresence mode="wait">
           <motion.div
             key={location.pathname}
-            initial={isHome ? false : { opacity: 0, y: 20 }}
+            initial={isLandingPage || isAppRoute ? false : { opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.3 }}>

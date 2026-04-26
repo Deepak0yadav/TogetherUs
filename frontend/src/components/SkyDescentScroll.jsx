@@ -14,8 +14,9 @@ import ScrollIndicator from "./ScrollIndicator";
 
 const FRAME_COUNT = 192; // Number of frames extracted
 const INITIAL_READY_FRAMES = 32;
-const MOBILE_MAX_FRAME_INDEX = 135;
-const IPAD_MAX_FRAME_INDEX = 169;
+const MOBILE_MAX_FRAME_INDEX = 175;
+const IPAD_MAX_FRAME_INDEX = 182;
+const DESKTOP_MAX_FRAME_INDEX = 165;
 const SKY_DESCENT_LOADED_KEY = "togetherus-sky-descent-loaded";
 
 export default function SkyDescentScroll() {
@@ -91,7 +92,7 @@ export default function SkyDescentScroll() {
       ? Math.min(rawIndex, MOBILE_MAX_FRAME_INDEX)
       : isIpadViewport
         ? Math.min(rawIndex, IPAD_MAX_FRAME_INDEX)
-        : rawIndex;
+        : Math.min(rawIndex, DESKTOP_MAX_FRAME_INDEX);
     return Math.max(0, Math.min(FRAME_COUNT - 1, cappedIndex));
   };
 
@@ -181,8 +182,8 @@ export default function SkyDescentScroll() {
 
   // 2. Add useSpring for buttery-smooth gliding deceleration that feels like a premium web app
   const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 60,
-    damping: 20,
+    stiffness: 50,
+    damping: 22,
     restDelta: 0.0005,
   });
 
@@ -233,7 +234,7 @@ export default function SkyDescentScroll() {
     // Reset transform to redraw full frame correctly
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    // Calculate "object-fit: cover" coordinates
+    // Always use "cover" mode — fill entire canvas, crop excess sides
     const canvasRatio = canvas.width / canvas.height;
     const imgRatio = img.width / img.height;
 
@@ -252,8 +253,9 @@ export default function SkyDescentScroll() {
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Enforce strong pixelated rendering for the retro aesthetic
-    ctx.imageSmoothingEnabled = false;
+    // Enable image smoothing for high-quality rendering
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
 
     ctx.drawImage(img, x, y, renderW, renderH);
 
@@ -314,12 +316,12 @@ export default function SkyDescentScroll() {
     [20, 0, 0, -20],
   );
 
-  const endOpacity = useTransform(smoothProgress, [0.85, 0.95], [0, 1]);
-  const endY = useTransform(smoothProgress, [0.85, 0.95], [20, 0]);
+  const endOpacity = useTransform(smoothProgress, [0.88, 0.97], [0, 1]);
+  const endY = useTransform(smoothProgress, [0.88, 0.97], [20, 0]);
 
   const [endPointer, setEndPointer] = useState("none");
   useMotionValueEvent(smoothProgress, "change", (v) => {
-    setEndPointer(v > 0.85 ? "auto" : "none");
+    setEndPointer(v > 0.88 ? "auto" : "none");
   });
 
   // Scroll progress for the progress dots
@@ -409,8 +411,8 @@ export default function SkyDescentScroll() {
             alt="Sky Fallback"
             className="absolute inset-0 w-full h-[100dvh] object-cover"
             style={{
-              imageRendering: "pixelated",
-              filter: "contrast(1.15) brightness(1.05) saturate(1.1) drop-shadow(0 0 1px rgba(0,0,0,0.3))"
+              imageRendering: "auto",
+              filter: "contrast(1.08) brightness(1.03) saturate(1.05)"
             }}
           />
         )}
@@ -420,9 +422,8 @@ export default function SkyDescentScroll() {
           ref={canvasRef}
           className="block"
           style={{
-            imageRendering: "pixelated",
-            filter:
-              "contrast(1.15) brightness(1.05) saturate(1.1) drop-shadow(0 0 1px rgba(0,0,0,0.3))",
+            imageRendering: "auto",
+            filter: "contrast(1.08) brightness(1.03) saturate(1.05)",
           }}
         />
 
@@ -464,7 +465,7 @@ export default function SkyDescentScroll() {
                 "0 0 15px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.4)",
               lineHeight: 1.4
             }}>
-            A private universe for two
+            Build your private room for two
           </p>
         </motion.div>
 
@@ -484,7 +485,7 @@ export default function SkyDescentScroll() {
                 textShadow:
                   "0 0 20px rgba(0,0,0,0.8), 0 4px 12px rgba(0,0,0,0.9), 0 0 60px rgba(0,0,0,0.5)",
               }}>
-              Dive in together.
+              Create your shared room.
             </h2>
             <p
               className="font-pixel text-sunny text-sm sm:text-base md:text-2xl font-bold tracking-wide"
@@ -492,7 +493,7 @@ export default function SkyDescentScroll() {
                 textShadow:
                   "0 0 15px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.4)",
               }}>
-              Leave the noise behind.
+              Invite your partner instantly.
             </p>
           </div>
         </motion.div>
@@ -508,7 +509,7 @@ export default function SkyDescentScroll() {
                 textShadow:
                   "0 0 20px rgba(0,0,0,0.8), 0 4px 12px rgba(0,0,0,0.9), 0 0 60px rgba(0,0,0,0.5)",
               }}>
-              Your cozy space awaits.
+              Your cozy apartment is ready.
             </h2>
             <p
               className="font-pixel text-sunny text-sm sm:text-base md:text-2xl text-right font-bold tracking-wide"
@@ -516,7 +517,7 @@ export default function SkyDescentScroll() {
                 textShadow:
                   "0 0 15px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.4)",
               }}>
-              Watch, listen, study, and talk.
+              Watch, listen, study, chat, and play.
             </p>
           </div>
         </motion.div>
@@ -524,25 +525,25 @@ export default function SkyDescentScroll() {
         <motion.div
           id="auth-section"
           style={{ opacity: endOpacity, y: endY, pointerEvents: endPointer }}
-          className="absolute bottom-28 w-full flex justify-center px-6">
+          className="absolute bottom-6 sm:bottom-8 md:bottom-10 w-full flex justify-center px-4 sm:px-6">
           {/* RPG Dialog CTA Box — 8-bit design system */}
-          <div className="w-full max-w-[420px] bg-ink/85 border-4 border-cloud shadow-neo p-3 sm:p-5 md:p-6 backdrop-blur-sm">
-            <p className="font-pixel text-[9px] md:text-[11px] text-cloud mb-3 sm:mb-4 drop-shadow-[2px_2px_0_#000] leading-relaxed">
-              * You have arrived in a safe place. Our shared pixel world awaits.
+          <div className="w-full max-w-[360px] sm:max-w-[420px] bg-ink/85 border-4 border-cloud shadow-neo p-2.5 sm:p-4 md:p-5 backdrop-blur-sm">
+            <p className="font-pixel text-[8px] sm:text-[9px] md:text-[11px] text-cloud mb-2.5 sm:mb-3 md:mb-4 drop-shadow-[2px_2px_0_#000] leading-relaxed">
+              * Create private rooms, send invites to your partner, and enjoy every feature together.
             </p>
-            <div className="flex flex-wrap gap-3 sm:gap-6 justify-center items-center pb-1">
+            <div className="flex flex-wrap gap-2.5 sm:gap-4 md:gap-6 justify-center items-center pb-0.5">
               <Link
                 to={user ? "/home" : "/register"}
                 className="block no-underline">
-                <button className="font-pixel text-[8px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-3 sm:px-5 py-2 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
-                  {user ? "Enter Your Room" : "Start our journey"}
+                <button className="font-pixel text-[7px] sm:text-[9px] md:text-[11px] uppercase tracking-wider bg-sunny text-ink border-4 border-ink px-2.5 sm:px-4 md:px-5 py-1.5 sm:py-2.5 md:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
+                  {user ? "Enter Your Room" : "Sign Up"}
                 </button>
               </Link>
               {!user && (
                 <Link
                   to="/login"
                   className="block no-underline">
-                  <button className="font-pixel text-[8px] sm:text-[10px] md:text-[11px] uppercase tracking-wider bg-action text-cloud border-4 border-ink px-3 sm:px-5 py-2 sm:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
+                  <button className="font-pixel text-[7px] sm:text-[9px] md:text-[11px] uppercase tracking-wider bg-action text-cloud border-4 border-ink px-2.5 sm:px-4 md:px-5 py-1.5 sm:py-2.5 md:py-3.5 cursor-pointer shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-none">
                     Login
                   </button>
                 </Link>

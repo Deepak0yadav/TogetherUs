@@ -57,7 +57,7 @@ function NotificationItem({ notif, onDismiss, onClick }) {
         maxWidth: 240,
         cursor: "pointer",
         transition: "all 0.2s ease",
-        fontFamily: "'Press Start 2P', monospace",
+        fontFamily: "'Nunito', monospace",
       }}
       onMouseEnter={(e) => {
         e.currentTarget.style.background = "#f5f5f5";
@@ -103,3 +103,4 @@ function NotificationItem({ notif, onDismiss, onClick }) {
     </div>
   );
 }
+

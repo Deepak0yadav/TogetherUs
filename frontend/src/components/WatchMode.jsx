@@ -86,7 +86,7 @@ function ProviderIcon({ src, alt, label, size = 16 }) {
           border: "1px solid #111827",
           background: "#ffffff",
           color: "#111827",
-          fontFamily: "'Press Start 2P', monospace",
+          fontFamily: "'Nunito', monospace",
           fontSize: Math.max(7, Math.floor(size * 0.45)),
           lineHeight: 1,
         }}>
@@ -2381,7 +2381,7 @@ export default function WatchMode({
               border: "3px solid #000",
               boxShadow: "4px 4px 0 rgba(0,0,0,0.9)",
               padding: isNarrowMobile ? "8px 9px" : "9px 12px",
-              fontFamily: "'Press Start 2P', monospace",
+              fontFamily: "'Nunito', monospace",
               fontSize: isNarrowMobile ? 8 : 9,
               lineHeight: 1.6,
               color: "#111827",
@@ -2437,7 +2437,7 @@ export default function WatchMode({
                   style={{
                     color: "#000",
                     fontSize: isCompactMobile ? 11 : 14,
-                    fontFamily: "'Press Start 2P', monospace",
+                    fontFamily: "'Nunito', monospace",
                     textTransform: "uppercase",
                     margin: 0,
                     lineHeight: 1.45,
@@ -2715,7 +2715,7 @@ export default function WatchMode({
                     }}>
                     <div
                       style={{
-                        fontFamily: "'Press Start 2P', monospace",
+                        fontFamily: "'Nunito', monospace",
                         fontSize: 10,
                         color: "#0f172a",
                         textTransform: "uppercase",
@@ -2970,3 +2970,4 @@ export default function WatchMode({
     </div>
   );
 }
+
