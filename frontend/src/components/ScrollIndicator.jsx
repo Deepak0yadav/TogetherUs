@@ -1,7 +1,7 @@
 import React, { useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 
-const SCROLL_DURATION_MS = 14000; // ~14 seconds for a slow, cinematic descent
+const SCROLL_DURATION_MS = 4500; // Medium-speed descent to the auth section
 
 const ScrollIndicator = () => {
   const animFrameRef = useRef(null);

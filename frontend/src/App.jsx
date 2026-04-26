@@ -17,6 +17,8 @@ import PublicRoom from './pages/PublicRoom';
 import EventsHub from './pages/EventsHub';
 import FindAMatch from './pages/FindAMatch';
 import JoinEvent from './pages/JoinEvent';
+import PrivacyPolicy from './pages/PrivacyPolicy';
+import TermsOfService from './pages/TermsOfService';
 import AdminLogin from './pages/AdminLogin';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminRoute from './components/AdminRoute';
@@ -96,6 +98,8 @@ export default function App() {
           <Route index element={<LandingPage />} />
           <Route path="app" element={<Home />} />
           <Route path="aboutUs" element={<AboutUs />} />
+          <Route path="privacy-policy" element={<PrivacyPolicy />} />
+          <Route path="terms-of-service" element={<TermsOfService />} />
           <Route path="login" element={<Login />} />
           <Route path="forgot-password" element={<ForgotPassword />} />
           <Route path="register" element={<Register />} />

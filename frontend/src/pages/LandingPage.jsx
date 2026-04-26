@@ -12,12 +12,14 @@ import {
   Video,
   Heart,
 } from "lucide-react";
+import SiteFooter from "../components/SiteFooter";
 
 const NAV_LINKS = [
   { label: "Features", href: "#private-rooms" },
   { label: "Public Rooms", href: "#features" },
   { label: "Events", href: "#events" },
   { label: "Pricing", href: "#pricing" },
+  { label: "About Us", href: "/aboutUs" },
   { label: "FAQ", href: "#faq" },
 ];
 
@@ -69,7 +71,7 @@ function NavBar({ onGetStarted }) {
       <div className="lp-nav-inner">
         {/* Logo: ONLY element using pixel font */}
         <Link to="/" className="lp-logo lp-pixel" aria-label="TogetherUs home">
-          <span className="lp-logo-dot" />
+          <img src="/logo.png" alt="" className="lp-logo-mark" aria-hidden="true" />
           TogetherUs
         </Link>
 
@@ -188,7 +190,7 @@ function FeatureList({ items }) {
 // ══════════════════════════════════════════════════════════════════════════════
 export default function LandingPage() {
   const navigate = useNavigate();
-  const handleGetStarted = () => navigate("/app");
+  const handleGetStarted = () => navigate("/public-space/list");
 
   return (
     <div className="lp-root">
@@ -206,10 +208,6 @@ export default function LandingPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="lp-hero-badge">
-            <Sparkles size={14} className="inline mr-1.5" />
-            Public Beta — Free Forever
-          </div>
 
           <h1 className="lp-hero-headline">
             Shared Pixel World,
@@ -449,47 +447,7 @@ export default function LandingPage() {
       </section>
 
       {/* ── FOOTER ───────────────────────────────────────────────────────── */}
-      <footer className="lp-footer">
-        <div className="lp-footer-inner">
-          <div className="lp-footer-brand">
-            {/* Logo keeps pixel font */}
-            <span className="lp-logo lp-pixel">
-              <span className="lp-logo-dot" />
-              TogetherUs
-            </span>
-            <p className="lp-footer-tagline">
-              Private rooms, partner invites, and shared features in a persistent pixel world.
-            </p>
-          </div>
-
-          <div className="lp-footer-col">
-            <h4 className="lp-footer-col-title">Product</h4>
-            <a href="#private-rooms" className="lp-footer-link">Private Rooms</a>
-            <a href="#features" className="lp-footer-link">Public Rooms</a>
-            <a href="#events" className="lp-footer-link">Live Events</a>
-            <a href="#pricing" className="lp-footer-link">Pricing</a>
-            <a href="#faq" className="lp-footer-link">FAQ</a>
-          </div>
-
-          <div className="lp-footer-col">
-            <h4 className="lp-footer-col-title">Account</h4>
-            <button onClick={handleGetStarted} className="lp-footer-link text-left">
-              Get Started
-            </button>
-            <button onClick={handleGetStarted} className="lp-footer-link text-left">
-              Open App
-            </button>
-          </div>
-        </div>
-
-        <div className="lp-footer-bottom">
-          <span>Copyright {new Date().getFullYear()} TogetherUs. All rights reserved.</span>
-          <div className="flex gap-5">
-            <a href="#" className="lp-footer-link">Privacy Policy</a>
-            <a href="#" className="lp-footer-link">Terms of Service</a>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

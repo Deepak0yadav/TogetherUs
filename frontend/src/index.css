@@ -1688,13 +1688,14 @@ body {
 }
 
 .lp-nav-inner {
-  max-width: 1200px;
+  width: min(100%, 1600px);
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 clamp(20px, 4vw, 56px);
   height: 68px;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 32px;
+  gap: clamp(16px, 2vw, 32px);
 }
 
 .lp-logo {
@@ -1707,22 +1708,26 @@ body {
   text-decoration: none;
   letter-spacing: -0.02em;
   flex-shrink: 0;
+  margin-right: 0;
+  justify-self: start;
 }
 
-.lp-logo-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--lp-primary);
+.lp-logo-mark {
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .lp-nav-links {
   display: flex;
   align-items: center;
   gap: 4px;
-  flex: 1;
   justify-content: center;
+  margin: 0;
+  min-width: 0;
+  justify-self: center;
 }
 
 .lp-nav-link {
@@ -1745,6 +1750,8 @@ body {
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
+  margin-left: 0;
+  justify-self: end;
 }
 
 .lp-hamburger {
@@ -2326,6 +2333,33 @@ body {
   max-width: 280px;
 }
 
+.lp-footer-brand-socials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.lp-footer-brand-social {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-radius: 12px;
+  color: #fff;
+  text-decoration: none;
+  background: rgba(255,255,255,0.04);
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.lp-footer-brand-social:hover {
+  color: #fff;
+  border-color: rgba(255,255,255,0.7);
+  background: rgba(255,255,255,0.1);
+  transform: translateY(-2px);
+}
+
 .lp-footer-col {
   display: flex;
   flex-direction: column;
@@ -2421,13 +2455,13 @@ body {
 .lp-pixel {
   font-family: "Press Start 2P", monospace;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
   line-height: 1.5;
 }
 
 /* Make logo text smaller to fit pixel font nicely */
 .lp-logo.lp-pixel {
-  font-size: 0.78rem;
+  font-size: 0.82rem;
+  letter-spacing: 0;
 }
 
 /* â”€â”€ Navbar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
@@ -2437,7 +2471,7 @@ body {
   box-shadow: 0 2px 0 rgba(0,0,0,0.08);
 }
 
-.lp-logo-dot {
+.lp-logo-dot-unused {
   border: 2px solid #000000;
   background: #FFD12B;
   width: 10px;

@@ -2,9 +2,11 @@ import { Outlet, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { useEffect } from "react";
 import PixelNavBar from "./PixelNavBar";
 
 const GAME_ROUTES = ["/home"];
+const LANDING_THEME_ROUTES = ["/", "/aboutUs", "/privacy-policy", "/terms-of-service"];
 
 export default function Layout() {
   const user = useAuthStore((s) => s.user);
@@ -12,6 +14,19 @@ export default function Layout() {
   const isGameRoute = GAME_ROUTES.some((r) => location.pathname.startsWith(r));
   const isLandingPage = location.pathname === "/";
   const isAppRoute = location.pathname === "/app";
+  const usesLandingThemeNav = LANDING_THEME_ROUTES.includes(location.pathname);
+
+  useEffect(() => {
+    if (isGameRoute) return;
+
+    const scrollContainer = document.querySelector(".page-scroll");
+    if (scrollContainer) {
+      scrollContainer.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      return;
+    }
+
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [location.pathname, isGameRoute]);
 
   async function handleLogout() {
     try {
@@ -31,7 +46,7 @@ export default function Layout() {
 
   return (
     <div className={`page-scroll relative ${isAppRoute ? "bg-ink" : "bg-sky"}`}>
-      {!isLandingPage && <PixelNavBar />}
+      {!usesLandingThemeNav && <PixelNavBar />}
 
       <main>
         <AnimatePresence mode="wait">
