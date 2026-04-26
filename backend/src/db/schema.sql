@@ -440,6 +440,10 @@ UPDATE live_events
 SET start_time = COALESCE(start_time, scheduled_at)
 WHERE start_time IS NULL;
 
+UPDATE live_events
+SET state = status
+WHERE state IS DISTINCT FROM status;
+
 -- Guard: status must be a valid event state
 DO $$
 BEGIN

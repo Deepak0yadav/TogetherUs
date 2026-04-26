@@ -52,13 +52,14 @@ export function validateEvent(data = {}) {
   };
 }
 
-export async function createEvent(data) {
+export async function createEvent(data, hostUserId = null) {
   const normalized = validateEvent(data);
 
   const result = await query(
     `INSERT INTO live_events (
       title,
       description,
+      host_user_id,
       start_time,
       scheduled_at,
       duration_minutes,
@@ -70,11 +71,12 @@ export async function createEvent(data) {
       status,
       is_active
     )
-    VALUES ($1,$2,$3,$3,$4,$5,$6,$7,$8,'scheduled','scheduled',TRUE)
+    VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,'scheduled','scheduled',TRUE)
     RETURNING *`,
     [
       normalized.title,
       normalized.description,
+      hostUserId,
       normalized.start_time,
       normalized.duration_minutes,
       normalized.max_male_slots,
@@ -87,8 +89,23 @@ export async function createEvent(data) {
   return result.rows[0];
 }
 
+export async function deleteEvent(eventId) {
+  const result = await query(
+    `DELETE FROM live_events
+     WHERE id = $1
+     RETURNING id, title, status`,
+    [eventId]
+  );
+
+  if (result.rowCount === 0) {
+    throw Object.assign(new Error('Event not found'), { statusCode: 404 });
+  }
+
+  return result.rows[0];
+}
+
 export async function getDashboardAnalytics() {
-  const [summaryRes, eventsRes, usersRes] = await Promise.all([
+  const [summaryRes, eventsRes, registrationsRes] = await Promise.all([
     query(
       `SELECT
          (SELECT COUNT(*)::int FROM live_events) AS total_events,
@@ -97,7 +114,7 @@ export async function getDashboardAnalytics() {
          (SELECT COUNT(*)::int FROM live_events WHERE status = 'ended') AS ended_events,
          (SELECT COUNT(*)::int FROM live_events WHERE status = 'cancelled') AS cancelled_events,
          (SELECT COUNT(*)::int FROM event_participants) AS total_registrations,
-         (SELECT COUNT(*)::int FROM users) AS total_users,
+         (SELECT COUNT(DISTINCT user_id)::int FROM event_participants) AS registered_users,
          (SELECT COUNT(*)::int FROM users WHERE is_verified = TRUE) AS verified_users`
     ),
     query(
@@ -122,23 +139,24 @@ export async function getDashboardAnalytics() {
     ),
     query(
       `SELECT
-         u.id,
+         ep.id,
+         ep.event_id,
+         le.title AS event_title,
+         ep.status,
          u.name,
          u.email,
-         u.gender,
          u.is_verified,
-         u.created_at,
-         COUNT(ep.event_id)::int AS events_joined
-       FROM users u
-       LEFT JOIN event_participants ep ON ep.user_id = u.id
-       GROUP BY u.id
-       ORDER BY u.created_at DESC`
+         COALESCE(ep.confirmed_at, ep.joined_waitlist_at, ep.created_at) AS registered_at
+       FROM event_participants ep
+       JOIN users u ON u.id = ep.user_id
+       JOIN live_events le ON le.id = ep.event_id
+       ORDER BY registered_at DESC NULLS LAST, ep.created_at DESC`
     ),
   ]);
 
   return {
     summary: summaryRes.rows[0],
     events: eventsRes.rows,
-    users: usersRes.rows,
+    users: registrationsRes.rows,
   };
 }

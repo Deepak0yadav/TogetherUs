@@ -1,5 +1,9 @@
 import { Router } from 'express';
-import { createEventController, dashboardAnalyticsController } from './admin.controller.js';
+import {
+  createEventController,
+  deleteEventController,
+  dashboardAnalyticsController,
+} from './admin.controller.js';
 
 const router = Router();
 
@@ -8,5 +12,6 @@ router.get('/dashboard', (req, res) => {
 });
 router.get('/analytics', dashboardAnalyticsController);
 router.post('/events', createEventController);
+router.delete('/events/:eventId', deleteEventController);
 
 export default router;

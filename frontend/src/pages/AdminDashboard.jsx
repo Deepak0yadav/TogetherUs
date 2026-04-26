@@ -33,6 +33,7 @@ export default function AdminDashboard() {
   const [submitError, setSubmitError] = useState('');
   const [createdEvent, setCreatedEvent] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [deletingEventId, setDeletingEventId] = useState(null);
   const navigate = useNavigate();
   const logout = useAuthStore((s) => s.logout);
 
@@ -111,6 +112,28 @@ export default function AdminDashboard() {
     }
   }
 
+  async function handleDeleteEvent(event) {
+    if (!event?.id) return;
+    const confirmed = window.confirm(`Delete "${event.title || 'this event'}"? This cannot be undone.`);
+    if (!confirmed) return;
+
+    setAnalyticsError('');
+    setDeletingEventId(event.id);
+    try {
+      await api.delete(`/admin/events/${event.id}`);
+      if (createdEvent?.id === event.id) {
+        setCreatedEvent(null);
+        setCopied(false);
+      }
+      setMessage('Event deleted successfully');
+      await loadAnalytics();
+    } catch (err) {
+      setAnalyticsError(err?.response?.error || err?.message || 'Failed to delete event');
+    } finally {
+      setDeletingEventId(null);
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
 
@@ -173,7 +196,7 @@ export default function AdminDashboard() {
           </div>
           <div className="border-4 border-ink p-3 bg-mint/20">
             <p className="font-pixel text-[10px] uppercase m-0 text-ink/80">Registered Users</p>
-            <p className="m-0 mt-1 text-lg font-bold">{analytics.summary?.total_users ?? 0}</p>
+            <p className="m-0 mt-1 text-lg font-bold">{analytics.summary?.registered_users ?? 0}</p>
           </div>
           <div className="border-4 border-ink p-3 bg-cloud">
             <p className="font-pixel text-[10px] uppercase m-0 text-ink/80">Total Registrations</p>
@@ -194,12 +217,13 @@ export default function AdminDashboard() {
                     <th className="text-left p-2">Status</th>
                     <th className="text-left p-2">Start</th>
                     <th className="text-left p-2">Regs</th>
+                    <th className="text-left p-2">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {analytics.events.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="p-2 text-ink/70">
+                      <td colSpan={5} className="p-2 text-ink/70">
                         No events created yet.
                       </td>
                     </tr>
@@ -210,6 +234,16 @@ export default function AdminDashboard() {
                         <td className="p-2 uppercase">{event.status || '-'}</td>
                         <td className="p-2">{formatDateTime(event.start_time)}</td>
                         <td className="p-2">{event.registrations ?? 0}</td>
+                        <td className="p-2">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteEvent(event)}
+                            disabled={deletingEventId === event.id}
+                            className="h-8 px-3 bg-alert text-cloud border-4 border-ink font-pixel text-[10px]"
+                          >
+                            {deletingEventId === event.id ? 'Deleting...' : 'Delete'}
+                          </button>
+                        </td>
                       </tr>
                     ))
                   )}
@@ -220,32 +254,34 @@ export default function AdminDashboard() {
 
           <div className="border-4 border-ink">
             <div className="px-3 py-2 bg-mint/30 border-b-4 border-ink font-pixel text-[10px] uppercase">
-              Registered Users ({analytics.users.length})
+              Event Registrations ({analytics.users.length})
             </div>
             <div className="max-h-[320px] overflow-auto">
               <table className="w-full text-xs border-collapse">
                 <thead className="bg-cloud sticky top-0">
                   <tr className="border-b-4 border-ink">
+                    <th className="text-left p-2">Event</th>
                     <th className="text-left p-2">Name</th>
                     <th className="text-left p-2">Email</th>
-                    <th className="text-left p-2">Joined</th>
-                    <th className="text-left p-2">Verified</th>
+                    <th className="text-left p-2">Status</th>
+                    <th className="text-left p-2">Registered</th>
                   </tr>
                 </thead>
                 <tbody>
                   {analytics.users.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="p-2 text-ink/70">
-                        No users registered yet.
+                      <td colSpan={5} className="p-2 text-ink/70">
+                        No event registrations yet.
                       </td>
                     </tr>
                   ) : (
                     analytics.users.map((user) => (
                       <tr key={user.id} className="border-b border-ink/20">
+                        <td className="p-2">{user.event_title || '-'}</td>
                         <td className="p-2">{user.name || '-'}</td>
                         <td className="p-2">{user.email || '-'}</td>
-                        <td className="p-2">{formatDateTime(user.created_at)}</td>
-                        <td className="p-2">{user.is_verified ? 'Yes' : 'No'}</td>
+                        <td className="p-2 uppercase">{user.status || '-'}</td>
+                        <td className="p-2">{formatDateTime(user.registered_at)}</td>
                       </tr>
                     ))
                   )}
