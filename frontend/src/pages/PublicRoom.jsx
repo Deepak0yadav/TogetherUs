@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   checkPublicRoomEligibility,
@@ -9,6 +10,7 @@ import {
   leavePublicEvent,
   getMyPublicEventParticipation,
 } from '../api/client';
+import { useAuthStore } from '../store/authStore';
 import {
   PixelButton,
   PixelPanel,
@@ -88,7 +90,7 @@ function SlotRow({ label, used = 0, max = 0 }) {
   );
 }
 
-function EventCard({ event, participationStatus, onAction, acting }) {
+function EventCard({ event, participationStatus, onAction, acting, isGuest }) {
   const isLive = event.status === 'live';
   const isEnded = event.status === 'ended' || event.status === 'cancelled';
   const used = event.registered_slots ?? event.used_slots ?? {};
@@ -209,7 +211,7 @@ function EventCard({ event, participationStatus, onAction, acting }) {
             onClick={() => onAction(event, 'waitlist')}
             disabled={myActing}
           >
-            {myActing ? 'Joining...' : '+ Join'}
+            {myActing ? 'Joining...' : isGuest ? 'Register' : '+ Join'}
           </PixelButton>
         ) : (
           <p className="font-pixel text-[10px] sm:text-xs uppercase text-ink/50">
@@ -222,6 +224,9 @@ function EventCard({ event, participationStatus, onAction, acting }) {
 }
 
 export default function PublicRoom() {
+  const user = useAuthStore((s) => s.user);
+  const navigate = useNavigate();
+  const location = useLocation();
   const [checking, setChecking]           = useState(true);
   const [eligible, setEligible]           = useState(false);
   const [showStepper, setShowStepper]     = useState(false);
@@ -237,6 +242,11 @@ export default function PublicRoom() {
 
   useEffect(() => {
     (async () => {
+      if (!user) {
+        setChecking(false);
+        return;
+      }
+
       try {
         const { eligible: ok } = await checkPublicRoomEligibility();
         setEligible(ok);
@@ -255,7 +265,7 @@ export default function PublicRoom() {
         setChecking(false);
       }
     })();
-  }, []);
+  }, [user]);
 
   const loadEvents = useCallback(async ({ silent = false } = {}) => {
     if (loadingEventsRef.current) return;
@@ -272,17 +282,21 @@ export default function PublicRoom() {
       const mergedEvents = [...(liveRes.events ?? []), ...(upcomingRes.events ?? [])];
       setEvents(mergedEvents);
 
-      const participationPairs = await Promise.all(
-        mergedEvents.map(async (event) => {
-          try {
-            const res = await getMyPublicEventParticipation(event.id);
-            return [event.id, res?.participant?.status ?? null];
-          } catch {
-            return [event.id, null];
-          }
-        })
-      );
-      setParticipations(Object.fromEntries(participationPairs));
+      if (user) {
+        const participationPairs = await Promise.all(
+          mergedEvents.map(async (event) => {
+            try {
+              const res = await getMyPublicEventParticipation(event.id);
+              return [event.id, res?.participant?.status ?? null];
+            } catch {
+              return [event.id, null];
+            }
+          })
+        );
+        setParticipations(Object.fromEntries(participationPairs));
+      } else {
+        setParticipations({});
+      }
     } catch {
       if (!silent) {
         setError('Failed to load events. Please try refreshing.');
@@ -291,10 +305,10 @@ export default function PublicRoom() {
       loadingEventsRef.current = false;
       if (!silent) setLoadingEvents(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
-    if (!eligible) return;
+    if (user && !eligible) return;
 
     loadEvents();
 
@@ -309,9 +323,17 @@ export default function PublicRoom() {
       clearInterval(intervalId);
       window.removeEventListener('focus', onFocus);
     };
-  }, [eligible, loadEvents]);
+  }, [eligible, loadEvents, user]);
 
   async function handleAction(event, mode) {
+    if (!user) {
+      navigate('/login', {
+        replace: true,
+        state: { from: `${location.pathname}${location.search}${location.hash}` },
+      });
+      return;
+    }
+
     setError('');
     setFeedback('');
     setActing(event.id);
@@ -352,6 +374,8 @@ export default function PublicRoom() {
     setShowStepper(false);
     setEligible(true);
   }
+
+  const canBrowseEvents = !user || eligible;
 
   if (checking) {
     return (
@@ -404,6 +428,12 @@ export default function PublicRoom() {
             </div>
           )}
 
+          {!user && (
+            <div className="bg-cloud border-4 border-ink text-ink px-3 py-2 text-[11px] sm:px-4 sm:py-3 sm:text-sm mb-4 font-sans">
+              Browse events freely. You will only be asked to log in when you register for one.
+            </div>
+          )}
+
           {/* Success feedback */}
           {feedback && (
             <div className="bg-grass/20 border-4 border-ink text-ink px-3 py-2 text-[11px] sm:px-4 sm:py-3 sm:text-sm mb-4 font-sans">
@@ -411,7 +441,7 @@ export default function PublicRoom() {
             </div>
           )}
 
-          {eligible && (
+          {canBrowseEvents && (
             <>
               {/* Toolbar */}
               <div className="flex items-center mb-5 sm:mb-6">
@@ -443,6 +473,7 @@ export default function PublicRoom() {
                       participationStatus={participations[ev.id] ?? null}
                       onAction={handleAction}
                       acting={acting}
+                      isGuest={!user}
                     />
                   ))}
                 </div>
@@ -451,7 +482,7 @@ export default function PublicRoom() {
           )}
 
           {/* Mobile hint */}
-          {!eligible && !showStepper && (
+          {user && !eligible && !showStepper && (
             <div className="md:hidden mt-6 flex justify-center">
               <div className="bg-alert border-4 border-ink shadow-neo px-3 py-2">
                 <p className="m-0 font-pixel text-center text-[8px] leading-relaxed text-ink uppercase">

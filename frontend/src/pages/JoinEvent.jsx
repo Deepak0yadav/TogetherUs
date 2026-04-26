@@ -1,19 +1,36 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { joinEvent } from '../api/client';
+import { getPublicEventSnapshot, joinEvent } from '../api/client';
 import { PixelButton, PixelPanel, PixelBadge } from '../components/PixelUIComponents';
 import FloatingHearts from '../components/FloatingHearts';
+import { useAuthStore } from '../store/authStore';
+
+function formatDate(iso) {
+  if (!iso) return 'Event time will be announced soon.';
+  return new Date(iso).toLocaleString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export default function JoinEvent() {
   const { eventId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const user = useAuthStore((s) => s.user);
+  const backTarget = user ? '/public-space' : '/';
 
   const [loading, setLoading] = useState(true);
+  const [joining, setJoining] = useState(false);
+  const [event, setEvent] = useState(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
 
-  async function attemptJoin() {
+  async function loadEvent() {
     if (!eventId) {
       setLoading(false);
       setError('Missing event id.');
@@ -23,22 +40,55 @@ export default function JoinEvent() {
     setLoading(true);
     setError('');
     try {
-      const result = await joinEvent(eventId);
-      setStatus(result?.status || 'confirmed');
+      const snapshot = await getPublicEventSnapshot(eventId);
+      setEvent(snapshot?.event ?? null);
     } catch (err) {
-      setStatus('');
-      setError(err?.message || 'Failed to join event.');
+      setEvent(null);
+      setError(err?.message || 'Failed to load event.');
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    attemptJoin();
+    loadEvent();
   }, [eventId]);
+
+  async function attemptJoin() {
+    if (!eventId) return;
+
+    if (!user) {
+      navigate('/login', {
+        replace: true,
+        state: { from: `${location.pathname}${location.search}${location.hash}` },
+      });
+      return;
+    }
+
+    setJoining(true);
+    setStatus('');
+    setError('');
+    try {
+      const result = await joinEvent(eventId);
+      setStatus(result?.status || 'confirmed');
+    } catch (err) {
+      setStatus('');
+      if (err?.status === 401) {
+        navigate('/login', {
+          replace: true,
+          state: { from: `${location.pathname}${location.search}${location.hash}` },
+        });
+        return;
+      }
+      setError(err?.message || 'Failed to join event.');
+    } finally {
+      setJoining(false);
+    }
+  }
 
   const isConfirmed = status === 'confirmed';
   const isFull = /full/i.test(error);
+  const needsLogin = !user && !isConfirmed;
 
   return (
     <div className="min-h-[100dvh] bg-sky relative overflow-hidden flex items-center justify-center px-4">
@@ -58,10 +108,22 @@ export default function JoinEvent() {
           {loading ? (
             <>
               <div className="w-8 h-8 border-4 border-ink/20 border-t-ink animate-spin mx-auto mb-3" />
-              <p className="font-sans text-sm text-ink/70">Reserving your seat...</p>
+              <p className="font-sans text-sm text-ink/70">Loading event...</p>
             </>
           ) : (
             <>
+              {event ? (
+                <div className="mb-4">
+                  <h1 className="font-pixel text-sm sm:text-base text-ink leading-relaxed mb-2">
+                    {event.title}
+                  </h1>
+                  {event.description ? (
+                    <p className="font-sans text-sm text-ink/75 mb-2">{event.description}</p>
+                  ) : null}
+                  <p className="font-sans text-xs text-ink/55">{formatDate(event.scheduled_at)}</p>
+                </div>
+              ) : null}
+
               {isConfirmed && (
                 <>
                   <PixelBadge variant="success" className="mb-3">Confirmed</PixelBadge>
@@ -80,17 +142,25 @@ export default function JoinEvent() {
                 </>
               )}
 
+              {needsLogin && !error && !isConfirmed && (
+                <p className="font-sans text-sm text-ink/75">
+                  You can view this event without logging in. Sign in only when you are ready to register.
+                </p>
+              )}
+
               <div className="flex flex-wrap justify-center gap-2 mt-5">
-                <PixelButton variant="secondary" onClick={() => navigate('/public-space')}>
+                <PixelButton variant="secondary" onClick={() => navigate(backTarget)}>
                   Back to Events
                 </PixelButton>
+
                 {!isConfirmed && (
-                  <PixelButton variant="primary" onClick={attemptJoin}>
-                    Try Again
+                  <PixelButton variant="primary" onClick={attemptJoin} disabled={joining}>
+                    {joining ? 'Registering...' : needsLogin ? 'Login to Register' : 'Register for Event'}
                   </PixelButton>
                 )}
+
                 {isConfirmed && (
-                  <PixelButton variant="action" onClick={() => navigate('/public-space')}>
+                  <PixelButton variant="action" onClick={() => navigate(backTarget)}>
                     Open Events
                   </PixelButton>
                 )}

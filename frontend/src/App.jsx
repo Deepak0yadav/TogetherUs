@@ -109,9 +109,9 @@ export default function App() {
           <Route path="invite/:inviteCode" element={<InviteRedirect />} />
           <Route path="home" element={<ApartmentRoute />} />
           <Route path="public-space" element={<ProtectedRoute><EventsHub /></ProtectedRoute>} />
-          <Route path="public-space/list" element={<ProtectedRoute><PublicRoom /></ProtectedRoute>} />
+          <Route path="public-space/list" element={<PublicRoom />} />
           <Route path="find-match" element={<ProtectedRoute><FindAMatch /></ProtectedRoute>} />
-          <Route path="public-space/:eventId/join" element={<ProtectedRoute><JoinEvent /></ProtectedRoute>} />
+          <Route path="public-space/:eventId/join" element={<JoinEvent />} />
           <Route path="public-room" element={<ProtectedRoute><PublicRoom /></ProtectedRoute>} />
           <Route path="admin/login" element={<AdminLogin />} />
           <Route
