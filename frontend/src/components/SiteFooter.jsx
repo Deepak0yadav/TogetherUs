@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { FaInstagram, FaLinkedinIn } from "react-icons/fa";
 import { FaXTwitter } from "react-icons/fa6";
+import { Mail } from "lucide-react";
 import { SOCIAL_LINK_ITEMS } from "../constants/socials";
 
 const PRODUCT_LINKS = [
@@ -37,6 +38,14 @@ export default function SiteFooter() {
             Private rooms, partner invites, and shared features in a persistent pixel world.
           </p>
           <div className="lp-footer-brand-socials">
+            <a
+              href="mailto:togetherus.support@email.com"
+              aria-label="Email TogetherUs support"
+              title="togetherus.support@email.com"
+              className="lp-footer-brand-social"
+            >
+              <Mail size={18} />
+            </a>
             {SOCIAL_LINK_ITEMS.map((item) => {
               const Icon = socialIcons[item.key];
               if (!Icon) return null;

@@ -85,8 +85,8 @@ const TERMS_SECTIONS = [
     id: "contact-information",
     title: "Contact Information",
     paragraphs: [
-      "If you have questions about these Terms of Service, please contact TogetherUs through the official website or public brand channels.",
-      "Website: togetherus.in. Official social links are also available through the TogetherUs About page and footer navigation.",
+      "If you have questions about these Terms of Service, please contact TogetherUs through the official website, support email, or public brand channels.",
+      "Website: togetherus.in. Support email: togetherus.support@email.com. Official social links are also available through the TogetherUs About page and footer navigation.",
     ],
   },
 ];
