@@ -14,7 +14,7 @@ function AdminRoute({ children }) {
     user = null;
   }
 
-  if (!user) {
+  if (!user?.isAdmin) {
     return <Navigate to="/admin/login" replace />;
   }
 

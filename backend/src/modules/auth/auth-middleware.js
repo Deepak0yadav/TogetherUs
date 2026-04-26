@@ -1,5 +1,6 @@
 import pkg from 'jsonwebtoken';
 import { findUserById } from './service.js';
+import { ensureEnvAdminUser, isEnvAdminIdentity } from './admin-env.js';
 
 const { verify } = pkg;
 
@@ -7,6 +8,15 @@ const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'toge
 
 export async function authenticateTokenValue(token) {
   const decoded = verify(token, JWT_SECRET);
+
+  if (decoded?.isAdmin) {
+    const adminUser = await ensureEnvAdminUser();
+    if (!isEnvAdminIdentity({ ...adminUser, email: decoded?.email, isAdmin: true })) {
+      throw new Error('Admin credentials changed');
+    }
+    return adminUser;
+  }
+
   const user = await findUserById(decoded.userId);
 
   if (!user) {

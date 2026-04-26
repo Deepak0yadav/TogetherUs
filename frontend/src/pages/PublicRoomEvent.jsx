@@ -235,8 +235,8 @@ export default function PublicRoomEvent() {
   const isScheduled  = liveStage === 'scheduled';
   const isLive       = liveStage === 'live';
   const isEnded      = liveStage === 'ended' || liveStage === 'cancelled';
-  const canWaitlist  = (isScheduled || isLive) && !pStatus;
-  const canJoinLive  = isLive && ['waitlisted', 'confirmed'].includes(pStatus ?? '');
+  const canWaitlist  = isScheduled && !pStatus;
+  const canJoinLive  = isLive && !['joined_live', 'left_live', 'no_show'].includes(pStatus ?? '');
   const isJoinedLive = pStatus === 'joined_live';
 
   if (loading) {
@@ -389,7 +389,7 @@ export default function PublicRoomEvent() {
                 disabled={acting}
                 className="flex-1 sm:flex-none text-[9px] sm:text-[10px]"
               >
-                {acting ? 'Adding...' : '+ Join Waitlist'}
+                {acting ? 'Adding...' : 'Register'}
               </PixelButton>
             )}
             {canJoinLive && (
@@ -399,7 +399,7 @@ export default function PublicRoomEvent() {
                 disabled={acting}
                 className="flex-1 sm:flex-none text-[9px] sm:text-[10px]"
               >
-                {acting ? 'Joining...' : '→ Join Live Now'}
+                {acting ? 'Joining...' : 'Join Event'}
               </PixelButton>
             )}
             {isJoinedLive && (
@@ -427,3 +427,4 @@ export default function PublicRoomEvent() {
     </div>
   );
 }
+

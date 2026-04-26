@@ -88,8 +88,8 @@ export async function reserveSlot(eventId, userId, gender) {
     if (!event) {
       throw Object.assign(new Error('Event not found'), { statusCode: 404 });
     }
-    if (!['scheduled', 'live'].includes(event.status)) {
-      throw Object.assign(new Error('Event is not accepting participants'), { statusCode: 409 });
+    if (event.status !== 'live') {
+      throw Object.assign(new Error('Event is not live yet'), { statusCode: 409 });
     }
 
     const gKey = normalizeGender(gender);

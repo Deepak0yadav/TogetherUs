@@ -3,12 +3,12 @@ import { query } from '../../db/client.js';
 
 // Supported notification types (mirrors event_notification_logs.notification_type)
 export const NOTIFICATION_TYPES = {
-  WAITLIST_JOINED:  'waitlist_joined',
-  SEAT_CONFIRMED:   'seat_confirmed',
-  REMINDER_24H:     'reminder_24h',
-  REMINDER_1H:      'reminder_1h',
-  REMINDER_10M:     'reminder_10m',
-  EVENT_LIVE_NOW:   'event_live_now',
+  WAITLIST_JOINED: 'waitlist_joined',
+  SEAT_CONFIRMED: 'seat_confirmed',
+  REMINDER_24H: 'reminder_24h',
+  REMINDER_1H: 'reminder_1h',
+  REMINDER_10M: 'reminder_10m',
+  EVENT_LIVE_NOW: 'event_live_now',
 };
 
 const MAX_ATTEMPTS = 3;
@@ -82,51 +82,51 @@ function buildEventEmailHtml({ eyebrow, title, body, footer }) {
 
 function buildTemplate(type, { name, eventTitle, scheduledAt }) {
   const firstName = escapeHtml((name || 'there').trim());
-  const evTitle   = escapeHtml(eventTitle || 'the event');
-  const timeStr   = scheduledAt ? new Date(scheduledAt).toUTCString() : '';
+  const evTitle = escapeHtml(eventTitle || 'the event');
+  const timeStr = scheduledAt ? new Date(scheduledAt).toUTCString() : '';
 
   const templates = {
     waitlist_joined: {
-      subject: `You're on the waitlist — ${eventTitle}`,
-      title:   "You're on the waitlist!",
-      body:    `Hi ${firstName}, you've been added to the waitlist for <strong>${evTitle}</strong>. We'll notify you the moment a slot opens up.`,
-      footer:  'You will receive another email if a seat is confirmed for you.',
-      text:    `Hi ${name}, you're on the waitlist for ${eventTitle}. We'll email you when a seat is available.`,
+      subject: `You're registered for ${eventTitle}`,
+      title: "You're registered!",
+      body: `Hi ${firstName}, your registration for <strong>${evTitle}</strong> is confirmed. We'll keep you updated with the next event steps and let you know as soon as your slot is ready.`,
+      footer: 'Watch your email for follow-up event updates from TogetherUs.',
+      text: `Hi ${name}, your registration for ${eventTitle} is confirmed. We'll email you with the next event updates and when your slot is ready.`,
     },
     seat_confirmed: {
-      subject: `Your seat is confirmed — ${eventTitle}`,
-      title:   'Your seat is confirmed!',
-      body:    `Hi ${firstName}, great news! Your spot in <strong>${evTitle}</strong> is confirmed. The event starts at <strong>${timeStr}</strong>.`,
-      footer:  'Join the event from the TogetherUs app when it goes live.',
-      text:    `Hi ${name}, your seat for ${eventTitle} is confirmed. It starts at ${timeStr}.`,
+      subject: `Your seat is confirmed - ${eventTitle}`,
+      title: 'Your seat is confirmed!',
+      body: `Hi ${firstName}, great news! Your spot in <strong>${evTitle}</strong> is confirmed. The event starts at <strong>${timeStr}</strong>.`,
+      footer: 'Join the event from the TogetherUs app when it goes live.',
+      text: `Hi ${name}, your seat for ${eventTitle} is confirmed. It starts at ${timeStr}.`,
     },
     reminder_24h: {
       subject: `${eventTitle} starts tomorrow`,
-      title:   'Event reminder — 24 hours to go',
-      body:    `Hi ${firstName}, just a reminder that <strong>${evTitle}</strong> starts in about 24 hours at <strong>${timeStr}</strong>.`,
-      footer:  'Open the TogetherUs app to join when it goes live.',
-      text:    `Hi ${name}, reminder: ${eventTitle} starts in ~24h at ${timeStr}.`,
+      title: 'Event reminder - 24 hours to go',
+      body: `Hi ${firstName}, just a reminder that <strong>${evTitle}</strong> starts in about 24 hours at <strong>${timeStr}</strong>.`,
+      footer: 'Open the TogetherUs app to join when it goes live.',
+      text: `Hi ${name}, reminder: ${eventTitle} starts in ~24h at ${timeStr}.`,
     },
     reminder_1h: {
       subject: `${eventTitle} starts in 1 hour`,
-      title:   'Starting in 1 hour!',
-      body:    `Hi ${firstName}, <strong>${evTitle}</strong> is starting very soon — about 1 hour from now at <strong>${timeStr}</strong>.`,
-      footer:  'Open the TogetherUs app and head to the Public Room.',
-      text:    `Hi ${name}, ${eventTitle} starts in ~1h at ${timeStr}.`,
+      title: 'Starting in 1 hour!',
+      body: `Hi ${firstName}, <strong>${evTitle}</strong> is starting very soon - about 1 hour from now at <strong>${timeStr}</strong>.`,
+      footer: 'Open the TogetherUs app and head to the Public Room.',
+      text: `Hi ${name}, ${eventTitle} starts in ~1h at ${timeStr}.`,
     },
     reminder_10m: {
       subject: `${eventTitle} starts in 10 minutes!`,
-      title:   'Starting in 10 minutes!',
-      body:    `Hi ${firstName}, <strong>${evTitle}</strong> is about to begin! Open the app and head to the Public Room now.`,
-      footer:  "Don't miss it — the event goes live in 10 minutes.",
-      text:    `Hi ${name}, ${eventTitle} starts in ~10 minutes!`,
+      title: 'Starting in 10 minutes!',
+      body: `Hi ${firstName}, <strong>${evTitle}</strong> is about to begin! Open the app and head to the Public Room now.`,
+      footer: "Don't miss it - the event goes live in 10 minutes.",
+      text: `Hi ${name}, ${eventTitle} starts in ~10 minutes!`,
     },
     event_live_now: {
       subject: `${eventTitle} is LIVE now!`,
-      title:   'The event is live!',
-      body:    `Hi ${firstName}, <strong>${evTitle}</strong> is live right now! Jump in before the session fills up.`,
-      footer:  'Open the TogetherUs app and enter the Public Room.',
-      text:    `Hi ${name}, ${eventTitle} is live now! Join in the TogetherUs app.`,
+      title: 'The event is live!',
+      body: `Hi ${firstName}, <strong>${evTitle}</strong> is live right now! Jump in before the session fills up.`,
+      footer: 'Open the TogetherUs app and enter the Public Room.',
+      text: `Hi ${name}, ${eventTitle} is live now! Join in the TogetherUs app.`,
     },
   };
 
@@ -165,21 +165,19 @@ async function logNotification(eventId, userId, notificationType, status, errorM
 
 /**
  * Send a notification email for an event to a user.
- * Idempotent — skips send if already sent successfully.
+ * Idempotent - skips send if already sent successfully.
  * Retries on transient SMTP failure up to MAX_ATTEMPTS (tracked in DB).
  *
  * @param {string} eventId
  * @param {string} userId
- * @param {string} notificationType  — one of NOTIFICATION_TYPES values
- * @param {object} context           — { email, name, eventTitle, scheduledAt }
+ * @param {string} notificationType - one of NOTIFICATION_TYPES values
+ * @param {object} context - { email, name, eventTitle, scheduledAt }
  * @returns {{ sent: boolean, skipped?: boolean }}
  */
 export async function sendNotification(eventId, userId, notificationType, context) {
-  // Idempotency check
   const alreadySent = await hasAlreadySent(eventId, userId, notificationType);
   if (alreadySent) return { sent: false, skipped: true };
 
-  // Check attempt count before trying again
   const { rows: logRows } = await query(
     `SELECT attempt_count FROM event_notification_logs
      WHERE event_id = $1 AND user_id = $2 AND notification_type = $3`,
@@ -205,17 +203,17 @@ export async function sendNotification(eventId, userId, notificationType, contex
 
   try {
     const html = buildEventEmailHtml({
-      eyebrow: 'TogetherUs — Public Room',
-      title:   tmpl.title,
-      body:    tmpl.body,
-      footer:  tmpl.footer,
+      eyebrow: 'TogetherUs - Public Room',
+      title: tmpl.title,
+      body: tmpl.body,
+      footer: tmpl.footer,
     });
 
     await transport.sendMail({
       from,
-      to:      context.email,
+      to: context.email,
       subject: tmpl.subject,
-      text:    tmpl.text,
+      text: tmpl.text,
       html,
     });
 
@@ -247,9 +245,9 @@ export async function notifyAllConfirmed(eventId, notificationType, buildContext
   );
 
   return {
-    total:   rows.length,
-    sent:    results.filter((r) => r.status === 'fulfilled' && r.value?.sent).length,
+    total: rows.length,
+    sent: results.filter((r) => r.status === 'fulfilled' && r.value?.sent).length,
     skipped: results.filter((r) => r.status === 'fulfilled' && r.value?.skipped).length,
-    failed:  results.filter((r) => r.status === 'rejected').length,
+    failed: results.filter((r) => r.status === 'rejected').length,
   };
 }

@@ -4,6 +4,7 @@ import * as authService from './service.js';
 import { createToken } from './jwt.js';
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './firebase-admin.js';
 import { requireAuth } from './auth-middleware.js';
+import { ensureEnvAdminUser, verifyEnvAdminCredentials } from './admin-env.js';
 import {
   sendResetPasswordEmail,
   sendVerificationEmail,
@@ -109,6 +110,7 @@ function toPublicUser(user) {
     gender: user.gender || null,
     hasPassword: Boolean(user.password_hash),
     isVerified: Boolean(user.is_verified),
+    isAdmin: Boolean(user.isAdmin),
   };
 }
 
@@ -214,6 +216,16 @@ router.post('/login', async (req, res) => {
   try {
     const { email, password } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
+
+    const isEnvAdmin = await verifyEnvAdminCredentials(email, password);
+    if (isEnvAdmin) {
+      const adminUser = await ensureEnvAdminUser();
+      return res.json({
+        ...toPublicUser(adminUser),
+        token: createToken(adminUser),
+      });
+    }
+
     const user = await authService.findUserByEmail(email);
     if (!user || !user.password_hash) return res.status(401).json({ error: 'Invalid credentials' });
     const ok = await authService.verifyPassword(password, user.password_hash);

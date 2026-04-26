@@ -1,21 +1,21 @@
-import { query } from '../../db/client.js';
+import { pool, query } from '../../db/client.js';
 import { getSlotCounts, getAvailableSlots, getRegisteredCounts, normalizeGender } from './slot.service.js';
 
 // Allowed event state transitions
 const EVENT_TRANSITIONS = {
   scheduled: ['live', 'cancelled'],
-  live:      ['ended', 'cancelled'],
-  ended:     [],
+  live: ['ended', 'cancelled'],
+  ended: [],
   cancelled: [],
 };
 
 // Allowed participant state transitions
 const PARTICIPANT_TRANSITIONS = {
-  waitlisted:  ['confirmed', 'no_show'],
-  confirmed:   ['joined_live', 'no_show'],
+  waitlisted: ['confirmed', 'no_show'],
+  confirmed: ['joined_live', 'no_show'],
   joined_live: ['left_live'],
-  left_live:   [],
-  no_show:     [],
+  left_live: [],
+  no_show: [],
 };
 
 // Columns returned on event queries
@@ -135,13 +135,15 @@ export async function transitionEventStatus(eventId, newStatus) {
   }
 
   const extra =
-    newStatus === 'live'   ? ', live_at = NOW()' :
-    newStatus === 'ended'  ? ', ended_at = NOW()' :
+    newStatus === 'live' ? ', live_at = NOW()' :
+    newStatus === 'ended' ? ', ended_at = NOW()' :
     '';
 
   const { rows } = await query(
     `UPDATE live_events
-     SET status = $1, updated_at = NOW() ${extra}
+     SET status = $1::text,
+         state = $1::varchar(20),
+         updated_at = NOW() ${extra}
      WHERE id = $2
      RETURNING ${EVENT_COLS}`,
     [newStatus, eventId]
@@ -179,33 +181,91 @@ export async function getEventSnapshot(eventId) {
 }
 
 /**
- * Add a user to the waitlist. Idempotent — returns existing row if already registered.
+ * Register a user for an event.
+ * If a slot is available for their gender, confirm immediately.
+ * Otherwise add or keep them on the waitlist.
+ * Re-registering the same event is idempotent and may promote a waitlisted row.
  */
 export async function joinWaitlist(eventId, userId, gender) {
-  const event = await getEvent(eventId);
-  if (!event) throw Object.assign(new Error('Event not found'), { statusCode: 404 });
-  if (!['scheduled', 'live'].includes(event.status)) {
-    throw Object.assign(new Error('Event is not open for registration'), { statusCode: 409 });
-  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
 
-  const gKey = normalizeGender(gender);
-  const { rows } = await query(
-    `INSERT INTO event_participants
-       (event_id, user_id, status, gender, gender_at_join, joined_waitlist_at, updated_at)
-     VALUES ($1, $2, 'waitlisted', $3::varchar(10), $3::varchar(10), NOW(), NOW())
-     ON CONFLICT (event_id, user_id) DO NOTHING
-     RETURNING *`,
-    [eventId, userId, gKey]
-  );
+    const { rows: eventRows } = await client.query(
+      `SELECT ${EVENT_COLS}
+       FROM live_events
+       WHERE id = $1
+       FOR UPDATE`,
+      [eventId]
+    );
+    const event = eventRows[0] ?? null;
+    if (!event) throw Object.assign(new Error('Event not found'), { statusCode: 404 });
+    if (!['scheduled', 'live'].includes(event.status)) {
+      throw Object.assign(new Error('Event is not open for registration'), { statusCode: 409 });
+    }
 
-  if (rows.length === 0) {
-    const { rows: existing } = await query(
+    const gKey = normalizeGender(gender);
+    const { rows: existingRows } = await client.query(
       `SELECT * FROM event_participants WHERE event_id = $1 AND user_id = $2`,
       [eventId, userId]
     );
-    return { participant: existing[0], created: false };
+    const existing = existingRows[0] ?? null;
+    const available = await getAvailableSlots(event, client);
+    const canConfirm = available[gKey] > 0;
+
+    if (existing) {
+      if (existing.status === 'waitlisted' && canConfirm) {
+        const { rows: promotedRows } = await client.query(
+          `UPDATE event_participants
+           SET status = 'confirmed',
+               gender = CASE
+                          WHEN gender IS NULL OR gender = '' OR gender = 'unknown' THEN $3::varchar(10)
+                          ELSE gender
+                        END,
+               gender_at_join = CASE
+                                  WHEN gender_at_join IS NULL OR gender_at_join = '' THEN $3::varchar(10)
+                                  ELSE gender_at_join
+                                END,
+               confirmed_at = NOW(),
+               updated_at = NOW()
+           WHERE event_id = $1 AND user_id = $2
+           RETURNING *`,
+          [eventId, userId, gKey]
+        );
+        await client.query('COMMIT');
+        return { participant: promotedRows[0], created: false, promoted: true };
+      }
+
+      await client.query('COMMIT');
+      return { participant: existing, created: false, promoted: false };
+    }
+
+    const initialStatus = canConfirm ? 'confirmed' : 'waitlisted';
+    const { rows } = await client.query(
+      `INSERT INTO event_participants
+         (event_id, user_id, status, gender, gender_at_join, joined_waitlist_at, confirmed_at, updated_at)
+       VALUES (
+         $1,
+         $2,
+         $3::text,
+         $4::varchar(10),
+         $4::varchar(10),
+         NOW(),
+         CASE WHEN $3::text = 'confirmed' THEN NOW() ELSE NULL END,
+         NOW()
+       )
+       RETURNING *`,
+      [eventId, userId, initialStatus, gKey]
+    );
+
+    await client.query('COMMIT');
+    return { participant: rows[0], created: true, promoted: false };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
   }
-  return { participant: rows[0], created: true };
 }
 
 export async function getParticipant(eventId, userId) {
@@ -233,9 +293,9 @@ export async function updateParticipantStatus(eventId, userId, newStatus) {
   }
 
   const extra =
-    newStatus === 'confirmed'   ? ', confirmed_at = NOW()' :
+    newStatus === 'confirmed' ? ', confirmed_at = NOW()' :
     newStatus === 'joined_live' ? ', joined_live_at = NOW()' :
-    newStatus === 'left_live'   ? ', left_live_at = NOW()' :
+    newStatus === 'left_live' ? ', left_live_at = NOW()' :
     '';
 
   const { rows } = await query(

@@ -1,10 +1,15 @@
 import { query } from '../db/client.js';
+import { isEnvAdminIdentity } from '../modules/auth/admin-env.js';
 
 export default async function adminMiddleware(req, res, next) {
   try {
     const userId = req.user?.id;
-    if (!userId) {
+    if (!userId && !req.user?.isAdmin) {
       return res.status(401).json({ error: 'Not authenticated' });
+    }
+
+    if (isEnvAdminIdentity(req.user)) {
+      return next();
     }
 
     const result = await query(

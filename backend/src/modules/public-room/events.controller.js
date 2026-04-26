@@ -123,9 +123,13 @@ export async function joinWaitlist(req, res, next) {
       profile?.gender ?? req.user.gender
     );
 
-    // Send waitlist_joined email only on first join
-    if (created) {
-      sendNotification(eventId, req.user.id, NOTIFICATION_TYPES.WAITLIST_JOINED, {
+    if (created || participant?.status === 'confirmed') {
+      const notificationType =
+        participant?.status === 'confirmed'
+          ? NOTIFICATION_TYPES.SEAT_CONFIRMED
+          : NOTIFICATION_TYPES.WAITLIST_JOINED;
+
+      sendNotification(eventId, req.user.id, notificationType, {
         email:       req.user.email,
         name:        req.user.name,
         eventTitle:  event.title,
@@ -156,6 +160,9 @@ export async function joinLive(req, res, next) {
 
     const liveEvent = await eventsService.getEvent(eventId);
     if (!liveEvent) return res.status(404).json({ error: 'Event not found' });
+    if (liveEvent.status !== 'live') {
+      return res.status(409).json({ error: 'Event is not live yet' });
+    }
 
     const liveProfile = await profileService.getProfile(req.user.id);
     // Reserve slot (transactional SELECT FOR UPDATE inside slotService)
