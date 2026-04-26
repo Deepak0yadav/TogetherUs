@@ -481,10 +481,10 @@ export default function PipVideoCall({
             cursor: 'pointer',
           }}
         >
-          <span style={{ fontSize: 9, fontWeight: 700, color: '#000', fontFamily: "'Press Start 2P', cursive" }}>
+          <span style={{ fontSize: 9, fontWeight: 700, color: '#000', fontFamily: "'Nunito', cursive" }}>
             {camOn ? 'CAM' : 'OFF'}
           </span>
-          <span style={{ color: '#000', fontSize: 9, fontWeight: 700, fontFamily: "'Press Start 2P', cursive" }}>
+          <span style={{ color: '#000', fontSize: 9, fontWeight: 700, fontFamily: "'Nunito', cursive" }}>
             {myName}
           </span>
         </div>
@@ -515,7 +515,7 @@ export default function PipVideoCall({
               boxShadow: '1px 1px 0 #000',
             }}
           />
-          <span style={{ color: '#000', fontSize: 9, fontWeight: 700, fontFamily: "'Press Start 2P', cursive" }}>
+          <span style={{ color: '#000', fontSize: 9, fontWeight: 700, fontFamily: "'Nunito', cursive" }}>
             {partnerName}
           </span>
         </div>
@@ -814,7 +814,7 @@ const styles = {
     fontWeight: 700,
     padding: '2px 6px',
     borderRadius: 2,
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
     boxShadow: '2px 2px 0px 0px #000',
   },
   statusBadges: {
@@ -868,7 +868,7 @@ const styles = {
     fontSize: 10,
     fontWeight: 700,
     marginBottom: 6,
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
   },
   requestText: {
     color: '#000',
@@ -891,7 +891,7 @@ const styles = {
     fontSize: 9,
     fontWeight: 700,
     cursor: 'pointer',
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
     boxShadow: '3px 3px 0px 0px #000',
   },
   declineBtn: {
@@ -904,7 +904,7 @@ const styles = {
     fontSize: 9,
     fontWeight: 700,
     cursor: 'pointer',
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
     boxShadow: '3px 3px 0px 0px #000',
   },
   pendingBadge: {
@@ -918,7 +918,7 @@ const styles = {
     padding: '3px 6px',
     borderRadius: 2,
     border: '3px solid #000',
-    fontFamily: "'Press Start 2P', cursive",
+    fontFamily: "'Nunito', cursive",
   },
   controls: {
     display: 'flex',
@@ -962,3 +962,4 @@ const styles = {
     transition: 'all 120ms ease',
   },
 };
+

@@ -320,13 +320,12 @@ export default function PixelNavBar() {
   });
   const headerStyle = {
     ...(responsiveProfile.headerStyle || {}),
-    ...(isHome ? { background: "transparent" } : {}),
+    background: "transparent",
   };
 
   return (
     <header
-      className={`pixel-navbar fixed top-0 left-0 right-0 ${responsiveProfile.headerClass} flex items-center justify-between z-[60] box-border ${isHome ? "" : "bg-cloud border-b-4 border-ink"
-        }`}
+      className={`pixel-navbar fixed top-0 left-0 right-0 ${responsiveProfile.headerClass} flex items-center justify-between z-[60] box-border`}
       style={Object.keys(headerStyle).length > 0 ? headerStyle : undefined}>
       <Link
         to="/"
@@ -337,10 +336,9 @@ export default function PixelNavBar() {
           className={`pixelated flex-shrink-0 ${responsiveProfile.logoClass}`}
         />
         <span
-          className={`font-pixel leading-none ${responsiveProfile.brandTextClass} ${isHome ? "text-cloud" : "text-ink"}`}
+          className={`font-pixel leading-none ${responsiveProfile.brandTextClass} text-ink`}
           style={{
             ...(responsiveProfile.brandTextStyle || {}),
-            ...(isHome ? { textShadow: "0 2px 8px rgba(0,0,0,0.7)" } : {}),
           }}>
           TogetherUs
         </span>

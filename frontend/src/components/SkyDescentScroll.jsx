@@ -17,11 +17,18 @@ const INITIAL_READY_FRAMES = 32;
 const MOBILE_MAX_FRAME_INDEX = 135;
 const IPAD_MAX_FRAME_INDEX = 169;
 const SKY_DESCENT_LOADED_KEY = "togetherus-sky-descent-loaded";
+const SCROLL_IDLE_SNAP_DELAY_MS = 220;
+const SNAP_ANIMATION_MS = 650;
+const SCROLL_SNAP_POINTS = [0, 0.3, 0.675, 0.92];
 
 export default function SkyDescentScroll() {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const hasRenderedFrameRef = useRef(false);
+  const scrollContainerRef = useRef(null);
+  const snapFrameRef = useRef(null);
+  const snapTimeoutRef = useRef(null);
+  const isAutoSnappingRef = useRef(false);
   const [loadedPercent, setLoadedPercent] = useState(0);
   const [fullyLoaded, setFullyLoaded] = useState(false);
   const [hasRenderedFrame, setHasRenderedFrame] = useState(false);
@@ -186,6 +193,60 @@ export default function SkyDescentScroll() {
     restDelta: 0.0005,
   });
 
+  const cancelPendingSnap = () => {
+    if (snapTimeoutRef.current) {
+      window.clearTimeout(snapTimeoutRef.current);
+      snapTimeoutRef.current = null;
+    }
+    if (snapFrameRef.current) {
+      cancelAnimationFrame(snapFrameRef.current);
+      snapFrameRef.current = null;
+    }
+    isAutoSnappingRef.current = false;
+  };
+
+  const animateScrollToProgress = (targetProgress) => {
+    const scrollContainer = scrollContainerRef.current;
+    if (!scrollContainer) return;
+
+    const maxScroll =
+      scrollContainer.scrollHeight - scrollContainer.clientHeight;
+    if (maxScroll <= 0) return;
+
+    const clampedProgress = Math.max(0, Math.min(1, targetProgress));
+    const targetScrollTop = maxScroll * clampedProgress;
+    const startScrollTop = scrollContainer.scrollTop;
+    const distance = targetScrollTop - startScrollTop;
+
+    if (Math.abs(distance) < 2) return;
+
+    if (snapFrameRef.current) {
+      cancelAnimationFrame(snapFrameRef.current);
+    }
+
+    isAutoSnappingRef.current = true;
+    const startTime = performance.now();
+    const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+    const step = (now) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / SNAP_ANIMATION_MS, 1);
+      const easedProgress = easeOutCubic(progress);
+      const nextScrollTop = startScrollTop + distance * easedProgress;
+      scrollContainer.scrollTop = nextScrollTop;
+      scrollYProgress.set(nextScrollTop / maxScroll);
+
+      if (progress < 1) {
+        snapFrameRef.current = requestAnimationFrame(step);
+      } else {
+        snapFrameRef.current = null;
+        isAutoSnappingRef.current = false;
+      }
+    };
+
+    snapFrameRef.current = requestAnimationFrame(step);
+  };
+
   // Sync `.page-scroll` to our manual MotionValue
   useEffect(() => {
     const scrollContainer = document.querySelector(".page-scroll");
@@ -193,17 +254,43 @@ export default function SkyDescentScroll() {
       return defaultScroll.onChange((v) => scrollYProgress.set(v));
     }
 
+    scrollContainerRef.current = scrollContainer;
+    scrollContainer.scrollTop = 0;
+
     const onScroll = () => {
       const maxScroll =
         scrollContainer.scrollHeight - scrollContainer.clientHeight;
       if (maxScroll <= 0) return;
-      scrollYProgress.set(scrollContainer.scrollTop / maxScroll);
+
+      if (isAutoSnappingRef.current) {
+        return;
+      }
+
+      const currentProgress = scrollContainer.scrollTop / maxScroll;
+      scrollYProgress.set(currentProgress);
+
+      if (snapTimeoutRef.current) {
+        window.clearTimeout(snapTimeoutRef.current);
+      }
+
+      snapTimeoutRef.current = window.setTimeout(() => {
+        const nearestSnapPoint = SCROLL_SNAP_POINTS.reduce((closest, point) =>
+          Math.abs(point - currentProgress) < Math.abs(closest - currentProgress)
+            ? point
+            : closest,
+        );
+        animateScrollToProgress(nearestSnapPoint);
+      }, SCROLL_IDLE_SNAP_DELAY_MS);
     };
 
     scrollContainer.addEventListener("scroll", onScroll, { passive: true });
     onScroll(); // init
 
-    return () => scrollContainer.removeEventListener("scroll", onScroll);
+    return () => {
+      cancelPendingSnap();
+      scrollContainerRef.current = null;
+      scrollContainer.removeEventListener("scroll", onScroll);
+    };
   }, [defaultScroll, scrollYProgress]);
 
   const drawFrame = (index) => {
@@ -252,8 +339,9 @@ export default function SkyDescentScroll() {
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Enforce strong pixelated rendering for the retro aesthetic
-    ctx.imageSmoothingEnabled = false;
+    // Prefer high-quality smoothing so the cinematic frames keep their detail.
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
 
     ctx.drawImage(img, x, y, renderW, renderH);
 
@@ -409,8 +497,8 @@ export default function SkyDescentScroll() {
             alt="Sky Fallback"
             className="absolute inset-0 w-full h-[100dvh] object-cover"
             style={{
-              imageRendering: "pixelated",
-              filter: "contrast(1.15) brightness(1.05) saturate(1.1) drop-shadow(0 0 1px rgba(0,0,0,0.3))"
+              imageRendering: "auto",
+              filter: "contrast(1.04) brightness(1.02) saturate(1.03)",
             }}
           />
         )}
@@ -420,9 +508,8 @@ export default function SkyDescentScroll() {
           ref={canvasRef}
           className="block"
           style={{
-            imageRendering: "pixelated",
-            filter:
-              "contrast(1.15) brightness(1.05) saturate(1.1) drop-shadow(0 0 1px rgba(0,0,0,0.3))",
+            imageRendering: "auto",
+            filter: "contrast(1.04) brightness(1.02) saturate(1.03)",
           }}
         />
 
