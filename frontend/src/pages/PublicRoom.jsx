@@ -389,10 +389,10 @@ export default function PublicRoom() {
             <h1 className="font-pixel text-2xl sm:text-3xl md:text-4xl text-ink leading-snug">
               Events
             </h1>
-            <p className="font-sans text-lg sm:text-xl text-ink/70 mt-2">
+            <p className="font-pixel text-[10px] sm:text-xs text-ink/70 mt-2 leading-relaxed">
               Explore live and upcoming events. Register to join instantly.
             </p>
-            <p className="font-sans text-sm sm:text-base text-ink/65 mt-2 max-w-3xl">
+            <p className="font-pixel text-[9px] sm:text-[10px] text-ink/65 mt-2 max-w-3xl leading-relaxed">
               Our live events are carefully curated, time-bound experiences with limited access to ensure meaningful participation. Reserve your seat in advance, join at launch, and engage in structured, real-time sessions with like-minded participants. Whether you are here to connect, discover new communities, or enjoy high-quality social experiences, each event is designed to deliver clear value in every minute.
             </p>
           </div>
@@ -430,7 +430,7 @@ export default function PublicRoom() {
                   <p className="font-pixel text-[9px] sm:text-[10px] text-ink/50 mb-2">
                     No events scheduled yet.
                   </p>
-                  <p className="font-sans text-xs sm:text-sm text-ink/40">
+                  <p className="font-pixel text-[8px] sm:text-[9px] text-ink/40 leading-relaxed">
                     Check back soon — events are added regularly!
                   </p>
                 </PixelPanel>
