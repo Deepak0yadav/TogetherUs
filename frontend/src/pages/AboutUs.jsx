@@ -1,49 +1,7 @@
+import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { FaGithub, FaGlobe, FaInstagram, FaLinkedinIn } from "react-icons/fa";
-import { FaXTwitter } from "react-icons/fa6";
-import { SOCIAL_LINK_ITEMS } from "../constants/socials";
-
-const contributors = [
-  {
-    name: "Shanidhya Kumar",
-    github: "https://github.com/Shanidhya01",
-    linkedin: "https://www.linkedin.com/in/shanidhya-kumar/",
-    instagram: "https://www.instagram.com/kshanidhya",
-  },
-  {
-    name: "Deepak Yadav",
-    github: "https://github.com/Deepak0yadav",
-    linkedin: "https://www.linkedin.com/in/deepak-yadav-25686217a",
-    instagram:
-      "https://www.instagram.com/deepak__yaduvanshi10?igsh=dGR6M3Zyd2hyYTFi",
-  },
-  {
-    name: "Shobhit Aryan",
-    github: "https://github.com/Shobhit1729Aryan",
-    linkedin: "https://www.linkedin.com/in/shobhit-aryan-6b2219334/",
-    instagram:
-      "https://www.instagram.com/shobhit__aryan?igsh=a253aHJ3ZHR4ZW5h&utm_source=qr",
-  },
-  {
-    name: "Kumar Yash Raj",
-    github: "https://github.com/KrYash1511",
-    linkedin: "https://www.linkedin.com/in/kumar-yash-raj-749a4528b/",
-    instagram: "https://www.instagram.com/yshh_yrr?igsh=MXYxNjd2ZG12MXd1dA==",
-  },
-  {
-    name: "Abhishek Chahar",
-    github: "https://github.com/Abhichahar123",
-    linkedin:
-      "https://www.linkedin.com/in/abhishek-chahar-366ab2287?utm_source=share_via&utm_content=profile&utm_medium=member_android",
-    instagram: "https://www.instagram.com/abhi_chahar05/",
-  },
-  {
-    name: "Mayur Pawar",
-    github: "https://github.com/mayurCoder2004",
-    linkedin: "https://www.linkedin.com/in/mayur-pawar-551a05278",
-    instagram: "https://www.instagram.com/mayur_pawar9138",
-  },
-];
+import LandingSiteHeader from "../components/LandingSiteHeader";
+import SiteFooter from "../components/SiteFooter";
 
 const featureCards = [
   {
@@ -78,224 +36,176 @@ const featureCards = [
   },
 ];
 
-const OUTER_BOX = "bg-sunny";
-const INNER_BOX = "bg-cloud";
-const SECTION_TITLE_CLASS =
-  "mt-0 mb-4 font-pixel text-sm text-ink uppercase leading-relaxed";
-const BODY_TEXT_CLASS =
-  "m-0 font-pixel text-[10px] text-ink/75 leading-7 sm:leading-8";
-const socialIcons = {
-  instagram: FaInstagram,
-  twitter: FaXTwitter,
-  linkedin: FaLinkedinIn,
-};
+const LANDING_HEADER_LINKS = [
+  { label: "Features", to: "/#private-rooms" },
+  { label: "Public Rooms", to: "/#features" },
+  { label: "Events", to: "/#events" },
+  { label: "Pricing", to: "/#pricing" },
+  { label: "FAQ", to: "/#faq" },
+];
+
+function RevealBlock({ children, className = "", delay = 0, direction = "up" }) {
+  const variants = {
+    up: { opacity: 0, y: 32 },
+    left: { opacity: 0, x: -32 },
+    right: { opacity: 0, x: 32 },
+  };
+
+  return (
+    <motion.div
+      className={className}
+      initial={variants[direction] ?? variants.up}
+      whileInView={{ opacity: 1, y: 0, x: 0 }}
+      viewport={{ once: true, amount: 0.15 }}
+      transition={{ duration: 0.55, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 export default function AboutUs({ isModal = false, onClose = null }) {
   const backControl = onClose ? (
-    <button
-      type="button"
-      onClick={onClose}
-      className="font-pixel text-[10px] uppercase bg-cloud border-4 border-ink text-ink px-5 py-3 shadow-neo-sm">
+    <button type="button" onClick={onClose} className="lp-btn-primary">
       Back Home
     </button>
   ) : (
-    <Link
-      to="/home"
-      className="font-pixel text-[10px] uppercase no-underline bg-cloud border-4 border-ink text-ink px-5 py-3 shadow-neo-sm">
-      Back Home
+    <Link to="/" className="lp-btn-primary no-underline">
+      Back To Landing
     </Link>
   );
 
   return (
     <div
-      className={`${isModal ? "fixed inset-0 z-[25000] overflow-y-auto" : "min-h-screen"} bg-[#5cb8ff] pt-24 pb-16 px-4 sm:px-6`}>
-      <div
-        className="fixed inset-0 opacity-15 pointer-events-none"
-        style={{
-          backgroundImage:
-            "radial-gradient(rgba(255,255,255,0.85) 1px, transparent 1px)",
-          backgroundSize: "14px 14px",
-        }}
-      />
+      className={`${isModal ? "fixed inset-0 z-[25000] overflow-y-auto" : "min-h-screen flex flex-col"} lp-root relative overflow-x-hidden`}
+    >
+      {!isModal ? <LandingSiteHeader links={LANDING_HEADER_LINKS} /> : null}
 
-      <div className="relative max-w-6xl mx-auto flex flex-col gap-8">
-        <section className="flex justify-start">
-          {backControl}
-        </section>
-
-        <section
-          className={`${OUTER_BOX} border-4 border-ink shadow-neo-lg p-6 sm:p-8`}>
-          <div className="inline-flex items-center gap-2 bg-cloud border-4 border-ink px-3 py-2 mb-5 shadow-neo-sm">
-            <span className="font-pixel text-[10px] text-ink uppercase">
-              About TogetherUs
-            </span>
-          </div>
-
-          <h1 className="m-0 font-pixel text-base sm:text-xl text-ink leading-relaxed">
-            A shared virtual apartment for connection, collaboration, and fun.
-          </h1>
-          <p className={`${BODY_TEXT_CLASS} mt-5 max-w-4xl`}>
-            TogetherUs is a real-time pixel-world project where users can enter
-            a shared apartment, move around together, talk, study, watch,
-            listen, and spend time in one digital space. The idea is to make
-            online connection feel warmer, more playful, and more present than a
-            normal chat window.
-          </p>
-        </section>
-
-        <section className="grid lg:grid-cols-2 gap-6">
-          <div
-            className={`${OUTER_BOX} border-4 border-ink shadow-neo p-6 flex flex-col`}>
-            <h2 className={SECTION_TITLE_CLASS}>What It Is Used For</h2>
-            <div
-              className={`${INNER_BOX} border-4 border-ink p-4 shadow-neo-sm flex-1 min-h-[330px]`}>
-              <p className={BODY_TEXT_CLASS}>
-                TogetherUs is built for people who want a shared online place
-                instead of a plain meeting link. It works well for couples,
-                partners, close friends, and collaborators who want to hang out,
-                study together, check in during the day, or enjoy activities in
-                a single persistent-feeling space.
-              </p>
-            </div>
-          </div>
-
-          <div
-            className={`${OUTER_BOX} border-4 border-ink shadow-neo p-6 flex flex-col`}>
-            <h2 className={SECTION_TITLE_CLASS}>Why It Was Made</h2>
-            <div
-              className={`${INNER_BOX} border-4 border-ink p-4 shadow-neo-sm flex-1 min-h-[330px]`}>
-              <p className={BODY_TEXT_CLASS}>
-                The project was made to turn remote interaction into something
-                more human and immersive. Instead of switching between separate
-                tools for chat, calls, study, entertainment, and collaboration,
-                TogetherUs brings them into one themed environment where
-                movement and rooms themselves become part of the experience.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section
-          className={`${OUTER_BOX} border-4 border-ink shadow-neo p-6 sm:p-8`}>
-          <h2 className={SECTION_TITLE_CLASS}>How To Use</h2>
-          <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className={`border-4 border-ink ${INNER_BOX} p-4`}>
-              <div className="font-pixel text-sm text-action uppercase mb-3 leading-relaxed">
-                Step 1
-              </div>
-              <p className={BODY_TEXT_CLASS}>
-                Create an account and enter your shared space.
-              </p>
-            </div>
-            <div className={`border-4 border-ink ${INNER_BOX} p-4`}>
-              <div className="font-pixel text-sm text-action uppercase mb-3 leading-relaxed">
-                Step 2
-              </div>
-              <p className={BODY_TEXT_CLASS}>
-                Invite another user with the room code or invite link.
-              </p>
-            </div>
-            <div className={`border-4 border-ink ${INNER_BOX} p-4`}>
-              <div className="font-pixel text-sm text-action uppercase mb-3 leading-relaxed">
-                Step 3
-              </div>
-              <p className={BODY_TEXT_CLASS}>
-                Move through the apartment with the arrow keys and interact with
-                room prompts.
-              </p>
-            </div>
-            <div className={`border-4 border-ink ${INNER_BOX} p-4`}>
-              <div className="font-pixel text-sm text-action uppercase mb-3 leading-relaxed">
-                Step 4
-              </div>
-              <p className={BODY_TEXT_CLASS}>
-                Open the activity you want, like chat, music, study, watch,
-                games, or video call.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section
-          className={`${OUTER_BOX} border-4 border-ink shadow-neo p-6 sm:p-8`}>
-          <h2 className={SECTION_TITLE_CLASS}>Core Features</h2>
-          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {featureCards.map((feature, index) => (
-              <div
-                key={feature.title}
-                className={`border-4 border-ink p-4 shadow-neo-sm ${INNER_BOX}`}>
-                <h3 className="mt-0 mb-3 font-pixel text-sm text-ink uppercase leading-relaxed">
-                  {feature.title}
-                </h3>
-                {feature.studyRoomPreview ? (
-                  <div className="border-4 border-ink bg-cloud p-3 max-w-[300px] mx-auto">
-                    <div className="font-pixel text-[11px] text-ink mb-2">
-                      Study Room
-                    </div>
-                    <div className="font-sans text-[11px] text-ink/55 mb-3">
-                      Choose how you want to collaborate.
-                    </div>
-                    <div className="grid gap-2">
-                      <div className="border-4 border-ink bg-sky/15 px-3 py-2 font-pixel text-[9px] text-ink uppercase">
-                        Pomodoro Timer
-                      </div>
-                      <div className="border-4 border-ink bg-sunny/25 px-3 py-2 font-pixel text-[9px] text-ink uppercase">
-                        Whiteboard
-                      </div>
-                      <div className="border-4 border-ink bg-action/20 px-3 py-2 font-pixel text-[9px] text-ink uppercase">
-                        PDF Study Viewer
-                      </div>
-                    </div>
-                  </div>
-                ) : feature.imageSrc ? (
-                  <div className="border-4 border-ink bg-[#5cb8ff] overflow-hidden w-full max-w-[220px] aspect-square mx-auto">
-                    <img
-                      src={feature.imageSrc}
-                      alt={feature.title}
-                      className="block w-full h-full object-cover"
-                    />
-                  </div>
-                ) : (
-                  <p className={BODY_TEXT_CLASS}>{feature.body}</p>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section
-          className={`${OUTER_BOX} border-4 border-ink shadow-neo p-6 sm:p-8`}>
-          <h2 className={SECTION_TITLE_CLASS}>Follow Us</h2>
-          <div className={`${INNER_BOX} border-4 border-ink p-5 shadow-neo-sm`}>
-            <p className={`${BODY_TEXT_CLASS} mb-5`}>
-              Stay connected with TogetherUs across our official platforms.
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              {SOCIAL_LINK_ITEMS.map((item) => {
-                const Icon = socialIcons[item.key];
-                if (!Icon) return null;
-
-                return (
-                  <a
-                    key={item.key}
-                    href={item.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`TogetherUs ${item.label}`}
-                    title={item.label}
-                    className="inline-flex items-center gap-2 border-4 border-ink bg-cloud text-ink no-underline px-4 py-3 shadow-neo-sm hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none"
-                  >
-                    <Icon className="text-[16px]" />
-                    <span className="font-pixel text-[10px] uppercase">
-                      {item.label}
-                    </span>
-                  </a>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+      <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+        <div className="lp-blob lp-blob--1" />
+        <div className="lp-blob lp-blob--2" />
+        <div className="lp-blob lp-blob--3" />
       </div>
+
+      <div className="relative w-full flex-1">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 sm:pt-32 pb-12 sm:pb-16">
+          {isModal ? <div className="mb-6">{backControl}</div> : null}
+
+          <RevealBlock className="mb-8 sm:mb-10">
+            <section className="rounded-[36px] border-[3px] border-black/90 bg-white/72 backdrop-blur-md px-6 py-8 sm:px-8 sm:py-10 md:px-12 md:py-14 shadow-[0_30px_80px_rgba(15,23,42,0.14)]">
+              <div className="lp-hero-badge mb-5">About TogetherUs</div>
+              <h1 className="m-0 text-[2.4rem] sm:text-[3.5rem] md:text-[4.4rem] font-[900] tracking-[-0.05em] text-ink leading-[0.95] max-w-4xl">
+                A shared pixel world for connection, collaboration, and play.
+              </h1>
+              <p className="mt-5 mb-0 text-base sm:text-lg md:text-[1.2rem] leading-7 md:leading-8 text-ink/75 max-w-3xl">
+                TogetherUs turns remote interaction into a warm, interactive place. Instead of bouncing between separate tools, you and your people can share one persistent-feeling digital apartment for hanging out, studying, watching, listening, and simply being present together.
+              </p>
+            </section>
+          </RevealBlock>
+
+          <section className="grid lg:grid-cols-2 gap-6 mb-8 sm:mb-10">
+            <RevealBlock direction="left">
+              <div className="rounded-[28px] border-[3px] border-black/90 bg-white/88 backdrop-blur-sm p-6 sm:p-7 shadow-[0_22px_70px_rgba(15,23,42,0.12)] h-full">
+                <div className="lp-eyebrow mb-4">What It Is Used For</div>
+                <h2 className="m-0 text-2xl sm:text-[2rem] font-[800] tracking-[-0.03em] text-ink">
+                  A digital place that feels more alive than a meeting link.
+                </h2>
+                <p className="mt-4 mb-0 text-sm sm:text-[15px] leading-7 text-ink/75">
+                  TogetherUs is built for couples, partners, close friends, and collaborators who want a shared online place instead of a plain chat window. It supports casual hangouts, study sessions, shared downtime, and everyday check-ins inside one cohesive environment.
+                </p>
+              </div>
+            </RevealBlock>
+
+            <RevealBlock direction="right" delay={0.08}>
+              <div className="rounded-[28px] border-[3px] border-black/90 bg-white/88 backdrop-blur-sm p-6 sm:p-7 shadow-[0_22px_70px_rgba(15,23,42,0.12)] h-full">
+                <div className="lp-eyebrow mb-4">Why It Was Made</div>
+                <h2 className="m-0 text-2xl sm:text-[2rem] font-[800] tracking-[-0.03em] text-ink">
+                  Remote connection should feel playful, human, and shared.
+                </h2>
+                <p className="mt-4 mb-0 text-sm sm:text-[15px] leading-7 text-ink/75">
+                  The project was created to make online interaction more immersive. TogetherUs blends presence, movement, rooms, and collaborative tools so the space itself becomes part of the relationship rather than just a container for messages and calls.
+                </p>
+              </div>
+            </RevealBlock>
+          </section>
+
+          <RevealBlock className="mb-8 sm:mb-10">
+            <section className="rounded-[32px] border-[3px] border-black/90 bg-[#fff8de] px-6 py-8 sm:px-8 sm:py-10 shadow-[0_24px_70px_rgba(15,23,42,0.12)]">
+              <div className="lp-eyebrow mb-5">How It Works</div>
+              <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
+                {[
+                  "Create an account and step into your shared space.",
+                  "Invite someone with a room code or a direct link.",
+                  "Move through the apartment and interact with room prompts.",
+                  "Open chat, music, study, games, watch mode, or video together.",
+                ].map((step, index) => (
+                  <div key={step} className="rounded-[22px] border-[3px] border-black/90 bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.08)]">
+                    <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-action mb-3">
+                      Step {index + 1}
+                    </div>
+                    <p className="m-0 text-sm leading-7 text-ink/75">{step}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </RevealBlock>
+
+          <RevealBlock className="mb-8 sm:mb-10">
+            <section className="rounded-[32px] border-[3px] border-black/90 bg-white/84 backdrop-blur-sm px-6 py-8 sm:px-8 sm:py-10 shadow-[0_24px_70px_rgba(15,23,42,0.12)]">
+              <div className="lp-eyebrow mb-5">Core Features</div>
+              <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
+                {featureCards.map((feature, index) => (
+                  <RevealBlock
+                    key={feature.title}
+                    delay={index * 0.04}
+                    className="rounded-[24px] border-[3px] border-black/90 bg-white px-5 py-5 shadow-[0_16px_44px_rgba(15,23,42,0.08)]"
+                  >
+                    <h3 className="mt-0 mb-3 text-xl font-[800] tracking-[-0.02em] text-ink">
+                      {feature.title}
+                    </h3>
+                    {feature.studyRoomPreview ? (
+                      <div className="rounded-[20px] border-[3px] border-black/90 bg-[#f7fbff] p-4">
+                        <div className="text-[12px] font-bold uppercase tracking-[0.16em] text-ink mb-2">
+                          Study Room
+                        </div>
+                        <div className="text-[13px] text-ink/55 mb-3">
+                          Choose how you want to collaborate.
+                        </div>
+                        <div className="grid gap-2">
+                          <div className="rounded-[14px] border-[2px] border-black/80 bg-sky/10 px-3 py-2 text-[12px] font-semibold text-ink">
+                            Pomodoro Timer
+                          </div>
+                          <div className="rounded-[14px] border-[2px] border-black/80 bg-sunny/20 px-3 py-2 text-[12px] font-semibold text-ink">
+                            Whiteboard
+                          </div>
+                          <div className="rounded-[14px] border-[2px] border-black/80 bg-action/12 px-3 py-2 text-[12px] font-semibold text-ink">
+                            PDF Study Viewer
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {feature.imageSrc ? (
+                          <div className="rounded-[22px] border-[3px] border-black/90 bg-sky/10 overflow-hidden w-full max-w-[220px] aspect-square mx-auto">
+                            <img
+                              src={feature.imageSrc}
+                              alt={feature.title}
+                              className="block w-full h-full object-cover"
+                            />
+                          </div>
+                        ) : null}
+                        <p className="mt-4 mb-0 text-sm leading-7 text-ink/75">{feature.body}</p>
+                      </>
+                    )}
+                  </RevealBlock>
+                ))}
+              </div>
+            </section>
+          </RevealBlock>
+        </div>
+      </div>
+
+      {!isModal ? <SiteFooter /> : null}
     </div>
   );
 }

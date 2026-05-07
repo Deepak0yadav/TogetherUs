@@ -4,6 +4,7 @@ import * as authService from './service.js';
 import { createToken } from './jwt.js';
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './firebase-admin.js';
 import { requireAuth } from './auth-middleware.js';
+import { ensureEnvAdminUser, verifyEnvAdminCredentials } from './admin-env.js';
 import {
   sendResetPasswordEmail,
   sendVerificationEmail,
@@ -75,8 +76,30 @@ function toSafeAuthErrorMessage(error) {
   if (isUniqueViolation(error)) return 'This Google account is already linked to another user';
   if (error?.code === 'auth/id-token-expired') return 'Google sign-in expired. Please try again';
   if (error?.code === 'auth/argument-error') return 'Invalid Google sign-in token';
+  if (error?.code === 'auth/invalid-id-token') return 'Invalid Google sign-in token';
+  if (error?.code === 'auth/invalid-credential') {
+    return 'Firebase server credentials are invalid or missing';
+  }
+  if (error?.code === 'firebase/config-missing') {
+    return 'Firebase auth is not configured on server';
+  }
   if (error?.message) return error.message;
   return 'Unexpected authentication error';
+}
+
+function getFirebaseAuthErrorStatus(error) {
+  if (error?.statusCode) return error.statusCode;
+  if (isUniqueViolation(error)) return 409;
+
+  const code = String(error?.code || '');
+  if (code === 'firebase/config-missing') return 503;
+  if (code.startsWith('auth/')) return 401;
+
+  const message = String(error?.message || '').toLowerCase();
+  if (message.includes('id token')) return 401;
+  if (message.includes('firebase') && message.includes('credential')) return 503;
+
+  return 500;
 }
 
 function toPublicUser(user) {
@@ -87,6 +110,7 @@ function toPublicUser(user) {
     gender: user.gender || null,
     hasPassword: Boolean(user.password_hash),
     isVerified: Boolean(user.is_verified),
+    isAdmin: Boolean(user.isAdmin),
   };
 }
 
@@ -192,6 +216,16 @@ router.post('/login', async (req, res) => {
   try {
     const { email, password } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
+
+    const isEnvAdmin = await verifyEnvAdminCredentials(email, password);
+    if (isEnvAdmin) {
+      const adminUser = await ensureEnvAdminUser();
+      return res.json({
+        ...toPublicUser(adminUser),
+        token: createToken(adminUser),
+      });
+    }
+
     const user = await authService.findUserByEmail(email);
     if (!user || !user.password_hash) return res.status(401).json({ error: 'Invalid credentials' });
     const ok = await authService.verifyPassword(password, user.password_hash);
@@ -218,7 +252,7 @@ router.post('/firebase/google', async (req, res) => {
       return res.status(503).json({ error: 'Firebase auth is not configured on server' });
     }
 
-    const { idToken } = req.body;
+    const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken.trim() : '';
     if (!idToken) return res.status(400).json({ error: 'idToken is required' });
 
     const decoded = await verifyFirebaseIdToken(idToken);
@@ -251,11 +285,18 @@ router.post('/firebase/google', async (req, res) => {
       token: createToken(user),
     });
   } catch (e) {
-    const status =
-      isUniqueViolation(e) ? 409
-        : String(e?.code || '').startsWith('auth/') ? 401
-          : 500;
-    res.status(status).json({ error: toSafeAuthErrorMessage(e) });
+    const status = getFirebaseAuthErrorStatus(e);
+    const message = toSafeAuthErrorMessage(e);
+
+    if (status >= 500) {
+      console.error('[auth/firebase/google] login failed', {
+        code: e?.code,
+        status,
+        message: e?.message,
+      });
+    }
+
+    res.status(status).json({ error: message });
   }
 });
 

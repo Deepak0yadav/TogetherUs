@@ -331,11 +331,13 @@ class OverlayErrorBoundary extends React.Component {
 export default function Apartment() {
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
-  const [showCreateFlow, setShowCreateFlow] = useState(searchParams.get("forceNew") === "true");
+  const [showCreateFlow, setShowCreateFlow] = useState(
+    searchParams.get("forceNew") === "true",
+  );
   const [showSelectionScreen, setShowSelectionScreen] = useState(() => {
     if (location.state?.autoJoin) return false;
     try {
-      return sessionStorage.getItem('togetherus-in-room') !== 'true';
+      return sessionStorage.getItem("togetherus-in-room") !== "true";
     } catch {
       return true;
     }
@@ -344,9 +346,9 @@ export default function Apartment() {
   useEffect(() => {
     try {
       if (!showSelectionScreen) {
-        sessionStorage.setItem('togetherus-in-room', 'true');
+        sessionStorage.setItem("togetherus-in-room", "true");
       } else {
-        sessionStorage.removeItem('togetherus-in-room');
+        sessionStorage.removeItem("togetherus-in-room");
       }
     } catch {}
   }, [showSelectionScreen]);
@@ -477,7 +479,9 @@ export default function Apartment() {
     const desiredName =
       typeof character?.name === "string" ? character.name.trim() : "";
     const desiredGender =
-      typeof character?.gender === "string" ? character.gender.trim().toLowerCase() : "";
+      typeof character?.gender === "string"
+        ? character.gender.trim().toLowerCase()
+        : "";
     const currentName = typeof user?.name === "string" ? user.name.trim() : "";
     const currentGender =
       typeof user?.gender === "string" ? user.gender.trim().toLowerCase() : "";
@@ -531,10 +535,9 @@ export default function Apartment() {
 
     const sendLeaveBeacon = (sessionId) => {
       if (!sessionId) return;
-      const payload = new Blob(
-        [JSON.stringify({ sessionId, token })],
-        { type: "application/json" },
-      );
+      const payload = new Blob([JSON.stringify({ sessionId, token })], {
+        type: "application/json",
+      });
       navigator.sendBeacon(`${API_BASE}/session/leave`, payload);
     };
 
@@ -1255,6 +1258,7 @@ export default function Apartment() {
   }, []);
 
   const mobileZoneAction = activeInteractableZone || null;
+  const shouldUseRoomCodePanel = isMobileDevice && !isTabletViewport;
   const responsiveZoneActionBlocked =
     tutorialOpen ||
     chatOpen ||
@@ -1328,7 +1332,9 @@ export default function Apartment() {
 
     const handleSocketError = (message) => {
       if (message === "Game not allowed when a mobile user is present") {
-        setArcadeNotice("Both you and your partner should be on Laptop or Tablet.");
+        setArcadeNotice(
+          "Both you and your partner should be on Laptop or Tablet.",
+        );
       }
     };
 
@@ -1592,7 +1598,14 @@ export default function Apartment() {
       copyNoticeTimeoutRef.current = null;
     }
     setCopied(false);
-    setShowRoomCodePanel(true);
+
+    if (shouldUseRoomCodePanel) {
+      setShowRoomCodePanel(true);
+      return;
+    }
+
+    setShowRoomCodePanel(false);
+    handleCopySpaceCode();
   }
 
   async function handleCopySpaceCode() {
@@ -1655,7 +1668,7 @@ export default function Apartment() {
   async function handleLogout() {
     try {
       socketRef.current?.emit("room:leave");
-    } catch(e) {}
+    } catch (e) {}
     closeAllOverlays();
     setChatOpen(false);
     setRoomJoined(false);
@@ -1704,7 +1717,6 @@ export default function Apartment() {
 
   // ── No couple yet OR forced new OR selection: onboarding ──
   if (!room || showCreateFlow || showSelectionScreen) {
-
     return (
       <div className="min-h-[100dvh] flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky page-scroll">
         <PixelNavBar />
@@ -1718,8 +1730,8 @@ export default function Apartment() {
           <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center relative">
             {roomType ? (
               <div className="absolute top-4 left-4 z-10">
-                <PixelButton 
-                  onClick={() => setRoomType(null)} 
+                <PixelButton
+                  onClick={() => setRoomType(null)}
                   variant="secondary"
                   className="!px-3 !py-1.5 text-[8px] sm:text-[9px]">
                   BACK
@@ -1727,8 +1739,8 @@ export default function Apartment() {
               </div>
             ) : room && showCreateFlow ? (
               <div className="absolute top-4 left-4 z-10">
-                <PixelButton 
-                  onClick={() => setShowCreateFlow(false)} 
+                <PixelButton
+                  onClick={() => setShowCreateFlow(false)}
                   variant="secondary"
                   className="!px-3 !py-1.5 text-[8px] sm:text-[9px]">
                   BACK
@@ -1737,7 +1749,11 @@ export default function Apartment() {
             ) : null}
             <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
             <h2 className="font-pixel text-base text-ink mb-4 leading-relaxed my-3">
-              {!roomType ? "Join or Create a Room" : roomType === 'private' ? "Private Room" : "Public Room"}
+              {!roomType
+                ? "Join or Create a Room"
+                : roomType === "private"
+                  ? "Private Room"
+                  : "Public Room"}
             </h2>
             {!roomType && (
               <p className="font-sans text-ink/70 text-sm leading-relaxed mb-8">
@@ -1773,12 +1789,21 @@ export default function Apartment() {
                       Public Room
                     </PixelButton>
                     <PixelButton
-                      onClick={() => setRoomType('private')}
+                      onClick={() => setRoomType("private")}
                       variant="primary"
                       className="w-full sm:w-1/2 py-4 text-[10px] uppercase">
                       Private Room
                     </PixelButton>
                   </div>
+                </div>
+              ) : roomType === "public" ? (
+                <div className="text-center font-pixel p-4 bg-sunny border-4 border-ink shadow-neo-sm">
+                  <p className="text-sm text-ink mb-2 uppercase tracking-wide">
+                    Coming Soon!
+                  </p>
+                  <p className="text-[10px] text-ink/80">
+                    Public rooms are under construction.
+                  </p>
                 </div>
               ) : (
                 <>
@@ -1902,7 +1927,7 @@ export default function Apartment() {
         </div>
       )}
 
-      {showRoomCodePanel && (
+      {showRoomCodePanel && shouldUseRoomCodePanel && (
         <div
           className="bg-cloud border-4 border-ink text-ink shadow-neo"
           style={{
@@ -1951,7 +1976,11 @@ export default function Apartment() {
 
       {/* Full-screen Phaser canvas (padded for top/bottom HUD) */}
       <div
-        className={isFullscreenActive ? "fixed inset-0 z-40 bg-ink overflow-hidden" : "overflow-hidden"}
+        className={
+          isFullscreenActive
+            ? "fixed inset-0 z-40 bg-ink overflow-hidden"
+            : "overflow-hidden"
+        }
         style={{
           position: isFullscreenActive ? "fixed" : "absolute",
           top: isFullscreenActive ? 0 : isMobileDevice ? 40 : 48,

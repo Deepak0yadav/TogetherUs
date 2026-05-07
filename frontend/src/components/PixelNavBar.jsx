@@ -258,12 +258,15 @@ function getNavResponsiveProfile({
 export default function PixelNavBar() {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
+  const isSkyDescentRoute = location.pathname === "/app";
   const isHome = location.pathname === "/";
   const isRoomSelectionPage = location.pathname === "/home";
   const [isTabletLikeDevice, setIsTabletLikeDevice] = useState(false);
   const [isPhoneViewport, setIsPhoneViewport] = useState(false);
   const [phoneViewportHeight, setPhoneViewportHeight] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
+  const [isCompactNav, setIsCompactNav] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
 
   useEffect(() => {
@@ -284,6 +287,11 @@ export default function PixelNavBar() {
       setIsPhoneViewport(Boolean(!isTablet && coarsePointer && isPhoneUa && viewportWidth < 768));
       setPhoneViewportHeight(viewportHeight);
       setViewportWidth(viewportWidth);
+      const compactMode = viewportWidth < 1100 || isTablet;
+      setIsCompactNav(compactMode);
+      if (!compactMode) {
+        setIsMenuOpen(false);
+      }
     };
 
     handleResize();
@@ -294,6 +302,10 @@ export default function PixelNavBar() {
       window.visualViewport?.removeEventListener("resize", handleResize);
     };
   }, []);
+
+  useEffect(() => {
+    setIsMenuOpen(false);
+  }, [location.pathname]);
 
   let characterName = "";
   try {
@@ -320,13 +332,22 @@ export default function PixelNavBar() {
   });
   const headerStyle = {
     ...(responsiveProfile.headerStyle || {}),
-    ...(isHome ? { background: "transparent" } : {}),
+    background: isSkyDescentRoute ? "transparent" : "#ffffff",
+    borderBottom: isSkyDescentRoute ? "none" : "2px solid #000000",
+    boxShadow: isSkyDescentRoute ? "none" : "0 2px 0 rgba(0, 0, 0, 0.12)",
   };
+  const glassToggleClass =
+    "font-pixel text-[9px] uppercase text-cloud border-2 border-white/45 px-3 py-2 inline-flex items-center gap-2 rounded-md bg-white/12 backdrop-blur-md shadow-[0_10px_28px_rgba(15,23,42,0.28)] hover:bg-white/20 transition-colors duration-150";
+  const glassDropdownClass =
+    "absolute right-0 top-[calc(100%+8px)] z-[80] w-[min(92vw,260px)] border-2 border-white/40 bg-slate-900/30 backdrop-blur-lg rounded-lg shadow-[0_18px_40px_rgba(15,23,42,0.38)] p-2.5 flex flex-col gap-2";
+  const glassLinkClass =
+    "font-pixel no-underline text-[8px] uppercase border-2 border-white/45 bg-white/12 text-cloud px-2.5 py-2 rounded-md inline-flex items-center justify-center hover:bg-white/20 transition-colors duration-150";
+  const desktopGlassActionClass =
+    "font-pixel text-[8px] sm:text-[9px] md:text-[10px] no-underline uppercase border-2 border-white/45 bg-white/12 text-cloud px-2.5 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-md inline-flex items-center justify-center backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.28)] hover:bg-white/20 transition-colors duration-150 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
 
   return (
     <header
-      className={`pixel-navbar fixed top-0 left-0 right-0 ${responsiveProfile.headerClass} flex items-center justify-between z-[60] box-border ${isHome ? "" : "bg-cloud border-b-4 border-ink"
-        }`}
+      className={`pixel-navbar fixed top-0 left-0 right-0 ${responsiveProfile.headerClass} flex items-center justify-between z-[60] box-border`}
       style={Object.keys(headerStyle).length > 0 ? headerStyle : undefined}>
       <Link
         to="/"
@@ -337,72 +358,126 @@ export default function PixelNavBar() {
           className={`pixelated flex-shrink-0 ${responsiveProfile.logoClass}`}
         />
         <span
-          className={`font-pixel leading-none ${responsiveProfile.brandTextClass} ${isHome ? "text-cloud" : "text-ink"}`}
+          className={`font-pixel leading-none ${responsiveProfile.brandTextClass} text-ink`}
           style={{
             ...(responsiveProfile.brandTextStyle || {}),
-            ...(isHome ? { textShadow: "0 2px 8px rgba(0,0,0,0.7)" } : {}),
           }}>
           TogetherUs
         </span>
       </Link>
 
-      <nav
-        className={`flex items-center justify-end ${responsiveProfile.navClass}`}>
-        <div className={responsiveProfile.actionsClass}>
-          {location.pathname !== "/aboutUs" && (
-            <Link
-              to="/aboutUs"
-              className={responsiveProfile.linkClass}
-              style={responsiveProfile.linkStyle}>
-              {responsiveProfile.aboutLabel}
-            </Link>
-          )}
-          {user ? (
-            <>
-            {displayName && !isTabletLikeDevice && (
-              <span
-                className="hidden sm:inline-flex font-pixel text-[9px] md:text-[11px] px-3 md:px-4 py-2 md:py-2.5 border-2 md:border-4 border-ink uppercase bg-cloud text-ink shadow-neo-sm max-w-[120px] sm:max-w-[150px] truncate"
-                title={displayName}>
-                {displayName}
+      {user ? (
+        isCompactNav ? (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsMenuOpen((prev) => !prev)}
+              aria-label="Toggle navigation menu"
+              aria-expanded={isMenuOpen}
+              className={isSkyDescentRoute ? glassToggleClass : "font-pixel text-[9px] uppercase bg-cloud text-ink border-4 border-ink px-3 py-2 shadow-neo-sm inline-flex items-center gap-2"}
+            >
+              Menu
+              <span className="inline-flex flex-col gap-[3px]">
+                <span className={`w-3 h-[2px] ${isSkyDescentRoute ? "bg-cloud" : "bg-ink"}`} />
+                <span className={`w-3 h-[2px] ${isSkyDescentRoute ? "bg-cloud" : "bg-ink"}`} />
+                <span className={`w-3 h-[2px] ${isSkyDescentRoute ? "bg-cloud" : "bg-ink"}`} />
               </span>
-            )}
-            {location.pathname !== "/home" && (
-              <Link
-                to="/home"
-                className={responsiveProfile.linkClass}
-                style={responsiveProfile.linkStyle}>
-                {responsiveProfile.spaceLabel}
-              </Link>
-            )}
-            {!location.pathname.startsWith("/public-room") && (
-              <Link
-                to="/public-room"
-                className={responsiveProfile.linkClass}
-                style={responsiveProfile.linkStyle}>
-                {isTabletLikeDevice ? "Public" : "Public Room"}
-              </Link>
-            )}
-            <PixelButton
-              onClick={() => setExitModalOpen(true)}
-              variant="secondary"
-              className={responsiveProfile.buttonClass}
-              style={responsiveProfile.buttonStyle}>
-              {responsiveProfile.logoutLabel}
-            </PixelButton>
+            </button>
 
-            {/* Exit-intent feedback interceptor */}
-            <ExitFeedbackModal
-              isOpen={exitModalOpen}
-              onConfirmExit={() => {
-                setExitModalOpen(false);
-                useAuthStore.getState().logout();
-              }}
-              onClose={() => setExitModalOpen(false)}
-            />
-          </>
-        ) : null}
+            {isMenuOpen ? (
+              <div className={isSkyDescentRoute ? glassDropdownClass : "absolute right-0 top-[calc(100%+8px)] z-[80] w-[min(92vw,260px)] bg-cloud border-4 border-ink shadow-neo p-2.5 flex flex-col gap-2"}>
+                {displayName ? (
+                  <span
+                    className={isSkyDescentRoute ? "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md truncate" : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-ink bg-sky/25 text-ink truncate"}
+                    title={displayName}
+                  >
+                    {displayName}
+                  </span>
+                ) : null}
+
+                {location.pathname !== "/home" ? (
+                  <Link
+                    to="/home"
+                    onClick={() => setIsMenuOpen(false)}
+                    className={isSkyDescentRoute ? glassLinkClass : "font-pixel no-underline text-[8px] uppercase border-2 border-ink bg-cloud text-ink px-2.5 py-2 inline-flex items-center justify-center"}
+                  >
+                    {responsiveProfile.spaceLabel}
+                  </Link>
+                ) : null}
+
+                {!location.pathname.startsWith("/public-room") && !location.pathname.startsWith("/public-space") ? (
+                  <Link
+                    to="/public-space/list"
+                    onClick={() => setIsMenuOpen(false)}
+                    className={isSkyDescentRoute ? glassLinkClass : "font-pixel no-underline text-[8px] uppercase border-2 border-ink bg-cloud text-ink px-2.5 py-2 inline-flex items-center justify-center"}
+                  >
+                    Events
+                  </Link>
+                ) : null}
+
+                <PixelButton
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    setExitModalOpen(true);
+                  }}
+                  variant={isSkyDescentRoute ? "ghost" : "secondary"}
+                  className={isSkyDescentRoute ? "w-full text-[8px] py-2 !text-cloud !border-white/45 !bg-white/12 !rounded-md hover:!bg-white/20" : "w-full text-[8px] py-2"}
+                >
+                  {responsiveProfile.logoutLabel}
+                </PixelButton>
+              </div>
+            ) : null}
           </div>
-      </nav>
+        ) : (
+          <nav
+            className={`flex items-center justify-end ${responsiveProfile.navClass}`}>
+            <div className={responsiveProfile.actionsClass}>
+              {displayName && !isTabletLikeDevice && (
+                <span
+                  className={isSkyDescentRoute
+                    ? "hidden sm:inline-flex font-pixel text-[8px] md:text-[10px] uppercase px-3 md:px-4 py-1.5 md:py-2 border-2 border-white/35 bg-white/10 text-cloud rounded-md backdrop-blur-md max-w-[120px] sm:max-w-[150px] truncate"
+                    : "hidden sm:inline-flex font-pixel text-[9px] md:text-[11px] px-3 md:px-4 py-2 md:py-2.5 border-2 md:border-4 border-ink uppercase bg-cloud text-ink shadow-neo-sm max-w-[120px] sm:max-w-[150px] truncate"}
+                  title={displayName}>
+                  {displayName}
+                </span>
+              )}
+              {location.pathname !== "/home" && (
+                <Link
+                  to="/home"
+                  className={isSkyDescentRoute ? desktopGlassActionClass : responsiveProfile.linkClass}
+                  style={isSkyDescentRoute ? undefined : responsiveProfile.linkStyle}>
+                  {responsiveProfile.spaceLabel}
+                </Link>
+              )}
+              {!location.pathname.startsWith("/public-room") && !location.pathname.startsWith("/public-space") && (
+                <Link
+                  to="/public-space/list"
+                  className={isSkyDescentRoute ? desktopGlassActionClass : responsiveProfile.linkClass}
+                  style={isSkyDescentRoute ? undefined : responsiveProfile.linkStyle}>
+                  Events
+                </Link>
+              )}
+              <PixelButton
+                onClick={() => setExitModalOpen(true)}
+                variant={isSkyDescentRoute ? "ghost" : "secondary"}
+                className={isSkyDescentRoute ? `${desktopGlassActionClass} !px-3 sm:!px-3.5 md:!px-4` : responsiveProfile.buttonClass}
+                style={isSkyDescentRoute ? undefined : responsiveProfile.buttonStyle}>
+                {responsiveProfile.logoutLabel}
+              </PixelButton>
+            </div>
+          </nav>
+        )
+      ) : null}
+
+      {/* Exit-intent feedback interceptor */}
+      <ExitFeedbackModal
+        isOpen={exitModalOpen}
+        onConfirmExit={() => {
+          setExitModalOpen(false);
+          useAuthStore.getState().logout();
+        }}
+        onClose={() => setExitModalOpen(false)}
+      />
     </header>
   );
 }

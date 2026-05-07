@@ -227,7 +227,6 @@ export default function GamePortal({
         activeGameSlug={activeGame.slug}
         directUrl={activeGame.directUrl}
         title={activeGame.title}
-        directUrl={activeGame.directUrl}
         socket={socket}
         isFullscreen={isFullscreen}
         onShareScreen={onShareScreen}

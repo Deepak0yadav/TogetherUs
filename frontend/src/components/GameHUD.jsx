@@ -166,8 +166,7 @@ export default function GameHUD({
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
-  const [pendingExitIntent, setPendingExitIntent] = useState(null);
-  const feedbackTriggeredRef = useRef(false);
+  const [exitIntent, setExitIntent] = useState(null);
   const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
 
   const runAndReleaseButton = useCallback(
@@ -184,28 +183,30 @@ export default function GameHUD({
   // Exit-intent interceptor: shows feedback modal before executing exit action
   const interceptExit = useCallback(
     (intent) => {
-      setPendingExitIntent(intent);
+      setExitIntent(intent);
       setExitModalOpen(true);
     },
     [],
   );
 
   const triggerLeaveRoomFeedback = useCallback(() => {
-    if (feedbackTriggeredRef.current) return;
-    feedbackTriggeredRef.current = true;
-    interceptExit("leave-room");
+    interceptExit("leave");
   }, [interceptExit]);
 
   const handleExitConfirm = useCallback(() => {
-    feedbackTriggeredRef.current = false;
+    const intent = exitIntent;
     setExitModalOpen(false);
-    if (pendingExitIntent === "leave-room") {
+    setExitIntent(null);
+
+    if (intent === "leave") {
       onLeaveRoom?.();
-    } else if (pendingExitIntent === "logout") {
+      return;
+    }
+
+    if (intent === "logout") {
       onLogout?.();
     }
-    setPendingExitIntent(null);
-  }, [onLeaveRoom, onLogout, pendingExitIntent]);
+  }, [exitIntent, onLeaveRoom, onLogout]);
 
   function toggleFullscreen() {
     if (!document.fullscreenElement) {
@@ -833,9 +834,8 @@ export default function GameHUD({
         isOpen={exitModalOpen}
         onConfirmExit={handleExitConfirm}
         onClose={() => {
-          feedbackTriggeredRef.current = false;
           setExitModalOpen(false);
-          setPendingExitIntent(null);
+          setExitIntent(null);
         }}
       />
     </>

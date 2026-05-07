@@ -706,7 +706,49 @@ class RoomScene extends Phaser.Scene {
     // depth-sorted individual sprites created below. The hidden layer stays
     // in memory so buildBlockedMap can still call getTileAt() on it.
     if (this.layers['objects']) this.layers['objects'].setAlpha(0);
+    this.bakeStaticTileLayerGroup(['ground', 'floor', 'walls', 'Trunk', 'tree']);
+    this.bakeStaticTileLayerGroup(['LABEL']);
     this._renderObjectSprites();
+  }
+
+  bakeStaticTileLayerGroup(layerNames = []) {
+    const layers = layerNames
+      .map((layerName) => ({
+        name: layerName,
+        displayLayer: this.layers[layerName],
+        data: this.layerData.get(layerName),
+      }))
+      .filter((entry) => entry.displayLayer && entry.data);
+    if (!layers.length) return;
+
+    const worldWidth = this.mapWidth * this.tileSize;
+    const worldHeight = this.mapHeight * this.tileSize;
+    const bakedLayer = this.add.renderTexture(0, 0, worldWidth, worldHeight);
+    bakedLayer.setOrigin(0, 0);
+    bakedLayer.setDepth(Math.max(...layers.map((entry) => entry.displayLayer.depth ?? 0)));
+
+    layers
+      .slice()
+      .sort((a, b) => (a.displayLayer.depth ?? 0) - (b.displayLayer.depth ?? 0))
+      .forEach(({ data }) => {
+        for (let y = 0; y < data.height; y++) {
+          for (let x = 0; x < data.width; x++) {
+            const tileIndex = data.rows[y]?.[x] ?? 0;
+            if (!tileIndex) continue;
+            const ts = this.resolveTilesetByGid(tileIndex);
+            if (!ts) continue;
+            bakedLayer.drawFrame(ts.key, tileIndex - ts.firstgid, x * this.tileSize, y * this.tileSize);
+          }
+        }
+      });
+
+    if (typeof bakedLayer.texture?.setFilter === 'function') {
+      bakedLayer.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+
+    layers.forEach(({ displayLayer }) => displayLayer.setVisible(false));
+    if (!this.bakedStaticLayers) this.bakedStaticLayers = [];
+    this.bakedStaticLayers.push(bakedLayer);
   }
 
   createFeatureHighlights() {
@@ -900,7 +942,7 @@ class RoomScene extends Phaser.Scene {
     const isFloorOrLabel = (id) =>
       (id >= 1 && id <= 1024) ||
       (id >= 9401 && id <= 11448) ||
-      (id >= 18505);
+      (id >= 18510);
 
     // Pass 1 — collect all solid object tiles and record their tile IDs.
     const solidSet = new Set();
@@ -1020,7 +1062,7 @@ class RoomScene extends Phaser.Scene {
     // open_tileset.old=11673–12242  movie=12243–12260  sofa=12261–12270
     // wall1=12271   windows=12272–17391   garden=17392–18415
     // movie_decor=18416–18428   study+gaming furniture=18429–18504
-    // labels (Alphabet, GamesLabel, VideoLabel…)=18505+
+    // labels (Alphabet, GamesLabel, VideoLabel…)=18510+
     // ─────────────────────────────────────────────────────────────────────────
 
     // Read tile index from Phaser layer using getTileAt() — the Phaser-native API.
@@ -1047,11 +1089,11 @@ class RoomScene extends Phaser.Scene {
     // Exception: movie-room objects (sofa, screen, almirahs) are fully blocked
     // on every row so the character cannot walk into them from any direction.
     //
-    // NOT solid: ground.tsx (1-1024), floors.tsx (9401-11448), labels (18505+)
+    // NOT solid: ground.tsx (1-1024), floors.tsx (9401-11448), labels (18510+)
     const isFloorOrLabel = (id) =>
       (id >= 1 && id <= 1024) ||
       (id >= 9401 && id <= 11448) ||
-      (id >= 18505);
+      (id >= 18510);
 
     // Movie-room tilesets that must be fully solid on every row.
     // movie=12243-12260  sofa=12261-12270
@@ -1520,6 +1562,10 @@ class RoomScene extends Phaser.Scene {
   shutdown() {
     this.reportInteractableZone(null, true);
     this.events.off('controls:lock-changed', this.handleControlsLockChanged, this);
+    if (this.bakedStaticLayers?.length) {
+      this.bakedStaticLayers.forEach((layer) => layer?.destroy());
+      this.bakedStaticLayers = [];
+    }
     if (this.featureHighlights?.length) {
       this.featureHighlights.forEach((highlight) => {
         highlight?.visuals?.forEach((item) => item?.destroy());

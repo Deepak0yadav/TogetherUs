@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const connectionString = process.env.DATABASE_URL;
+const connectionString = process.env.DATABASE_URL || 'postgresql://togetheros:togetheros@localhost:55432/togetheros';
 const pool = new Pool({
   connectionString,
   max: 20,

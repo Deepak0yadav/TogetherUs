@@ -107,7 +107,7 @@ export class InteractionManager {
 
     this.hintActionText = this.scene.add.text(0, hintY, actionText, {
       fontSize: actionFontSize,
-      fontFamily: '"Press Start 2P", monospace',
+      fontFamily: '"Nunito", monospace',
       color: '#000000',
       resolution: 2,
     }).setOrigin(0, 0.5);
@@ -123,7 +123,7 @@ export class InteractionManager {
     if (hasKeyPrompt) {
       this.hintKeyText = this.scene.add.text(0, hintY, 'X', {
         fontSize: keyFontSize,
-        fontFamily: '"Press Start 2P", monospace',
+        fontFamily: '"Nunito", monospace',
         color: '#000000',
         resolution: 2,
       }).setOrigin(0.5, 0.5);
@@ -315,3 +315,4 @@ export class InteractionManager {
     return { inZone, object: obj, shouldLock: false, featureZone: null };
   }
 }
+

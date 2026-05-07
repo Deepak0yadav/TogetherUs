@@ -293,3 +293,20 @@ export async function verifyPassword(plain, hash) {
 export async function hashPassword(plain) {
   return bcrypt.hash(plain, 10);
 }
+
+export async function upsertUserById({ id, email, name, gender = null, password_hash = null, google_id = null, is_verified = true }) {
+  const { rows } = await withUsersSchemaRepair(() => query(
+    `INSERT INTO users (id, email, name, gender, password_hash, google_id, is_verified)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (id) DO UPDATE SET
+       email = EXCLUDED.email,
+       name = EXCLUDED.name,
+       gender = EXCLUDED.gender,
+       password_hash = EXCLUDED.password_hash,
+       google_id = EXCLUDED.google_id,
+       is_verified = EXCLUDED.is_verified
+     RETURNING id, email, name, gender, password_hash, google_id, is_verified, token_version`,
+    [id, email, name, gender, password_hash, google_id, is_verified]
+  ));
+  return rows[0];
+}

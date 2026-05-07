@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import jioHotstarIcon from "../../assets/icons/jiohotstar.jpg";
+import netMirrorIcon from "../../assets/icons/netmirror.jpg";
+import netflixIcon from "../../assets/icons/netflix.png";
+import primeVideoIcon from "../../assets/icons/primevideo.png";
+import youtubeIcon from "../../assets/icons/youtube.png";
 import { createPortal } from "react-dom";
 import { Loader2, Search } from "lucide-react";
 import { createSession } from "../api/client";
@@ -9,14 +14,11 @@ import {
 } from "../lib/webrtcConfig";
 
 const API = API_ORIGIN;
-const NETFLIX_ICON_URL =
-  "https://cdn-icons-png.flaticon.com/512/2504/2504929.png";
-const YOUTUBE_ICON_URL =
-  "https://cdn-icons-png.flaticon.com/512/1384/1384060.png";
-const HOTSTAR_ICON_URL =
-  "https://upload.wikimedia.org/wikipedia/commons/1/1e/Disney%2B_Hotstar_logo.svg";
-const PRIME_ICON_URL =
-  "https://upload.wikimedia.org/wikipedia/commons/f/f1/Prime_Video.png";
+const NETMIRROR_ICON_URL = netMirrorIcon;
+const NETFLIX_ICON_URL = netflixIcon;
+const YOUTUBE_ICON_URL = youtubeIcon;
+const HOTSTAR_ICON_URL = jioHotstarIcon;
+const PRIME_ICON_URL = primeVideoIcon;
 const DESKTOP_ONLY_WATCH_PROVIDERS = new Set([
   "netmirror",
   "hotstar",
@@ -26,7 +28,7 @@ const DESKTOP_ONLY_WATCH_PROVIDERS = new Set([
 const WATCH_PROVIDER_CONFIG = {
   netmirror: {
     label: "NetMirror",
-    icon: NETFLIX_ICON_URL,
+    icon: NETMIRROR_ICON_URL,
     launchUrl: "https://netmirror.gg/",
   },
   youtube: {
@@ -35,12 +37,12 @@ const WATCH_PROVIDER_CONFIG = {
     launchUrl: "https://www.youtube.com/",
   },
   hotstar: {
-    label: "Hotstar",
+    label: "JioHotstar",
     icon: HOTSTAR_ICON_URL,
     launchUrl: "https://www.hotstar.com/",
   },
   prime: {
-    label: "Prime",
+    label: "Prime Video",
     icon: PRIME_ICON_URL,
     launchUrl: "https://www.amazon.com/prime",
   },
@@ -84,7 +86,7 @@ function ProviderIcon({ src, alt, label, size = 16 }) {
           border: "1px solid #111827",
           background: "#ffffff",
           color: "#111827",
-          fontFamily: "'Press Start 2P', monospace",
+          fontFamily: "'Nunito', monospace",
           fontSize: Math.max(7, Math.floor(size * 0.45)),
           lineHeight: 1,
         }}>
@@ -2379,7 +2381,7 @@ export default function WatchMode({
               border: "3px solid #000",
               boxShadow: "4px 4px 0 rgba(0,0,0,0.9)",
               padding: isNarrowMobile ? "8px 9px" : "9px 12px",
-              fontFamily: "'Press Start 2P', monospace",
+              fontFamily: "'Nunito', monospace",
               fontSize: isNarrowMobile ? 8 : 9,
               lineHeight: 1.6,
               color: "#111827",
@@ -2435,7 +2437,7 @@ export default function WatchMode({
                   style={{
                     color: "#000",
                     fontSize: isCompactMobile ? 11 : 14,
-                    fontFamily: "'Press Start 2P', monospace",
+                    fontFamily: "'Nunito', monospace",
                     textTransform: "uppercase",
                     margin: 0,
                     lineHeight: 1.45,
@@ -2498,7 +2500,7 @@ export default function WatchMode({
               {
                 key: "netmirror",
                 label: "NetMirror",
-                icon: NETFLIX_ICON_URL,
+                icon: NETMIRROR_ICON_URL,
                 color: "#e50914",
               },
               {
@@ -2509,13 +2511,13 @@ export default function WatchMode({
               },
               {
                 key: "hotstar",
-                label: "Hotstar",
+                label: "JioHotstar",
                 icon: HOTSTAR_ICON_URL,
                 color: "#1f2937",
               },
               {
                 key: "prime",
-                label: "Prime",
+                label: "Prime Video",
                 icon: PRIME_ICON_URL,
                 color: "#00a8e1",
               },
@@ -2531,7 +2533,9 @@ export default function WatchMode({
               return (
                 <button
                 key={key}
+                aria-label={label}
                 aria-pressed={watchSource === key}
+                title={label}
                 onClick={() => handleSourceTabClick(key, comingSoon)}
                 style={{
                   background:
@@ -2542,10 +2546,7 @@ export default function WatchMode({
                     : watchSource === key
                       ? "#000"
                       : "#0f172a",
-                  padding: isNarrowMobile ? "7px 4px" : "9px 14px",
-                  fontSize: isNarrowMobile ? 9 : 11,
-                  fontWeight: 700,
-                  fontFamily: "'Press Start 2P', monospace",
+                  padding: isNarrowMobile ? "8px" : "10px 12px",
                   cursor:
                     comingSoon || isDesktopProviderLockedOnMobile
                       ? "not-allowed"
@@ -2553,11 +2554,10 @@ export default function WatchMode({
                   transition: "transform 0.1s, box-shadow 0.1s",
                   display: "flex",
                   alignItems: "center",
-                  gap: isNarrowMobile ? 4 : 8,
                   justifyContent: "center",
                   flex: "0 0 auto",
-                  minWidth: isMobileViewport ? 112 : "auto",
-                  whiteSpace: "nowrap",
+                  minWidth: isNarrowMobile ? 54 : 68,
+                  minHeight: isNarrowMobile ? 42 : 48,
                   opacity:
                     comingSoon || isDesktopProviderLockedOnMobile ? 0.75 : 1,
                   boxShadow:
@@ -2569,9 +2569,8 @@ export default function WatchMode({
                   src={icon}
                   alt={label}
                   label={label}
-                  size={isNarrowMobile ? 10 : 12}
+                  size={isNarrowMobile ? 22 : 28}
                 />
-                <span>{label}</span>
                 {comingSoon && (
                   <span
                     style={{
@@ -2716,7 +2715,7 @@ export default function WatchMode({
                     }}>
                     <div
                       style={{
-                        fontFamily: "'Press Start 2P', monospace",
+                        fontFamily: "'Nunito', monospace",
                         fontSize: 10,
                         color: "#0f172a",
                         textTransform: "uppercase",
@@ -2971,3 +2970,4 @@ export default function WatchMode({
     </div>
   );
 }
+

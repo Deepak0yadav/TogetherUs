@@ -6,6 +6,67 @@ import { requireAuth } from './auth-middleware.js';
 
 const router = Router();
 const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
+let coupleSchemaReadyPromise = null;
+
+async function ensureCoupleSchema() {
+  if (!coupleSchemaReadyPromise) {
+    coupleSchemaReadyPromise = query(`
+      CREATE TABLE IF NOT EXISTS couples (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        invite_code TEXT UNIQUE,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS couple_members (
+        couple_id UUID NOT NULL REFERENCES couples(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        role TEXT DEFAULT 'member',
+        joined_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (couple_id, user_id),
+        UNIQUE (user_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS rooms (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        couple_id UUID NOT NULL UNIQUE REFERENCES couples(id) ON DELETE CASCADE,
+        layout_json JSONB NOT NULL DEFAULT '{"furniture":[],"theme":"night"}',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      ALTER TABLE couples ADD COLUMN IF NOT EXISTS id UUID DEFAULT gen_random_uuid();
+      ALTER TABLE couples ADD COLUMN IF NOT EXISTS invite_code TEXT;
+      ALTER TABLE couples ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+      ALTER TABLE couple_members ADD COLUMN IF NOT EXISTS couple_id UUID;
+      ALTER TABLE couple_members ADD COLUMN IF NOT EXISTS user_id UUID;
+      ALTER TABLE couple_members ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'member';
+      ALTER TABLE couple_members ADD COLUMN IF NOT EXISTS joined_at TIMESTAMPTZ DEFAULT NOW();
+      ALTER TABLE rooms ADD COLUMN IF NOT EXISTS id UUID DEFAULT gen_random_uuid();
+      ALTER TABLE rooms ADD COLUMN IF NOT EXISTS couple_id UUID;
+      ALTER TABLE rooms ADD COLUMN IF NOT EXISTS layout_json JSONB NOT NULL DEFAULT '{"furniture":[],"theme":"night"}';
+      ALTER TABLE rooms ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+      ALTER TABLE rooms ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'couples_invite_code_key'
+        ) THEN
+          ALTER TABLE couples ADD CONSTRAINT couples_invite_code_key UNIQUE (invite_code);
+        END IF;
+      END $$;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_couples_invite_code ON couples(invite_code);
+      CREATE INDEX IF NOT EXISTS idx_couple_members_user_id ON couple_members(user_id);
+      CREATE INDEX IF NOT EXISTS idx_couple_members_couple_id ON couple_members(couple_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_rooms_couple_id ON rooms(couple_id);
+    `).catch((error) => {
+      coupleSchemaReadyPromise = null;
+      throw error;
+    });
+  }
+
+  await coupleSchemaReadyPromise;
+}
 
 function resolveFrontendUrl(req) {
   const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
@@ -25,6 +86,7 @@ router.use(requireAuth);
 
 router.post('/create', async (req, res) => {
   try {
+    await ensureCoupleSchema();
     const userId = req.user.id;
     const { rows: existing } = await query(
       'SELECT c.id, c.invite_code, r.id as room_id FROM couple_members cm JOIN couples c ON c.id = cm.couple_id LEFT JOIN rooms r ON r.couple_id = c.id WHERE cm.user_id = $1',
@@ -70,12 +132,14 @@ router.post('/create', async (req, res) => {
       room_id: roomId,
     });
   } catch (e) {
+    console.error('[couples/create] failed', e);
     res.status(500).json({ error: e.message });
   }
 });
 
 router.post('/join', async (req, res) => {
   try {
+    await ensureCoupleSchema();
     const { invite_code } = req.body;
     const userId = req.user.id;
     if (!invite_code) return res.status(400).json({ error: 'invite_code required' });
@@ -125,13 +189,16 @@ router.post('/join', async (req, res) => {
     const { rows: [room] } = await query('SELECT id FROM rooms WHERE couple_id = $1', [coupleId]);
     res.json({ couple_id: coupleId, room_id: room.id });
   } catch (e) {
+    console.error('[couples/join] failed', e);
     res.status(500).json({ error: e.message });
   }
 });
 
 router.delete('/leave', async (req, res) => {
-  const client = await pool.connect();
+  let client;
   try {
+    await ensureCoupleSchema();
+    client = await pool.connect();
     const userId = req.user.id;
     await client.query('BEGIN');
 
@@ -161,15 +228,17 @@ router.delete('/leave', async (req, res) => {
     await client.query('COMMIT');
     return res.json({ ok: true, left: true });
   } catch (e) {
-    await client.query('ROLLBACK').catch(() => { });
+    console.error('[couples/leave] failed', e);
+    await client?.query('ROLLBACK').catch(() => { });
     return res.status(500).json({ error: e.message });
   } finally {
-    client.release();
+    client?.release();
   }
 });
 
 router.get('/my', async (req, res) => {
   try {
+    await ensureCoupleSchema();
     const userId = req.user.id;
     const { rows } = await query(
       `SELECT c.id as couple_id, c.invite_code, r.id as room_id, r.layout_json
@@ -197,6 +266,7 @@ router.get('/my', async (req, res) => {
       partner: partnerRows.length ? partnerRows[0] : null,
     });
   } catch (e) {
+    console.error('[couples/my] failed', e);
     res.status(500).json({ error: e.message });
   }
 });

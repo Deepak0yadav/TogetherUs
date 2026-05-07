@@ -14,6 +14,10 @@ import chatRoutes from './modules/chat/routes.js';
 import feedbackRoutes from './modules/feedback/routes.js';
 import userSessionRoutes from './modules/session/session.routes.js';
 import publicRoomRoutes from './modules/public-room/routes.js';
+import eventsRoutes from './modules/events/events.routes.js';
+import adminRoutes from './modules/admin/admin.routes.js';
+import { requireAuth } from './modules/auth/auth-middleware.js';
+import adminMiddleware from './middleware/admin-middleware.js';
 import { getRedis } from './db/redis.js';
 
 const app = express();
@@ -67,7 +71,7 @@ if (isProduction) {
 
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 app.use(cookieParser());
 app.use(session({
   store: sessionStore,
@@ -100,6 +104,8 @@ app.use('/api', pdfRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/public-room', publicRoomRoutes);
+app.use('/api/events', eventsRoutes);
+app.use('/api/admin', requireAuth, adminMiddleware, adminRoutes);
 app.get('/api/health', (_, res) => res.json({ status: 'ok' }));
 
 app.use((err, req, res, next) => {
