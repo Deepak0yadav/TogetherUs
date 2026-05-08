@@ -95,6 +95,7 @@ export default function useWebRTC({
   const [remoteCamOn, setRemoteCamOn] = useState(true);
   const [error, setError] = useState(null);
   const [sessionNonce, setSessionNonce] = useState(0);
+  const [mediaReady, setMediaReady] = useState(false);
 
   // Stable refs so the main effect doesn't re-run when these change
   const micOnRef = useRef(micOn);
@@ -465,6 +466,7 @@ export default function useWebRTC({
 
     clearRemoteStream();
     setConnected(false);
+    setMediaReady(false);
   }, [clearRemoteStream]);
 
   const forceCloseRealtimeSession = useCallback((emitRoomLeave = false) => {
@@ -496,6 +498,7 @@ export default function useWebRTC({
 
     let mounted = true;
     suppressCleanupHangupRef.current = false;
+    setMediaReady(false);
     const ev = eventsRef.current;
     const initMic = initialMicRef.current;
     const initCam = initialCamRef.current;
@@ -779,9 +782,13 @@ export default function useWebRTC({
           pendingOfferRef.current = null;
           await acceptDescription(queuedOffer, fromSocketId);
         }
+        if (mounted) {
+          setMediaReady(true);
+        }
       } catch (initError) {
         if (mounted) {
           setError(initError?.message || 'Camera/mic access denied');
+          setMediaReady(true);
         }
       }
     }
@@ -1042,6 +1049,7 @@ export default function useWebRTC({
     remoteMicOn,
     remoteCamOn,
     error,
+    mediaReady,
     toggleMic,
     toggleCam,
     setMicEnabled,
