@@ -17,6 +17,8 @@ import { registerMusicHandlers } from './modules/socket/music-handlers.js';
 import { registerFeatureHandlers } from './modules/socket/feature-handlers.js';
 import { registerArcadeHandlers } from './modules/socket/arcade-handlers.js';
 import { registerEventRoomHandlers } from './modules/public-room/event-socket-handlers.js';
+import { registerLobbyHandlers } from './modules/lobby/lobby-handlers.js';
+import { registerTrialRoomHandlers } from './modules/lobby/trial-room-handlers.js';
 
 let io;
 
@@ -85,6 +87,8 @@ export function initSocket(server) {
     registerFeatureHandlers(io, socket);
     registerArcadeHandlers(io, socket);
     registerEventRoomHandlers(io, socket);
+    registerLobbyHandlers(io, socket);
+    registerTrialRoomHandlers(io, socket);
 
     socket.on('disconnect', (reason) => {
     });

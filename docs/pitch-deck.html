@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TogetherUs — Pitch Deck</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:wght@700;900&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --rose: #f43f5e; --violet: #8b5cf6; --amber: #f59e0b;
+    --sky: #0ea5e9; --emerald: #10b981;
+    --bg: #0d0d1a; --surface: #13131f;
+    --border: rgba(255,255,255,0.08);
+    --text: #f1f5f9; --muted: rgba(241,245,249,0.55);
+  }
+
+  html, body { background: #111118; font-family: 'Inter', sans-serif; color: var(--text); }
+
+  .page {
+    width: 1200px; height: 675px;
+    margin: 0 auto 3px; background: var(--bg);
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column;
+    padding: 44px 64px 36px;
+  }
+  .page:first-child { margin-top: 3px; }
+
+  .pnum { position: absolute; bottom: 18px; right: 32px; font-size: 10px; color: rgba(241,245,249,.2); letter-spacing: .08em; }
+  .brand-strip { position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg,var(--rose),var(--violet),var(--sky)); }
+
+  .eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--rose); margin-bottom: 6px; }
+  .eyebrow.v { color: var(--violet); } .eyebrow.a { color: var(--amber); }
+  .eyebrow.s { color: var(--sky); }    .eyebrow.e { color: var(--emerald); }
+
+  h1 { font-family: 'Playfair Display', serif; font-size: 68px; font-weight: 900; line-height: 1; letter-spacing: -.02em; }
+  h2 { font-family: 'Playfair Display', serif; font-size: 36px; font-weight: 700; line-height: 1.1; margin-bottom: 8px; }
+  h3 { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  p  { font-size: 13px; color: var(--muted); line-height: 1.55; }
+
+  .lead { font-size: 15px; color: var(--muted); line-height: 1.6; }
+
+  .gr { background: linear-gradient(135deg,#f43f5e,#8b5cf6); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+  .gv { background: linear-gradient(135deg,#8b5cf6,#ec4899); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+  .gs { background: linear-gradient(135deg,#0ea5e9,#6366f1); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+  .ga { background: linear-gradient(135deg,#f59e0b,#ef4444); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+  .ge { background: linear-gradient(135deg,#10b981,#0ea5e9); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+
+  .box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+
+  .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .g3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 13px; }
+  .g4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; }
+
+  .stat { font-family:'Playfair Display',serif; font-size: 42px; font-weight:900; line-height:1; }
+  .statlabel { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+
+  .row { display: flex; align-items: flex-start; gap: 10px; }
+
+  .sn { min-width: 26px; height: 26px; border-radius: 50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:11px; flex-shrink:0; margin-top:1px; }
+  .sn-r{background:rgba(244,63,94,.18);color:#f43f5e;} .sn-v{background:rgba(139,92,246,.18);color:#8b5cf6;}
+  .sn-s{background:rgba(14,165,233,.18);color:#0ea5e9;} .sn-a{background:rgba(245,158,11,.18);color:#f59e0b;}
+  .sn-e{background:rgba(16,185,129,.18);color:#10b981;}
+
+  .tag { display:inline-block; font-size:10px; font-weight:600; padding:3px 8px; border-radius:20px; }
+  .tg { background:rgba(16,185,129,.12); color:#34d399; border:1px solid rgba(16,185,129,.25); }
+  .tw { background:rgba(245,158,11,.12);  color:#fbbf24; border:1px solid rgba(245,158,11,.25); }
+  .tn { background:rgba(14,165,233,.12);  color:#38bdf8; border:1px solid rgba(14,165,233,.25); }
+
+  .sh { margin-bottom: 16px; }
+  .fill { flex: 1; min-height: 0; }
+  .bar { height: 4px; background:rgba(255,255,255,.06); border-radius:2px; margin-top:10px; }
+  .bar-fill { height:100%; border-radius:2px; }
+
+  @media (max-width: 1240px) {
+    .page { width:100%; height:auto; aspect-ratio:16/9; padding:3.5% 5.5% 3%; }
+    h1 { font-size: clamp(32px,5.5vw,68px); }
+    h2 { font-size: clamp(20px,3vw,36px); }
+    .stat { font-size: clamp(26px,3.5vw,42px); }
+  }
+  @media print { .page { page-break-after:always; margin:0; } }
+</style>
+</head>
+<body>
+
+<!-- 01 COVER -->
+<div class="page" style="background:radial-gradient(ellipse 80% 70% at 70% 40%,rgba(244,63,94,.13),transparent 65%),var(--bg);justify-content:center;">
+  <div class="brand-strip"></div>
+  <img src="../frontend/public/logo.png" alt="TogetherUs" style="height:52px;width:auto;margin-bottom:20px;" />
+  <h1 style="margin-bottom:14px;"><span>Together</span><span class="gr">Us</span></h1>
+  <p class="lead" style="max-width:520px;margin-bottom:8px;">A live social platform where you <strong style="color:var(--text);">meet real people</strong>, spend time together, and see what it becomes.</p>
+  <p style="font-size:13px;color:var(--muted);margin-bottom:24px;max-width:480px;">Friendships. Collaborations. Relationships. Not defined upfront — discovered through real interaction.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <span class="tag tg" style="font-size:11px;padding:4px 12px;">Verified Identities</span>
+    <span class="tag tg" style="font-size:11px;padding:4px 12px;">Live Social Lobby</span>
+    <span class="tag tg" style="font-size:11px;padding:4px 12px;">Structured Time Together</span>
+    <span class="tag tg" style="font-size:11px;padding:4px 12px;">Shared Spaces</span>
+  </div>
+  <div class="pnum">01 / 12</div>
+</div>
+
+<!-- 02 PROBLEM -->
+<div class="page" style="background:radial-gradient(ellipse 70% 60% at 15% 60%,rgba(239,68,68,.1),transparent 65%),var(--bg);">
+  <div class="brand-strip"></div>
+  <div class="sh">
+    <div class="eyebrow">The Problem</div>
+    <h2>Online social interaction is broken</h2>
+    <p class="lead">We're more connected than ever — and lonelier than ever.</p>
+  </div>
+  <div class="g3 fill" style="align-content:start;">
+    <div class="box">
+      <div style="font-size:24px;margin-bottom:8px;">📱</div>
+      <h3>Social Media is Passive</h3>
+      <p>You consume content, perform for followers. You don't actually meet anyone. Connections stay surface-level.</p>
+    </div>
+    <div class="box">
+      <div style="font-size:24px;margin-bottom:8px;">👻</div>
+      <h3>Dating Apps are Transactional</h3>
+      <p>Swipe culture reduces people to photos. 78% of users have been ghosted. Apps profit by keeping you single.</p>
+    </div>
+    <div class="box">
+      <div style="font-size:24px;margin-bottom:8px;">🌐</div>
+      <h3>No Space to Intentionally Meet</h3>
+      <p>No platform exists for "I want to genuinely meet someone new today" — for friendship, romance, or collaboration.</p>
+    </div>
+  </div>
+  <div style="margin-top:12px;padding:12px 18px;border-left:3px solid var(--rose);background:rgba(244,63,94,.06);border-radius:0 8px 8px 0;">
+    <p><strong style="color:var(--text);">61% of adults report feeling lonely regularly.</strong> WHO declared loneliness a global epidemic. Platforms optimise for engagement — not connection.</p>
+  </div>
+  <div class="pnum">02 / 12</div>
+</div>
+
+<!-- 03 SOLUTION -->
+<div class="page" style="background:radial-gradient(ellipse 70% 60% at 80% 30%,rgba(139,92,246,.12),transparent 65%),var(--bg);">
+  <div class="brand-strip"></div>
+  <div class="sh">
+    <div class="eyebrow v">The Solution</div>
+    <h2>A platform built for <span class="gv">real human connection</span></h2>
+    <p class="lead">Not a feed. Not a swipe deck. A live world where you meet people, spend time with them, and decide what it becomes.</p>
+  </div>
+  <div class="g3 fill" style="align-content:start;">
+    <div class="box" style="border-color:rgba(244,63,94,.2);">
+      <div style="font-size:28px;margin-bottom:8px;">🏛️</div>
+      <h3 class="gr">The Lobby</h3>
+      <hr/>
+      <p>A live 2D social world. Move your avatar, spot people, click to see their profile. No algorithm — pure serendipity.</p>
+      <p style="font-size:10px;margin-top:8px;letter-spacing:.05em;">LIVE · SPATIAL · REAL-TIME</p>
+    </div>
+    <div class="box" style="border-color:rgba(139,92,246,.2);">
+      <div style="font-size:28px;margin-bottom:8px;">⏱️</div>
+      <h3 class="gv">Connection Room</h3>
+      <hr/>
+      <p>30 minutes together. Video, icebreakers, shared activities. Low stakes, real chemistry. What's next is mutual.</p>
+      <p style="font-size:10px;margin-top:8px;letter-spacing:.05em;">TIMED · STRUCTURED · MUTUAL</p>
+    </div>
+    <div class="box" style="border-color:rgba(14,165,233,.2);">
+      <div style="font-size:28px;margin-bottom:8px;">🏠</div>
+      <h3 class="gs">Shared Space</h3>
+      <hr/>
+      <p>Both choose to continue — a private persistent room is born. Chat, create, play. Your connection has a home.</p>
+      <p style="font-size:10px;margin-top:8px;letter-spacing:.05em;">PERSISTENT · PRIVATE · YOURS</p>
+    </div>
+  </div>
+  <div class="pnum">03 / 12</div>
+</div>
+
+<!-- 04 WHO IT'S FOR -->
+<div class="page" style="background:radial-gradient(ellipse 70% 60% at 70% 70%,rgba(245,158,11,.09),transparent 60%),var(--bg);">
+  <div class="brand-strip"></div>
+  <div class="sh">
+    <div class="eyebrow a">Who It's For</div>
+    <h2>One platform. <span class="ga">Many kinds of connection.</span></h2>
+    <p class="lead">You set your intent. The lobby shows people whose intent overlaps. Chemistry does the rest.</p>
+  </div>
+  <div class="g4 fill" style="align-content:start;">
+    <div class="box" style="border-color:rgba(244,63,94,.25);text-align:center;">
+      <div style="font-size:28px;margin-bottom:8px;">💕</div>
+      <h3>Romantic</h3>
+      <p style="margin-top:6px;">Meet someone you're genuinely drawn to. No swipe games — a real conversation first.</p>
+    </div>
+    <div class="box" style="border-color:rgba(14,165,233,.25);text-align:center;">
+      <div style="font-size:28px;margin-bottom:8px;">👥</div>
+      <h3>Friendship</h3>
+      <p style="margin-top:6px;">Find someone who gets your humour, taste, energy. Not a follower — a real friend.</p>
+    </div>
+    <div class="box" style="border-color:rgba(139,92,246,.25);text-align:center;">
+      <div style="font-size:28px;margin-bottom:8px;">🤝</div>
+      <h3>Collaboration</h3>
+      <p style="margin-top:6px;">Find a co-founder, creative partner, or study buddy. Shared interests surface in the lobby.</p>
+    </div>
+    <div class="box" style="border-color:rgba(16,185,129,.25);text-align:center;">
+      <div style="font-size:28px;margin-bottom:8px;">🌱</div>
+      <h3>Open</h3>
+      <p style="margin-top:6px;">Not every meeting needs a label. Some of the best connections are the ones you didn't plan for.</p>
+    </div>
+  </div>
+  <div style="margin-top:12px;padding:12px 18px;border-left:3px solid var(--violet);background:rgba(139,92,246,.06);border-radius:0 8px 8px 0;">
+    <p>Profile intents: <strong style="color:var(--text);">Friends · Dating · Open · Collaborators.</strong> Filter the lobby to show only who's looking for what you are.</p>
+  </div>
+  <div class="pnum">04 / 12</div>
+</div>
+
+<!-- 05 PRODUCT JOURNEY -->
+<div class="page">
+  <div class="brand-strip"></div>
+  <div class="sh">
+    <div class="eyebrow">Product Journey</div>
+    <h2>From stranger to <span class="gr">something real</span></h2>
+  </div>
+  <div class="g2 fill" style="align-content:start;gap:10px;">
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="box row"><div class="sn sn-v">1</div><div><h3>Build Your Profile</h3><p>Photos, interests, personality, connection intent — plus biometric face verification.</p></div></div>
+      <div class="box row"><div class="sn sn-s">2</div><div><h3>Enter the Lobby</h3><p>Move your avatar in a live 2D world. Click anyone to see their profile card, shared interests highlighted.</p></div></div>
+      <div class="box row"><div class="sn sn-r">3</div><div><h3>Send an Invite</h3><p>Send a 30-second room invite. They accept or decline — no algorithm involved.</p></div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="box row" style="border-color:rgba(245,158,11,.2);"><div class="sn sn-a">4</div><div><h3>30-Min Connection Room</h3><p>Video + icebreakers tailored to shared interests. Visible timer, low stakes.</p></div></div>
+      <div class="box row" style="border-color:rgba(16,185,129,.2);"><div class="sn sn-e">5</div><div><h3>Mutual Decision</h3><p>Both continue → shared space created. Otherwise → graceful exit, no awkwardness.</p></div></div>
+      <div class="box row" style="border-color:rgba(244,63,94,.2);"><div class="sn sn-r">6</div><div><h3>Shared Space Opens</h3><p>A private persistent room — chat, whiteboard, music, watch-together, mini-games.</p></div></div>
+    </div>
+  </div>
+  <div class="pnum">05 / 12</div>
+</div>
+
+<!-- 06 LOBBY -->
+<div class="page" style="background:radial-gradient(ellipse 70% 60% at 75% 30%,rgba(14,165,233,.1),transparent 65%),var(--bg);">
+  <div class="brand-strip"></div>
+  <div class="sh">
+    <div class="eyebrow s">Feature Deep Dive</div>
+    <h2>The Lobby — <span class="gs">where it all starts</span></h2>
+    <p class="lead">A live 2D social world. Not a grid — you move through it, and people notice you.</p>
+  </div>
+  <div class="g2 fill" style="align-content:start;">
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="box" style="border-color:rgba(14,165,233,.18);"><div class="row"><span style="font-size:20px;">🕹️</span><div><h3>Walk-around Avatar World</h3><p>Phaser-based. WASD movement. Real-time position sync — you see everyone move live.</p></div></div></div>
+      <div class="box" style="border-color:rgba(14,165,233,.18);"><div class="row"><span style="font-size:20px;">👤</span><div><h3>Click-to-Preview Profiles</h3><p>Click any avatar → profile card with photo, bio, interests. Shared interests highlighted instantly.</p></div></div></div>
+      <div class="box" style="border-color:rgba(14,165,233,.18);"><div class="row"><span style="font-size:20px;">📨</span><div><h3>30-Second Invite</h3><p>One invite at a time. 30s to decide — accept or auto-expire. No spam, no pressure.</p></div></div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="box" style="border-color:rgba(14,165,233,.18);"><div class="row"><span style="font-size:20px;">🎯</span><div><h3>Intent-Based Filtering</h3><p>Filter the lobby by Friends / Romantic / Open. See only who's looking for what you are.</p></div></div></div>
+      <div class="box" style="border-color:rgba(14,165,233,.18);"><div class="row"><span style="font-size:20px;">🔐</span><div><h3>Verified Entry Only</h3><p>Profile completion + biometric selfie required. Every avatar is a real, verified person.</p></div></div></div>
+      <div class="box" style="background:rgba(14,165,233,.05);border-color:rgba(14,165,233,.3);"><div class="row"><span style="font-size:20px;">✨</span><div><h3>Why spatial works</h3><p>Moving through a world is active. You notice people differently when you're both present in the same live space at the same moment.</p></div></div></div>
+    </div>
+  </div>
+  <div class="pnum">06 / 12</div>
+</div>
+
+<!-- 07 CONNECTION ROOM -->
+<div class="page" style="background:radial-gradient(ellipse 70% 60% at 20% 70%,rgba(245,158,11,.1),transparent 65%),var(--bg);">
+  <div class="brand-strip"></div>
+  <div class="sh">
+    <div class="eyebrow a">Feature Deep Dive</div>
+    <h2>Connection Room — <span class="ga">30 minutes, no script</span></h2>
+  </div>
+  <div class="g2 fill" style="align-content:start;">
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div class="box" style="border-color:rgba(245,158,11,.2);">
+        <h3 style="margin-bottom:10px;">What happens inside</h3>
+        <div class="row"><span style="font-size:16px;">📹</span><p>Face-to-face video — a real conversation, not a chat window</p></div>
+        <div class="row" style="margin-top:6px;"><span style="font-size:16px;">🎯</span><p>Smart icebreakers tailored to your shared interests</p></div>
+        <div class="row" style="margin-top:6px;"><span style="font-size:16px;">⏱️</span><p>Shared visible timer — both see the same clock running</p></div>
+        <div class="row" style="margin-top:6px;"><span style="font-size:16px;">💬</span><p>Side chat to share links, thoughts, anything</p></div>
+      </div>
+      <div class="box" style="border-color:rgba(245,158,11,.2);">
+        <h3>The Continue Together vote</h3>
+        <p style="margin-top:6px;">At 28 min, a quiet "Continue together?" appears. <strong style="color:var(--text);">Both yes → shared space created.</strong> Otherwise → graceful exit. No rejection message.</p>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div class="g2" style="gap:10px;">
+        <div class="box" style="text-align:center;border-color:rgba(245,158,11,.2);"><div class="stat ga">30</div><div class="statlabel">minutes, not endless</div></div>
+        <div class="box" style="text-align:center;border-color:rgba(245,158,11,.2);"><div class="stat gv">100%</div><div class="statlabel">mutual to advance</div></div>
+      </div>
+      <div class="box" style="border-color:rgba(245,158,11,.2);">
+        <h3 style="margin-bottom:8px;">Sample icebreakers</h3>
+        <div style="font-size:12px;padding:7px 10px;background:rgba(245,158,11,.07);border-radius:6px;color:var(--muted);margin-bottom:5px;">"You both love Rock — album you'd play on a long drive?"</div>
+        <div style="font-size:12px;padding:7px 10px;background:rgba(245,158,11,.07);border-radius:6px;color:var(--muted);margin-bottom:5px;">"Both builders — what's the last thing you made that you're proud of?"</div>
+        <div style="font-size:12px;padding:7px 10px;background:rgba(245,158,11,.07);border-radius:6px;color:var(--muted);">"What's something you've been wanting to talk to someone about lately?"</div>
+      </div>
+    </div>
+  </div>
+  <div class="pnum">07 / 12</div>
+</div>
+
+<!-- 08 SAFETY -->
+<div class="page" style="background:radial-gradient(ellipse 70% 60% at 80% 30%,rgba(16,185,129,.1),transparent 65%),var(--bg);">
+  <div class="brand-strip"></div>
+  <div class="sh">
+    <div class="eyebrow e">Trust & Safety</div>
+    <h2>Real people only. <span class="ge">No exceptions.</span></h2>
+    <p class="lead">The lobby only works if everyone in it is genuine. Our verification stack ensures that.</p>
+  </div>
+  <div class="g4 fill" style="align-content:start;">
+    <div class="box" style="border-color:rgba(16,185,129,.2);">
+      <div style="font-size:24px;margin-bottom:8px;">📸</div>
+      <h3>3-Photo Rule</h3>
+      <p style="margin-top:4px;">All 3 photos must match the same person. Cross-photo consistency check blocks fake uploads.</p>
+    </div>
+    <div class="box" style="border-color:rgba(16,185,129,.2);">
+      <div style="font-size:24px;margin-bottom:8px;">🤳</div>
+      <h3>Biometric Selfie</h3>
+      <p style="margin-top:4px;">Live selfie with liveness challenges. Face-api 128-dim embeddings verify you match your photos.</p>
+    </div>
+    <div class="box" style="border-color:rgba(16,185,129,.2);">
+      <div style="font-size:24px;margin-bottom:8px;">📋</div>
+      <h3>Community Standards</h3>
+      <p style="margin-top:4px;">Explicit conduct acceptance before lobby entry. Accountability is built in before the first interaction.</p>
+    </div>
+    <div class="box" style="border-color:rgba(16,185,129,.2);">
+      <div style="font-size:24px;margin-bottom:8px;">✅</div>
+      <h3>Full Profile Gate</h3>
+      <p style="margin-top:4px;">Complete profile + intent required to enter. No ghost accounts, no anonymous lurking.</p>
+    </div>
+  </div>
+  <div style="margin-top:12px;padding:12px 18px;border-left:3px solid var(--emerald);background:rgba(16,185,129,.06);border-radius:0 8px 8px 0;">
+    <p>Every person in the lobby is <strong style="color:#34d399;">verified, real, and here with intent.</strong> That single fact changes how every interaction feels.</p>
+  </div>
+  <div class="pnum">08 / 12</div>
+</div>
+
+<!-- 09 MARKET -->
+<div class="page" style="background:radial-gradient(ellipse 70% 60% at 75% 30%,rgba(14,165,233,.1),transparent 65%),var(--bg);">
+  <div class="brand-strip"></div>
+  <div class="sh">
+    <div class="eyebrow s">Market Opportunity</div>
+    <h2>Multiple overlapping markets. <span class="gs">All underserved.</span></h2>
+  </div>
+  <div class="g3" style="margin-bottom:13px;">
+    <div class="box" style="text-align:center;border-color:rgba(14,165,233,.2);">
+      <div class="stat gs">$9.65B</div>
+      <div class="statlabel">Online dating market (2023)</div>
+      <div class="bar"><div class="bar-fill" style="width:78%;background:linear-gradient(90deg,#0ea5e9,#6366f1);"></div></div>
+      <p style="font-size:11px;margin-top:6px;">Projected $17.7B by 2030</p>
+    </div>
+    <div class="box" style="text-align:center;border-color:rgba(14,165,233,.2);">
+      <div class="stat gv">$8.3B</div>
+      <div class="statlabel">Social discovery & friend-finding</div>
+      <div class="bar"><div class="bar-fill" style="width:55%;background:linear-gradient(90deg,#8b5cf6,#ec4899);"></div></div>
+      <p style="font-size:11px;margin-top:6px;">Fastest growing post-pandemic</p>
+    </div>
+    <div class="box" style="text-align:center;border-color:rgba(14,165,233,.2);">
+      <div class="stat gr">61%</div>
+      <div class="statlabel">Adults reporting loneliness regularly</div>
+      <div class="bar"><div class="bar-fill" style="width:61%;background:linear-gradient(90deg,#f43f5e,#fb923c);"></div></div>
+      <p style="font-size:11px;margin-top:6px;">WHO declared a global epidemic</p>
+    </div>
+  </div>
+  <div class="g2 fill" style="align-content:start;">
+    <div class="box">
+      <h3 style="margin-bottom:6px;">🎯 Our Target</h3>
+      <p>18–32 year olds in tier 1 Indian cities + diaspora abroad. Digitally native, burned by passive feeds and swipe culture, craving something real.</p>
+    </div>
+    <div class="box">
+      <h3 style="margin-bottom:6px;">🆚 The Gap We Fill</h3>
+      <p>No platform combines verified real-time spatial discovery + structured time together + persistent shared spaces — for any kind of connection.</p>
+    </div>
+  </div>
+  <div class="pnum">09 / 12</div>
+</div>
+
+<!-- 10 BUSINESS MODEL -->
+<div class="page" style="background:radial-gradient(ellipse 70% 60% at 20% 70%,rgba(245,158,11,.1),transparent 65%),var(--bg);">
+  <div class="brand-strip"></div>
+  <div class="sh">
+    <div class="eyebrow a">Business Model</div>
+    <h2>We win when <span class="ga">you find your people</span></h2>
+    <p class="lead">Aligned incentives. We earn on depth of connection — not on keeping you scrolling alone.</p>
+  </div>
+  <div class="g3" style="margin-bottom:12px;">
+    <div class="box" style="border-color:rgba(245,158,11,.2);">
+      <div style="font-size:22px;margin-bottom:8px;">🆓</div>
+      <h3>Free Tier</h3>
+      <p style="margin-top:4px;">Lobby access, limited connection rooms per week, basic shared space features.</p>
+      <div style="margin-top:10px;padding:7px 11px;background:rgba(245,158,11,.06);border-radius:6px;"><p style="font-size:11px;">Goal: get users to their first real connection</p></div>
+    </div>
+    <div class="box" style="border-color:rgba(139,92,246,.3);background:rgba(139,92,246,.04);">
+      <div style="font-size:22px;margin-bottom:8px;">⭐</div>
+      <h3>Premium <span class="gv">₹499/mo</span></h3>
+      <p style="margin-top:4px;">Unlimited rooms, priority lobby visibility, advanced icebreakers, full shared space, profile boost.</p>
+      <div style="margin-top:10px;padding:7px 11px;background:rgba(139,92,246,.08);border-radius:6px;"><p style="font-size:11px;color:#c4b5fd;">Primary revenue driver</p></div>
+    </div>
+    <div class="box" style="border-color:rgba(244,63,94,.2);">
+      <div style="font-size:22px;margin-bottom:8px;">🎉</div>
+      <h3>Live Events</h3>
+      <p style="margin-top:4px;">Themed social events — speed-friending, speed-dating, hackathon nights. Ticketed, balanced slots.</p>
+      <div style="margin-top:10px;padding:7px 11px;background:rgba(244,63,94,.06);border-radius:6px;"><p style="font-size:11px;">High-margin, low-CAC</p></div>
+    </div>
+  </div>
+  <div class="g4">
+    <div class="box" style="text-align:center;padding:12px;"><div style="font-size:24px;font-weight:800;color:#fbbf24;">₹499</div><div class="statlabel">monthly premium</div></div>
+    <div class="box" style="text-align:center;padding:12px;"><div style="font-size:24px;font-weight:800;" class="gr">~15%</div><div class="statlabel">target conversion</div></div>
+    <div class="box" style="text-align:center;padding:12px;"><div style="font-size:24px;font-weight:800;color:#a78bfa;">B2C</div><div class="statlabel">+ B2B events</div></div>
+    <div class="box" style="text-align:center;padding:12px;"><div style="font-size:24px;font-weight:800;color:#34d399;">0</div><div class="statlabel">ads or data selling</div></div>
+  </div>
+  <div class="pnum">10 / 12</div>
+</div>
+
+<!-- 11 ROADMAP -->
+<div class="page" style="background:radial-gradient(ellipse 70% 60% at 25% 30%,rgba(16,185,129,.1),transparent 65%),var(--bg);">
+  <div class="brand-strip"></div>
+  <div class="sh">
+    <div class="eyebrow e">Roadmap</div>
+    <h2>What's built. <span class="ge">What's next.</span></h2>
+  </div>
+  <div class="g2 fill" style="align-content:start;">
+    <div>
+      <p style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;">✅ Built & Live</p>
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(16,185,129,.05);border:1px solid rgba(16,185,129,.12);border-radius:7px;"><span style="font-size:13px;">Public profile + 7-step stepper</span><span class="tag tg">Live</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(16,185,129,.05);border:1px solid rgba(16,185,129,.12);border-radius:7px;"><span style="font-size:13px;">Biometric selfie verification</span><span class="tag tg">Live</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(16,185,129,.05);border:1px solid rgba(16,185,129,.12);border-radius:7px;"><span style="font-size:13px;">Lobby — 2D avatar world + sockets</span><span class="tag tg">Live</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(16,185,129,.05);border:1px solid rgba(16,185,129,.12);border-radius:7px;"><span style="font-size:13px;">Profile cards + invite system</span><span class="tag tg">Live</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(16,185,129,.05);border:1px solid rgba(16,185,129,.12);border-radius:7px;"><span style="font-size:13px;">Connection room — video + icebreakers</span><span class="tag tg">Live</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(16,185,129,.05);border:1px solid rgba(16,185,129,.12);border-radius:7px;"><span style="font-size:13px;">Shared space — chat, whiteboard, music</span><span class="tag tg">Live</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(16,185,129,.05);border:1px solid rgba(16,185,129,.12);border-radius:7px;"><span style="font-size:13px;">Public events system</span><span class="tag tg">Live</span></div>
+      </div>
+    </div>
+    <div>
+      <p style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;">🚀 Coming Next</p>
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(245,158,11,.04);border:1px solid rgba(245,158,11,.12);border-radius:7px;"><span style="font-size:13px;">Lobby polish + avatar customisation</span><span class="tag tw">Q1</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(245,158,11,.04);border:1px solid rgba(245,158,11,.12);border-radius:7px;"><span style="font-size:13px;">Interest-based lobby zones</span><span class="tag tw">Q1</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(14,165,233,.04);border:1px solid rgba(14,165,233,.12);border-radius:7px;"><span style="font-size:13px;">Mobile app (React Native)</span><span class="tag tn">Q2</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(14,165,233,.04);border:1px solid rgba(14,165,233,.12);border-radius:7px;"><span style="font-size:13px;">Premium subscription + payments</span><span class="tag tn">Q2</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(14,165,233,.04);border:1px solid rgba(14,165,233,.12);border-radius:7px;"><span style="font-size:13px;">Arcade mini-games in shared space</span><span class="tag tn">Q2</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(14,165,233,.04);border:1px solid rgba(14,165,233,.12);border-radius:7px;"><span style="font-size:13px;">AI icebreaker generation</span><span class="tag tn">Q3</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(14,165,233,.04);border:1px solid rgba(14,165,233,.12);border-radius:7px;"><span style="font-size:13px;">Video stories + lobby presence signals</span><span class="tag tn">Q3</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="pnum">11 / 12</div>
+</div>
+
+<!-- 12 ASK -->
+<div class="page" style="background:radial-gradient(ellipse 90% 80% at 50% 50%,rgba(244,63,94,.12),rgba(139,92,246,.1),transparent 80%),var(--bg);justify-content:center;align-items:center;text-align:center;">
+  <div class="brand-strip"></div>
+  <div class="eyebrow">The Ask</div>
+  <h2 style="font-size:42px;line-height:1.1;margin-bottom:14px;max-width:660px;">Help us build the platform<br><span class="gr">where real connections start</span></h2>
+  <p class="lead" style="text-align:center;margin:0 auto 24px;max-width:540px;font-size:14px;">The core product works and the loop is proven. We need capital to scale the lobby, launch on mobile, and reach our first 100K verified users — across friendships, relationships, and everything in between.</p>
+  <div style="display:flex;gap:14px;justify-content:center;margin-bottom:22px;">
+    <div class="box" style="min-width:150px;border-color:rgba(244,63,94,.3);"><div class="stat gr" style="font-size:34px;">₹2Cr</div><div class="statlabel">Seed raise</div></div>
+    <div class="box" style="min-width:150px;border-color:rgba(139,92,246,.3);"><div class="stat gv" style="font-size:34px;">18 mo</div><div class="statlabel">Runway target</div></div>
+    <div class="box" style="min-width:150px;border-color:rgba(14,165,233,.3);"><div class="stat gs" style="font-size:34px;">100K</div><div class="statlabel">Verified users — 12 mo</div></div>
+  </div>
+  <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:22px;">
+    <div style="padding:8px 16px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:7px;font-size:12px;color:var(--muted);">📱 Mobile app</div>
+    <div style="padding:8px 16px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:7px;font-size:12px;color:var(--muted);">🌐 Lobby scale</div>
+    <div style="padding:8px 16px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:7px;font-size:12px;color:var(--muted);">📣 User acquisition</div>
+    <div style="padding:8px 16px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:7px;font-size:12px;color:var(--muted);">🤝 Partnerships</div>
+  </div>
+  <p style="font-size:14px;color:var(--muted);">Let's build the place where <strong style="color:var(--text);">Chapter 1</strong> happens — whatever the story.</p>
+  <div class="pnum">12 / 12</div>
+</div>
+
+</body>
+</html>

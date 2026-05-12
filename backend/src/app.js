@@ -16,6 +16,7 @@ import userSessionRoutes from './modules/session/session.routes.js';
 import publicRoomRoutes from './modules/public-room/routes.js';
 import eventsRoutes from './modules/events/events.routes.js';
 import adminRoutes from './modules/admin/admin.routes.js';
+import lobbyRoutes from './modules/lobby/lobby.routes.js';
 import { requireAuth } from './modules/auth/auth-middleware.js';
 import adminMiddleware from './middleware/admin-middleware.js';
 import { getRedis } from './db/redis.js';
@@ -106,6 +107,7 @@ app.use('/api/feedback', feedbackRoutes);
 app.use('/api/public-room', publicRoomRoutes);
 app.use('/api/events', eventsRoutes);
 app.use('/api/admin', requireAuth, adminMiddleware, adminRoutes);
+app.use('/api/lobby', lobbyRoutes);
 app.get('/api/health', (_, res) => res.json({ status: 'ok' }));
 
 app.use((err, req, res, next) => {

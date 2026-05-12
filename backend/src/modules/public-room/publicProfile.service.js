@@ -159,31 +159,16 @@ function computeAgeFromDateOfBirth(dateOfBirth) {
 function computeIsComplete(profile) {
   if (!profile) return false;
 
-  const age = parseInteger(profile.age);
-  const comfortableAgeMin = parseInteger(profile.comfortable_age_min);
-  const comfortableAgeMax = parseInteger(profile.comfortable_age_max);
-
   const hasDisplayName = Boolean(cleanText(profile.display_name, 40));
   const hasDateOfBirth = Boolean(profile.date_of_birth);
   const hasGender = VALID_GENDERS.includes(profile.gender);
   const hasInterestedIn = Array.isArray(profile.interested_in) && profile.interested_in.length > 0;
   const hasCityRegion = Boolean(cleanText(profile.city_region, 120));
-  const hasLanguages = Array.isArray(profile.languages) && profile.languages.length > 0;
   const hasAvatar = Boolean(cleanText(profile.avatar_url, 500000));
   const hasBio = Boolean(cleanText(profile.bio, 120));
   const hasPersonality = Boolean(cleanText(profile.personality, 40));
-  const hasConversationStyles = Array.isArray(profile.conversation_styles) && profile.conversation_styles.length > 0;
   const hasRelationshipIntent = Boolean(cleanText(profile.relationship_intent, 80));
-  const hasInterests = Array.isArray(profile.interests) && profile.interests.length > 0;
-  const hasEventTimes = Array.isArray(profile.preferred_event_times) && profile.preferred_event_times.length > 0;
-  const hasSessionTypes = Array.isArray(profile.preferred_session_types) && profile.preferred_session_types.length > 0;
-  const hasComfortableAgeRange =
-    Number.isFinite(age) &&
-    age >= 18 &&
-    Number.isFinite(comfortableAgeMin) &&
-    Number.isFinite(comfortableAgeMax) &&
-    comfortableAgeMin >= 18 &&
-    comfortableAgeMin <= comfortableAgeMax;
+  const hasInterests = Array.isArray(profile.interests) && profile.interests.length >= 3;
   const acceptedRules = profile.community_rules_accepted === true;
 
   return (
@@ -192,16 +177,11 @@ function computeIsComplete(profile) {
     hasGender &&
     hasInterestedIn &&
     hasCityRegion &&
-    hasLanguages &&
     hasAvatar &&
     hasBio &&
     hasPersonality &&
-    hasConversationStyles &&
     hasRelationshipIntent &&
     hasInterests &&
-    hasEventTimes &&
-    hasSessionTypes &&
-    hasComfortableAgeRange &&
     acceptedRules
   );
 }

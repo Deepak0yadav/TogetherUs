@@ -1,4 +1,5 @@
 import * as profileService from './publicProfile.service.js';
+import { verifyDescriptors } from './selfie-verify.service.js';
 
 export async function getMyProfile(req, res, next) {
   try {
@@ -159,6 +160,24 @@ export async function checkEligibility(req, res, next) {
   try {
     const complete = await profileService.isProfileComplete(req.user.id);
     res.json({ eligible: complete });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function verifySelfie(req, res, next) {
+  try {
+    const { selfieDescriptor, referenceDescriptors } = req.body;
+
+    if (!Array.isArray(selfieDescriptor)) {
+      return res.status(400).json({ error: 'selfieDescriptor array is required' });
+    }
+    if (!Array.isArray(referenceDescriptors) || referenceDescriptors.length < 1) {
+      return res.status(400).json({ error: 'referenceDescriptors array is required' });
+    }
+
+    const result = verifyDescriptors(referenceDescriptors, selfieDescriptor);
+    res.json(result);
   } catch (err) {
     next(err);
   }

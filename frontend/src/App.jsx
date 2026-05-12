@@ -16,6 +16,8 @@ import AboutUs from './pages/AboutUs';
 import PublicRoom from './pages/PublicRoom';
 import EventsHub from './pages/EventsHub';
 import FindAMatch from './pages/FindAMatch';
+import LobbyPage from './pages/LobbyPage';
+import TrialRoom from './pages/TrialRoom';
 import JoinEvent from './pages/JoinEvent';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
@@ -110,9 +112,11 @@ export default function App() {
           <Route path="home" element={<ApartmentRoute />} />
           <Route path="public-space" element={<ProtectedRoute><EventsHub /></ProtectedRoute>} />
           <Route path="public-space/list" element={<PublicRoom />} />
-          <Route path="find-match" element={<ProtectedRoute><FindAMatch /></ProtectedRoute>} />
+          <Route path="find-match" element={<Navigate to="/public-space" replace />} />
+          <Route path="lobby" element={<ProtectedRoute><LobbyPage /></ProtectedRoute>} />
+          <Route path="trial-room/:roomId" element={<ProtectedRoute><TrialRoom /></ProtectedRoute>} />
           <Route path="public-space/:eventId/join" element={<JoinEvent />} />
-          <Route path="public-room" element={<ProtectedRoute><PublicRoom /></ProtectedRoute>} />
+          <Route path="public-room" element={<Navigate to="/public-space" replace />} />
           <Route path="admin/login" element={<AdminLogin />} />
           <Route
             path="admin/dashboard"
