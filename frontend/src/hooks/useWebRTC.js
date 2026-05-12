@@ -87,6 +87,7 @@ export default function useWebRTC({
   const iceRestartRequestedRef = useRef(false);
   const pendingRenegotiationRef = useRef(false);
   const playbackRetryCleanupRef = useRef(new Set());
+  const mediaReadyRef = useRef(false);
 
   const [connected, setConnected] = useState(false);
   const [micOn, setMicOn] = useState(initialMicOn);
@@ -123,6 +124,7 @@ export default function useWebRTC({
   useEffect(() => {
     cbRefs.current = { onStreamReady, onMicStateChange, onCamStateChange };
   }, [onStreamReady, onMicStateChange, onCamStateChange]);
+  useEffect(() => { mediaReadyRef.current = mediaReady; }, [mediaReady]);
 
   const debugLog = useCallback(() => {}, []);
 
@@ -256,6 +258,8 @@ export default function useWebRTC({
 
   const attachRemoteStream = useCallback((stream) => {
     if (!stream) return;
+    // Defensive: never bind the local camera stream to the remote video slots.
+    if (stream === streamRef.current) return;
 
     // Keep the video element muted so autoplay policies don't block the picture.
     // Audio is played through the separate Audio element below.
@@ -523,6 +527,14 @@ export default function useWebRTC({
       const pc = pcRef.current;
       if (!pc) {
         pendingOfferRef.current = { offer: description, fromSocketId };
+        // If media was already initialized (we've run initCall before) and the
+        // peer connection is now gone (e.g., partner temporarily unmounted
+        // their PiP to enter garden call, emitting a hangup that cleaned us up),
+        // auto-restart so we can process this incoming offer. Only needed when
+        // restartOnRemoteHangup is false (otherwise onHangup already handles it).
+        if (mediaReadyRef.current && !restartOnRemoteHangupRef.current) {
+          setSessionNonce((n) => n + 1);
+        }
         return;
       }
       if (pc.signalingState === 'closed') return;
@@ -721,6 +733,15 @@ export default function useWebRTC({
               camOn: camOnRef.current,
               roomId: roomIdRef.current,
             });
+            // Re-trigger playback in case the browser paused the remote video
+            // while the ICE connection was down (disconnected/failed state).
+            if (remoteStreamRef.current) {
+              requestAnimationFrame(() => {
+                if (remoteStreamRef.current) {
+                  attachRemoteStream(remoteStreamRef.current);
+                }
+              });
+            }
           }
 
           if (pc.connectionState === 'disconnected') {
