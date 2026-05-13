@@ -1,8 +1,6 @@
 import Phaser from 'phaser';
+import { getLobbyMapData } from './lobbyMapData';
 
-const TILE = 32;
-const WORLD_W = 1600;
-const WORLD_H = 1200;
 const AVATAR_SPEED = 160;
 const IDLE_WANDER_INTERVAL = 3000;
 const NAMETAG_OFFSET_Y = -38;
@@ -11,6 +9,10 @@ const AVATAR_COLORS = [
   0xff6b9d, 0x9b59b6, 0x6c63ff, 0x27ae60,
   0xf39c12, 0xe74c3c, 0x1abc9c, 0x3498db,
 ];
+
+// Visual layer order for baking (bottom to top)
+const BOTTOM_LAYERS = ['Ground', 'Floor', 'wall', 'Object'];
+const TOP_LAYERS = ['OBJECT TOP', 'trunk', 'tree'];
 
 export class LobbyScene extends Phaser.Scene {
   constructor() {
@@ -23,6 +25,12 @@ export class LobbyScene extends Phaser.Scene {
     this._onMove = null;         // callback({x, y, direction})
     this._moveThrottle = 0;
     this._lastDir = 'down';
+    this._blocked = null;
+    this._tileSize = 32;
+    this._mapWidth = 100;
+    this._mapHeight = 100;
+    this._tilesetData = [];
+    this._layerData = new Map();
   }
 
   init({ userId, onAvatarClick, onMove } = {}) {
@@ -32,13 +40,40 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   preload() {
-    // Grass tile — we generate it procedurally if no asset
+    const mapData = getLobbyMapData();
+    this._tileSize = mapData.tileWidth || 32;
+    this._mapWidth = mapData.width;
+    this._mapHeight = mapData.height;
+
+    mapData.tilesets
+      .filter((ts) => ts.imageUrl)
+      .forEach((ts) => {
+        if (!this.textures.exists(ts.key)) {
+          this.load.spritesheet(ts.key, ts.imageUrl, {
+            frameWidth: ts.tileWidth,
+            frameHeight: ts.tileHeight,
+          });
+        }
+      });
   }
 
   create() {
-    this._buildWorld();
+    const mapData = getLobbyMapData();
+    this._tileSize = mapData.tileWidth || 32;
+    this._mapWidth = mapData.width;
+    this._mapHeight = mapData.height;
+    this._tilesetData = mapData.tilesets.filter((ts) => ts.imageUrl);
+    this._layerData = new Map(mapData.layers.map((l) => [l.name, l]));
+
+    const worldW = this._mapWidth * this._tileSize;
+    const worldH = this._mapHeight * this._tileSize;
+
+    this._renderTiledMap(worldW, worldH);
+    this._blocked = this._buildBlockedMap();
+    // Stricter blocked map used only for spawn validation (also excludes object layers)
+    this._spawnBlocked = this._buildSpawnBlockedMap();
+
     this._keys = this.input.keyboard.createCursorKeys();
-    this.input.keyboard.addKeys('W,A,S,D');
     this._wasd = this.input.keyboard.addKeys({
       up: Phaser.Input.Keyboard.KeyCodes.W,
       left: Phaser.Input.Keyboard.KeyCodes.A,
@@ -46,95 +81,155 @@ export class LobbyScene extends Phaser.Scene {
       right: Phaser.Input.Keyboard.KeyCodes.D,
     });
 
-    // Camera follows player once spawned
-    this.cameras.main.setBackgroundColor('#4a7c59');
+    this.physics.world.setBounds(0, 0, worldW, worldH);
+    this.cameras.main.setBounds(0, 0, worldW, worldH);
+    this.cameras.main.setBackgroundColor('#1a3a2a');
   }
 
-  _buildWorld() {
-    const g = this.add.graphics();
+  _resolveTilesetByGid(gid) {
+    if (!gid || gid <= 0) return null;
+    for (let i = this._tilesetData.length - 1; i >= 0; i--) {
+      if (this._tilesetData[i].firstgid <= gid) return this._tilesetData[i];
+    }
+    return null;
+  }
 
-    // Grass base
-    g.fillStyle(0x4a7c59);
-    g.fillRect(0, 0, WORLD_W, WORLD_H);
+  _bakeLayerGroup(layerNames, worldW, worldH, depth) {
+    const baked = this.add.renderTexture(0, 0, worldW, worldH);
+    baked.setOrigin(0, 0).setDepth(depth);
 
-    // Darker grass patches for texture
-    for (let row = 0; row < WORLD_H / TILE; row++) {
-      for (let col = 0; col < WORLD_W / TILE; col++) {
-        if ((row + col) % 3 === 0) {
-          g.fillStyle(0x3d6b4a, 0.4);
-          g.fillRect(col * TILE, row * TILE, TILE, TILE);
+    layerNames.forEach((name) => {
+      const data = this._layerData.get(name);
+      if (!data) return;
+      for (let y = 0; y < data.height; y++) {
+        for (let x = 0; x < data.width; x++) {
+          const gid = data.rows[y]?.[x] ?? 0;
+          if (!gid) continue;
+          const ts = this._resolveTilesetByGid(gid);
+          if (!ts) continue;
+          baked.drawFrame(ts.key, gid - ts.firstgid, x * this._tileSize, y * this._tileSize);
+        }
+      }
+    });
+
+    if (typeof baked.texture?.setFilter === 'function') {
+      baked.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+  }
+
+  _renderTiledMap(worldW, worldH) {
+    this._bakeLayerGroup(BOTTOM_LAYERS, worldW, worldH, 0);
+    this._bakeLayerGroup(TOP_LAYERS, worldW, worldH, 50);
+  }
+
+  _buildBlockedMap() {
+    const blocked = Array(this._mapHeight)
+      .fill(null)
+      .map(() => Array(this._mapWidth).fill(false));
+
+    ['wall', 'hidden'].forEach((layerName) => {
+      const data = this._layerData.get(layerName);
+      if (!data) return;
+      for (let y = 0; y < data.height; y++) {
+        for (let x = 0; x < data.width; x++) {
+          if ((data.rows[y]?.[x] ?? 0) > 0) blocked[y][x] = true;
+        }
+      }
+    });
+
+    return blocked;
+  }
+
+  // Stricter map for spawn checks: blocks wall/hidden plus all object/decoration layers
+  // so the avatar never materialises on top of furniture or trees.
+  _buildSpawnBlockedMap() {
+    const blocked = Array(this._mapHeight)
+      .fill(null)
+      .map(() => Array(this._mapWidth).fill(false));
+
+    ['hidden', 'wall', 'Object', 'OBJECT TOP', 'trunk', 'tree'].forEach((layerName) => {
+      const data = this._layerData.get(layerName);
+      if (!data) return;
+      for (let y = 0; y < data.height; y++) {
+        for (let x = 0; x < data.width; x++) {
+          if ((data.rows[y]?.[x] ?? 0) > 0) blocked[y][x] = true;
+        }
+      }
+    });
+
+    return blocked;
+  }
+
+  _canMoveTo(tileX, tileY) {
+    if (tileX < 0 || tileY < 0 || tileX >= this._mapWidth || tileY >= this._mapHeight) return false;
+    return !this._blocked?.[tileY]?.[tileX];
+  }
+
+  // Same as _canMoveTo but also excludes object/decoration layers so the avatar
+  // never spawns on top of furniture, trees, or wall tiles.
+  _canSpawnAt(tileX, tileY) {
+    if (tileX < 0 || tileY < 0 || tileX >= this._mapWidth || tileY >= this._mapHeight) return false;
+    return !this._spawnBlocked?.[tileY]?.[tileX];
+  }
+
+  _toWorldPoint(tx, ty) {
+    return {
+      x: tx * this._tileSize + this._tileSize / 2,
+      y: ty * this._tileSize + this._tileSize / 2,
+    };
+  }
+
+  // Search for a walkable spawn tile starting from the center of tileBounds, expanding outward.
+  _findSpawnTileFromZone(tileBounds) {
+    if (!tileBounds) return null;
+    const cx = Math.floor((tileBounds.x1 + tileBounds.x2) / 2);
+    const cy = Math.floor((tileBounds.y1 + tileBounds.y2) / 2);
+    if (this._canSpawnAt(cx, cy)) return { x: cx, y: cy };
+    for (let radius = 1; radius <= 5; radius++) {
+      for (let gy = cy - radius; gy <= cy + radius; gy++) {
+        for (let gx = cx - radius; gx <= cx + radius; gx++) {
+          if (this._canSpawnAt(gx, gy)) return { x: gx, y: gy };
         }
       }
     }
-
-    // Paths
-    g.fillStyle(0xc8a96e, 0.7);
-    g.fillRect(WORLD_W / 2 - 24, 0, 48, WORLD_H);       // vertical center path
-    g.fillRect(0, WORLD_H / 2 - 24, WORLD_W, 48);        // horizontal center path
-
-    // Fountain in center
-    this._drawFountain(WORLD_W / 2, WORLD_H / 2);
-
-    // Trees around edges and random spots
-    const treeSpots = [
-      [80, 80], [200, 120], [400, 60], [700, 80], [1000, 70], [1300, 90], [1500, 120],
-      [60, 400], [60, 700], [60, 1000], [100, 1100],
-      [1540, 300], [1540, 600], [1540, 900], [1500, 1100],
-      [300, 1150], [600, 1150], [900, 1140], [1200, 1140],
-      [400, 400], [800, 300], [1100, 450], [350, 800], [1200, 750],
-    ];
-    treeSpots.forEach(([tx, ty]) => this._drawTree(tx, ty));
-
-    // Benches
-    const benchSpots = [
-      [WORLD_W / 2 - 120, WORLD_H / 2 - 80],
-      [WORLD_W / 2 + 120, WORLD_H / 2 - 80],
-      [WORLD_W / 2 - 120, WORLD_H / 2 + 80],
-      [WORLD_W / 2 + 120, WORLD_H / 2 + 80],
-    ];
-    benchSpots.forEach(([bx, by]) => this._drawBench(bx, by));
-
-    // World bounds
-    this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
-    this.cameras.main.setBounds(0, 0, WORLD_W, WORLD_H);
+    return null;
   }
 
-  _drawFountain(cx, cy) {
-    const g = this.add.graphics();
-    g.fillStyle(0x5b8ea8, 0.9);
-    g.fillCircle(cx, cy, 60);
-    g.fillStyle(0x7ab8d4, 0.7);
-    g.fillCircle(cx, cy, 40);
-    g.fillStyle(0xc8e8f4, 0.9);
-    g.fillCircle(cx, cy, 16);
-    g.lineStyle(3, 0x3a6a88, 0.9);
-    g.strokeCircle(cx, cy, 60);
+  _findSpawnTile() {
+    const spawnZone = getLobbyMapData().spawnZones?.[0];
+    const tile = this._findSpawnTileFromZone(spawnZone?.tileBounds);
+    if (tile) return tile;
+    // Full-map scan fallback
+    for (let ty = 0; ty < this._mapHeight; ty++) {
+      for (let tx = 0; tx < this._mapWidth; tx++) {
+        if (this._canSpawnAt(tx, ty)) return { x: tx, y: ty };
+      }
+    }
+    // Hard fallback: zone center regardless of occupancy
+    const tb = spawnZone?.tileBounds;
+    if (tb) return { x: Math.floor((tb.x1 + tb.x2) / 2), y: Math.floor((tb.y1 + tb.y2) / 2) };
+    return { x: Math.floor(this._mapWidth / 2), y: Math.floor(this._mapHeight / 2) };
   }
 
-  _drawTree(x, y) {
-    const g = this.add.graphics();
-    g.fillStyle(0x5a4020);
-    g.fillRect(x - 5, y + 10, 10, 20);
-    g.fillStyle(0x2d8c42);
-    g.fillCircle(x, y, 22);
-    g.fillStyle(0x3aac50);
-    g.fillCircle(x - 6, y - 6, 14);
-    g.fillStyle(0x1f6b30);
-    g.fillCircle(x + 6, y + 4, 12);
-  }
-
-  _drawBench(x, y) {
-    const g = this.add.graphics();
-    g.fillStyle(0x8b6340);
-    g.fillRect(x - 20, y, 40, 8);
-    g.fillRect(x - 18, y - 10, 6, 10);
-    g.fillRect(x + 12, y - 10, 6, 10);
-  }
-
-  spawnMyAvatar(userId, avatarId, startX = WORLD_W / 2, startY = WORLD_H / 2 + 100) {
+  spawnMyAvatar(userId, avatarId, startX, startY) {
     this._myUserId = userId;
+
+    let wx, wy;
+    if (startX != null && startY != null) {
+      // Validate passed coords; fall back to zone search if the tile is occupied
+      const tx = Math.floor(startX / this._tileSize);
+      const ty = Math.floor(startY / this._tileSize);
+      if (this._canSpawnAt(tx, ty)) { wx = startX; wy = startY; }
+    }
+    if (wx == null) {
+      const tile = this._findSpawnTile();
+      const pt = this._toWorldPoint(tile.x, tile.y);
+      wx = pt.x;
+      wy = pt.y;
+    }
+
     const container = this._createAvatarContainer(userId, avatarId, '▶ You', '', true);
-    container.setPosition(startX, startY);
+    container.setPosition(wx, wy);
 
     this.physics.world.enable(container);
     container.body.setCollideWorldBounds(true);
@@ -192,6 +287,7 @@ export class LobbyScene extends Phaser.Scene {
 
     const container = this.add.container(0, 0, [g]);
     container.setSize(32, 32);
+    container.setDepth(10);
     this.physics.world.enable(container);
 
     // Name tag
@@ -201,7 +297,7 @@ export class LobbyScene extends Phaser.Scene {
       color: '#ffffff',
       backgroundColor: isMe ? '#9b59b6cc' : '#000000aa',
       padding: { x: 5, y: 2 },
-    }).setOrigin(0.5, 1);
+    }).setOrigin(0.5, 1).setDepth(100);
 
     // Vibe tag
     let vibeTxt = null;
@@ -212,7 +308,7 @@ export class LobbyScene extends Phaser.Scene {
         color: '#ff6b9d',
         backgroundColor: '#1a1a2ecc',
         padding: { x: 4, y: 2 },
-      }).setOrigin(0.5, 1);
+      }).setOrigin(0.5, 1).setDepth(100);
     }
 
     // Click to view profile (only non-me avatars)
@@ -233,7 +329,6 @@ export class LobbyScene extends Phaser.Scene {
       });
     }
 
-    // Attach metadata so we can update name/vibe later
     container._nameTxt = nameTxt;
     container._vibeTxt = vibeTxt;
     container._userId = userId;
@@ -269,12 +364,15 @@ export class LobbyScene extends Phaser.Scene {
     const entry = this._avatars.get(userId);
     if (!entry) return;
 
+    const worldW = this._mapWidth * this._tileSize;
+    const worldH = this._mapHeight * this._tileSize;
+
     const wander = () => {
       const current = this._avatars.get(userId);
       if (!current) return;
       const { container } = current;
-      const tx = Phaser.Math.Between(100, WORLD_W - 100);
-      const ty = Phaser.Math.Between(100, WORLD_H - 100);
+      const tx = Phaser.Math.Between(100, worldW - 100);
+      const ty = Phaser.Math.Between(100, worldH - 100);
       const dist = Phaser.Math.Distance.Between(container.x, container.y, tx, ty);
       const dur = (dist / 80) * 1000;
 
@@ -340,9 +438,23 @@ export class LobbyScene extends Phaser.Scene {
     if (keys.up.isDown || wasd.up.isDown) { vy = -AVATAR_SPEED; this._lastDir = 'up'; }
     else if (keys.down.isDown || wasd.down.isDown) { vy = AVATAR_SPEED; this._lastDir = 'down'; }
 
-    if (vx !== 0 && vy !== 0) {
-      vx *= 0.707;
-      vy *= 0.707;
+    if (vx !== 0 && vy !== 0) { vx *= 0.707; vy *= 0.707; }
+
+    // Tile-based collision: check proposed destination before applying velocity
+    if (this._blocked && (vx !== 0 || vy !== 0)) {
+      const ts = this._tileSize;
+      const cx = this._myContainer.x;
+      const cy = this._myContainer.y;
+      const dt = delta / 1000;
+
+      if (vx !== 0) {
+        const nx = cx + vx * dt;
+        if (!this._canMoveTo(Math.floor(nx / ts), Math.floor(cy / ts))) vx = 0;
+      }
+      if (vy !== 0) {
+        const ny = cy + vy * dt;
+        if (!this._canMoveTo(Math.floor(cx / ts), Math.floor(ny / ts))) vy = 0;
+      }
     }
 
     body.setVelocity(vx, vy);
@@ -360,7 +472,6 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   _syncNametags() {
-    // Keep nametags above all avatars
     const syncContainer = (container) => {
       if (!container || !container._nameTxt) return;
       container._nameTxt.setPosition(container.x, container.y + NAMETAG_OFFSET_Y);

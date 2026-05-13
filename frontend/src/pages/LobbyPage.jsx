@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Phaser from 'phaser';
 import { LobbyScene } from '../game/LobbyScene';
+import { getLobbySpawnPoint } from '../game/lobbyMapData';
 import { useLobbySocket } from '../hooks/useLobbySocket';
 import LobbyProfileCard from '../components/LobbyProfileCard';
 import LobbyInvitePopup from '../components/LobbyInvitePopup';
@@ -134,7 +135,10 @@ export default function LobbyPage() {
       });
 
       scene.events.once('create', () => {
-        scene.spawnMyAvatar(user.id, avatarId);
+        // Pass the TMX-derived spawn point so the scene validates it against the
+        // blocked map and falls back to the nearest walkable tile if needed.
+        const { x: spawnX, y: spawnY } = getLobbySpawnPoint();
+        scene.spawnMyAvatar(user.id, avatarId, spawnX, spawnY);
       });
     });
 
@@ -148,7 +152,8 @@ export default function LobbyPage() {
   // Join lobby socket once connected + profile ready
   useEffect(() => {
     if (!connected || !myProfile) return;
-    joinLobby({ avatarId: 'char_1', x: 800, y: 600 }).catch(() => {});
+    const { x: spawnX, y: spawnY } = getLobbySpawnPoint();
+    joinLobby({ avatarId: 'char_1', x: spawnX, y: spawnY }).catch(() => {});
 
     return () => leaveLobby();
   }, [connected, myProfile]);

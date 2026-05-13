@@ -14,6 +14,7 @@ export default function SettingsPanel({
   onClose,
   character,
   onCharacterChange,
+  socket,
 }) {
   const user = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
@@ -89,6 +90,9 @@ export default function SettingsPanel({
       } else {
         updateUser({ name: trimmedName, gender });
       }
+      // Tell the backend to refresh socket.user and re-broadcast room:presence
+      // so other users in the room see the new display name immediately.
+      socket?.emit("profile:sync");
     } catch (error) {
       setProfileError(error?.message || "Failed to update profile.");
       return;

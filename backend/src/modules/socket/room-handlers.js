@@ -380,4 +380,38 @@ export function registerRoomHandlers(io, socket) {
       cb?.({ error: e.message });
     }
   });
+
+  // Emitted by the client after a successful PATCH /auth/profile so that other
+  // room members immediately see the updated display name without reconnecting.
+  socket.on('profile:sync', async () => {
+    try {
+      // Re-read from DB so we never trust client-supplied name values.
+      const freshUser = await findUserById(socket.user?.id);
+      if (!freshUser?.name) return;
+
+      // Patch the live socket user so subsequent avatar:move and chat events
+      // carry the correct name without waiting for reconnect.
+      socket.user.name = freshUser.name;
+      socket.data.name = freshUser.name;
+
+      if (!socket.roomId) return;
+
+      // Update the Redis position entry so room:positions snapshots also
+      // reflect the new name before the next move event overwrites it.
+      try {
+        const redis = getRedis();
+        const key = roomPositionsKey(socket.roomId);
+        const raw = await redis.hget(key, socket.id);
+        if (raw) {
+          const parsed = parseStoredPosition(raw);
+          if (parsed) {
+            await redis.hset(key, socket.id, JSON.stringify({ ...parsed, name: freshUser.name }));
+          }
+        }
+      } catch (_) { /* best-effort */ }
+
+      // Re-broadcast presence so all room members get the updated name right away.
+      await broadcastPresence(socket.roomId);
+    } catch (_) { /* best-effort: don't crash the socket on profile sync failure */ }
+  });
 }
