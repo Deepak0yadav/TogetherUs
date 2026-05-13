@@ -107,7 +107,7 @@ export class InteractionManager {
 
     this.hintActionText = this.scene.add.text(0, hintY, actionText, {
       fontSize: actionFontSize,
-      fontFamily: '"Nunito", monospace',
+      fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
       color: '#000000',
       resolution: 2,
     }).setOrigin(0, 0.5);
@@ -123,13 +123,13 @@ export class InteractionManager {
     if (hasKeyPrompt) {
       this.hintKeyText = this.scene.add.text(0, hintY, 'X', {
         fontSize: keyFontSize,
-        fontFamily: '"Nunito", monospace',
+        fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
         color: '#000000',
         resolution: 2,
       }).setOrigin(0.5, 0.5);
       this.hintKeyText.setPadding(0, 0, 0, 0);
 
-      keyBoxW = Math.max(Math.round(12 * uiScale), this.hintKeyText.width + Math.round(5 * uiScale));
+      keyBoxW = Math.max(Math.round(12 * uiScale), this.hintKeyText.width + Math.round(6 * uiScale));
       keyTextH = this.hintKeyText.height || 10;
     }
 
