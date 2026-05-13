@@ -30,6 +30,7 @@ import GameInvitePopup from "../components/GameInvitePopup";
 import PipVideoCall from "../components/PipVideoCall";
 import TutorialOverlay from "../components/TutorialOverlay";
 import { useArcadeStore } from "../store/arcadeStore";
+import { useMediaStore } from "../store/mediaStore";
 import ChatNotification from "../components/ChatNotification";
 import SupportPayment from "../components/SupportPayment";
 import { getTogetherMapData } from "../game/tiledMapData";
@@ -224,6 +225,24 @@ function isSyncedZoneFeature(feature) {
   );
 }
 
+function isGardenCallFeature(feature) {
+  return feature?.feature === "garden-call";
+}
+
+function captureGardenMediaState(feature) {
+  if (!isGardenCallFeature(feature)) return;
+  useMediaStore.getState().capturePreviousMediaState();
+}
+
+function applyGardenMediaStateToPip({ resetToDefault = false } = {}) {
+  const mediaStore = useMediaStore.getState();
+  if (resetToDefault) {
+    mediaStore.resetMediaStateToDefault();
+    return;
+  }
+  mediaStore.requestMediaStateApply();
+}
+
 function OverlayLoadingFallback({
   label = "Loading...",
   isFullscreen = false,
@@ -406,10 +425,6 @@ export default function Apartment() {
   const {
     chatOpen,
     setChatOpen,
-    micOn,
-    setMicOn,
-    camOn,
-    setCamOn,
     pipOpen,
     setPipOpen,
     emojiOpen,
@@ -435,6 +450,17 @@ export default function Apartment() {
     toggleChat,
     closeAllOverlays,
   } = useOverlay();
+
+  const micOn = useMediaStore((state) => state.micOn);
+  const camOn = useMediaStore((state) => state.camOn);
+  const restoreMediaNonce = useMediaStore((state) => state.restoreNonce);
+  const restoreMediaPending = useMediaStore((state) => state.restorePending);
+  const pendingMediaState = useMediaStore((state) => state.pendingMediaState);
+  const setMicOn = useMediaStore((state) => state.setMicOn);
+  const setCamOn = useMediaStore((state) => state.setCamOn);
+  const acknowledgeMediaRestore = useMediaStore(
+    (state) => state.acknowledgeMediaRestore,
+  );
 
   useEffect(() => {
     chatOpenRef.current = chatOpen;
@@ -738,6 +764,7 @@ export default function Apartment() {
         backendZone: zone,
       };
 
+      captureGardenMediaState(payload);
       setActiveFeature(payload);
 
       if (targetSocket && isSyncedZoneFeature(payload.feature)) {
@@ -931,6 +958,7 @@ export default function Apartment() {
         clearDismissedZoneFeatureInSocketEffect(zone);
       }
 
+      captureGardenMediaState(incomingFeature);
       setActiveFeature((current) => {
         const currentZone = current?.zone || current?.backendZone || null;
         if (
@@ -971,6 +999,11 @@ export default function Apartment() {
       if (incomingFeature.feature === "study") {
         setAiOpen(false);
         setStudyTool(null);
+      }
+      if (incomingFeature.feature === "garden-call") {
+        applyGardenMediaStateToPip({
+          resetToDefault: payload?.mediaExitAction === "reset",
+        });
       }
     });
 
@@ -1416,20 +1449,23 @@ export default function Apartment() {
     studyTool,
   ]);
 
-  const closeGardenRoom = useCallback(() => {
+  const closeGardenRoom = useCallback((options = {}) => {
+    const shouldResetMedia = options?.mediaExitAction === "reset";
     const gardenZone =
       activeFeature?.zone || activeFeature?.backendZone || localZoneRef.current;
     if (activeFeature?.feature === "garden-call" && gardenZone) {
       dismissZoneFeature(gardenZone);
       socket?.emit("feature:close", {
         feature: "garden-call",
+        mediaExitAction: shouldResetMedia ? "reset" : "retain",
         roomId: String(room?.id || ""),
         zone: gardenZone,
         backendZone: gardenZone,
       });
     }
+    applyGardenMediaStateToPip({ resetToDefault: shouldResetMedia });
     closeOverlay();
-  }, [activeFeature, closeOverlay, dismissZoneFeature, socket]);
+  }, [activeFeature, closeOverlay, dismissZoneFeature, room?.id, socket]);
 
   const activeFeatureZone =
     activeFeature?.zone || activeFeature?.backendZone || null;
@@ -2389,6 +2425,9 @@ export default function Apartment() {
           partnerName={(hudPartner?.name || "Partner").split(" ")[0]}
           micOn={micOn}
           camOn={camOn}
+          restoreMediaNonce={restoreMediaPending ? restoreMediaNonce : 0}
+          restoreMediaState={restoreMediaPending ? pendingMediaState : null}
+          onRestoreMediaApplied={acknowledgeMediaRestore}
           onMicStateChange={setMicOn}
           onCamStateChange={setCamOn}
           onControlsReady={registerCallControls}

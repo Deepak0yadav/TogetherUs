@@ -25,3 +25,9 @@ export const musicStateKey = (roomId) => `room:${roomId}:music`;
 export const pdfStateKey = (roomId) => `room:${roomId}:pdf`;
 export const chatE2EEKeysKey = (roomId) => `chat:e2ee:keys:${roomId}`;
 export const chatHistoryVisibleSinceKey = (roomId) => `chat:history:visible-since:${roomId}`;
+
+// Lobby discovery keys
+export const lobbyActiveKey = () => `lobby:active`;
+export const lobbyPositionKey = (userId) => `lobby:pos:${userId}`;
+export const trialRoomKey = (roomId) => `trial:room:${roomId}`;
+export const trialStayKey = (roomId) => `trial:stay:${roomId}`;

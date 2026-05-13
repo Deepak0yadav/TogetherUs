@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import Phaser from "phaser";
 import RoomScene from "./scenes/RoomScene";
 import { useAuthStore } from "../store/authStore";
+import { TOGETHER_LAYOUT } from "./tiledMapData";
+import { TILE_SIZE } from "./config";
 
 const GAME_W = 1216; // 38 tiles × 32px
 const GAME_H = 768; // 24 tiles × 32px
@@ -169,11 +171,21 @@ function GameComponent({
 
           const buildJoinPayload = () => {
             const freshPosition = getFreshLocalPosition();
+            // When the user has no stored position (first visit to this room), supply
+            // the always-walkable outdoor spawn tile so the backend can seed our
+            // Redis entry immediately. Without this, buildSeedPresence returns null
+            // and the room:positions broadcast to the peer omits our avatar entirely
+            // until our Phaser scene finishes loading and emits its first move — a
+            // 1–5 s gap on slow networks.
+            const fallbackX =
+              TOGETHER_LAYOUT.spawn.x * TILE_SIZE + TILE_SIZE / 2;
+            const fallbackY =
+              TOGETHER_LAYOUT.spawn.y * TILE_SIZE + TILE_SIZE / 2;
             return {
               roomId,
               initialPresence: {
-                x: freshPosition?.x,
-                y: freshPosition?.y,
+                x: freshPosition?.x ?? fallbackX,
+                y: freshPosition?.y ?? fallbackY,
                 direction: freshPosition?.direction || "down",
                 gender: character?.gender || "male",
               },

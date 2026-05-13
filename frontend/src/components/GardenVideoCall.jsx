@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Mic,
   MicOff,
@@ -126,6 +126,15 @@ function GardenVideoCall({
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  const handleCloseX = useCallback(() => {
+    onClose?.({ mediaExitAction: "retain" });
+  }, [onClose]);
+
+  const handleEndCall = useCallback(() => {
+    hangup();
+    onClose?.({ mediaExitAction: "reset" });
+  }, [hangup, onClose]);
+
   // Keyboard shortcuts
   useEffect(() => {
     function handleKeyDown(e) {
@@ -141,7 +150,7 @@ function GardenVideoCall({
         toggleCam();
       } else if (e.code === "Escape") {
         e.preventDefault();
-        handleClose();
+        handleCloseX();
       } else if (e.code === "Slash" && e.shiftKey) {
         // Ctrl+? to show hints
         e.preventDefault();
@@ -151,7 +160,7 @@ function GardenVideoCall({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [toggleMic, toggleCam]);
+  }, [handleCloseX, showKeyboardHints, toggleCam, toggleMic]);
 
   useEffect(() => {
     onControlsReady?.({ toggleMic, toggleCam, setMicEnabled, setCamEnabled });
@@ -172,11 +181,6 @@ function GardenVideoCall({
     remoteStreamRef,
     streamRef,
   ]);
-
-  function handleClose() {
-    hangup();
-    onClose?.();
-  }
 
   const isMobileViewport = viewport.width < 768;
   const isNarrowMobile = viewport.width <= 390;
@@ -312,10 +316,10 @@ function GardenVideoCall({
                   ?
                 </button>
                 <button
-                  onClick={handleClose}
+                  onClick={handleCloseX}
                   style={styles.closeButton}
-                  aria-label="Close video call (ESC)"
-                  title="Close video call (ESC)">
+                  aria-label="Close garden view (ESC)"
+                  title="Close garden view (ESC)">
                   <X size={16} />
                 </button>
               </div>
@@ -424,8 +428,8 @@ function GardenVideoCall({
                     return.
                   </p>
                   <p>
-                    7. Use <strong>End Call (ESC)</strong> or the top-right
-                    close button to leave the call.
+                    7. Use <strong>End Call</strong> to reset your call, or
+                    the top-right close button to return to the map.
                   </p>
                 </div>
 
@@ -591,12 +595,11 @@ function GardenVideoCall({
               </ActionButton>
               <ActionButton
                 danger
-                onClick={handleClose}
-                title="End Call (ESC)"
+                onClick={handleEndCall}
+                title="End Call"
                 size="large"
                 compact={isMobileViewport}
-                aria-label="End call (ESC)"
-                keyboardHint="ESC">
+                aria-label="End call">
                 <PhoneOff size={22} />
               </ActionButton>
             </div>
@@ -939,15 +942,17 @@ const styles = {
   eyebrow: {
     color: "#000",
     fontSize: 9,
-    fontWeight: 800,
-    letterSpacing: 1.2,
+    fontWeight: 600,
+    letterSpacing: 0,
     textTransform: "uppercase",
     marginBottom: 4,
     opacity: 0.96,
     display: "flex",
     alignItems: "center",
     gap: 4,
-    fontFamily: "'Nunito', cursive",
+    fontFamily: "'Silkscreen', 'Press Start 2P', 'Pixelify Sans', monospace",
+    WebkitFontSmoothing: "none",
+    MozOsxFontSmoothing: "auto",
   },
   title: {
     margin: 0,
@@ -1028,12 +1033,14 @@ const styles = {
     padding: "6px 11px",
     border: "3px solid #000",
     background: "#FFFDF7",
-    fontSize: 11,
+    fontSize: 8,
     fontWeight: 600,
-    letterSpacing: 0.2,
+    letterSpacing: 0,
     color: "#000",
     boxShadow: "3px 3px 0px 0px #000",
-    fontFamily: "'VT323', monospace",
+    fontFamily: "'Silkscreen', 'Press Start 2P', 'Pixelify Sans', monospace",
+    WebkitFontSmoothing: "none",
+    MozOsxFontSmoothing: "auto",
     transition: "all 300ms ease",
   },
   statusDot: {

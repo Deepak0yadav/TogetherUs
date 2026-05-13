@@ -405,9 +405,9 @@ export default function PixelNavBar() {
                   </Link>
                 ) : null}
 
-                {!location.pathname.startsWith("/public-room") && !location.pathname.startsWith("/public-space") ? (
+                {!location.pathname.startsWith("/public-space") ? (
                   <Link
-                    to="/public-space/list"
+                    to="/public-space"
                     onClick={() => setIsMenuOpen(false)}
                     className={isSkyDescentRoute ? glassLinkClass : "font-pixel no-underline text-[8px] uppercase border-2 border-ink bg-cloud text-ink px-2.5 py-2 inline-flex items-center justify-center"}
                   >
@@ -449,9 +449,9 @@ export default function PixelNavBar() {
                   {responsiveProfile.spaceLabel}
                 </Link>
               )}
-              {!location.pathname.startsWith("/public-room") && !location.pathname.startsWith("/public-space") && (
+              {!location.pathname.startsWith("/public-space") && (
                 <Link
-                  to="/public-space/list"
+                  to="/public-space"
                   className={isSkyDescentRoute ? desktopGlassActionClass : responsiveProfile.linkClass}
                   style={isSkyDescentRoute ? undefined : responsiveProfile.linkStyle}>
                   Events

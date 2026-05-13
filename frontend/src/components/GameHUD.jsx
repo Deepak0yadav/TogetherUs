@@ -189,9 +189,13 @@ export default function GameHUD({
     [],
   );
 
-  const triggerLeaveRoomFeedback = useCallback(() => {
-    interceptExit("leave");
-  }, [interceptExit]);
+  const triggerLeaveRoomFeedback = useCallback((exitFn) => {
+    if (feedbackTriggeredRef.current) return;
+    const resolvedExitFn = typeof exitFn === "function" ? exitFn : onLeaveRoom;
+    if (typeof resolvedExitFn !== "function") return;
+    feedbackTriggeredRef.current = true;
+    interceptExit(resolvedExitFn);
+  }, [interceptExit, onLeaveRoom]);
 
   const handleExitConfirm = useCallback(() => {
     const intent = exitIntent;

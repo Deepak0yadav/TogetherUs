@@ -577,5 +577,25 @@ CREATE INDEX IF NOT EXISTS idx_event_participants_status ON event_participants(e
 CREATE INDEX IF NOT EXISTS idx_event_participants_gender ON event_participants(event_id, gender_at_join, status);
 
 CREATE INDEX IF NOT EXISTS idx_event_notification_logs_event_user ON event_notification_logs(event_id, user_id);
+
+-- ============================================================
+-- LOBBY DISCOVERY FEATURE TABLES
+-- ============================================================
+
+-- Tracks outcomes of trial rooms (for analytics, not exposed to users)
+CREATE TABLE IF NOT EXISTS trial_room_outcomes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  room_id TEXT NOT NULL,
+  user1_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user2_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  started_at TIMESTAMPTZ DEFAULT NOW(),
+  extended BOOLEAN DEFAULT FALSE,
+  resulted_in_couple BOOLEAN DEFAULT FALSE,
+  ended_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_trial_room_outcomes_room_id ON trial_room_outcomes(room_id);
+CREATE INDEX IF NOT EXISTS idx_trial_room_outcomes_users ON trial_room_outcomes(user1_id, user2_id);
 CREATE INDEX IF NOT EXISTS idx_event_notification_logs_status ON event_notification_logs(status);
 CREATE INDEX IF NOT EXISTS idx_event_notification_logs_type ON event_notification_logs(notification_type);

@@ -262,6 +262,10 @@ export async function upsertMyPublicProfile(data) {
   return api.patch('/public-room/profile', data);
 }
 
+export async function verifySelfieForProfile(selfieDescriptor, referenceDescriptors) {
+  return api.post('/public-room/verify-selfie', { selfieDescriptor, referenceDescriptors });
+}
+
 export async function listPublicEvents(params = {}) {
   const qs = new URLSearchParams(
     Object.fromEntries(Object.entries(params).filter(([, v]) => v != null))
@@ -292,4 +296,10 @@ export async function getMyPublicEventParticipation(eventId) {
 
 export async function joinEvent(eventId) {
   return api.post(`/events/${eventId}/join`, {});
+}
+
+// ---------- Lobby Discovery ----------
+
+export async function getTrialRoomState(roomId) {
+  return api.get(`/lobby/trial-room/${encodeURIComponent(roomId)}`);
 }

@@ -40,8 +40,70 @@ const QUALITY_LEVELS = {
 
 const STATS_INTERVAL = 1000; // Monitor every 1 second
 const AUTO_FPS_TARGET = 30; // Target 30 FPS for smoother streaming
+const SCREEN_SHARE_AUDIO_DELAY_MS = 120;
+const SCREEN_SHARE_AUDIO_DELAY_SECONDS = SCREEN_SHARE_AUDIO_DELAY_MS / 1000;
+
 function StateReducer(state, action) {
   return { ...state, ...action };
+}
+
+function applyVideoContentHint(track) {
+  if (!track || track.kind !== "video" || !("contentHint" in track)) return;
+
+  const settings = track.getSettings?.() || {};
+  const isHighMotionSource =
+    Number(settings.frameRate || 0) >= AUTO_FPS_TARGET &&
+    settings.displaySurface !== "browser";
+
+  try {
+    track.contentHint = isHighMotionSource ? "motion" : "detail";
+  } catch (_) {}
+}
+
+function buildSyncedMediaStream(captureStream) {
+  const tracks = [
+    ...captureStream.getVideoTracks(),
+    ...captureStream.getAudioTracks(),
+  ];
+
+  tracks.forEach((track) => {
+    if (track.kind === "video") {
+      applyVideoContentHint(track);
+    }
+  });
+
+  return new MediaStream(tracks);
+}
+
+function applyAudioReceiverDelay(receiver) {
+  if (!receiver || receiver.track?.kind !== "audio") return;
+
+  try {
+    if ("jitterBufferTarget" in receiver) {
+      receiver.jitterBufferTarget = SCREEN_SHARE_AUDIO_DELAY_MS;
+      return;
+    }
+  } catch (_) {}
+
+  try {
+    if ("playoutDelayHint" in receiver) {
+      receiver.playoutDelayHint = SCREEN_SHARE_AUDIO_DELAY_SECONDS;
+      return;
+    }
+  } catch (_) {}
+
+  try {
+    if ("jitterBufferDelayHint" in receiver) {
+      receiver.jitterBufferDelayHint = SCREEN_SHARE_AUDIO_DELAY_SECONDS;
+    }
+  } catch (_) {}
+}
+
+function applyReceiverSyncHints(pc) {
+  pc?.getReceivers?.().forEach((receiver) => {
+    applyAudioReceiverDelay(receiver);
+    applyVideoContentHint(receiver.track);
+  });
 }
 
 export default function ScreenShare({ socket, open, onClose }) {
@@ -67,6 +129,8 @@ export default function ScreenShare({ socket, open, onClose }) {
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
   const streamRef = useRef(null);
+  const remoteStreamRef = useRef(null);
+  const announcedRemoteStreamRef = useRef(null);
   const pcRef = useRef(null);
   const statsRef = useRef({});
   const frameRateThrottleRef = useRef(null);
@@ -127,6 +191,79 @@ export default function ScreenShare({ socket, open, onClose }) {
       cancelAnimationFrame(cpuMonitorRef.current);
     }
   }, []);
+
+  const attachRemoteStream = useCallback((stream) => {
+    const video = remoteVideoRef.current;
+    if (!video || !stream) return;
+
+    if (video.srcObject !== stream) {
+      video.srcObject = stream;
+    }
+
+    video.autoplay = true;
+    video.playsInline = true;
+    const playAttempt = video.play?.();
+    if (playAttempt?.catch) {
+      playAttempt.catch(() => {});
+    }
+  }, []);
+
+  const getRemoteStream = useCallback(() => {
+    if (!remoteStreamRef.current) {
+      remoteStreamRef.current = new MediaStream();
+    }
+    return remoteStreamRef.current;
+  }, []);
+
+  const clearRemotePlayback = useCallback(() => {
+    remoteStreamRef.current = null;
+    announcedRemoteStreamRef.current = null;
+
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.srcObject = null;
+    }
+  }, []);
+
+  const handleRemoteTrack = useCallback((event, pc) => {
+    const remoteStream = getRemoteStream();
+    const streamTracks = event.streams?.[0]?.getTracks?.() || [];
+    const incomingTracks = streamTracks.length > 0 ? streamTracks : [event.track];
+
+    applyAudioReceiverDelay(event.receiver);
+    applyReceiverSyncHints(pc);
+
+    incomingTracks.forEach((track) => {
+      applyVideoContentHint(track);
+
+      const alreadyAdded = remoteStream
+        .getTracks()
+        .some((existingTrack) => existingTrack.id === track.id);
+
+      if (!alreadyAdded) {
+        remoteStream.addTrack(track);
+      }
+
+      track.onended = () => {
+        if (!remoteStreamRef.current) return;
+        remoteStreamRef.current.removeTrack(track);
+
+        if (remoteStreamRef.current.getTracks().length === 0) {
+          clearRemotePlayback();
+          dispatch({ remoteStream: null });
+          return;
+        }
+
+        attachRemoteStream(remoteStreamRef.current);
+      };
+    });
+
+    attachRemoteStream(remoteStream);
+
+    if (announcedRemoteStreamRef.current !== remoteStream) {
+      announcedRemoteStreamRef.current = remoteStream;
+      dispatch({ remoteStream });
+    }
+  }, [attachRemoteStream, clearRemotePlayback, getRemoteStream]);
 
   // ──────────────────────────────────────
   // Frame Rate Throttling (Prevent frame flooding)
@@ -266,6 +403,7 @@ export default function ScreenShare({ socket, open, onClose }) {
     streamRef.current = null;
     pcRef.current?.close();
     pcRef.current = null;
+    clearRemotePlayback();
     stopCpuMonitoring();
     dispatch({
       sharing: false,
@@ -273,7 +411,7 @@ export default function ScreenShare({ socket, open, onClose }) {
       connectionState: "disconnected",
     });
     socket?.emit("screen:stop");
-  }, [socket, stopCpuMonitoring]);
+  }, [clearRemotePlayback, socket, stopCpuMonitoring]);
 
   // ──────────────────────────────────────
   // Socket Event Handlers
@@ -294,7 +432,7 @@ export default function ScreenShare({ socket, open, onClose }) {
         };
 
         pc.ontrack = (e) => {
-          dispatch({ remoteStream: e.streams[0] });
+          handleRemoteTrack(e, pc);
         };
 
         pc.onconnectionstatechange = () => {
@@ -304,6 +442,7 @@ export default function ScreenShare({ socket, open, onClose }) {
         pc.onicecandidateerror = (e) => {};
 
         await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        applyReceiverSyncHints(pc);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         socket.emit("screen:answer", { answer: pc.localDescription });
@@ -317,6 +456,7 @@ export default function ScreenShare({ socket, open, onClose }) {
         await pcRef.current?.setRemoteDescription(
           new RTCSessionDescription(answer),
         );
+        applyReceiverSyncHints(pcRef.current);
         dispatch({ connectionState: "connected" });
         // Start monitoring once connected
         startCpuMonitoring();
@@ -337,6 +477,7 @@ export default function ScreenShare({ socket, open, onClose }) {
     const onStop = () => {
       pcRef.current?.close();
       pcRef.current = null;
+      clearRemotePlayback();
       dispatch({ remoteStream: null });
     };
 
@@ -351,7 +492,7 @@ export default function ScreenShare({ socket, open, onClose }) {
       socket.off("screen:ice", onIce);
       socket.off("screen:stop", onStop);
     };
-  }, [socket, startCpuMonitoring]);
+  }, [clearRemotePlayback, handleRemoteTrack, socket, startCpuMonitoring]);
 
   // Monitor connection stats periodically
   useEffect(() => {
@@ -366,10 +507,10 @@ export default function ScreenShare({ socket, open, onClose }) {
 
   // Update remote video when stream changes
   useEffect(() => {
-    if (remoteVideoRef.current && state.remoteStream) {
-      remoteVideoRef.current.srcObject = state.remoteStream;
+    if (state.remoteStream) {
+      attachRemoteStream(state.remoteStream);
     }
-  }, [state.remoteStream]);
+  }, [attachRemoteStream, state.remoteStream]);
 
   // ──────────────────────────────────────
   // Start Screen Sharing
@@ -401,11 +542,12 @@ export default function ScreenShare({ socket, open, onClose }) {
         });
       }
 
-      streamRef.current = stream;
+      const syncedStream = buildSyncedMediaStream(stream);
+      streamRef.current = syncedStream;
       dispatch({ sharing: true });
 
       if (localVideoRef.current) {
-        localVideoRef.current.srcObject = stream;
+        localVideoRef.current.srcObject = syncedStream;
       }
 
       // Create peer connection with optimizations
@@ -423,7 +565,7 @@ export default function ScreenShare({ socket, open, onClose }) {
       };
 
       pc.ontrack = (e) => {
-        dispatch({ remoteStream: e.streams[0] });
+        handleRemoteTrack(e, pc);
       };
 
       pc.onconnectionstatechange = () => {
@@ -433,12 +575,12 @@ export default function ScreenShare({ socket, open, onClose }) {
       pc.onicecandidateerror = (e) => {};
 
       // Add tracks with optimization parameters
-      stream.getTracks().forEach((track) => {
-        pc.addTrack(track, stream);
+      syncedStream.getTracks().forEach((track) => {
+        pc.addTrack(track, syncedStream);
       });
 
       // Handle screen share stop
-      stream.getVideoTracks()[0].onended = () => {
+      syncedStream.getVideoTracks()[0].onended = () => {
         cleanup();
       };
 

@@ -12,6 +12,7 @@ router.use(requireAuth);
 router.get('/profile',            profileCtrl.getMyProfile);
 router.patch('/profile',          profileCtrl.upsertMyProfile);
 router.get('/eligibility',        profileCtrl.checkEligibility);
+router.post('/verify-selfie',     profileCtrl.verifySelfie);
 
 // ---------- Events ----------
 router.get('/events',                                 eventsCtrl.listEvents);

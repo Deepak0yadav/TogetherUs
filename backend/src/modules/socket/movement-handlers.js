@@ -3,6 +3,12 @@ import { getRedis, roomPositionsKey } from '../../db/redis.js';
 const POSITION_TTL = 300;
 
 export function registerMovementHandlers(io, socket) {
+  // Tracks whether this socket has emitted its first move in the current room.
+  // On the first move we re-broadcast room:positions so peers who received a
+  // room:positions snapshot before our position was seeded (e.g. because we
+  // joined without stored coordinates) can pick us up without waiting for the
+  // snapshot-sync interval.
+  let firstMoveBroadcast = false;
   let lastLogAt = 0;
   let lastRedisErrorAt = 0;
 
@@ -38,6 +44,12 @@ export function registerMovementHandlers(io, socket) {
       const key = roomPositionsKey(socket.roomId);
       await redis.hset(key, socket.id, data);
       await redis.expire(key, POSITION_TTL);
+
+      if (!firstMoveBroadcast) {
+        firstMoveBroadcast = true;
+        const allPositions = await redis.hgetall(key);
+        io.to(socket.roomId).emit('room:positions', allPositions || {});
+      }
     } catch (error) {
       if (now - lastRedisErrorAt > 3000) {
         lastRedisErrorAt = now;

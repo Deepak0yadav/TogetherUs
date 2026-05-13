@@ -19,12 +19,15 @@ export default function FindAMatch() {
         >
           <PixelPanel className="p-8 sm:p-10 text-center">
             <p className="font-pixel text-2xl sm:text-3xl text-ink uppercase tracking-wider">
-              Coming Soon
+              Find Someone
             </p>
             <p className="font-sans text-sm sm:text-base text-ink/65 mt-3">
-              Find a Match is under development.
+              Walk into a shared lobby, click on avatars, and invite someone for a 30-minute trial room.
             </p>
-            <div className="mt-6">
+            <div className="mt-6 flex flex-col gap-3 items-center">
+              <PixelButton variant="primary" onClick={() => navigate('/lobby')}>
+                Enter Lobby →
+              </PixelButton>
               <PixelButton variant="secondary" onClick={() => navigate('/public-space')}>
                 Back
               </PixelButton>

@@ -85,10 +85,13 @@ export default function PipVideoCall({
   partnerName = 'Partner',
   mediaPlaying = false,
   micOn: globalMicOn = true,
-  camOn: _globalCamOn = true,
+  camOn: globalCamOn = true,
+  restoreMediaNonce = 0,
+  restoreMediaState = null,
   onMicStateChange,
   onCamStateChange,
   onControlsReady,
+  onRestoreMediaApplied,
 }) {
   const previousGlobalMicRef = useRef(globalMicOn);
   const {
@@ -103,6 +106,7 @@ export default function PipVideoCall({
     setMicEnabled,
     setCamEnabled,
     hangup,
+    mediaReady,
   } = useWebRTC({
     socket,
     roomId,
@@ -126,6 +130,7 @@ export default function PipVideoCall({
   const [incomingCameraRequest, setIncomingCameraRequest] = useState(null);
   const [cameraRequestFeedback, setCameraRequestFeedback] = useState(null);
   const didMountRef = useRef(false);
+  const lastRestoreNonceRef = useRef(0);
   const micRestoreAfterMediaRef = useRef(null);
   const camOnRef = useRef(camOn);
   const roomIdRef = useRef(String(roomId || ''));
@@ -159,6 +164,48 @@ export default function PipVideoCall({
     previousGlobalMicRef.current = globalMicOn;
     didMountRef.current = true;
   }, [globalMicOn]);
+
+  useEffect(() => {
+    if (!mediaReady) return;
+    if (!restoreMediaNonce) return;
+    if (lastRestoreNonceRef.current === restoreMediaNonce) return;
+
+    lastRestoreNonceRef.current = restoreMediaNonce;
+    const targetMicOn =
+      typeof restoreMediaState?.micOn === 'boolean'
+        ? restoreMediaState.micOn
+        : globalMicOn;
+    const targetCamOn =
+      typeof restoreMediaState?.camOn === 'boolean'
+        ? restoreMediaState.camOn
+        : globalCamOn;
+
+    (async () => {
+      const micResult = await setMicEnabled(targetMicOn)
+        .then(() => ({ status: 'fulfilled' }))
+        .catch((reason) => ({ status: 'rejected', reason }));
+      const camResult = await setCamEnabled(targetCamOn)
+        .then(() => ({ status: 'fulfilled' }))
+        .catch((reason) => ({ status: 'rejected', reason }));
+
+      if (micResult.status === 'rejected') {
+        console.error('[PipVideoCall] mic restore failed', micResult.reason);
+      }
+      if (camResult.status === 'rejected') {
+        console.error('[PipVideoCall] camera restore failed', camResult.reason);
+      }
+      onRestoreMediaApplied?.();
+    })();
+  }, [
+    globalCamOn,
+    globalMicOn,
+    mediaReady,
+    onRestoreMediaApplied,
+    restoreMediaNonce,
+    restoreMediaState,
+    setCamEnabled,
+    setMicEnabled,
+  ]);
 
   const effectiveMicOn = mediaPlaying ? false : micOn;
 

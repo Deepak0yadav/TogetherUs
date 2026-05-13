@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  checkPublicRoomEligibility,
-  getMyPublicProfile,
   listPublicEvents,
   joinPublicEventWaitlist,
   joinPublicEventLive,
@@ -15,7 +13,6 @@ import {
   PixelButton,
   PixelPanel,
 } from '../components/PixelUIComponents';
-import PublicProfileStepper from '../components/PublicProfileStepper';
 import FloatingHearts from '../components/FloatingHearts';
 
 function formatDate(iso) {
@@ -340,94 +337,50 @@ export default function PublicRoom() {
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
   const location = useLocation();
-  const [checking, setChecking]           = useState(true);
-  const [eligible, setEligible]           = useState(false);
-  const [showStepper, setShowStepper]     = useState(false);
-  const [initialProfile, setInitialProfile] = useState(null);
 
   const [events, setEvents] = useState([]);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [acting, setActing] = useState(null);
   const [participations, setParticipations] = useState({});
-  const [error, setError] = useState("");
-  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const loadingEventsRef = useRef(false);
 
   useEffect(() => {
-    const timerId = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-
+    const timerId = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timerId);
   }, []);
-
-  useEffect(() => {
-    (async () => {
-      if (!user) {
-        setChecking(false);
-        return;
-      }
-
-      try {
-        const { eligible: ok } = await checkPublicRoomEligibility();
-        setEligible(ok);
-        if (!ok) {
-          try {
-            const { profile } = await getMyPublicProfile();
-            setInitialProfile(profile);
-          } catch {
-            setInitialProfile(null);
-          }
-          setShowStepper(true);
-        }
-      } catch {
-        setError(
-          "Could not verify your profile. Please refresh and try again.",
-        );
-      } finally {
-        setChecking(false);
-      }
-    })();
-  }, [user]);
 
   const loadEvents = useCallback(async ({ silent = false } = {}) => {
     if (loadingEventsRef.current) return;
     loadingEventsRef.current = true;
-    if (!silent) {
-      setLoadingEvents(true);
-      setError("");
-    }
+    if (!silent) { setLoadingEvents(true); setError(''); }
     try {
       const [liveRes, upcomingRes] = await Promise.all([
-        listPublicEvents({ status: "live", limit: 10 }),
-        listPublicEvents({ status: "scheduled", limit: 20 }),
+        listPublicEvents({ status: 'live', limit: 10 }),
+        listPublicEvents({ status: 'scheduled', limit: 20 }),
       ]);
-      const mergedEvents = [
-        ...(liveRes.events ?? []),
-        ...(upcomingRes.events ?? []),
-      ];
+      const mergedEvents = [...(liveRes.events ?? []), ...(upcomingRes.events ?? [])];
       setEvents(mergedEvents);
 
       if (user) {
-        const participationPairs = await Promise.all(
-          mergedEvents.map(async (event) => {
+        const pairs = await Promise.all(
+          mergedEvents.map(async (ev) => {
             try {
-              const res = await getMyPublicEventParticipation(event.id);
-              return [event.id, res?.participant?.status ?? null];
+              const res = await getMyPublicEventParticipation(ev.id);
+              return [ev.id, res?.participant?.status ?? null];
             } catch {
-              return [event.id, null];
+              return [ev.id, null];
             }
-          })
+          }),
         );
-        setParticipations(Object.fromEntries(participationPairs));
+        setParticipations(Object.fromEntries(pairs));
       } else {
         setParticipations({});
       }
     } catch {
-      if (!silent) {
-        setError("Failed to load events. Please try refreshing.");
-      }
+      if (!silent) setError('Failed to load events. Please try refreshing.');
     } finally {
       loadingEventsRef.current = false;
       if (!silent) setLoadingEvents(false);
@@ -435,140 +388,60 @@ export default function PublicRoom() {
   }, [user]);
 
   useEffect(() => {
-    if (user && !eligible) return;
-
     loadEvents();
-
-    const intervalId = setInterval(() => {
-      loadEvents({ silent: true });
-    }, 4000);
-
+    const intervalId = setInterval(() => loadEvents({ silent: true }), 4000);
     const onFocus = () => loadEvents({ silent: true });
-    window.addEventListener("focus", onFocus);
-
-    return () => {
-      clearInterval(intervalId);
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [eligible, loadEvents, user]);
+    window.addEventListener('focus', onFocus);
+    return () => { clearInterval(intervalId); window.removeEventListener('focus', onFocus); };
+  }, [loadEvents]);
 
   async function handleAction(event, mode) {
     if (!user) {
-      navigate('/login', {
-        replace: true,
-        state: { from: `${location.pathname}${location.search}${location.hash}` },
-      });
+      navigate('/login', { replace: true, state: { from: `${location.pathname}${location.search}${location.hash}` } });
       return;
     }
-
-    setError('');
-    setFeedback('');
-    setActing(event.id);
+    setError(''); setFeedback(''); setActing(event.id);
     const previousStatus = participations[event.id] ?? null;
     try {
-      if (mode === "waitlist") {
+      if (mode === 'waitlist') {
         const res = await joinPublicEventWaitlist(event.id);
-        setFeedback(
-          res.created
-            ? `You're registered for "${event.title}".`
-            : `You're already registered for "${event.title}".`,
-        );
-
+        setFeedback(res.created ? `You're registered for "${event.title}".` : `You're already registered for "${event.title}".`);
         if (res?.participant) {
-          setParticipations((prev) => ({
-            ...prev,
-            [event.id]: res.participant.status ?? prev[event.id] ?? null,
-          }));
-          setEvents((prev) =>
-            prev.map((ev) =>
-              ev.id === event.id
-                ? applyParticipantToEvent(ev, res.participant, previousStatus)
-                : ev,
-            ),
-          );
+          setParticipations((prev) => ({ ...prev, [event.id]: res.participant.status ?? prev[event.id] ?? null }));
+          setEvents((prev) => prev.map((ev) => ev.id === event.id ? applyParticipantToEvent(ev, res.participant, previousStatus) : ev));
         }
-      } else if (mode === "live") {
+      } else if (mode === 'live') {
         const res = await joinPublicEventLive(event.id);
         setFeedback(`You joined "${event.title}" live.`);
-
         if (res?.participant) {
-          setParticipations((prev) => ({
-            ...prev,
-            [event.id]: res.participant.status ?? prev[event.id] ?? null,
-          }));
-          setEvents((prev) =>
-            prev.map((ev) =>
-              ev.id === event.id
-                ? applyParticipantToEvent(ev, res.participant, previousStatus)
-                : ev,
-            ),
-          );
+          setParticipations((prev) => ({ ...prev, [event.id]: res.participant.status ?? prev[event.id] ?? null }));
+          setEvents((prev) => prev.map((ev) => ev.id === event.id ? applyParticipantToEvent(ev, res.participant, previousStatus) : ev));
         }
-      } else if (mode === "leave") {
+      } else if (mode === 'leave') {
         const res = await leavePublicEvent(event.id);
         setFeedback(`You left "${event.title}".`);
-
         if (res?.participant) {
-          setParticipations((prev) => ({
-            ...prev,
-            [event.id]: res.participant.status ?? prev[event.id] ?? null,
-          }));
-          setEvents((prev) =>
-            prev.map((ev) =>
-              ev.id === event.id
-                ? applyParticipantToEvent(ev, res.participant, previousStatus)
-                : ev,
-            ),
-          );
+          setParticipations((prev) => ({ ...prev, [event.id]: res.participant.status ?? prev[event.id] ?? null }));
+          setEvents((prev) => prev.map((ev) => ev.id === event.id ? applyParticipantToEvent(ev, res.participant, previousStatus) : ev));
         }
       }
-
       const participationRes = await getMyPublicEventParticipation(event.id);
-      setParticipations((prev) => ({
-        ...prev,
-        [event.id]: participationRes?.participant?.status ?? null,
-      }));
+      setParticipations((prev) => ({ ...prev, [event.id]: participationRes?.participant?.status ?? null }));
       await loadEvents({ silent: true });
     } catch (err) {
-      if (err.response?.code === "PROFILE_INCOMPLETE") {
-        setShowStepper(true);
+      if (err.response?.code === 'PROFILE_INCOMPLETE') {
+        navigate('/public-space', { replace: true });
       } else {
-        setError(err.message || "Action failed. Please try again.");
+        setError(err.message || 'Action failed. Please try again.');
       }
     } finally {
       setActing(null);
     }
   }
 
-  function handleProfileComplete() {
-    setShowStepper(false);
-    setEligible(true);
-  }
-
-  const canBrowseEvents = !user || eligible;
-
-  if (checking) {
-    return (
-      <div className="min-h-[100dvh] bg-sky flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-ink/20 border-t-ink animate-spin" />
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-[100dvh] bg-sky relative overflow-x-hidden">
       <FloatingHearts count={8} />
-
-      {/* Profile stepper modal */}
-      <AnimatePresence>
-        {showStepper && (
-          <PublicProfileStepper
-            key="stepper"
-            initialProfile={initialProfile}
-            onComplete={handleProfileComplete}
-          />
-        )}
-      </AnimatePresence>
 
       {/* Page content — starts below fixed nav */}
       <div className="relative z-10 pt-14 sm:pt-16 md:pt-20 pb-12 sm:pb-16 px-4 sm:px-8 md:px-10">
@@ -616,54 +489,39 @@ export default function PublicRoom() {
             </div>
           )}
 
-          {canBrowseEvents && (
-            <>
-              {/* Toolbar */}
-              <div className="flex items-center mb-5 sm:mb-6">
-                <span className="font-pixel text-[10px] sm:text-xs uppercase tracking-widest text-ink/60">
-                  {events.length} Event{events.length !== 1 ? "s" : ""}
-                </span>
-              </div>
+          {/* Toolbar */}
+          <div className="flex items-center mb-5 sm:mb-6">
+            <span className="font-pixel text-[10px] sm:text-xs uppercase tracking-widest text-ink/60">
+              {events.length} Event{events.length !== 1 ? 's' : ''}
+            </span>
+          </div>
 
-              {/* Events list */}
-              {loadingEvents ? (
-                <div className="flex justify-center py-16 sm:py-20">
-                  <div className="w-8 h-8 border-4 border-ink/20 border-t-ink animate-spin" />
-                </div>
-              ) : events.length === 0 ? (
-                <PixelPanel className="text-center py-10 sm:py-14 px-4">
-                  <p className="font-pixel text-[9px] sm:text-[10px] text-ink/50 mb-2">
-                    No events scheduled yet.
-                  </p>
-                  <p className="font-pixel text-[8px] sm:text-[9px] text-ink/40 leading-relaxed">
-                    Check back soon — events are added regularly!
-                  </p>
-                </PixelPanel>
-              ) : (
-                <div className="grid gap-5 sm:gap-6">
-                  {events.map((ev) => (
-                    <EventCard
-                      key={ev.id}
-                      event={ev}
-                      participationStatus={participations[ev.id] ?? null}
-                      onAction={handleAction}
-                      acting={acting}
-                      isGuest={!user}
-                    />
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Mobile hint */}
-          {user && !eligible && !showStepper && (
-            <div className="md:hidden mt-6 flex justify-center">
-              <div className="bg-alert border-4 border-ink shadow-neo px-3 py-2">
-                <p className="m-0 font-pixel text-center text-[8px] leading-relaxed text-ink uppercase">
-                  Complete your profile to continue
-                </p>
-              </div>
+          {/* Events list */}
+          {loadingEvents ? (
+            <div className="flex justify-center py-16 sm:py-20">
+              <div className="w-8 h-8 border-4 border-ink/20 border-t-ink animate-spin" />
+            </div>
+          ) : events.length === 0 ? (
+            <PixelPanel className="text-center py-10 sm:py-14 px-4">
+              <p className="font-pixel text-[9px] sm:text-[10px] text-ink/50 mb-2">
+                No events scheduled yet.
+              </p>
+              <p className="font-pixel text-[8px] sm:text-[9px] text-ink/40 leading-relaxed">
+                Check back soon — events are added regularly!
+              </p>
+            </PixelPanel>
+          ) : (
+            <div className="grid gap-5 sm:gap-6">
+              {events.map((ev) => (
+                <EventCard
+                  key={ev.id}
+                  event={ev}
+                  participationStatus={participations[ev.id] ?? null}
+                  onAction={handleAction}
+                  acting={acting}
+                  isGuest={!user}
+                />
+              ))}
             </div>
           )}
         </motion.div>

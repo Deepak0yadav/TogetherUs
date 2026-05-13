@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TogetherUs — Lobby Discovery Feature</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+    :root {
+      --pink:    #FF6B9D;
+      --purple:  #9B59B6;
+      --indigo:  #6C63FF;
+      --soft-bg: #FFF9FB;
+      --card-bg: #FFFFFF;
+      --border:  #F0E6F6;
+      --text:    #1A1A2E;
+      --muted:   #6B7280;
+      --accent:  #FF6B9D;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--soft-bg);
+      color: var(--text);
+      line-height: 1.7;
+      font-size: 14px;
+    }
+
+    /* ── Cover Page ── */
+    .cover {
+      min-height: 100vh;
+      background: linear-gradient(135deg, #1A1A2E 0%, #2D1B69 50%, #16213E 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 60px 40px;
+      page-break-after: always;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cover::before {
+      content: '';
+      position: absolute;
+      width: 600px; height: 600px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,107,157,0.15) 0%, transparent 70%);
+      top: -100px; left: -100px;
+    }
+
+    .cover::after {
+      content: '';
+      position: absolute;
+      width: 400px; height: 400px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(108,99,255,0.2) 0%, transparent 70%);
+      bottom: -50px; right: -50px;
+    }
+
+    .cover-logo {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.5);
+      margin-bottom: 32px;
+      position: relative; z-index: 1;
+    }
+
+    .cover h1 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 52px;
+      font-weight: 700;
+      color: #FFFFFF;
+      line-height: 1.15;
+      margin-bottom: 20px;
+      position: relative; z-index: 1;
+    }
+
+    .cover h1 span {
+      background: linear-gradient(90deg, #FF6B9D, #9B59B6, #6C63FF);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .cover-subtitle {
+      font-size: 18px;
+      color: rgba(255,255,255,0.65);
+      max-width: 520px;
+      margin-bottom: 48px;
+      position: relative; z-index: 1;
+    }
+
+    .cover-pills {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+      position: relative; z-index: 1;
+    }
+
+    .cover-pill {
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: rgba(255,255,255,0.85);
+      padding: 8px 20px;
+      border-radius: 100px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .cover-date {
+      position: absolute;
+      bottom: 40px;
+      font-size: 12px;
+      color: rgba(255,255,255,0.3);
+      z-index: 1;
+    }
+
+    /* ── Main Content ── */
+    .page {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 60px 48px;
+    }
+
+    /* ── Section Header ── */
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--pink);
+      margin-bottom: 8px;
+    }
+
+    h2 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 30px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 12px;
+    }
+
+    .section-intro {
+      font-size: 15px;
+      color: var(--muted);
+      max-width: 640px;
+      margin-bottom: 40px;
+      line-height: 1.8;
+    }
+
+    /* ── Phase Cards ── */
+    .phases {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      margin-bottom: 64px;
+    }
+
+    .phase-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 32px;
+      display: grid;
+      grid-template-columns: 64px 1fr;
+      gap: 24px;
+      align-items: start;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+      page-break-inside: avoid;
+    }
+
+    .phase-number {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      color: white;
+      flex-shrink: 0;
+    }
+
+    .phase-number.p1 { background: linear-gradient(135deg, #FF6B9D, #FF8E8E); }
+    .phase-number.p2 { background: linear-gradient(135deg, #9B59B6, #6C63FF); }
+    .phase-number.p3 { background: linear-gradient(135deg, #6C63FF, #48CAE4); }
+    .phase-number.p4 { background: linear-gradient(135deg, #F7931E, #FF6B9D); }
+    .phase-number.p5 { background: linear-gradient(135deg, #27AE60, #48CAE4); }
+    .phase-number.p6 { background: linear-gradient(135deg, #FF6B9D, #9B59B6); }
+
+    .phase-content h3 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    .phase-content p {
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.75;
+      margin-bottom: 12px;
+    }
+
+    .phase-content p:last-child { margin-bottom: 0; }
+
+    .phase-bullets {
+      list-style: none;
+      margin-top: 10px;
+    }
+
+    .phase-bullets li {
+      font-size: 13px;
+      color: var(--muted);
+      padding: 4px 0 4px 18px;
+      position: relative;
+      line-height: 1.6;
+    }
+
+    .phase-bullets li::before {
+      content: '→';
+      position: absolute;
+      left: 0;
+      color: var(--pink);
+      font-weight: 600;
+    }
+
+    /* ── Divider ── */
+    .divider {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 48px 0;
+    }
+
+    /* ── Feature Grid ── */
+    .features-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 64px;
+    }
+
+    .feature-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      page-break-inside: avoid;
+    }
+
+    .feature-icon {
+      font-size: 24px;
+      margin-bottom: 10px;
+    }
+
+    .feature-card h4 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .feature-card p {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.65;
+    }
+
+    /* ── Profile Card Mockup ── */
+    .mockup-wrapper {
+      background: linear-gradient(135deg, #1A1A2E 0%, #2D1B69 100%);
+      border-radius: 20px;
+      padding: 40px;
+      display: flex;
+      justify-content: center;
+      margin-bottom: 48px;
+    }
+
+    .profile-card-mock {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 16px;
+      padding: 24px 28px;
+      width: 100%;
+      max-width: 360px;
+      backdrop-filter: blur(10px);
+    }
+
+    .mock-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .mock-avatar {
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #FF6B9D, #9B59B6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+    }
+
+    .mock-name {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      color: white;
+    }
+
+    .mock-location {
+      font-size: 12px;
+      color: rgba(255,255,255,0.5);
+      margin-top: 2px;
+    }
+
+    .mock-bio {
+      font-size: 12.5px;
+      color: rgba(255,255,255,0.65);
+      line-height: 1.6;
+      margin-bottom: 16px;
+      font-style: italic;
+    }
+
+    .mock-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .mock-tag {
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: rgba(255,255,255,0.8);
+      padding: 4px 10px;
+      border-radius: 100px;
+      font-size: 11px;
+    }
+
+    .mock-match {
+      background: rgba(255,107,157,0.15);
+      border: 1px solid rgba(255,107,157,0.3);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12px;
+      color: #FF9FC7;
+      margin-bottom: 16px;
+    }
+
+    .mock-timezone {
+      font-size: 11.5px;
+      color: rgba(255,255,255,0.4);
+      margin-bottom: 20px;
+    }
+
+    .mock-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .mock-btn {
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      font-family: 'Space Grotesk', sans-serif;
+    }
+
+    .mock-btn.secondary {
+      background: rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.6);
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+
+    .mock-btn.primary {
+      background: linear-gradient(135deg, #FF6B9D, #9B59B6);
+      color: white;
+    }
+
+    /* ── Trial Room Diagram ── */
+    .trial-diagram {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      margin-bottom: 48px;
+    }
+
+    .trial-diagram h4 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 24px;
+      text-align: center;
+    }
+
+    .trial-flow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+
+    .trial-step {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .trial-bubble {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+    }
+
+    .trial-bubble.b1 { background: linear-gradient(135deg, #FFE0ED, #FFC2D4); }
+    .trial-bubble.b2 { background: linear-gradient(135deg, #E8E0FF, #D4C8FF); }
+    .trial-bubble.b3 { background: linear-gradient(135deg, #D4F1FF, #B3E5FF); }
+    .trial-bubble.b4 { background: linear-gradient(135deg, #D4FFE8, #A8F0C6); }
+    .trial-bubble.b5 { background: linear-gradient(135deg, #FFF0D4, #FFD9A0); }
+
+    .trial-step-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text);
+      text-align: center;
+      max-width: 72px;
+    }
+
+    .trial-arrow {
+      font-size: 18px;
+      color: var(--border);
+      flex-shrink: 0;
+      margin: 0 8px;
+      margin-top: -16px;
+    }
+
+    /* ── Why It Works ── */
+    .why-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 48px;
+    }
+
+    .why-card {
+      border-radius: 14px;
+      padding: 24px 20px;
+      text-align: center;
+    }
+
+    .why-card.w1 { background: linear-gradient(135deg, #FFF0F5, #FFE4EE); border: 1px solid #FFD0E4; }
+    .why-card.w2 { background: linear-gradient(135deg, #F3F0FF, #EDE8FF); border: 1px solid #D4C8FF; }
+    .why-card.w3 { background: linear-gradient(135deg, #F0FFFA, #E0FFF4); border: 1px solid #B3F0D4; }
+
+    .why-card .why-icon { font-size: 28px; margin-bottom: 10px; }
+
+    .why-card h4 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .why-card p {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    /* ── Summary Table ── */
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 48px;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+    }
+
+    .summary-table thead tr {
+      background: linear-gradient(135deg, #FF6B9D, #9B59B6);
+    }
+
+    .summary-table thead th {
+      color: white;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      padding: 14px 20px;
+      text-align: left;
+    }
+
+    .summary-table tbody tr {
+      border-bottom: 1px solid var(--border);
+      background: var(--card-bg);
+    }
+
+    .summary-table tbody tr:nth-child(even) {
+      background: #FDFAFF;
+    }
+
+    .summary-table tbody td {
+      padding: 13px 20px;
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    .summary-table tbody td:first-child {
+      font-weight: 600;
+      color: var(--purple);
+    }
+
+    .summary-table tbody td:last-child {
+      color: var(--muted);
+    }
+
+    /* ── Footer ── */
+    .footer {
+      background: linear-gradient(135deg, #1A1A2E, #2D1B69);
+      padding: 48px;
+      text-align: center;
+      margin-top: 64px;
+    }
+
+    .footer-logo {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      color: white;
+      margin-bottom: 8px;
+    }
+
+    .footer-tagline {
+      font-size: 13px;
+      color: rgba(255,255,255,0.4);
+    }
+
+    /* ── Page Break Helpers ── */
+    @media print {
+      body { background: white; }
+      .cover { page-break-after: always; min-height: auto; padding: 80px 60px; }
+      .page { page-break-before: auto; }
+      .phase-card, .feature-card, .why-card { page-break-inside: avoid; }
+      .footer { page-break-inside: avoid; }
+
+      @page {
+        margin: 0;
+        size: A4;
+      }
+    }
+
+    /* ── Callout Box ── */
+    .callout {
+      border-left: 3px solid var(--pink);
+      background: linear-gradient(90deg, #FFF0F5, transparent);
+      padding: 16px 20px;
+      border-radius: 0 10px 10px 0;
+      margin: 24px 0;
+    }
+
+    .callout p {
+      font-size: 13.5px;
+      color: var(--text);
+      line-height: 1.7;
+    }
+
+    .callout strong { color: var(--pink); }
+
+    /* ── Page number area ── */
+    .page-section {
+      page-break-before: auto;
+    }
+
+    .section-break {
+      page-break-before: always;
+      padding-top: 60px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ═══════════ COVER ═══════════ -->
+  <div class="cover">
+    <div class="cover-logo">TogetherUs &nbsp;·&nbsp; Product Design</div>
+    <h1>Lobby<br /><span>Discovery</span><br />Feature</h1>
+    <p class="cover-subtitle">
+      A pixel-art social lobby where users meet, vibe-check each other's profiles,
+      and step into a private trial room — no swiping, no rejection, no pressure.
+    </p>
+    <div class="cover-pills">
+      <span class="cover-pill">Avatar-First</span>
+      <span class="cover-pill">30-Min Trial Rooms</span>
+      <span class="cover-pill">Silent Pass System</span>
+      <span class="cover-pill">Tag Matching</span>
+      <span class="cover-pill">Auto-Connect</span>
+    </div>
+    <div class="cover-date">TogetherUs — May 2026 &nbsp;·&nbsp; Confidential</div>
+  </div>
+
+  <!-- ═══════════ OVERVIEW ═══════════ -->
+  <div class="page">
+
+    <div class="section-label">Overview</div>
+    <h2>What is Lobby Discovery?</h2>
+    <p class="section-intro">
+      Lobby Discovery is the matchmaking layer of TogetherUs — a shared pixel-art world where
+      single users wander as avatars, click on people who catch their eye, read a short profile card,
+      and invite them into a private 30-minute trial room. If they both want to stay longer,
+      they become a TogetherUs couple automatically.
+    </p>
+
+    <div class="callout">
+      <p>
+        <strong>The core idea:</strong> instead of left-right swiping on photos, you <em>walk up to someone</em>
+        in a shared world, read their vibe, and decide. No rejection notifications. No match percentage scores.
+        Just people, avatars, and a quiet park.
+      </p>
+    </div>
+
+    <hr class="divider" />
+
+    <!-- ═══════════ PHASES ═══════════ -->
+    <div class="section-label">User Journey</div>
+    <h2>The 6 Phases</h2>
+    <p class="section-intro">
+      Every user who enters Lobby Discovery moves through six clear phases —
+      from building their vibe profile to unlocking a full couple's room.
+    </p>
+
+    <div class="phases">
+
+      <div class="phase-card">
+        <div class="phase-number p1">1</div>
+        <div class="phase-content">
+          <h3>Profile Setup — Build Your Vibe</h3>
+          <p>
+            Before entering the lobby, users complete a short profile. This is <em>not</em> a dating app
+            profile — there's no main photo. It's a vibe card: who you are, when you're usually online,
+            and what kind of connection you're looking for.
+          </p>
+          <ul class="phase-bullets">
+            <li>Pick your avatar from the existing pixel-art character set</li>
+            <li>Write a 3-line bio in your own words</li>
+            <li>Select up to 5 vibe tags: night owl, study dates, music nerd, movie marathons, bookworm, gamer, foodie, gym rat</li>
+            <li>Set your free-time windows: morning / evening / late night</li>
+            <li>Set age range comfortable with and gender preference</li>
+            <li>Profile is reusable — set it once, update anytime</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="phase-card">
+        <div class="phase-number p2">2</div>
+        <div class="phase-content">
+          <h3>Enter the Lobby — The Shared World</h3>
+          <p>
+            The lobby is a shared pixel-art scene — a park or town square — where up to 20 users
+            wander at the same time. Your avatar appears in the world and you can move freely.
+            Other avatars are visible with just a floating name and one vibe tag above their head.
+          </p>
+          <ul class="phase-bullets">
+            <li>Move with arrow keys or WASD — same controls as the couple's room</li>
+            <li>Other users appear as their chosen pixel-art character</li>
+            <li>You only see name + one vibe tag floating above — no info overload</li>
+            <li>Ambient background music plays softly (toggleable)</li>
+            <li>The world feels alive — avatars idle-animate when not moving</li>
+            <li>You are not notified when someone views your profile card</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="phase-card">
+        <div class="phase-number p3">3</div>
+        <div class="phase-content">
+          <h3>Click an Avatar — The Profile Card</h3>
+          <p>
+            When you click any other avatar, a profile card popup appears over the game canvas.
+            This is the key moment — the full vibe-check happens here, before any commitment is made.
+          </p>
+          <ul class="phase-bullets">
+            <li>Card shows: avatar, display name, age, city, bio, all vibe tags, timezone + usual online window</li>
+            <li>A highlighted line shows tags you <em>both</em> share — e.g. "You both like: study dates, music nerd"</li>
+            <li>Two actions only: <strong>Walk Away</strong> (silent close) or <strong>Invite to Room</strong></li>
+            <li>Walking away fires no event — the other person never knows you looked</li>
+            <li>The timezone line shows "IST · usually free 10pm–1am" so you know overlap before inviting</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="phase-card">
+        <div class="phase-number p4">4</div>
+        <div class="phase-content">
+          <h3>The Invite — Low Pressure, No Drama</h3>
+          <p>
+            Tapping "Invite to Room" sends a quiet invite to the other user. They see your profile card
+            with an "Accept" and "Not now" button. Everything is designed to remove pressure from both sides.
+          </p>
+          <ul class="phase-bullets">
+            <li>The invite shows your profile card — name, avatar, bio, vibe tags</li>
+            <li>The invite expires in 45 seconds if not responded to</li>
+            <li>If they tap "Not now" or let it expire: <em>you see nothing</em> — just their avatar still wandering</li>
+            <li>No "declined" notification, no counter, no read receipts</li>
+            <li>If they accept: both are redirected to the trial room immediately</li>
+            <li>You can only have one active outgoing invite at a time</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="phase-card">
+        <div class="phase-number p5">5</div>
+        <div class="phase-content">
+          <h3>The Trial Room — 30 Minutes Together</h3>
+          <p>
+            The trial room is a stripped-down private space with a 30-minute countdown. Only the garden
+            zone is open — a full-screen video call space. The goal is one real conversation, not a tour
+            of features.
+          </p>
+          <ul class="phase-bullets">
+            <li>Full-screen video call in the garden zone — same component as the couple's room</li>
+            <li>Text chat available alongside video</li>
+            <li>A countdown timer is visible to both at the top</li>
+            <li>One auto-suggested icebreaker loads based on shared vibe tags (e.g., a lo-fi playlist for "music nerd")</li>
+            <li>At 2:00 remaining, a "Stay Longer?" button appears for both users</li>
+            <li>If either leaves early: the other sees "they wandered off 🍂" — no rejection framing</li>
+            <li>No other room zones are accessible during the trial</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="phase-card">
+        <div class="phase-number p6">6</div>
+        <div class="phase-content">
+          <h3>Stay Longer — Becoming a Couple</h3>
+          <p>
+            If both users tap "Stay Longer" before the timer runs out, they've made a mutual decision
+            to continue. The app celebrates this moment and transitions them into the full TogetherUs experience.
+          </p>
+          <ul class="phase-bullets">
+            <li>Both must tap "Stay Longer" within the last 2 minutes — mutual opt-in only</li>
+            <li>A short "Chapter 1" animation plays — a celebratory transition screen</li>
+            <li>Their accounts are linked and a shared couple's room is created automatically</li>
+            <li>They're redirected to the full Apartment room with all zones unlocked</li>
+            <li>If neither taps: both return to the lobby after a 3-second "wandered off" screen</li>
+            <li>No record of the trial is stored — what happens in the trial stays in the trial</li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+
+    <hr class="divider" />
+
+    <!-- ═══════════ PROFILE CARD MOCKUP ═══════════ -->
+    <div class="section-label">Key UI Moment</div>
+    <h2>The Profile Card</h2>
+    <p class="section-intro">
+      The profile card popup is the single most important UI element in the entire flow.
+      It does all the icebreaker work before anyone opens a room.
+    </p>
+
+    <div class="mockup-wrapper">
+      <div class="profile-card-mock">
+        <div class="mock-header">
+          <div class="mock-avatar">🧝</div>
+          <div>
+            <div class="mock-name">Riya, 22</div>
+            <div class="mock-location">📍 Mumbai, India</div>
+          </div>
+        </div>
+        <div class="mock-bio">"caffeine addict, late-night study sessions, lo-fi playlists on repeat"</div>
+        <div class="mock-tags">
+          <span class="mock-tag">night owl</span>
+          <span class="mock-tag">study dates</span>
+          <span class="mock-tag">music nerd</span>
+          <span class="mock-tag">bookworm</span>
+        </div>
+        <div class="mock-match">
+          ✨ You both like: <strong>study dates</strong> and <strong>music nerd</strong>
+        </div>
+        <div class="mock-timezone">🕐 IST · usually free 10pm – 1am</div>
+        <div class="mock-buttons">
+          <div class="mock-btn secondary">Walk away</div>
+          <div class="mock-btn primary">Invite to Room →</div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider" />
+
+    <!-- ═══════════ TRIAL ROOM FLOW ═══════════ -->
+    <div class="section-label">Trial Room</div>
+    <h2>What Happens in 30 Minutes</h2>
+    <p class="section-intro">
+      The trial room is intentionally minimal. Five moments, one continuous experience.
+    </p>
+
+    <div class="trial-diagram">
+      <h4>Trial Room Timeline</h4>
+      <div class="trial-flow">
+        <div class="trial-step">
+          <div class="trial-bubble b1">👋</div>
+          <div class="trial-step-label">Both redirect in</div>
+        </div>
+        <div class="trial-arrow">──</div>
+        <div class="trial-step">
+          <div class="trial-bubble b2">🎥</div>
+          <div class="trial-step-label">Garden video call opens</div>
+        </div>
+        <div class="trial-arrow">──</div>
+        <div class="trial-step">
+          <div class="trial-bubble b3">🎵</div>
+          <div class="trial-step-label">Icebreaker suggestion loads</div>
+        </div>
+        <div class="trial-arrow">──</div>
+        <div class="trial-step">
+          <div class="trial-bubble b4">⏰</div>
+          <div class="trial-step-label">"Stay Longer?" at 2:00</div>
+        </div>
+        <div class="trial-arrow">──</div>
+        <div class="trial-step">
+          <div class="trial-bubble b5">✨</div>
+          <div class="trial-step-label">Chapter 1 or wander off</div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider" />
+
+    <!-- ═══════════ FEATURES GRID ═══════════ -->
+    <div class="section-break"></div>
+    <div class="section-label">Feature Breakdown</div>
+    <h2>All Features at a Glance</h2>
+    <p class="section-intro">
+      Eight distinct features that make Lobby Discovery feel different from every other matching product.
+    </p>
+
+    <div class="features-grid">
+
+      <div class="feature-card">
+        <div class="feature-icon">🌍</div>
+        <h4>Shared Pixel-Art Lobby World</h4>
+        <p>A live, shared park scene where up to 20 users appear as their avatars simultaneously. Feels like a game, not a dating app.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">🏷️</div>
+        <h4>Vibe Tags, Not Bios</h4>
+        <p>5 tags chosen from a fixed set. Enough to understand someone without reading paragraphs. Tags drive the shared-interests highlight on the profile card.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">✨</div>
+        <h4>Auto-Computed "You Both Like"</h4>
+        <p>Shared tags are highlighted automatically on the profile card. The icebreaker is already written before you open a room together.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">🌏</div>
+        <h4>Timezone-Aware Cards</h4>
+        <p>Every card shows the person's timezone and usual free window. You know before inviting whether your schedules actually overlap.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">🚶</div>
+        <h4>Silent Pass System</h4>
+        <p>Walking away fires no event. Declining an invite sends no notification. There is no visible rejection anywhere in the experience.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">⏱️</div>
+        <h4>30-Minute Trial Room</h4>
+        <p>A time-boxed private space with video, chat, and one icebreaker. Low-stakes by design — ending naturally isn't a failure, it's just the format.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">🎁</div>
+        <h4>Icebreaker Suggestion</h4>
+        <p>Auto-loaded based on shared vibe tags. Both "music nerd"? A lo-fi playlist link appears. Both "bookworm"? A reading-related prompt. Removes the awkward opening.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">💫</div>
+        <h4>Mutual Stay Longer → Auto-Connect</h4>
+        <p>If both tap "Stay Longer" in the last 2 minutes, they're automatically connected as a couple and redirected to the full TogetherUs room. One tap, no forms.</p>
+      </div>
+
+    </div>
+
+    <hr class="divider" />
+
+    <!-- ═══════════ WHY IT WORKS ═══════════ -->
+    <div class="section-label">Psychology</div>
+    <h2>Why This Works for Gen Z</h2>
+
+    <div class="why-grid">
+      <div class="why-card w1">
+        <div class="why-icon">🛡️</div>
+        <h4>Rejection-Free by Design</h4>
+        <p>Every "no" in the system is invisible. Gen Z has seen enough public rejection mechanics — this removes them entirely.</p>
+      </div>
+      <div class="why-card w2">
+        <div class="why-icon">🎮</div>
+        <h4>It Feels Like a Game</h4>
+        <p>You're not filling out a form or swiping cards. You're walking around a pixel world. The matching happens through play, not evaluation.</p>
+      </div>
+      <div class="why-card w3">
+        <div class="why-icon">⏳</div>
+        <h4>Time-Boxed = Low Stakes</h4>
+        <p>30 minutes is short enough to feel safe, long enough to be real. The countdown takes the pressure off both sides to "perform."</p>
+      </div>
+    </div>
+
+    <hr class="divider" />
+
+    <!-- ═══════════ SUMMARY TABLE ═══════════ -->
+    <div class="section-label">Reference</div>
+    <h2>Feature Summary</h2>
+
+    <table class="summary-table">
+      <thead>
+        <tr>
+          <th>Feature</th>
+          <th>What it is</th>
+          <th>Why it matters</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Lobby World</td>
+          <td>Shared Phaser scene, up to 20 live avatars</td>
+          <td>Discovery through presence, not swiping</td>
+        </tr>
+        <tr>
+          <td>Avatar-First</td>
+          <td>No photo in the lobby — just character + tags</td>
+          <td>Removes looks-based first filter</td>
+        </tr>
+        <tr>
+          <td>Profile Card</td>
+          <td>Popup on click: bio, tags, timezone, shared interests</td>
+          <td>Full vibe-check before any commitment</td>
+        </tr>
+        <tr>
+          <td>Shared Tags Highlight</td>
+          <td>Auto-computed matching vibe tags</td>
+          <td>Built-in conversation starter</td>
+        </tr>
+        <tr>
+          <td>Silent Pass</td>
+          <td>Walk away or decline = no notification to the other person</td>
+          <td>Removes rejection anxiety completely</td>
+        </tr>
+        <tr>
+          <td>45s Invite Expiry</td>
+          <td>Invite auto-cleans if not accepted</td>
+          <td>No awkward "left on read" state</td>
+        </tr>
+        <tr>
+          <td>Trial Room</td>
+          <td>30-min private room, garden video only</td>
+          <td>One real conversation, time-boxed</td>
+        </tr>
+        <tr>
+          <td>Icebreaker</td>
+          <td>Auto-suggested link/prompt based on shared tags</td>
+          <td>Kills the blank-stare opening</td>
+        </tr>
+        <tr>
+          <td>Stay Longer</td>
+          <td>Mutual button tap in the last 2 minutes</td>
+          <td>Both must want it — no one-sided pressure</td>
+        </tr>
+        <tr>
+          <td>Auto-Connect</td>
+          <td>Mutual "Stay Longer" creates couple + room instantly</td>
+          <td>Zero friction path to the full TogetherUs experience</td>
+        </tr>
+      </tbody>
+    </table>
+
+  </div>
+
+  <!-- ═══════════ FOOTER ═══════════ -->
+  <div class="footer">
+    <div class="footer-logo">TogetherUs</div>
+    <div class="footer-tagline">The only dating app where you go home on the first date.</div>
+  </div>
+
+</body>
+</html>
