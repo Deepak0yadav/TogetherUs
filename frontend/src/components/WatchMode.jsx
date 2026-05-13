@@ -2381,9 +2381,10 @@ export default function WatchMode({
               border: "3px solid #000",
               boxShadow: "4px 4px 0 rgba(0,0,0,0.9)",
               padding: isNarrowMobile ? "8px 9px" : "9px 12px",
-              fontFamily: "'Nunito', monospace",
+              fontFamily: "'Silkscreen', 'Press Start 2P', 'Pixelify Sans', monospace",
               fontSize: isNarrowMobile ? 8 : 9,
               lineHeight: 1.6,
+              letterSpacing: 0,
               color: "#111827",
               textTransform: "uppercase",
             }}>
@@ -2437,10 +2438,11 @@ export default function WatchMode({
                   style={{
                     color: "#000",
                     fontSize: isCompactMobile ? 11 : 14,
-                    fontFamily: "'Nunito', monospace",
+                    fontFamily: "'Silkscreen', 'Press Start 2P', 'Pixelify Sans', monospace",
                     textTransform: "uppercase",
+                    letterSpacing: 0,
                     margin: 0,
-                    lineHeight: 1.45,
+                    lineHeight: 1.25,
                     whiteSpace: "nowrap",
                   }}>
                   Watch Together
@@ -2715,8 +2717,9 @@ export default function WatchMode({
                     }}>
                     <div
                       style={{
-                        fontFamily: "'Nunito', monospace",
+                        fontFamily: "'Silkscreen', 'Press Start 2P', 'Pixelify Sans', monospace",
                         fontSize: 10,
+                        letterSpacing: 0,
                         color: "#0f172a",
                         textTransform: "uppercase",
                       }}>
