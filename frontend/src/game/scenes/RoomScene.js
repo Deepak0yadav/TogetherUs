@@ -33,6 +33,13 @@ const MOBILE_JOYSTICK_KNOB_RADIUS = 22;
 const MOBILE_JOYSTICK_DEAD_ZONE = 14;
 const MOBILE_JOYSTICK_FADE_MS = 120;
 const DEFAULT_BOUNDS_SHIFT = { left: 0, right: 0, top: 0, bottom: 0 };
+const LANDING_GUIDE_STEPS = [
+  { roomId: 'garden', featureZoneId: 'sitting-area', label: 'Garden Video Call', color: 0x22c55e },
+  { roomId: 'music', featureZoneId: 'music', label: 'Music Room', color: 0x8b5cf6 },
+  { roomId: 'games', featureZoneId: 'games', label: 'Game Room', color: 0x6366f1 },
+  { roomId: 'lounge', featureZoneId: 'watch-movie', label: 'Theatre Room', color: 0xa855f7 },
+  { roomId: 'office', featureZoneId: 'study', label: 'Study Room', color: 0x14b8a6 },
+];
 
 function normalizeBoundsShift(shift = {}) {
   return {
@@ -256,7 +263,7 @@ class RoomScene extends Phaser.Scene {
 
       this.movementController = new MovementController(this, {
         player: this.myAvatar,
-        canWalk: () => this.stateMachine.canWalk(),
+        canWalk: () => this.stateMachine.canWalk() && !this.controlsLocked,
         canMoveTo: (gx, gy) => this.canMoveTo(gx, gy),
         canOccupyWorldPosition: (x, y) => this.canOccupyWorldPosition(x, y),
         speed: PLAYER_MOVE_SPEED,
@@ -286,6 +293,9 @@ class RoomScene extends Phaser.Scene {
       this.setupCameraZoom();
       this.setupCameraDrag();
       this.setupMobileVirtualJoystick();
+      if (data.landingGuide) {
+        this.createLandingGuide();
+      }
       if (typeof data.onSceneReady === 'function') {
         data.onSceneReady();
       }
@@ -893,6 +903,7 @@ class RoomScene extends Phaser.Scene {
   }
 
   updateFeatureHintBordersVisibility(gx, gy, worldX, worldY) {
+    if (this.sceneData?.disableFeatureHighlights) return;
     if (!this.featureHighlights?.length) return;
     const activeRoom = this.getLayoutRoomAt(gx, gy);
     this.featureHighlights.forEach((highlight) => {
@@ -921,6 +932,373 @@ class RoomScene extends Phaser.Scene {
           : isInsideRoom;
       highlight.visuals.forEach((item) => item.setVisible(shouldShow));
     });
+  }
+
+  createLandingGuide() {
+    this.landingGuide = {
+      stepIndex: 0,
+      completed: false,
+      lastRoomId: null,
+      isAutoMoving: false,
+    };
+
+    if (this.sceneData?.showLandingGuideVisuals === false) {
+      this.notifyLandingGuideStep();
+      return;
+    }
+
+    const guideDepth = this.mapHeight * this.tileSize + 180;
+    this.landingGuideGlow = this.add.rectangle(0, 0, 10, 10, 0xffffff, 0.22);
+    this.landingGuideGlow.setStrokeStyle(5, 0xffffff, 0.95);
+    this.landingGuideGlow.setDepth(guideDepth);
+    this.landingGuideGlow.setVisible(false);
+
+    this.landingGuideArrow = this.add.graphics();
+    this.landingGuideArrow.setDepth(guideDepth + 1);
+
+    this.landingGuideText = this.add.text(0, 0, '', {
+      fontFamily: 'Arial, sans-serif',
+      fontSize: '20px',
+      fontStyle: '700',
+      color: '#000000',
+      backgroundColor: '#ffffff',
+      padding: { x: 12, y: 8 },
+    });
+    this.landingGuideText.setDepth(guideDepth + 2);
+    this.landingGuideText.setOrigin(0.5, 1);
+
+    this.tweens.add({
+      targets: this.landingGuideGlow,
+      alpha: { from: 0.18, to: 0.48 },
+      scaleX: { from: 1, to: 1.035 },
+      scaleY: { from: 1, to: 1.035 },
+      duration: 780,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+    this.notifyLandingGuideStep();
+  }
+
+  getLandingGuideStep() {
+    if (!this.landingGuide || this.landingGuide.completed) return null;
+    return LANDING_GUIDE_STEPS[this.landingGuide.stepIndex] || null;
+  }
+
+  notifyLandingGuideStep() {
+    const callback = this.sceneData?.onLandingGuideStepChange;
+    if (typeof callback !== 'function') return;
+    callback({
+      stepIndex: this.landingGuide?.stepIndex ?? 0,
+      step: this.getLandingGuideStep(),
+      completed: Boolean(this.landingGuide?.completed),
+    });
+  }
+
+  notifyLandingGuideStepReached(step) {
+    const callback = this.sceneData?.onLandingGuideStepReached;
+    if (typeof callback !== 'function' || !step) return;
+    callback({
+      stepIndex: this.landingGuide?.stepIndex ?? 0,
+      step,
+    });
+  }
+
+  getLandingGuideTarget(step) {
+    if (!step) return null;
+    const room = TOGETHER_LAYOUT.zones.find((zone) => zone.id === step.roomId);
+    const featureZone = (this.featureZones || []).find((zone) => zone.id === step.featureZoneId);
+    const bounds = featureZone?.tileBounds
+      ? {
+          x: featureZone.tileBounds.x1,
+          y: featureZone.tileBounds.y1,
+          width: featureZone.tileBounds.x2 - featureZone.tileBounds.x1 + 1,
+          height: featureZone.tileBounds.y2 - featureZone.tileBounds.y1 + 1,
+        }
+      : room;
+
+    return bounds ? { room, featureZone, bounds } : null;
+  }
+
+  isInsideLandingGuideTarget(step, gx, gy) {
+    const target = this.getLandingGuideTarget(step);
+    const bounds = target?.bounds;
+    if (!bounds) return false;
+    return (
+      gx >= bounds.x &&
+      gx < bounds.x + bounds.width &&
+      gy >= bounds.y &&
+      gy < bounds.y + bounds.height
+    );
+  }
+
+  getLandingGuidePathToStep(step) {
+    const target = this.getLandingGuideTarget(step);
+    const bounds = target?.bounds;
+    if (!bounds || !this.myAvatar) return [];
+
+    const start = this.toTilePoint(this.myAvatar.x, this.myAvatar.y);
+    const queue = [start];
+    const visited = new Set([`${start.gx},${start.gy}`]);
+    const parent = new Map();
+    const distance = new Map([[`${start.gx},${start.gy}`, 0]]);
+    const directions = [
+      { gx: 1, gy: 0 },
+      { gx: -1, gy: 0 },
+      { gx: 0, gy: 1 },
+      { gx: 0, gy: -1 },
+    ];
+
+    while (queue.length) {
+      const current = queue.shift();
+      const currentKey = `${current.gx},${current.gy}`;
+      for (const direction of directions) {
+        const next = { gx: current.gx + direction.gx, gy: current.gy + direction.gy };
+        const nextKey = `${next.gx},${next.gy}`;
+        if (visited.has(nextKey) || !this.canMoveTo(next.gx, next.gy)) continue;
+        visited.add(nextKey);
+        parent.set(nextKey, currentKey);
+        distance.set(nextKey, (distance.get(currentKey) || 0) + 1);
+        queue.push(next);
+      }
+    }
+
+    const centerGx = bounds.x + bounds.width / 2;
+    const centerGy = bounds.y + bounds.height / 2;
+    let bestKey = null;
+    let bestScore = Number.POSITIVE_INFINITY;
+
+    for (let gy = bounds.y; gy < bounds.y + bounds.height; gy++) {
+      for (let gx = bounds.x; gx < bounds.x + bounds.width; gx++) {
+        const key = `${gx},${gy}`;
+        if (!visited.has(key) || !this.canMoveTo(gx, gy)) continue;
+        const centerScore = Math.abs(gx - centerGx) + Math.abs(gy - centerGy);
+        const travelScore = distance.get(key) || 0;
+        const score = centerScore * 10 + travelScore * 0.05;
+        if (score < bestScore) {
+          bestScore = score;
+          bestKey = key;
+        }
+      }
+    }
+
+    if (!bestKey) {
+      for (let radius = 1; radius <= 5; radius++) {
+        for (let gy = bounds.y - radius; gy < bounds.y + bounds.height + radius; gy++) {
+          for (let gx = bounds.x - radius; gx < bounds.x + bounds.width + radius; gx++) {
+            const onRingEdge =
+              gx === bounds.x - radius ||
+              gx === bounds.x + bounds.width + radius - 1 ||
+              gy === bounds.y - radius ||
+              gy === bounds.y + bounds.height + radius - 1;
+            if (!onRingEdge) continue;
+            const key = `${gx},${gy}`;
+            if (!visited.has(key) || !this.canMoveTo(gx, gy)) continue;
+            const centerScore = Math.abs(gx - centerGx) + Math.abs(gy - centerGy);
+            const travelScore = distance.get(key) || 0;
+            const score = centerScore * 10 + travelScore * 0.05;
+            if (score < bestScore) {
+              bestScore = score;
+              bestKey = key;
+            }
+          }
+        }
+        if (bestKey) break;
+      }
+    }
+
+    if (!bestKey) return [];
+
+    const path = [];
+    let cursor = bestKey;
+    while (cursor) {
+      const [gx, gy] = cursor.split(',').map(Number);
+      path.push({ gx, gy });
+      if (cursor === `${start.gx},${start.gy}`) break;
+      cursor = parent.get(cursor);
+    }
+
+    return path.reverse();
+  }
+
+  compressLandingGuidePath(path) {
+    if (!Array.isArray(path) || path.length <= 2) return path || [];
+    const compressed = [path[0]];
+
+    for (let index = 1; index < path.length - 1; index++) {
+      const previous = compressed[compressed.length - 1];
+      const current = path[index];
+      const next = path[index + 1];
+      const dx1 = current.gx - previous.gx;
+      const dy1 = current.gy - previous.gy;
+      const dx2 = next.gx - current.gx;
+      const dy2 = next.gy - current.gy;
+      if (dx1 === dx2 && dy1 === dy2) continue;
+      compressed.push(current);
+    }
+
+    compressed.push(path[path.length - 1]);
+    return compressed;
+  }
+
+  moveLandingGuideToCurrentStep() {
+    const step = this.getLandingGuideStep();
+    if (!step || !this.myAvatar || this.landingGuide?.isAutoMoving) return;
+
+    const rawPath = this.getLandingGuidePathToStep(step);
+    const path = this.compressLandingGuidePath(rawPath).slice(1);
+    if (!path.length) return;
+
+    this.landingGuide.isAutoMoving = true;
+    this.tweens.killTweensOf(this.myAvatar);
+
+    const walkSegment = (index = 0) => {
+      const point = path[index];
+      if (!point) {
+        this.landingGuide.isAutoMoving = false;
+        const gx = Math.floor(this.myAvatar.x / this.tileSize);
+        const gy = Math.floor(this.myAvatar.y / this.tileSize);
+        this.updateLandingGuide(gx, gy);
+        return;
+      }
+
+      const target = this.toWorldPoint(point.gx, point.gy);
+      const dx = target.x - this.myAvatar.x;
+      const dy = target.y - this.myAvatar.y;
+      const distance = Math.max(1, Math.hypot(dx, dy));
+      const direction =
+        Math.abs(dx) > Math.abs(dy)
+          ? dx > 0 ? 'right' : 'left'
+          : dy > 0 ? 'down' : 'up';
+
+      this.updatePlayerVisual(direction, true);
+      this.tweens.add({
+        targets: this.myAvatar,
+        x: target.x,
+        y: target.y,
+        duration: Phaser.Math.Clamp(distance * 1.9, 90, 560),
+        ease: 'Linear',
+        onUpdate: () => {
+          this.applyAvatarDepth(this.myAvatar);
+        },
+        onComplete: () => {
+          this.updatePlayerVisual(direction, false);
+          walkSegment(index + 1);
+        },
+      });
+    };
+
+    walkSegment();
+  }
+
+  updateLandingGuide(gx, gy) {
+    const step = this.getLandingGuideStep();
+    if (!step || !this.myAvatar) return;
+
+    const playerRoom = this.getLayoutRoomAt(gx, gy);
+    const reachedTarget = this.isInsideLandingGuideTarget(step, gx, gy);
+    if (reachedTarget && this.landingGuide.lastRoomId !== step.roomId) {
+      this.landingGuide.lastRoomId = step.roomId;
+      this.notifyLandingGuideStepReached(step);
+      this.landingGuide.stepIndex += 1;
+      if (this.landingGuide.stepIndex >= LANDING_GUIDE_STEPS.length) {
+        this.landingGuide.completed = true;
+        this.showLandingGuideComplete(playerRoom || this.getLandingGuideTarget(step)?.room);
+        this.notifyLandingGuideStep();
+        return;
+      }
+      this.notifyLandingGuideStep();
+      this.time.delayedCall(260, () => {
+        this.landingGuide.lastRoomId = null;
+      });
+    }
+
+    const activeStep = this.getLandingGuideStep();
+    const activeTarget = this.getLandingGuideTarget(activeStep);
+    const activeRoom = activeTarget?.bounds;
+    if (!activeStep || !activeRoom) return;
+
+    const x = activeRoom.x * this.tileSize;
+    const y = activeRoom.y * this.tileSize;
+    const width = activeRoom.width * this.tileSize;
+    const height = activeRoom.height * this.tileSize;
+    const targetX = x + width / 2;
+    const targetY = y + height / 2;
+    const color = activeStep.color || activeRoom.color || 0xffffff;
+
+    if (this.landingGuideGlow) {
+      this.landingGuideGlow.setPosition(targetX, targetY);
+      this.landingGuideGlow.setSize(width, height);
+      this.landingGuideGlow.setFillStyle(color, 0.24);
+      this.landingGuideGlow.setStrokeStyle(5, color, 0.98);
+      this.landingGuideGlow.setVisible(true);
+    }
+
+    if (this.landingGuideText) {
+      this.landingGuideText.setText(`Go to ${activeStep.label}`);
+      this.landingGuideText.setPosition(targetX, y - 10);
+      this.landingGuideText.setVisible(true);
+    }
+
+    this.drawLandingGuideArrow(targetX, targetY, color);
+  }
+
+  drawLandingGuideArrow(targetX, targetY, color) {
+    if (!this.landingGuideArrow || !this.myAvatar) return;
+    const graphics = this.landingGuideArrow;
+    graphics.clear();
+
+    const dx = targetX - this.myAvatar.x;
+    const dy = targetY - this.myAvatar.y;
+    const distance = Math.max(1, Math.hypot(dx, dy));
+    if (distance < this.tileSize * 1.4) return;
+
+    const ux = dx / distance;
+    const uy = dy / distance;
+    const startX = this.myAvatar.x + ux * 34;
+    const startY = this.myAvatar.y + uy * 34 - 22;
+    const endX = this.myAvatar.x + ux * 128;
+    const endY = this.myAvatar.y + uy * 128 - 22;
+    const angle = Math.atan2(uy, ux);
+    const headLength = 18;
+    const wing = Math.PI / 7;
+
+    graphics.lineStyle(6, 0x000000, 0.65);
+    graphics.lineBetween(startX + 3, startY + 3, endX + 3, endY + 3);
+    graphics.lineStyle(4, color, 1);
+    graphics.lineBetween(startX, startY, endX, endY);
+
+    graphics.fillStyle(color, 1);
+    graphics.lineStyle(3, 0x000000, 0.8);
+    const leftX = endX - Math.cos(angle - wing) * headLength;
+    const leftY = endY - Math.sin(angle - wing) * headLength;
+    const rightX = endX - Math.cos(angle + wing) * headLength;
+    const rightY = endY - Math.sin(angle + wing) * headLength;
+    graphics.fillTriangle(endX, endY, leftX, leftY, rightX, rightY);
+    graphics.strokeTriangle(endX, endY, leftX, leftY, rightX, rightY);
+  }
+
+  showLandingGuideComplete(room) {
+    if (this.landingGuideArrow) this.landingGuideArrow.clear();
+    if (this.landingGuideGlow && room) {
+      const x = room.x * this.tileSize;
+      const y = room.y * this.tileSize;
+      const width = room.width * this.tileSize;
+      const height = room.height * this.tileSize;
+      this.landingGuideGlow.setPosition(x + width / 2, y + height / 2);
+      this.landingGuideGlow.setSize(width, height);
+      this.landingGuideGlow.setFillStyle(0xffd12b, 0.22);
+      this.landingGuideGlow.setStrokeStyle(5, 0xffd12b, 0.98);
+      this.landingGuideGlow.setVisible(true);
+    }
+    if (this.landingGuideText && room) {
+      this.landingGuideText.setText('Tour complete');
+      this.landingGuideText.setPosition(
+        room.x * this.tileSize + (room.width * this.tileSize) / 2,
+        room.y * this.tileSize - 10
+      );
+      this.landingGuideText.setVisible(true);
+    }
   }
 
   // Render every objects-layer tile as its own sprite so we can assign each
@@ -1513,6 +1891,7 @@ class RoomScene extends Phaser.Scene {
     const gx = Math.floor(this.myAvatar.x / this.tileSize);
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateFeatureHintBordersVisibility(gx, gy, this.myAvatar.x, this.myAvatar.y);
+    this.updateLandingGuide(gx, gy);
     this.updateZoneState(gx, gy);
     const result = this.interactionManager.update(gx, gy, this.myAvatar.x, this.myAvatar.y);
 
@@ -1572,6 +1951,13 @@ class RoomScene extends Phaser.Scene {
       });
       this.featureHighlights = [];
     }
+    this.landingGuideArrow?.destroy();
+    this.landingGuideGlow?.destroy();
+    this.landingGuideText?.destroy();
+    this.landingGuideArrow = null;
+    this.landingGuideGlow = null;
+    this.landingGuideText = null;
+    this.landingGuide = null;
     this.destroyMobileVirtualJoystick();
   }
 
