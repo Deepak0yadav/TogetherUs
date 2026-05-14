@@ -14,7 +14,12 @@ import {
   getCharacterSheetKey,
   preloadCharacterSprites,
 } from '../characters.js';
-import { getTogetherMapData, TOGETHER_LAYOUT } from '../tiledMapData.js';
+import {
+  getTogetherMapData,
+  getTogetherSpawnTile,
+  isTogetherLegacyOutdoorSpawnPoint,
+  TOGETHER_LAYOUT,
+} from '../tiledMapData.js';
 
 const CAMERA_ZOOM_DEFAULT = 1.5;
 const CAMERA_ZOOM_MIN = 0.8;
@@ -107,6 +112,9 @@ class RoomScene extends Phaser.Scene {
       // Only use localStorage position if it's less than 30 minutes old
       const MAX_AGE_MS = 30 * 60 * 1000;
       if (age > MAX_AGE_MS) {
+        return null;
+      }
+      if (isTogetherLegacyOutdoorSpawnPoint(data, this.tileSize || TILE_SIZE)) {
         return null;
       }
       return data;
@@ -1568,8 +1576,7 @@ class RoomScene extends Phaser.Scene {
 
   findSpawnTile() {
     const characterGender = this.sceneData?.character?.gender || 'male';
-    const spawnZone = (this.mapData.spawnZones || []).find((zone) => zone.gender === characterGender);
-    const preferred = this.findSpawnTileFromZone(spawnZone?.tileBounds) || TOGETHER_LAYOUT.spawn;
+    const preferred = getTogetherSpawnTile(characterGender, (x, y) => this.canMoveTo(x, y));
     if (this.canMoveTo(preferred.x, preferred.y)) {
       return this.toWorldPoint(preferred.x, preferred.y);
     }

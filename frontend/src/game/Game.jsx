@@ -2,7 +2,10 @@ import React, { useEffect, useRef, useState } from "react";
 import Phaser from "phaser";
 import RoomScene from "./scenes/RoomScene";
 import { useAuthStore } from "../store/authStore";
-import { TOGETHER_LAYOUT } from "./tiledMapData";
+import {
+  getTogetherSpawnPoint,
+  isTogetherLegacyOutdoorSpawnPoint,
+} from "./tiledMapData";
 import { TILE_SIZE } from "./config";
 
 const GAME_W = 1216; // 38 tiles × 32px
@@ -163,6 +166,9 @@ function GameComponent({
               const age = Date.now() - (parsed.updatedAt || 0);
               const MAX_AGE_MS = 30 * 60 * 1000;
               if (age > MAX_AGE_MS) return null;
+              if (isTogetherLegacyOutdoorSpawnPoint(parsed, TILE_SIZE)) {
+                return null;
+              }
               return parsed;
             } catch {
               return null;
@@ -172,22 +178,20 @@ function GameComponent({
           const buildJoinPayload = () => {
             const freshPosition = getFreshLocalPosition();
             // When the user has no stored position (first visit to this room), supply
-            // the always-walkable outdoor spawn tile so the backend can seed our
+            // the gendered bed-side spawn tile so the backend can seed our
             // Redis entry immediately. Without this, buildSeedPresence returns null
             // and the room:positions broadcast to the peer omits our avatar entirely
             // until our Phaser scene finishes loading and emits its first move — a
             // 1–5 s gap on slow networks.
-            const fallbackX =
-              TOGETHER_LAYOUT.spawn.x * TILE_SIZE + TILE_SIZE / 2;
-            const fallbackY =
-              TOGETHER_LAYOUT.spawn.y * TILE_SIZE + TILE_SIZE / 2;
+            const gender = character?.gender || "male";
+            const fallbackSpawn = getTogetherSpawnPoint(gender, TILE_SIZE);
             return {
               roomId,
               initialPresence: {
-                x: freshPosition?.x ?? fallbackX,
-                y: freshPosition?.y ?? fallbackY,
+                x: freshPosition?.x ?? fallbackSpawn.x,
+                y: freshPosition?.y ?? fallbackSpawn.y,
                 direction: freshPosition?.direction || "down",
-                gender: character?.gender || "male",
+                gender,
               },
             };
           };
