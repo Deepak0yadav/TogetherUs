@@ -36,6 +36,7 @@ export class LobbyScene extends Phaser.Scene {
     this._tilesetData = [];
     this._layerData = new Map();
     this._tilemap = null;
+    this._tilesetByGidCache = new Map();  // gid -> Tileset | false
   }
 
   init({ userId, onAvatarClick, onMove } = {}) {
@@ -90,7 +91,11 @@ export class LobbyScene extends Phaser.Scene {
     const worldW = this._mapWidth * this._tileSize;
     const worldH = this._mapHeight * this._tileSize;
 
-    this._renderTiledMap();
+    try {
+      this._renderTiledMap();
+    } catch (e) {
+      console.error('[LobbyScene] _renderTiledMap failed:', e);
+    }
     this._blocked = this._buildBlockedMap();
     // Stricter blocked map used only for spawn validation (also excludes object layers)
     this._spawnBlocked = this._buildSpawnBlockedMap();
@@ -108,11 +113,34 @@ export class LobbyScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#1a3a2a');
   }
 
+  // Returns the loaded Tileset object for a given GID, or null if the GID belongs
+  // to a tileset with no backing PNG asset (e.g. Wall.tsx, Drum.tsx).
+  // Results are cached so the linear scan over _tilesetData only runs once per GID.
+  _resolveTilesetByGid(gid) {
+    if (!gid || gid <= 0) return null;
+    if (this._tilesetByGidCache.has(gid)) {
+      return this._tilesetByGidCache.get(gid) || null;
+    }
+    const found = this._tilesetData.find(
+      (ts) => gid >= ts.firstgid && gid <= ts.lastgid
+    );
+    this._tilesetByGidCache.set(gid, found || false);
+    return found || null;
+  }
+
   _renderTiledMap() {
     // Use Phaser's native TilemapLayer: putTileAt() is CPU-only (array writes),
     // so create() returns quickly. Phaser batches WebGL draws per-frame and
     // culls off-screen tiles, avoiding the massive synchronous drawFrame() loop
     // that the old RenderTexture approach required.
+    //
+    // IMPORTANT: putTileAt(gid) internally does tilemap.tiles[gid][2] to look up
+    // the tileset index. For blank tilemaps, tilemap.tiles is only populated for
+    // GIDs that belong to a registered (loaded) tileset. Calling putTileAt with a
+    // GID from an unregistered tileset (e.g. Wall.tsx or Drum.tsx which have no
+    // PNG asset) throws "Cannot read properties of undefined (reading '2')". That
+    // TypeError propagates out of the forEach callback, stopping all subsequent
+    // layers from being created. Fix: guard every putTileAt with _resolveTilesetByGid.
     const map = this.make.tilemap({
       width: this._mapWidth,
       height: this._mapHeight,
@@ -120,12 +148,21 @@ export class LobbyScene extends Phaser.Scene {
       tileHeight: this._tileSize,
     });
     this._tilemap = map;
+    this._tilesetByGidCache.clear();
 
     const phaserTilesets = this._tilesetData
+      .filter((ts) => this.textures.exists(ts.key))
       .map((ts) =>
         map.addTilesetImage(ts.name, ts.key, ts.tileWidth, ts.tileHeight, 0, 0, ts.firstgid)
       )
       .filter(Boolean);
+
+    if (phaserTilesets.length === 0) {
+      console.error('[LobbyScene] No tilesets loaded — map will be blank');
+      return;
+    }
+
+    const warnedMissing = new Set();
 
     const allLayers = [
       ...BOTTOM_LAYERS.map((name, i) => ({ name, depth: i })),
@@ -136,12 +173,32 @@ export class LobbyScene extends Phaser.Scene {
       const layerData = this._layerData.get(name);
       if (!layerData) return;
       const layer = map.createBlankLayer(name, phaserTilesets, 0, 0, this._mapWidth, this._mapHeight);
-      if (!layer) return;
-      for (let y = 0; y < layerData.height; y++) {
-        for (let x = 0; x < layerData.width; x++) {
-          const gid = layerData.rows[y]?.[x] ?? 0;
-          if (gid) layer.putTileAt(gid, x, y);
+      if (!layer) {
+        console.warn(`[LobbyScene] createBlankLayer returned null for layer "${name}"`);
+        return;
+      }
+      try {
+        for (let y = 0; y < layerData.height; y++) {
+          for (let x = 0; x < layerData.width; x++) {
+            const gid = layerData.rows[y]?.[x] ?? 0;
+            if (!gid) continue;
+            // Guard: skip GIDs with no loaded tileset to avoid putTileAt throwing
+            // "Cannot read properties of undefined (reading '2')" in Phaser's
+            // BuildTilesetIndex lookup (tilemap.tiles[gid] is undefined for
+            // unregistered tilesets like Wall.tsx / Drum.tsx).
+            if (!this._resolveTilesetByGid(gid)) {
+              if (!warnedMissing.has(gid)) {
+                warnedMissing.add(gid);
+                console.warn(`[LobbyScene] Skipping GID ${gid} in layer "${name}" — no loaded tileset covers this GID (tileset PNG may be missing)`);
+              }
+              continue;
+            }
+            // recalculate=false: skip CalculateFacesAt per-tile (we use _blocked for collision)
+            layer.putTileAt(gid, x, y, false);
+          }
         }
+      } catch (e) {
+        console.error(`[LobbyScene] Error rendering layer "${name}":`, e);
       }
       layer.setDepth(depth);
     });
