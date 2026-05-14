@@ -10,7 +10,7 @@ const AVATAR_COLORS = [
   0xf39c12, 0xe74c3c, 0x1abc9c, 0x3498db,
 ];
 
-// Visual layer order for baking (bottom to top)
+// Layer render order: BOTTOM_LAYERS depth 0–3 (below avatars), TOP_LAYERS depth 50+ (above)
 const BOTTOM_LAYERS = ['Ground', 'Floor', 'wall', 'Object'];
 const TOP_LAYERS = ['OBJECT TOP', 'trunk', 'tree'];
 
@@ -31,6 +31,7 @@ export class LobbyScene extends Phaser.Scene {
     this._mapHeight = 100;
     this._tilesetData = [];
     this._layerData = new Map();
+    this._tilemap = null;
   }
 
   init({ userId, onAvatarClick, onMove } = {}) {
@@ -44,6 +45,21 @@ export class LobbyScene extends Phaser.Scene {
     this._tileSize = mapData.tileWidth || 32;
     this._mapWidth = mapData.width;
     this._mapHeight = mapData.height;
+
+    const cx = this.scale.width / 2;
+    const cy = this.scale.height / 2;
+    const loadBg = this.add.rectangle(cx, cy, 280, 56, 0x000000, 0.75).setScrollFactor(0).setDepth(1000);
+    const loadTxt = this.add.text(cx, cy, 'Loading lobby... 0%', {
+      fontFamily: 'monospace', fontSize: '14px', color: '#ffffff',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
+
+    this.load.on('progress', (v) => {
+      loadTxt.setText(`Loading lobby... ${Math.round(v * 100)}%`);
+    });
+    this.load.on('complete', () => {
+      loadBg.destroy();
+      loadTxt.destroy();
+    });
 
     mapData.tilesets
       .filter((ts) => ts.imageUrl)
@@ -68,7 +84,7 @@ export class LobbyScene extends Phaser.Scene {
     const worldW = this._mapWidth * this._tileSize;
     const worldH = this._mapHeight * this._tileSize;
 
-    this._renderTiledMap(worldW, worldH);
+    this._renderTiledMap();
     this._blocked = this._buildBlockedMap();
     // Stricter blocked map used only for spawn validation (also excludes object layers)
     this._spawnBlocked = this._buildSpawnBlockedMap();
@@ -86,40 +102,43 @@ export class LobbyScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#1a3a2a');
   }
 
-  _resolveTilesetByGid(gid) {
-    if (!gid || gid <= 0) return null;
-    for (let i = this._tilesetData.length - 1; i >= 0; i--) {
-      if (this._tilesetData[i].firstgid <= gid) return this._tilesetData[i];
-    }
-    return null;
-  }
+  _renderTiledMap() {
+    // Use Phaser's native TilemapLayer: putTileAt() is CPU-only (array writes),
+    // so create() returns quickly. Phaser batches WebGL draws per-frame and
+    // culls off-screen tiles, avoiding the massive synchronous drawFrame() loop
+    // that the old RenderTexture approach required.
+    const map = this.make.tilemap({
+      width: this._mapWidth,
+      height: this._mapHeight,
+      tileWidth: this._tileSize,
+      tileHeight: this._tileSize,
+    });
+    this._tilemap = map;
 
-  _bakeLayerGroup(layerNames, worldW, worldH, depth) {
-    const baked = this.add.renderTexture(0, 0, worldW, worldH);
-    baked.setOrigin(0, 0).setDepth(depth);
+    const phaserTilesets = this._tilesetData
+      .map((ts) =>
+        map.addTilesetImage(ts.name, ts.key, ts.tileWidth, ts.tileHeight, 0, 0, ts.firstgid)
+      )
+      .filter(Boolean);
 
-    layerNames.forEach((name) => {
-      const data = this._layerData.get(name);
-      if (!data) return;
-      for (let y = 0; y < data.height; y++) {
-        for (let x = 0; x < data.width; x++) {
-          const gid = data.rows[y]?.[x] ?? 0;
-          if (!gid) continue;
-          const ts = this._resolveTilesetByGid(gid);
-          if (!ts) continue;
-          baked.drawFrame(ts.key, gid - ts.firstgid, x * this._tileSize, y * this._tileSize);
+    const allLayers = [
+      ...BOTTOM_LAYERS.map((name, i) => ({ name, depth: i })),
+      ...TOP_LAYERS.map((name, i) => ({ name, depth: 50 + i })),
+    ];
+
+    allLayers.forEach(({ name, depth }) => {
+      const layerData = this._layerData.get(name);
+      if (!layerData) return;
+      const layer = map.createBlankLayer(name, phaserTilesets, 0, 0, this._mapWidth, this._mapHeight);
+      if (!layer) return;
+      for (let y = 0; y < layerData.height; y++) {
+        for (let x = 0; x < layerData.width; x++) {
+          const gid = layerData.rows[y]?.[x] ?? 0;
+          if (gid) layer.putTileAt(gid, x, y);
         }
       }
+      layer.setDepth(depth);
     });
-
-    if (typeof baked.texture?.setFilter === 'function') {
-      baked.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    }
-  }
-
-  _renderTiledMap(worldW, worldH) {
-    this._bakeLayerGroup(BOTTOM_LAYERS, worldW, worldH, 0);
-    this._bakeLayerGroup(TOP_LAYERS, worldW, worldH, 50);
   }
 
   _buildBlockedMap() {
