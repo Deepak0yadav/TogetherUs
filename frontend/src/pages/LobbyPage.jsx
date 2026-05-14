@@ -34,6 +34,8 @@ export default function LobbyPage() {
   // Online count
   const [onlineCount, setOnlineCount] = useState(0);
 
+  const [mapReady, setMapReady] = useState(false);
+
   // Lobby users snapshot (userId -> data)
   const usersRef = useRef(new Map());
 
@@ -125,7 +127,7 @@ export default function LobbyPage() {
       const scene = game.scene.getScene('LobbyScene');
       sceneRef.current = scene;
 
-      const avatarId = myProfile.avatar_url ? 'custom' : 'char_1';
+      const avatarId = myProfile.gender === 'female' ? 'girl2' : 'boy2';
 
       // scene.scene.restart(data) triggers the full init→preload→create lifecycle with data
       scene.scene.restart({
@@ -135,8 +137,7 @@ export default function LobbyPage() {
       });
 
       scene.events.once('create', () => {
-        // Pass the TMX-derived spawn point so the scene validates it against the
-        // blocked map and falls back to the nearest walkable tile if needed.
+        setMapReady(true);
         const { x: spawnX, y: spawnY } = getLobbySpawnPoint();
         scene.spawnMyAvatar(user.id, avatarId, spawnX, spawnY);
       });
@@ -153,7 +154,8 @@ export default function LobbyPage() {
   useEffect(() => {
     if (!connected || !myProfile) return;
     const { x: spawnX, y: spawnY } = getLobbySpawnPoint();
-    joinLobby({ avatarId: 'char_1', x: spawnX, y: spawnY }).catch(() => {});
+    const myAvatarId = myProfile?.gender === 'female' ? 'girl2' : 'boy2';
+    joinLobby({ avatarId: myAvatarId, x: spawnX, y: spawnY }).catch(() => {});
 
     return () => leaveLobby();
   }, [connected, myProfile]);
@@ -222,6 +224,16 @@ export default function LobbyPage() {
     <div className="w-screen h-screen bg-[#1a1a2e] overflow-hidden relative">
       {/* Phaser canvas container */}
       <div ref={canvasRef} className="w-full h-full" />
+
+      {/* Map loading overlay — hidden once Phaser scene.create() fires */}
+      {!mapReady && (
+        <div className="absolute inset-0 bg-[#1a1a2e] flex flex-col items-center justify-center z-20 pointer-events-none">
+          <div className="text-white/70 text-sm font-mono mb-2">Building lobby map...</div>
+          <div className="w-48 h-1.5 bg-white/10 rounded-full overflow-hidden">
+            <div className="h-full bg-purple-500 rounded-full animate-pulse w-1/2" />
+          </div>
+        </div>
+      )}
 
       {/* HUD top bar */}
       <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 py-3 z-10 pointer-events-none">

@@ -1,16 +1,18 @@
 import Phaser from 'phaser';
 import { getLobbyMapData } from './lobbyMapData';
+import {
+  preloadCharacterSprites,
+  getLobbyCharacterSheetKey,
+  getCharacterFrame,
+} from './characters';
 
 const AVATAR_SPEED = 160;
 const IDLE_WANDER_INTERVAL = 3000;
-const NAMETAG_OFFSET_Y = -38;
+const NAMETAG_OFFSET_Y = -42;
+const SPRITE_SCALE = 0.75;
+const WALK_FRAME_MS = 180;
 
-const AVATAR_COLORS = [
-  0xff6b9d, 0x9b59b6, 0x6c63ff, 0x27ae60,
-  0xf39c12, 0xe74c3c, 0x1abc9c, 0x3498db,
-];
-
-// Visual layer order for baking (bottom to top)
+// Layer render order: BOTTOM_LAYERS depth 0–3 (below avatars), TOP_LAYERS depth 50+ (above)
 const BOTTOM_LAYERS = ['Ground', 'Floor', 'wall', 'Object'];
 const TOP_LAYERS = ['OBJECT TOP', 'trunk', 'tree'];
 
@@ -24,6 +26,8 @@ export class LobbyScene extends Phaser.Scene {
     this._onAvatarClick = null;  // callback(userId)
     this._onMove = null;         // callback({x, y, direction})
     this._moveThrottle = 0;
+    this._walkFrameTimer = 0;
+    this._walkFrame = 0;
     this._lastDir = 'down';
     this._blocked = null;
     this._tileSize = 32;
@@ -31,6 +35,7 @@ export class LobbyScene extends Phaser.Scene {
     this._mapHeight = 100;
     this._tilesetData = [];
     this._layerData = new Map();
+    this._tilemap = null;
   }
 
   init({ userId, onAvatarClick, onMove } = {}) {
@@ -44,6 +49,23 @@ export class LobbyScene extends Phaser.Scene {
     this._tileSize = mapData.tileWidth || 32;
     this._mapWidth = mapData.width;
     this._mapHeight = mapData.height;
+
+    const cx = this.scale.width / 2;
+    const cy = this.scale.height / 2;
+    const loadBg = this.add.rectangle(cx, cy, 280, 56, 0x000000, 0.75).setScrollFactor(0).setDepth(1000);
+    const loadTxt = this.add.text(cx, cy, 'Loading lobby... 0%', {
+      fontFamily: 'monospace', fontSize: '14px', color: '#ffffff',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
+
+    this.load.on('progress', (v) => {
+      loadTxt.setText(`Loading lobby... ${Math.round(v * 100)}%`);
+    });
+    this.load.on('complete', () => {
+      loadBg.destroy();
+      loadTxt.destroy();
+    });
+
+    preloadCharacterSprites(this);
 
     mapData.tilesets
       .filter((ts) => ts.imageUrl)
@@ -68,7 +90,7 @@ export class LobbyScene extends Phaser.Scene {
     const worldW = this._mapWidth * this._tileSize;
     const worldH = this._mapHeight * this._tileSize;
 
-    this._renderTiledMap(worldW, worldH);
+    this._renderTiledMap();
     this._blocked = this._buildBlockedMap();
     // Stricter blocked map used only for spawn validation (also excludes object layers)
     this._spawnBlocked = this._buildSpawnBlockedMap();
@@ -86,40 +108,43 @@ export class LobbyScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#1a3a2a');
   }
 
-  _resolveTilesetByGid(gid) {
-    if (!gid || gid <= 0) return null;
-    for (let i = this._tilesetData.length - 1; i >= 0; i--) {
-      if (this._tilesetData[i].firstgid <= gid) return this._tilesetData[i];
-    }
-    return null;
-  }
+  _renderTiledMap() {
+    // Use Phaser's native TilemapLayer: putTileAt() is CPU-only (array writes),
+    // so create() returns quickly. Phaser batches WebGL draws per-frame and
+    // culls off-screen tiles, avoiding the massive synchronous drawFrame() loop
+    // that the old RenderTexture approach required.
+    const map = this.make.tilemap({
+      width: this._mapWidth,
+      height: this._mapHeight,
+      tileWidth: this._tileSize,
+      tileHeight: this._tileSize,
+    });
+    this._tilemap = map;
 
-  _bakeLayerGroup(layerNames, worldW, worldH, depth) {
-    const baked = this.add.renderTexture(0, 0, worldW, worldH);
-    baked.setOrigin(0, 0).setDepth(depth);
+    const phaserTilesets = this._tilesetData
+      .map((ts) =>
+        map.addTilesetImage(ts.name, ts.key, ts.tileWidth, ts.tileHeight, 0, 0, ts.firstgid)
+      )
+      .filter(Boolean);
 
-    layerNames.forEach((name) => {
-      const data = this._layerData.get(name);
-      if (!data) return;
-      for (let y = 0; y < data.height; y++) {
-        for (let x = 0; x < data.width; x++) {
-          const gid = data.rows[y]?.[x] ?? 0;
-          if (!gid) continue;
-          const ts = this._resolveTilesetByGid(gid);
-          if (!ts) continue;
-          baked.drawFrame(ts.key, gid - ts.firstgid, x * this._tileSize, y * this._tileSize);
+    const allLayers = [
+      ...BOTTOM_LAYERS.map((name, i) => ({ name, depth: i })),
+      ...TOP_LAYERS.map((name, i) => ({ name, depth: 50 + i })),
+    ];
+
+    allLayers.forEach(({ name, depth }) => {
+      const layerData = this._layerData.get(name);
+      if (!layerData) return;
+      const layer = map.createBlankLayer(name, phaserTilesets, 0, 0, this._mapWidth, this._mapHeight);
+      if (!layer) return;
+      for (let y = 0; y < layerData.height; y++) {
+        for (let x = 0; x < layerData.width; x++) {
+          const gid = layerData.rows[y]?.[x] ?? 0;
+          if (gid) layer.putTileAt(gid, x, y);
         }
       }
+      layer.setDepth(depth);
     });
-
-    if (typeof baked.texture?.setFilter === 'function') {
-      baked.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    }
-  }
-
-  _renderTiledMap(worldW, worldH) {
-    this._bakeLayerGroup(BOTTOM_LAYERS, worldW, worldH, 0);
-    this._bakeLayerGroup(TOP_LAYERS, worldW, worldH, 50);
   }
 
   _buildBlockedMap() {
@@ -251,44 +276,32 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   _createAvatarContainer(userId, avatarId, displayName, vibeTag, isMe) {
-    const colorIndex = this._stringToColorIndex(userId);
-    const bodyColor = AVATAR_COLORS[colorIndex];
+    const sheetKey = getLobbyCharacterSheetKey(avatarId);
+    const standingFrame = getCharacterFrame('down', null, false, 0);
 
-    const g = this.add.graphics();
+    const sprite = this.add.sprite(0, 0, sheetKey, standingFrame);
+    sprite.setOrigin(0.5, 1);
+    sprite.setScale(SPRITE_SCALE);
 
-    // Shadow
-    g.fillStyle(0x000000, 0.18);
-    g.fillEllipse(0, 18, 32, 10);
+    const items = [sprite];
 
-    // Body circle
-    g.fillStyle(bodyColor);
-    g.fillCircle(0, 0, 16);
-
-    // Face
-    g.fillStyle(0xffe0b2);
-    g.fillCircle(0, -2, 10);
-
-    // Eyes
-    g.fillStyle(0x333333);
-    g.fillCircle(-4, -4, 2);
-    g.fillCircle(4, -4, 2);
-
-    // Smile
-    g.lineStyle(1.5, 0x333333);
-    g.beginPath();
-    g.arc(0, -1, 4, 0.3, Math.PI - 0.3);
-    g.strokePath();
-
-    // "Me" indicator
+    // Gold ring around the local player's sprite
     if (isMe) {
-      g.lineStyle(2.5, 0xffd700);
-      g.strokeCircle(0, 0, 18);
+      const ring = this.add.graphics();
+      const r = 14;
+      ring.lineStyle(2.5, 0xffd700, 1);
+      ring.strokeCircle(0, -r, r + 4);
+      items.unshift(ring);
     }
 
-    const container = this.add.container(0, 0, [g]);
-    container.setSize(32, 32);
+    const spriteH = 64 * SPRITE_SCALE;
+    const container = this.add.container(0, 0, items);
+    container.setSize(32, spriteH);
     container.setDepth(10);
     this.physics.world.enable(container);
+
+    container._sprite = sprite;
+    container._avatarId = avatarId;
 
     // Name tag
     const nameTxt = this.add.text(0, NAMETAG_OFFSET_Y, displayName, {
@@ -313,19 +326,15 @@ export class LobbyScene extends Phaser.Scene {
 
     // Click to view profile (only non-me avatars)
     if (!isMe) {
-      container.setInteractive(new Phaser.Geom.Circle(0, 0, 20), Phaser.Geom.Circle.Contains);
-      container.on('pointerdown', () => {
-        this._onAvatarClick?.(userId);
-      });
+      container.setInteractive(new Phaser.Geom.Rectangle(-16, -spriteH, 32, spriteH), Phaser.Geom.Rectangle.Contains);
+      container.on('pointerdown', () => this._onAvatarClick?.(userId));
       container.on('pointerover', () => {
         this.input.setDefaultCursor('pointer');
-        g.clear();
-        this._redrawAvatar(g, bodyColor, false, true);
+        sprite.setTint(0xddddff);
       });
       container.on('pointerout', () => {
         this.input.setDefaultCursor('default');
-        g.clear();
-        this._redrawAvatar(g, bodyColor, false, false);
+        sprite.clearTint();
       });
     }
 
@@ -334,30 +343,6 @@ export class LobbyScene extends Phaser.Scene {
     container._userId = userId;
 
     return container;
-  }
-
-  _redrawAvatar(g, bodyColor, isMe, hovered) {
-    g.fillStyle(0x000000, 0.18);
-    g.fillEllipse(0, 18, 32, 10);
-    g.fillStyle(hovered ? 0xffffff : bodyColor);
-    g.fillCircle(0, 0, 16);
-    g.fillStyle(0xffe0b2);
-    g.fillCircle(0, -2, 10);
-    g.fillStyle(0x333333);
-    g.fillCircle(-4, -4, 2);
-    g.fillCircle(4, -4, 2);
-    g.lineStyle(1.5, 0x333333);
-    g.beginPath();
-    g.arc(0, -1, 4, 0.3, Math.PI - 0.3);
-    g.strokePath();
-    if (isMe) {
-      g.lineStyle(2.5, 0xffd700);
-      g.strokeCircle(0, 0, 18);
-    }
-    if (hovered) {
-      g.lineStyle(2, 0xff6b9d);
-      g.strokeCircle(0, 0, 20);
-    }
   }
 
   _startIdleWander(userId) {
@@ -400,12 +385,20 @@ export class LobbyScene extends Phaser.Scene {
       entry.tween.stop();
       entry.tween = null;
     }
-    this.tweens.add({
+    if (container._sprite && direction) {
+      container._sprite.setFrame(getCharacterFrame(direction, null, true, 0));
+    }
+    entry.tween = this.tweens.add({
       targets: container,
       x,
       y,
       duration: 120,
       ease: 'Linear',
+      onComplete: () => {
+        if (container._sprite && direction) {
+          container._sprite.setFrame(getCharacterFrame(direction, null, false, 0));
+        }
+      },
     });
   }
 
@@ -459,9 +452,26 @@ export class LobbyScene extends Phaser.Scene {
 
     body.setVelocity(vx, vy);
 
+    // Animate sprite walk frames
+    const isMoving = vx !== 0 || vy !== 0;
+    const sprite = this._myContainer?._sprite;
+    if (sprite) {
+      if (isMoving) {
+        this._walkFrameTimer += delta;
+        if (this._walkFrameTimer >= WALK_FRAME_MS) {
+          this._walkFrameTimer = 0;
+          this._walkFrame = this._walkFrame === 0 ? 1 : 0;
+        }
+      } else {
+        this._walkFrameTimer = 0;
+        this._walkFrame = 0;
+      }
+      sprite.setFrame(getCharacterFrame(this._lastDir, null, isMoving, this._walkFrame));
+    }
+
     // Throttle move events to ~10/sec
     this._moveThrottle += delta;
-    if (this._moveThrottle >= 100 && (vx !== 0 || vy !== 0)) {
+    if (this._moveThrottle >= 100 && isMoving) {
       this._moveThrottle = 0;
       this._onMove?.({
         x: Math.round(this._myContainer.x),
@@ -482,12 +492,6 @@ export class LobbyScene extends Phaser.Scene {
 
     syncContainer(this._myContainer);
     this._avatars.forEach(({ container }) => syncContainer(container));
-  }
-
-  _stringToColorIndex(str) {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) hash = (hash << 5) - hash + str.charCodeAt(i);
-    return Math.abs(hash) % AVATAR_COLORS.length;
   }
 
   shutdown() {
