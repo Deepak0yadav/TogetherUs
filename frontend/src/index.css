@@ -1895,7 +1895,7 @@ body {
 }
 
 .lp-hero-inner {
-  max-width: 900px;
+  max-width: 1360px;
   margin: 0 auto;
   text-align: center;
   position: relative;
@@ -1953,7 +1953,11 @@ body {
 
 .lp-hero-video-wrap {
   width: 100%;
-  max-width: 920px;
+  max-width: 1360px;
+}
+
+.lp-hero-video-wrap .lp-video-inner {
+  aspect-ratio: 16 / 7.6;
 }
 
 /* â”€â”€ VIDEO PLACEHOLDER â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
@@ -2014,6 +2018,102 @@ body {
 }
 
 /* â”€â”€ SECTIONS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+.lp-video-carousel-wrap {
+  position: relative;
+  width: min(100%, 1120px);
+  margin: 0 auto;
+  padding-left: 72px;
+  padding-right: 72px;
+}
+
+.lp-video-carousel {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 8.4;
+  overflow: hidden;
+  perspective: 1200px;
+  padding: 14px 16px;
+  border: 4px solid #000000;
+  border-radius: 16px;
+  background: #FFFFFF;
+  box-shadow: 8px 8px 0 #000000, 0 24px 55px rgba(23, 36, 60, 0.18);
+  box-sizing: border-box;
+}
+
+.lp-video-carousel::before {
+  content: "";
+  position: absolute;
+  inset: 14px 16px;
+  z-index: 2;
+  border: 4px solid #000000;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.lp-video-carousel-media {
+  position: absolute;
+  inset: 14px 16px;
+  display: block;
+  width: calc(100% - 32px);
+  height: calc(100% - 28px);
+  object-fit: contain;
+  object-position: center;
+  backface-visibility: hidden;
+  transform-style: preserve-3d;
+}
+
+.lp-video-carousel-preload {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lp-video-carousel-preload video {
+  width: 1px;
+  height: 1px;
+}
+
+.lp-video-carousel-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border: 4px solid #000000;
+  border-radius: 999px;
+  background: #FFD12B;
+  color: #000000;
+  box-shadow: 5px 5px 0 #000000;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.lp-video-carousel-prev {
+  left: 0;
+}
+
+.lp-video-carousel-next {
+  right: 0;
+}
+
+.lp-video-carousel-arrow:hover {
+  background: #F2BF12;
+  transform: translate(-2px, calc(-50% - 2px));
+  box-shadow: 7px 7px 0 #000000;
+}
+
+.lp-video-carousel-arrow:active {
+  transform: translate(1px, calc(-50% + 1px));
+  box-shadow: 3px 3px 0 #000000;
+}
+
 .lp-section {
   padding: 100px 24px;
   background: var(--lp-surface);
@@ -2753,6 +2853,19 @@ body {
   position: relative;
 }
 
+.lp-section--private .lp-section-inner {
+  max-width: 1560px;
+}
+
+.lp-section--private .lp-feature-split {
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+
+.lp-section--private .lp-feature-text {
+  display: none;
+}
+
 .lp-section--private::before {
   content: "";
   position: absolute;
@@ -2814,6 +2927,402 @@ body {
 
   .lp-faq-trigger {
     font-size: 0.9rem;
+  }
+}
+
+.lp-room-showcase {
+  width: min(100%, 920px);
+  margin-left: auto;
+}
+
+.lp-room-tour-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 18px;
+  padding: 14px;
+  border: 4px solid #000000;
+  border-radius: 8px;
+  background: #FFFFFF;
+  box-shadow: 7px 7px 0 #000000;
+  color: #07112F;
+}
+
+.lp-room-tour-copy {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lp-room-tour-copy h3 {
+  margin: 0;
+  color: #07112F;
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.lp-room-tour-copy p {
+  margin: 4px 0 0;
+  color: #44506B;
+  font-size: 0.84rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.lp-room-property-card {
+  margin-top: 26px;
+  padding: 18px;
+  border: 4px solid #000000;
+  border-radius: 8px;
+  background: #FFFFFF;
+  box-shadow: 6px 6px 0 #000000;
+  color: #07112F;
+}
+
+.lp-room-property-card span {
+  display: inline-flex;
+  margin-bottom: 10px;
+  padding: 6px 9px;
+  border: 2px solid #000000;
+  border-radius: 6px;
+  background: #FFD12B;
+  color: #000000;
+  font-size: 0.66rem;
+  font-weight: 900;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.lp-room-property-card h3 {
+  margin: 0;
+  color: #07112F;
+  font-size: 1.2rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.lp-room-property-card p {
+  margin: 9px 0 0;
+  color: #44506B;
+  font-size: 0.94rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.lp-room-map-frame {
+  position: relative;
+  overflow: hidden;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 4px solid #000000;
+  border-radius: 8px;
+  background: #58B8FF;
+  box-shadow: 10px 10px 0 #000000, 0 26px 60px rgba(23, 36, 60, 0.2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.lp-room-map-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.lp-room-map-frame--active {
+  cursor: default;
+}
+
+.lp-room-map-frame--active .lp-room-map-img {
+  opacity: 0;
+}
+
+.lp-room-game-stage,
+.lp-room-game-mount {
+  position: absolute;
+  inset: 0;
+}
+
+.lp-room-game-stage {
+  background: #5CB8FF;
+  z-index: 5;
+}
+
+.lp-room-game-mount {
+  overflow: hidden;
+  touch-action: none;
+}
+
+.lp-room-game-mount canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.lp-room-game-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.28) 1px, transparent 1px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.16) 1px, transparent 1px),
+    #5CB8FF;
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+  color: #000000;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 0.62rem;
+  z-index: 8;
+}
+
+.lp-room-tour-step {
+  width: fit-content;
+  margin-bottom: 8px;
+  padding: 5px 8px;
+  border: 2px solid #000000;
+  border-radius: 6px;
+  background: #EAF7F1;
+  color: #0A0A0A;
+  font-size: 0.66rem;
+  font-weight: 900;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.lp-room-tour-next {
+  width: auto;
+  min-width: 142px;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 3px solid #000000;
+  border-radius: 8px;
+  background: #FFD12B;
+  color: #000000;
+  box-shadow: 3px 3px 0 #000000;
+  font-weight: 900;
+  text-transform: uppercase;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+
+.lp-room-tour-next:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 4px 5px 0 #000000;
+}
+
+.lp-room-tour-next:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.lp-room-call-demo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background: rgba(0, 0, 0, 0.36);
+  color: #000000;
+  box-shadow: none;
+  z-index: 12;
+  padding: 0;
+}
+
+.lp-room-call-demo::before {
+  content: none;
+}
+
+.lp-room-call-demo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  border: 0;
+  border-radius: 0;
+}
+
+.lp-private-preview {
+  width: min(100%, 1120px);
+  margin: 8px auto 0;
+  padding: 16px;
+  border: 4px solid #000000;
+  border-radius: 12px;
+  background: #FFFFFF;
+  box-shadow: 10px 10px 0 #000000, 0 26px 60px rgba(23, 36, 60, 0.16);
+}
+
+.lp-private-preview-frame {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 16 / 8.4;
+  padding: 14px 16px;
+  border: 4px solid #000000;
+  border-radius: 10px;
+  background: #FFFFFF;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+.lp-private-preview-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.lp-private-preview-options {
+  position: absolute;
+  left: 22px;
+  bottom: 22px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: min(280px, calc(100% - 44px));
+  gap: 7px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(4px);
+}
+
+.lp-private-preview-option {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-left: 4px solid transparent;
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: #07112F;
+  box-shadow: none;
+  font-weight: 900;
+  font-size: 0.86rem;
+  text-align: left;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.lp-private-preview-option:hover {
+  transform: translateX(3px);
+  box-shadow: 0 8px 18px rgba(10, 17, 47, 0.12);
+}
+
+.lp-private-preview-option--active {
+  border-left-color: #3947F2;
+  background: #F7F9FF;
+  color: #07112F;
+}
+
+.lp-section--private .lp-feature-list {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .lp-section--private .lp-feature-split {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .lp-room-showcase {
+    margin-right: auto;
+  }
+
+  .lp-private-preview {
+    margin-right: auto;
+  }
+
+}
+
+@media (max-width: 520px) {
+  .lp-room-map-frame {
+    box-shadow: 6px 6px 0 #000000, 0 18px 42px rgba(23, 36, 60, 0.18);
+  }
+
+  .lp-room-tour-controls {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 14px;
+    padding: 12px;
+  }
+
+  .lp-room-tour-copy {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .lp-room-tour-next {
+    width: 100%;
+  }
+
+  .lp-room-call-demo {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .lp-room-call-demo-img {
+    height: 100%;
+  }
+
+  .lp-private-preview-options {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .lp-private-preview-option {
+    width: 100%;
+    min-height: 44px;
+    font-size: 0.82rem;
+  }
+}
+
+.lp-poster-wrap {
+  background: #fffaf3;
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+.lp-poster-img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 768px) {
+  .lp-video-carousel-wrap {
+    padding-left: 42px;
+    padding-right: 42px;
+  }
+
+  .lp-video-carousel {
+    aspect-ratio: 4 / 3;
+    border-width: 3px;
+    border-radius: 12px;
+    box-shadow: 5px 5px 0 #000000, 0 18px 36px rgba(23, 36, 60, 0.16);
+  }
+
+  .lp-private-preview-frame {
+    aspect-ratio: 4 / 3;
+  }
+
+  .lp-video-carousel-arrow {
+    width: 46px;
+    height: 46px;
+    border-width: 3px;
+    box-shadow: 4px 4px 0 #000000;
   }
 }
 

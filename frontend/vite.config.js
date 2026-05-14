@@ -9,13 +9,13 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     strictPort: true,
-    port: 5173,
+    port: 5241,
     headers: {
       'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
     },
     hmr: {
       host: 'localhost',
-      clientPort: 5173,
+      clientPort: 5241,
       protocol: 'ws',
     },
     proxy: {
