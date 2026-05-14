@@ -127,7 +127,7 @@ export default function LobbyPage() {
       const scene = game.scene.getScene('LobbyScene');
       sceneRef.current = scene;
 
-      const avatarId = myProfile.avatar_url ? 'custom' : 'char_1';
+      const avatarId = myProfile.gender === 'female' ? 'girl2' : 'boy2';
 
       // scene.scene.restart(data) triggers the full init→preload→create lifecycle with data
       scene.scene.restart({
@@ -154,7 +154,8 @@ export default function LobbyPage() {
   useEffect(() => {
     if (!connected || !myProfile) return;
     const { x: spawnX, y: spawnY } = getLobbySpawnPoint();
-    joinLobby({ avatarId: 'char_1', x: spawnX, y: spawnY }).catch(() => {});
+    const myAvatarId = myProfile?.gender === 'female' ? 'girl2' : 'boy2';
+    joinLobby({ avatarId: myAvatarId, x: spawnX, y: spawnY }).catch(() => {});
 
     return () => leaveLobby();
   }, [connected, myProfile]);
