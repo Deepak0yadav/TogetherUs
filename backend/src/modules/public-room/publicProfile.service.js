@@ -19,10 +19,20 @@ async function ensurePublicProfileSchema() {
         interests TEXT[] DEFAULT '{}',
         interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb,
         avatar_url TEXT,
+        custom_avatar_url TEXT,
         additional_photo_urls TEXT[] DEFAULT '{}',
+        photo_captions TEXT[] DEFAULT '{}',
         intro_video_url TEXT,
+        intro_audio_url TEXT,
+        profile_anthem_url TEXT,
+        profile_anthem_video_id TEXT,
         age INTEGER,
         personality TEXT,
+        pronouns TEXT,
+        zodiac_sign TEXT,
+        timezone TEXT,
+        avatar_selection TEXT,
+        profile_anthem TEXT,
         conversation_styles TEXT[] DEFAULT '{}',
         relationship_intent TEXT,
         smoking TEXT,
@@ -54,10 +64,20 @@ async function ensurePublicProfileSchema() {
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interests TEXT[] DEFAULT '{}';
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS custom_avatar_url TEXT;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS additional_photo_urls TEXT[] DEFAULT '{}';
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS photo_captions TEXT[] DEFAULT '{}';
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS intro_video_url TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS intro_audio_url TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS profile_anthem_url TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS profile_anthem_video_id TEXT;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS age INTEGER;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS personality TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS pronouns TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS zodiac_sign TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS timezone TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS avatar_selection TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS profile_anthem TEXT;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS conversation_styles TEXT[] DEFAULT '{}';
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS relationship_intent TEXT;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS smoking TEXT;
@@ -113,6 +133,11 @@ function cleanStringArray(value, limit = 10, itemMax = 80) {
   }
 
   return unique;
+}
+
+function cleanFixedStringArray(value, limit = 3, itemMax = 120) {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, limit).map((item) => cleanText(item, itemMax) || '');
 }
 
 function cleanInterestGenres(value, allowedInterests = []) {
@@ -195,12 +220,22 @@ const PROFILE_COLS = `
   date_of_birth,
   interested_in,
   city_region,
+  timezone,
+  pronouns,
+  zodiac_sign,
   languages,
   interests,
   interest_genres,
   avatar_url,
+  custom_avatar_url,
   additional_photo_urls,
+  photo_captions,
   intro_video_url,
+  intro_audio_url,
+  profile_anthem,
+  profile_anthem_url,
+  profile_anthem_video_id,
+  avatar_selection,
   age,
   personality,
   conversation_styles,
@@ -249,12 +284,22 @@ export async function upsertProfile(userId, payload = {}) {
        date_of_birth,
        interested_in,
        city_region,
+       timezone,
+       pronouns,
+       zodiac_sign,
        languages,
        interests,
        interest_genres,
        avatar_url,
+       custom_avatar_url,
        additional_photo_urls,
+       photo_captions,
        intro_video_url,
+       intro_audio_url,
+       profile_anthem,
+       profile_anthem_url,
+       profile_anthem_video_id,
+       avatar_selection,
        age,
        personality,
        conversation_styles,
@@ -274,8 +319,9 @@ export async function upsertProfile(userId, payload = {}) {
        updated_at
      )
      VALUES (
-       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15,
-       $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, NOW()
+       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15,
+       $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
+       $31, $32, $33, $34, $35, $36, $37, $38, $39, NOW()
      )
      ON CONFLICT (user_id) DO UPDATE SET
        display_name = EXCLUDED.display_name,
@@ -284,12 +330,22 @@ export async function upsertProfile(userId, payload = {}) {
        date_of_birth = EXCLUDED.date_of_birth,
        interested_in = EXCLUDED.interested_in,
        city_region = EXCLUDED.city_region,
+       timezone = EXCLUDED.timezone,
+       pronouns = EXCLUDED.pronouns,
+       zodiac_sign = EXCLUDED.zodiac_sign,
        languages = EXCLUDED.languages,
        interests = EXCLUDED.interests,
        interest_genres = EXCLUDED.interest_genres,
        avatar_url = EXCLUDED.avatar_url,
+       custom_avatar_url = EXCLUDED.custom_avatar_url,
        additional_photo_urls = EXCLUDED.additional_photo_urls,
+       photo_captions = EXCLUDED.photo_captions,
        intro_video_url = EXCLUDED.intro_video_url,
+       intro_audio_url = EXCLUDED.intro_audio_url,
+       profile_anthem = EXCLUDED.profile_anthem,
+       profile_anthem_url = EXCLUDED.profile_anthem_url,
+       profile_anthem_video_id = EXCLUDED.profile_anthem_video_id,
+       avatar_selection = EXCLUDED.avatar_selection,
        age = EXCLUDED.age,
        personality = EXCLUDED.personality,
        conversation_styles = EXCLUDED.conversation_styles,
@@ -316,12 +372,22 @@ export async function upsertProfile(userId, payload = {}) {
       cleanDateOfBirth,
       cleanStringArray(payload.interested_in, 4, 50),
       cleanText(payload.city_region, 120),
+      cleanText(payload.timezone, 80),
+      cleanText(payload.pronouns, 40),
+      cleanText(payload.zodiac_sign, 20),
       cleanStringArray(payload.languages, 6, 40),
       cleanInterests,
       JSON.stringify(cleanInterestGenresValue),
-      cleanText(payload.avatar_url, 500000),
-      cleanStringArray(payload.additional_photo_urls, 3, 500000),
+      cleanText(payload.avatar_url, 2000000),
+      cleanText(payload.custom_avatar_url, 2000000),
+      cleanStringArray(payload.additional_photo_urls, 3, 2000000),
+      cleanFixedStringArray(payload.photo_captions, 3, 120),
       cleanText(payload.intro_video_url, 500),
+      cleanText(payload.intro_audio_url, 800000),
+      cleanText(payload.profile_anthem, 140),
+      cleanText(payload.profile_anthem_url, 500),
+      cleanText(payload.profile_anthem_video_id, 64),
+      cleanText(payload.avatar_selection, 40),
       cleanAge,
       cleanText(payload.personality, 40),
       cleanStringArray(payload.conversation_styles, 6, 40),
@@ -330,7 +396,7 @@ export async function upsertProfile(userId, payload = {}) {
       cleanText(payload.drinking, 40),
       cleanText(payload.fitness_level, 40),
       cleanText(payload.sleep_schedule, 40),
-      cleanText(payload.work_study_status, 40),
+      cleanText(payload.work_study_status, 180),
       cleanStringArray(payload.preferred_event_times, 3, 30),
       cleanStringArray(payload.preferred_session_types, 3, 40),
       parseInteger(payload.comfortable_age_min),

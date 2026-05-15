@@ -1,5 +1,9 @@
 import * as profileService from './publicProfile.service.js';
 import { verifyDescriptors } from './selfie-verify.service.js';
+import {
+  cleanupPublicProfileMedia,
+  uploadPublicProfileMedia,
+} from './publicProfileMedia.service.js';
 
 export async function getMyProfile(req, res, next) {
   try {
@@ -27,6 +31,39 @@ function isInterestGenresObject(value) {
   );
 }
 
+function parseJsonArray(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseJsonObject(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  if (typeof value !== 'string') return {};
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function parseBoolean(value) {
+  if (typeof value === 'boolean') return value;
+  if (typeof value !== 'string') return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized === 'true' || normalized === '1' || normalized === 'yes';
+}
+
+function normalizeString(value) {
+  return typeof value === 'string' ? value : null;
+}
+
 export async function upsertMyProfile(req, res, next) {
   try {
     const {
@@ -36,12 +73,22 @@ export async function upsertMyProfile(req, res, next) {
       date_of_birth,
       interested_in,
       city_region,
+      timezone,
+      pronouns,
+      zodiac_sign,
       languages,
       interests,
       interest_genres,
       avatar_url,
+      custom_avatar_url,
       additional_photo_urls,
+      photo_captions,
       intro_video_url,
+      intro_audio_url,
+      profile_anthem,
+      profile_anthem_url,
+      profile_anthem_video_id,
+      avatar_selection,
       age,
       personality,
       conversation_styles,
@@ -81,8 +128,20 @@ export async function upsertMyProfile(req, res, next) {
     if (avatar_url !== undefined && avatar_url !== null && typeof avatar_url !== 'string') {
       return res.status(400).json({ error: 'avatar_url must be a string' });
     }
+    if (custom_avatar_url !== undefined && custom_avatar_url !== null && typeof custom_avatar_url !== 'string') {
+      return res.status(400).json({ error: 'custom_avatar_url must be a string' });
+    }
     if (intro_video_url !== undefined && intro_video_url !== null && typeof intro_video_url !== 'string') {
       return res.status(400).json({ error: 'intro_video_url must be a string' });
+    }
+    if (intro_audio_url !== undefined && intro_audio_url !== null && typeof intro_audio_url !== 'string') {
+      return res.status(400).json({ error: 'intro_audio_url must be a string' });
+    }
+    if (profile_anthem_url !== undefined && profile_anthem_url !== null && typeof profile_anthem_url !== 'string') {
+      return res.status(400).json({ error: 'profile_anthem_url must be a string' });
+    }
+    if (profile_anthem_video_id !== undefined && profile_anthem_video_id !== null && typeof profile_anthem_video_id !== 'string') {
+      return res.status(400).json({ error: 'profile_anthem_video_id must be a string' });
     }
     if (comfortable_age_min !== undefined && comfortable_age_min !== null && !Number.isFinite(Number(comfortable_age_min))) {
       return res.status(400).json({ error: 'comfortable_age_min must be a number' });
@@ -105,6 +164,7 @@ export async function upsertMyProfile(req, res, next) {
       ['languages', languages],
       ['interests', interests],
       ['additional_photo_urls', additional_photo_urls],
+      ['photo_captions', photo_captions],
       ['conversation_styles', conversation_styles],
       ['preferred_event_times', preferred_event_times],
       ['preferred_session_types', preferred_session_types],
@@ -130,10 +190,20 @@ export async function upsertMyProfile(req, res, next) {
       interests,
       interest_genres,
       avatar_url,
+      custom_avatar_url,
       additional_photo_urls,
+      photo_captions,
       intro_video_url,
+      intro_audio_url,
+      profile_anthem,
+      profile_anthem_url,
+      profile_anthem_video_id,
+      avatar_selection,
       age,
       personality,
+      timezone,
+      pronouns,
+      zodiac_sign,
       conversation_styles,
       relationship_intent,
       smoking,
@@ -152,6 +222,124 @@ export async function upsertMyProfile(req, res, next) {
     });
     res.json({ profile });
   } catch (err) {
+    next(err);
+  }
+}
+
+export async function upsertMyProfileFormData(req, res, next) {
+  const uploadedAssets = [];
+  try {
+    const body = req.body ?? {};
+    const photoFiles = Array.isArray(req.files?.photos) ? req.files.photos.slice(0, 3) : [];
+    const voiceIntroFile = Array.isArray(req.files?.voiceIntro) ? req.files.voiceIntro[0] : null;
+    const customAvatarFile = Array.isArray(req.files?.customAvatar) ? req.files.customAvatar[0] : null;
+
+    const interestedIn = parseJsonArray(body.interestedIn);
+    const vibeTags = parseJsonArray(body.vibeTags);
+    const photoCaptions = parseJsonArray(body.photoCaptions);
+    const existingPhotoMap = parseJsonObject(body.existingPhotoMap);
+    const photoFileSlots = parseJsonArray(body.photoFileSlots)
+      .map((value) => Number.parseInt(String(value), 10))
+      .filter((value) => Number.isInteger(value) && value >= 0 && value < 3);
+
+    const uploadedPhotoUrls = [];
+    for (const file of photoFiles) {
+      const uploadedAsset = await uploadPublicProfileMedia({
+        file,
+        userId: req.user?.id,
+        type: 'image',
+      });
+      uploadedAssets.push(uploadedAsset);
+      uploadedPhotoUrls.push(uploadedAsset.url);
+    }
+
+    let introAudioUrl = normalizeString(body.existingIntroAudioUrl);
+    if (voiceIntroFile) {
+      const uploadedAsset = await uploadPublicProfileMedia({
+        file: voiceIntroFile,
+        userId: req.user?.id,
+        type: 'audio',
+      });
+      uploadedAssets.push(uploadedAsset);
+      introAudioUrl = uploadedAsset.url;
+    }
+
+    let customAvatarUrl = normalizeString(body.existingCustomAvatarUrl);
+    if (customAvatarFile) {
+      const uploadedAsset = await uploadPublicProfileMedia({
+        file: customAvatarFile,
+        userId: req.user?.id,
+        type: 'image',
+      });
+      uploadedAssets.push(uploadedAsset);
+      customAvatarUrl = uploadedAsset.url;
+    }
+
+    const slotUrls = [null, null, null];
+    for (const [rawIndex, rawUrl] of Object.entries(existingPhotoMap)) {
+      const index = Number.parseInt(rawIndex, 10);
+      if (!Number.isInteger(index) || index < 0 || index > 2) continue;
+      const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+      if (!url) continue;
+      slotUrls[index] = url;
+    }
+    uploadedPhotoUrls.forEach((url, uploadIndex) => {
+      const preferredIndex = photoFileSlots[uploadIndex];
+      if (Number.isInteger(preferredIndex) && preferredIndex >= 0 && preferredIndex < 3) {
+        slotUrls[preferredIndex] = url;
+        return;
+      }
+      const firstOpen = slotUrls.findIndex((value) => !value);
+      if (firstOpen >= 0) slotUrls[firstOpen] = url;
+    });
+
+    const finalPhotoUrls = slotUrls.filter(Boolean).slice(0, 3);
+    const finalPhotoCaptions = slotUrls
+      .map((url, index) => {
+        if (!url) return null;
+        const caption = photoCaptions[index];
+        return typeof caption === 'string' ? caption : '';
+      })
+      .filter((caption) => caption !== null);
+
+    const anthemUrl = normalizeString(body.anthemUrl);
+    const profile = await profileService.upsertProfile(req.user.id, {
+      display_name: body.displayName,
+      bio: body.bio,
+      gender: body.gender,
+      date_of_birth: body.dateOfBirth,
+      interested_in: interestedIn,
+      city_region: body.city,
+      timezone: body.timezone,
+      pronouns: body.pronouns,
+      zodiac_sign: body.zodiac,
+      interests: vibeTags,
+      interest_genres: {},
+      avatar_url: finalPhotoUrls[0] || null,
+      custom_avatar_url: customAvatarUrl,
+      additional_photo_urls: finalPhotoUrls.slice(1),
+      photo_captions: finalPhotoCaptions,
+      intro_audio_url: introAudioUrl,
+      profile_anthem: body.anthem,
+      profile_anthem_url: anthemUrl,
+      profile_anthem_video_id: normalizeString(body.anthemVideoId),
+      avatar_selection: customAvatarUrl ? null : normalizeString(body.avatarSelection),
+      age: body.age,
+      personality: body.personality || 'Ambivert',
+      relationship_intent: body.relationshipIntent,
+      work_study_status: body.quest,
+      preferred_event_times: body.freeTime ? [body.freeTime] : [],
+      selfie_verified: parseBoolean(body.selfieVerified),
+      community_rules_accepted:
+        body.communityRulesAccepted === undefined
+          ? true
+          : parseBoolean(body.communityRulesAccepted),
+      email_verified: Boolean(req.user?.is_verified),
+    });
+
+    res.json({ profile });
+  } catch (err) {
+    await cleanupPublicProfileMedia(uploadedAssets);
     next(err);
   }
 }

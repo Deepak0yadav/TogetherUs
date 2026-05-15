@@ -248,6 +248,23 @@ export async function sendFeedback(text) {
   return api.post('/feedback', { text });
 }
 
+export async function searchYouTubeMusic(query, options = {}) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const token = getStoredAuthToken();
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const res = await fetch(`${BASE}/music/search?q=${encodeURIComponent(q)}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers,
+    signal: options.signal,
+  });
+  const data = await res.json().catch(() => ([]));
+  if (res.status === 401) useAuthStore.getState().logout();
+  if (!res.ok) throw new Error(data?.error || res.statusText || 'Music search failed');
+  return Array.isArray(data) ? data : [];
+}
+
 // ---------- Public Room ----------
 
 export async function checkPublicRoomEligibility() {
@@ -260,6 +277,36 @@ export async function getMyPublicProfile() {
 
 export async function upsertMyPublicProfile(data) {
   return api.patch('/public-room/profile', data);
+}
+
+export async function upsertMyPublicProfileFormData(formData) {
+  const token = getStoredAuthToken();
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const attempts = [
+    { url: `${BASE}/profile`, method: 'POST' },
+    { url: `${BASE}/public-room/profile/form-data`, method: 'PATCH' },
+  ];
+
+  let lastError = null;
+  for (const attempt of attempts) {
+    const res = await fetch(attempt.url, {
+      method: attempt.method,
+      credentials: 'include',
+      headers,
+      body: formData,
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) useAuthStore.getState().logout();
+    if (!res.ok) {
+      lastError = new Error(data.error || res.statusText || 'Failed to save public profile');
+      if (res.status === 404 || res.status === 405) continue;
+      throw lastError;
+    }
+    return data;
+  }
+
+  throw lastError || new Error('Failed to save public profile');
 }
 
 export async function verifySelfieForProfile(selfieDescriptor, referenceDescriptors) {

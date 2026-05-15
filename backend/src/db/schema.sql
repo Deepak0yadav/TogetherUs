@@ -307,8 +307,18 @@ CREATE TABLE IF NOT EXISTS public_profiles (
   interests TEXT[] DEFAULT '{}',
   interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb,
   avatar_url TEXT,
+  custom_avatar_url TEXT,
   additional_photo_urls TEXT[] DEFAULT '{}',
+  photo_captions TEXT[] DEFAULT '{}',
   intro_video_url TEXT,
+  intro_audio_url TEXT,
+  profile_anthem TEXT,
+  profile_anthem_url TEXT,
+  profile_anthem_video_id TEXT,
+  avatar_selection TEXT,
+  timezone TEXT,
+  pronouns TEXT,
+  zodiac_sign TEXT,
   age INTEGER,
   personality TEXT,
   conversation_styles TEXT[] DEFAULT '{}',
@@ -341,8 +351,18 @@ ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS languages TEXT[] DEFAULT '{
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interests TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS custom_avatar_url TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS additional_photo_urls TEXT[] DEFAULT '{}';
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS photo_captions TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS intro_video_url TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS intro_audio_url TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS profile_anthem TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS profile_anthem_url TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS profile_anthem_video_id TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS avatar_selection TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS timezone TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS pronouns TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS zodiac_sign TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS age INTEGER;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS personality TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS conversation_styles TEXT[] DEFAULT '{}';
