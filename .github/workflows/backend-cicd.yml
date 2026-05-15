@@ -116,6 +116,9 @@ jobs:
           key_fp="$(ssh-keygen -lf ~/.ssh/id_ed25519.pub | awk '{print $2}')"
           echo "Loaded deploy key fingerprint:"
           ssh-keygen -lf ~/.ssh/id_ed25519.pub
+          echo "Loaded deploy public key:"
+          cat ~/.ssh/id_ed25519.pub
+          echo "To authorize this key on the VM, add the public key above to ~/.ssh/authorized_keys for the VM_USER account."
           echo "DEPLOY_KEY_FP=$key_fp" >> "$GITHUB_ENV"
 
       - name: Optional fingerprint guardrail
@@ -180,6 +183,7 @@ jobs:
         run: |
           if ! ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" "echo 'ssh preflight ok'"; then
             echo "::error::SSH preflight failed for $VM_USER_NORMALIZED@$VM_HOST_NORMALIZED. Check VM_HOST/VM_USER/VM_SSH_PRIVATE_KEY secrets and ensure the same public key exists in ~/.ssh/authorized_keys on the target VM." >&2
+            echo "::error::The VM accepted the network connection and host key, but rejected the offered deploy public key. Verify the VM_USER account, ~/.ssh and ~/.ssh/authorized_keys ownership/modes, and the public key printed by the Validate SSH key step." >&2
             echo "--- ssh -vv preflight diagnostic ---"
             ssh -vv -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" "echo 'ssh preflight ok'" || true
             exit 1
