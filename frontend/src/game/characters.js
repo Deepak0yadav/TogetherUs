@@ -1,5 +1,7 @@
 import boySpriteSheetUrl from '../../assets/characters/character_boy.png';
 import girlSpriteSheetUrl from '../../assets/characters/character_girl.png';
+import boy2SpriteSheetUrl from '../../assets/characters/character_boy2.png';
+import girl2SpriteSheetUrl from '../../assets/characters/character_girl2.png';
 
 const FRAME_SIZE = 64;
 const FRAME_COLUMNS = 13;
@@ -8,6 +10,8 @@ const SPRITE_SCALE = 0.75;
 const SHEET_KEYS = {
   male: 'character-sheet-boy',
   female: 'character-sheet-girl',
+  boy2: 'character-sheet-boy2',
+  girl2: 'character-sheet-girl2',
 };
 
 const WALK_ROWS = {
@@ -65,6 +69,24 @@ export function preloadCharacterSprites(scene) {
       frameHeight: FRAME_SIZE,
     });
   }
+  if (!scene.textures.exists(SHEET_KEYS.boy2)) {
+    scene.load.spritesheet(SHEET_KEYS.boy2, boy2SpriteSheetUrl, {
+      frameWidth: FRAME_SIZE,
+      frameHeight: FRAME_SIZE,
+    });
+  }
+  if (!scene.textures.exists(SHEET_KEYS.girl2)) {
+    scene.load.spritesheet(SHEET_KEYS.girl2, girl2SpriteSheetUrl, {
+      frameWidth: FRAME_SIZE,
+      frameHeight: FRAME_SIZE,
+    });
+  }
+}
+
+// Returns the sheet key for lobby avatars (character_boy2 / character_girl2).
+// avatarId is 'boy2' or 'girl2', as set in LobbyPage based on profile gender.
+export function getLobbyCharacterSheetKey(avatarId) {
+  return avatarId === 'girl2' ? SHEET_KEYS.girl2 : SHEET_KEYS.boy2;
 }
 
 export function drawPixelCharacter(

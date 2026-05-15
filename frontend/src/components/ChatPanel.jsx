@@ -1521,6 +1521,23 @@ export default function ChatPanel({
         return;
       }
 
+      // Retroactively update message sender names when a user renames themselves.
+      const nameChanges = new Map();
+      currentUsers.forEach((user, userId) => {
+        const prev = previousUsers.get(userId);
+        if (prev && user.name && prev.name !== user.name) {
+          nameChanges.set(userId, user.name);
+        }
+      });
+      if (nameChanges.size > 0) {
+        setMessages((prev) =>
+          prev.map((m) => {
+            const newName = nameChanges.get(String(m.userId));
+            return newName ? { ...m, userName: newName } : m;
+          }),
+        );
+      }
+
       currentUsers.forEach((user, userId) => {
         if (userId === String(selfUserId)) return;
         if (!previousUsers.has(userId)) {

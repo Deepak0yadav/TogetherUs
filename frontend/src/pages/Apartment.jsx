@@ -33,7 +33,12 @@ import { useArcadeStore } from "../store/arcadeStore";
 import { useMediaStore } from "../store/mediaStore";
 import ChatNotification from "../components/ChatNotification";
 import SupportPayment from "../components/SupportPayment";
-import { getTogetherMapData } from "../game/tiledMapData";
+import {
+  getTogetherMapData,
+  getTogetherSpawnPoint,
+  isTogetherLegacyOutdoorSpawnPoint,
+} from "../game/tiledMapData";
+import { TILE_SIZE } from "../game/config";
 import { useOverlay } from "../context/OverlayContext";
 import { API_ORIGIN, SOCKET_ORIGIN } from "../lib/runtimeConfig";
 import { trackEvent } from "../lib/analytics";
@@ -798,7 +803,7 @@ export default function Apartment() {
   }, [activeFeature]);
 
   useEffect(() => {
-    if (!room?.id || !token) return;
+    if (!room?.id || !token || !character?.gender) return;
     const sock = io(SOCKET_URL, {
       path: "/socket.io",
       auth: { token },
@@ -868,10 +873,46 @@ export default function Apartment() {
     sock.on("room:presence", onRoomPresence);
 
     // Join from Apartment too (idempotent) so roomJoined-dependent features are reliable.
+    // Always include gendered spawn coords as initialPresence so the backend seeds our
+    // Redis position entry immediately. Without this, buildSeedPresence returns null on
+    // first visit (no stored position), causing room:positions to omit our avatar while
+    // room:presence already fires — the partner sees the popup but no avatar.
+    let joinInFlight = false;
     const joinRoomForRealtime = () => {
       const roomId = String(room?.id || "");
-      if (!roomId) return;
-      sock.emit("room:join", { roomId }, (res) => {
+      if (!roomId || joinInFlight) return;
+      joinInFlight = true;
+
+      const gender = character?.gender || user?.gender || "male";
+      const fallbackSpawn = getTogetherSpawnPoint(gender, TILE_SIZE);
+      // Use any fresh localStorage position so the avatar appears in the right place
+      // even before Game.jsx's join updates it. Falls back to the gendered bed-side spawn.
+      let spawnX = fallbackSpawn.x;
+      let spawnY = fallbackSpawn.y;
+      let spawnDir = "down";
+      try {
+        const raw = localStorage.getItem(`togetheros-player-position-${roomId}`);
+        if (raw) {
+          const pos = JSON.parse(raw);
+          const age = Date.now() - (pos?.updatedAt || 0);
+          if (
+            typeof pos?.x === "number" &&
+            typeof pos?.y === "number" &&
+            age < 30 * 60 * 1000 &&
+            !isTogetherLegacyOutdoorSpawnPoint(pos, TILE_SIZE)
+          ) {
+            spawnX = pos.x;
+            spawnY = pos.y;
+            spawnDir = pos.direction || "down";
+          }
+        }
+      } catch {}
+
+      sock.emit("room:join", {
+        roomId,
+        initialPresence: { x: spawnX, y: spawnY, direction: spawnDir, gender },
+      }, (res) => {
+        joinInFlight = false;
         if (res?.error) {
           setRoomJoined(false);
           return;
@@ -1197,7 +1238,7 @@ export default function Apartment() {
       setActiveFeature(null);
       setIncomingSharedPdf(null);
     };
-  }, [room?.id, token, user?.id]);
+  }, [room?.id, token, user?.id, user?.gender, character?.gender]);
 
   const localUserId = String(user?.id ?? "");
   const liveRoomPartner =
@@ -2443,6 +2484,7 @@ export default function Apartment() {
         onClose={() => setSettingsOpen(false)}
         character={character}
         onCharacterChange={setCharacter}
+        socket={socket}
       />
 
       <TutorialOverlay

@@ -86,6 +86,194 @@ const SPAWN_ZONE_DEFINITIONS = {
   'girl bed': { id: 'girl-bed', gender: 'female' },
 };
 
+function normalizeSpawnGender(gender = 'male') {
+  const value = String(gender || '').trim().toLowerCase();
+  return value === 'female' || value === 'girl' ? 'female' : 'male';
+}
+
+function getSpawnTileCandidatesFromBounds(tileBounds) {
+  if (!tileBounds) return [];
+
+  const candidates = [];
+  const seen = new Set();
+  const addCandidate = (x, y) => {
+    const key = `${x},${y}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push({ x, y });
+  };
+
+  const centerX = Math.floor((tileBounds.x1 + tileBounds.x2) / 2);
+  [
+    [centerX, tileBounds.y2 + 1],
+    [centerX - 1, tileBounds.y2 + 1],
+    [centerX + 1, tileBounds.y2 + 1],
+    [centerX, tileBounds.y2 + 2],
+    [tileBounds.x1, tileBounds.y2 + 1],
+    [tileBounds.x2, tileBounds.y2 + 1],
+  ].forEach(([x, y]) => addCandidate(x, y));
+
+  for (let radius = 0; radius <= 3; radius++) {
+    for (let y = tileBounds.y1 - radius; y <= tileBounds.y2 + radius + 1; y++) {
+      for (let x = tileBounds.x1 - radius; x <= tileBounds.x2 + radius; x++) {
+        addCandidate(x, y);
+      }
+    }
+  }
+
+  return candidates;
+}
+
+function getLayerRows(mapData, layerName) {
+  return mapData.layers.find((layer) => layer.name === layerName)?.rows || null;
+}
+
+function resolveTilesetByGid(mapData, gid) {
+  if (!gid || gid <= 0) return null;
+  return mapData.tilesets.find((tileset) => tileset.firstgid <= gid && gid <= tileset.lastgid) || null;
+}
+
+function buildTogetherBlockedMap(mapData) {
+  const blocked = Array(mapData.height).fill(null).map(() => Array(mapData.width).fill(false));
+  const explicitWalkableTiles = [
+    [25, 24],
+    [21, 28],
+    [25, 28],
+    [42, 38],
+  ];
+
+  const collectBlocked = (layerName, shouldBlock) => {
+    const rows = getLayerRows(mapData, layerName);
+    if (!rows) return;
+
+    for (let y = 0; y < mapData.height; y++) {
+      for (let x = 0; x < mapData.width; x++) {
+        const tileIndex = rows[y]?.[x] ?? 0;
+        if (tileIndex <= 0) continue;
+        if (shouldBlock && !shouldBlock(tileIndex)) continue;
+        blocked[y][x] = true;
+      }
+    }
+  };
+
+  collectBlocked('walls');
+
+  const isFloorOrLabel = (id) =>
+    (id >= 1 && id <= 1024) ||
+    (id >= 9401 && id <= 11448) ||
+    (id >= 18510);
+  const isMovieRoomTile = (id) =>
+    (id >= 12243 && id <= 12270) ||
+    (id >= 18416 && id <= 18428);
+  const getTilesetName = (id) => resolveTilesetByGid(mapData, id)?.name ?? null;
+  const isTableTile = (id) => /table/i.test(getTilesetName(id) || '');
+  const isLegacyOpenTilesetObject = (id) => getTilesetName(id) === 'open_tileset.old';
+
+  const solidSet = new Set();
+  const solidTileIds = new Map();
+  const objectsRows = getLayerRows(mapData, 'objects');
+  if (objectsRows) {
+    for (let y = 0; y < mapData.height; y++) {
+      for (let x = 0; x < mapData.width; x++) {
+        const tileIndex = objectsRows[y]?.[x] ?? 0;
+        if (tileIndex > 0 && !isFloorOrLabel(tileIndex) && resolveTilesetByGid(mapData, tileIndex)) {
+          const key = `${x},${y}`;
+          solidSet.add(key);
+          solidTileIds.set(key, tileIndex);
+        }
+      }
+    }
+  }
+
+  for (const key of solidSet) {
+    const [x, y] = key.split(',').map(Number);
+    const tileIndex = solidTileIds.get(key) ?? 0;
+    if (
+      isMovieRoomTile(tileIndex) ||
+      isTableTile(tileIndex) ||
+      isLegacyOpenTilesetObject(tileIndex)
+    ) {
+      blocked[y][x] = true;
+      continue;
+    }
+
+    const belowKey = `${x},${y + 1}`;
+    if (!solidSet.has(belowKey)) {
+      blocked[y][x] = true;
+      continue;
+    }
+
+    const belowTileIndex = solidTileIds.get(belowKey) ?? 0;
+    if (
+      getTilesetName(tileIndex) !== getTilesetName(belowTileIndex) ||
+      belowTileIndex <= tileIndex
+    ) {
+      blocked[y][x] = true;
+    }
+  }
+
+  collectBlocked('Trunk');
+  collectBlocked('tree', (id) => !(id >= 1 && id <= 2048) && !(id >= 2561 && id <= 9400));
+
+  TOGETHER_LAYOUT.interactions.forEach((item) => {
+    item.interactionZone.forEach((zoneKey) => {
+      const [x, y] = zoneKey.split(',').map(Number);
+      if (blocked[y]?.[x] != null) blocked[y][x] = false;
+    });
+    const [snapX, snapY] = item.snapPosition;
+    if (blocked[snapY]?.[snapX] != null) blocked[snapY][snapX] = false;
+  });
+
+  explicitWalkableTiles.forEach(([x, y]) => {
+    if (blocked[y]?.[x] != null) blocked[y][x] = false;
+  });
+
+  return blocked;
+}
+
+export function isTogetherTileWalkable(x, y) {
+  const mapData = getTogetherMapData();
+  if (x < 0 || x >= mapData.width || y < 0 || y >= mapData.height) return false;
+
+  if (!mapData._blockedCache) {
+    mapData._blockedCache = buildTogetherBlockedMap(mapData);
+  }
+
+  return !mapData._blockedCache[y]?.[x];
+}
+
+export function getTogetherSpawnTile(gender = 'male', canUseTile = null) {
+  const normalizedGender = normalizeSpawnGender(gender);
+  const spawnZone = (getTogetherMapData().spawnZones || []).find(
+    (zone) => zone.gender === normalizedGender
+  );
+  const candidates = getSpawnTileCandidatesFromBounds(spawnZone?.tileBounds);
+  const validator = typeof canUseTile === 'function' ? canUseTile : isTogetherTileWalkable;
+  const tile = candidates.find((candidate) => validator(candidate.x, candidate.y));
+
+  return tile || TOGETHER_LAYOUT.spawn;
+}
+
+export function getTogetherSpawnPoint(gender = 'male', tileSize = 32, canUseTile = null) {
+  const spawnTile = getTogetherSpawnTile(gender, canUseTile);
+  return {
+    x: spawnTile.x * tileSize + tileSize / 2,
+    y: spawnTile.y * tileSize + tileSize / 2,
+    tile: spawnTile,
+  };
+}
+
+export function isTogetherLegacyOutdoorSpawnPoint(position, tileSize = 32) {
+  if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y)) {
+    return false;
+  }
+
+  return (
+    Math.floor(position.x / tileSize) === TOGETHER_LAYOUT.spawn.x &&
+    Math.floor(position.y / tileSize) === TOGETHER_LAYOUT.spawn.y
+  );
+}
+
 // Map: 65×51 tiles, 32×32 px each.
 // Indoor area: x=13–43, y=8–40. Outdoor: x=0–12.
 // Object positions from TMX objectgroup "Room":

@@ -167,6 +167,7 @@ export default function GameHUD({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [exitIntent, setExitIntent] = useState(null);
+  const feedbackTriggeredRef = useRef(false);
   const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
 
   const runAndReleaseButton = useCallback(
@@ -191,16 +192,22 @@ export default function GameHUD({
 
   const triggerLeaveRoomFeedback = useCallback((exitFn) => {
     if (feedbackTriggeredRef.current) return;
-    const resolvedExitFn = typeof exitFn === "function" ? exitFn : onLeaveRoom;
-    if (typeof resolvedExitFn !== "function") return;
+    const hasExitFn = typeof exitFn === "function";
+    if (!hasExitFn && typeof onLeaveRoom !== "function") return;
     feedbackTriggeredRef.current = true;
-    interceptExit(resolvedExitFn);
+    interceptExit(hasExitFn ? exitFn : "leave");
   }, [interceptExit, onLeaveRoom]);
 
   const handleExitConfirm = useCallback(() => {
     const intent = exitIntent;
     setExitModalOpen(false);
     setExitIntent(null);
+    feedbackTriggeredRef.current = false;
+
+    if (typeof intent === "function") {
+      intent();
+      return;
+    }
 
     if (intent === "leave") {
       onLeaveRoom?.();
@@ -840,6 +847,7 @@ export default function GameHUD({
         onClose={() => {
           setExitModalOpen(false);
           setExitIntent(null);
+          feedbackTriggeredRef.current = false;
         }}
       />
     </>

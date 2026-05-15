@@ -5,12 +5,13 @@
 <h1 align="center">💕 TogetherUs</h1>
 
 <p align="center">
-  <b>A Persistent Virtual Home for Long-Distance Couples</b><br/>
-  <i>Walk together. Talk together. Be together — no matter the distance.</i>
+  <b>A Live Social Platform Where Real Connections Start</b><br/>
+  <i>Meet real people. Spend time together. See what it becomes.</i>
 </p>
 
 <p align="center">
   <a href="#-features"><img src="https://img.shields.io/badge/Features-💜-blueviolet?style=for-the-badge" alt="Features"></a>
+  <a href="#-lobby-discovery"><img src="https://img.shields.io/badge/Lobby-🏛️-ff69b4?style=for-the-badge" alt="Lobby"></a>
   <a href="#-tech-stack"><img src="https://img.shields.io/badge/Stack-⚡-orange?style=for-the-badge" alt="Tech Stack"></a>
   <a href="#-getting-started"><img src="https://img.shields.io/badge/Setup-🚀-brightgreen?style=for-the-badge" alt="Setup"></a>
   <a href="#-contributing"><img src="https://img.shields.io/badge/Contribute-🤝-ff69b4?style=for-the-badge" alt="Contributing"></a>
@@ -21,11 +22,87 @@
 
 ## 🌟 What is TogetherUs?
 
-**TogetherUs** is a shared **2D pixel-art virtual world** crafted with love for couples who want to spend quality time together online. Think of it as your own private digital apartment — a cozy place where you and your partner can hang out, watch movies, listen to music, study, play games, or simply sit in a garden and talk face-to-face.
+**TogetherUs** is a live social platform built for **real human connection** — not passive feeds, not swipe decks, but a shared **2D pixel-art virtual world** where you meet real people, spend meaningful time together, and discover what the connection becomes.
 
-Create a **private room**, share the code with your partner, and step into a charming pixel world together. As you both navigate the space with your customizable avatars, a **Picture-in-Picture (PiP) video call** keeps you connected — so you can see each other smile while you explore every corner of your shared home. 💑
+Whether it's **friendships, collaborations, relationships, or something you didn't plan for** — TogetherUs gives every connection a home.
+
+### Two Core Experiences
+
+🏛️ **The Lobby** — A live 2D social world where verified users wander as avatars, discover each other through profile cards and shared interests, and step into private 30-minute connection rooms. No swiping, no algorithms — pure serendipity.
+
+🏠 **Shared Spaces** — When two people choose to continue, a **persistent private room** is born. A cozy pixel-art apartment with zones for movies, music, games, studying, and face-to-face video calls. Your connection has a home.
 
 > _"Distance means so little when someone means so much."_
+
+---
+
+## 🏛️ Lobby Discovery
+
+> The matchmaking layer of TogetherUs — where every connection begins.
+
+The Lobby is a shared pixel-art world where users wander as avatars, click on people who catch their eye, read a short profile card, and invite them into a **private 30-minute connection room**. If both want to stay longer, they become connected automatically.
+
+> **The core idea:** instead of left-right swiping on photos, you _walk up to someone_ in a shared world, read their vibe, and decide. No rejection notifications. No match percentage scores. Just people, avatars, and a quiet park.
+
+### 🚶 The 6-Phase Journey
+
+<table>
+  <tr>
+    <td width="5%" align="center"><b>1</b></td>
+    <td width="20%"><b>Profile Setup</b></td>
+    <td>Build your vibe card — pick an avatar, write a 3-line bio, select up to 5 vibe tags (night owl, study dates, music nerd, etc.), set your free-time windows, and age/gender preferences. No main photo — it's about your vibe.</td>
+  </tr>
+  <tr>
+    <td align="center"><b>2</b></td>
+    <td><b>Enter the Lobby</b></td>
+    <td>A shared pixel-art park where up to 20 users wander simultaneously. Move with WASD/arrow keys. See floating names and one vibe tag above each avatar. Ambient lo-fi music plays softly.</td>
+  </tr>
+  <tr>
+    <td align="center"><b>3</b></td>
+    <td><b>Profile Card</b></td>
+    <td>Click any avatar to see their full profile card — bio, vibe tags, timezone, free-time window, and a highlighted line showing tags you <em>both</em> share. Two actions: <b>Walk Away</b> (silent) or <b>Invite to Room</b>.</td>
+  </tr>
+  <tr>
+    <td align="center"><b>4</b></td>
+    <td><b>The Invite</b></td>
+    <td>Send a quiet invite (expires in 45 seconds). If declined or expired — <em>you see nothing</em>. No "declined" notification, no counter, no read receipts. Zero rejection pressure.</td>
+  </tr>
+  <tr>
+    <td align="center"><b>5</b></td>
+    <td><b>Connection Room</b></td>
+    <td>A 30-minute private space with full-screen video call, text chat, and an auto-suggested icebreaker based on shared vibe tags. A countdown timer is visible to both. At 2:00 remaining, "Stay Longer?" appears.</td>
+  </tr>
+  <tr>
+    <td align="center"><b>6</b></td>
+    <td><b>Stay Longer</b></td>
+    <td>If both tap "Stay Longer" — a "Chapter 1" celebration plays, accounts are linked, and a full Shared Space is created automatically. If not, both return to the lobby with a gentle "wandered off 🍂" screen.</td>
+  </tr>
+</table>
+
+### 🛡️ Key Design Principles
+
+| Principle | How It Works |
+|---|---|
+| **Avatar-First** | No photos in the lobby — just your pixel character + vibe tags. Removes looks-based filtering. |
+| **Silent Pass System** | Walking away or declining fires no event. The other person never knows you looked. |
+| **Timezone-Aware** | Every profile card shows timezone + usual free window, so you know schedule overlap before inviting. |
+| **Auto-Icebreakers** | Shared "music nerd" tags? A lo-fi playlist link loads. Both "bookworm"? A reading prompt appears. |
+| **Mutual Opt-In Only** | Both must tap "Stay Longer" — no one-sided pressure. Every advance is mutual. |
+
+---
+
+## 👥 Who It's For
+
+TogetherUs isn't just for couples — it's for anyone seeking **genuine human connection**:
+
+| Intent | Description |
+|---|---|
+| 💕 **Romantic** | Meet someone you're genuinely drawn to. A real conversation first, not a swipe game. |
+| 👥 **Friendship** | Find someone who gets your humour, taste, and energy. Not a follower — a real friend. |
+| 🤝 **Collaboration** | Find a co-founder, creative partner, or study buddy. Shared interests surface in the lobby. |
+| 🌱 **Open** | Not every meeting needs a label. Some of the best connections are the ones you didn't plan for. |
+
+> Profile intents: **Friends · Dating · Open · Collaborators.** Filter the lobby to show only who's looking for what you are.
 
 ---
 
@@ -105,16 +182,40 @@ Each zone in the world is a unique experience designed to bring you and your par
 
 ---
 
+### 🔒 Trust & Safety
+> Real people only. No exceptions.
+
+The lobby only works if everyone in it is genuine. Our verification stack ensures that:
+
+- 📸 **3-Photo Rule** — All 3 photos must match the same person. Cross-photo consistency check blocks fake uploads
+- 🤳 **Biometric Selfie** — Live selfie with liveness challenges. Face-api 128-dim embeddings verify you match your photos
+- 📋 **Community Standards** — Explicit conduct acceptance before lobby entry. Accountability is built in from the start
+- ✅ **Full Profile Gate** — Complete profile + intent required to enter. No ghost accounts, no anonymous lurking
+
+> Every person in the lobby is **verified, real, and here with intent.** That single fact changes how every interaction feels.
+
+---
+
 ## 🗺 User Journey
 
 ```mermaid
 flowchart TD
     A["🌐 Landing Page"] --> B["🔑 Login / Register"]
-    B --> C{"Create or Join?"}
-    C -->|"Create Room"| D["🏠 Generate Room Code"]
-    C -->|"Join Room"| E["🔗 Enter Code / Invite Link"]
-    D --> F["👤 Choose Avatar"]
-    E --> F
+    B --> C{"Lobby or Direct Room?"}
+
+    C -->|"Lobby Discovery"| D1["👤 Build Vibe Profile"]
+    D1 --> D2["🏛️ Enter the Lobby"]
+    D2 --> D3["👆 Click Avatar → Profile Card"]
+    D3 --> D4{"Invite to Room?"}
+    D4 -->|"Walk Away"| D2
+    D4 -->|"Send Invite"| D5["⏱️ 30-Min Connection Room"]
+    D5 --> D6{"Both Stay Longer?"}
+    D6 -->|"Yes"| D7["✨ Chapter 1 — Auto-Connect!"]
+    D7 --> G
+    D6 -->|"No"| D2
+
+    C -->|"Private Room"| E["🏠 Create / Join Room"]
+    E --> F["👤 Choose Avatar"]
     F --> G["🎮 Enter Virtual Apartment"]
     G --> H["🚶 Walk Around with Partner"]
     H --> I["📹 PiP Video Call Active"]
@@ -128,6 +229,8 @@ flowchart TD
     H --> Q["💬 Open Chat Panel"]
 
     style A fill:#FFD12B,stroke:#1a1a2e,stroke-width:3px,color:#1a1a2e
+    style D2 fill:#FF6B9D,stroke:#1a1a2e,stroke-width:3px,color:#fff
+    style D7 fill:#10b981,stroke:#1a1a2e,stroke-width:3px,color:#fff
     style G fill:#FF3B3B,stroke:#1a1a2e,stroke-width:3px,color:#fff
     style I fill:#7c3aed,stroke:#1a1a2e,stroke-width:2px,color:#fff
     style P fill:#7c3aed,stroke:#1a1a2e,stroke-width:2px,color:#fff
@@ -150,11 +253,11 @@ flowchart LR
         API["REST API\nRoutes"]
         SocketIO["Socket.IO\nReal-time Events"]
         Auth["Auth Module\nJWT + Firebase"]
-        Modules["Feature Modules\nChat · Music · Watch\nFocus · Games · PDF"]
+        Modules["Feature Modules\nChat · Music · Watch\nFocus · Games · PDF\nLobby · Verification"]
     end
 
     subgraph Infra ["🗄 Infrastructure"]
-        PG[("PostgreSQL\nUsers · Rooms\nMessages")]
+        PG[("PostgreSQL\nUsers · Rooms\nMessages · Profiles")]
         Redis[("Redis\nSessions · Pub/Sub")]
         Cloud["Cloudinary\nMedia CDN"]
         FB["Firebase\nGoogle OAuth"]
@@ -188,11 +291,12 @@ TogetherUs is built with a modern, performant, and scalable architecture:
 |---|---|
 | **React 18** | UI framework with component-based architecture |
 | **Vite** | Lightning-fast build tool and dev server |
-| **Phaser 3** | 2D game engine powering the pixel world |
+| **Phaser 3** | 2D game engine powering the pixel world & lobby |
 | **Zustand** | Lightweight state management |
 | **Framer Motion** | Smooth animations and page transitions |
 | **Socket.IO Client** | Real-time bidirectional communication |
 | **Simple-Peer (WebRTC)** | Peer-to-peer video calling (PiP & full-screen) |
+| **face-api.js** | Biometric face verification for lobby entry |
 | **Excalidraw** | Collaborative whiteboard in the Study Zone |
 | **PDF.js** | Shared PDF viewer for study sessions |
 | **TailwindCSS** | Utility-first styling |
@@ -202,8 +306,8 @@ TogetherUs is built with a modern, performant, and scalable architecture:
 | Technology | Purpose |
 |---|---|
 | **Node.js + Express** | REST API server |
-| **Socket.IO** | Real-time WebSocket server for rooms, chat, sync |
-| **PostgreSQL 16** | Primary database for users, rooms, and messages |
+| **Socket.IO** | Real-time WebSocket server for rooms, lobby, chat, sync |
+| **PostgreSQL 16** | Primary database for users, rooms, profiles, and messages |
 | **Redis 7** | Session store, pub/sub, and Socket.IO adapter |
 | **Firebase Admin** | Authentication (Google Sign-In via Firebase) |
 | **JWT + bcrypt** | Token-based auth and password hashing |
@@ -346,6 +450,7 @@ TogetherUs/
 │   │   │   ├── auth/          # Authentication (JWT, Firebase, OAuth)
 │   │   │   ├── chat/          # E2E encrypted messaging
 │   │   │   ├── room/          # Room creation, joining & management
+│   │   │   ├── lobby/         # Lobby discovery & matchmaking
 │   │   │   ├── music/         # Synchronized music playback
 │   │   │   ├── watch-together/# Synchronized video watching
 │   │   │   ├── pdf/           # Shared PDF viewer backend
@@ -354,10 +459,32 @@ TogetherUs/
 │   │   └── server.js          # Entry point
 │   └── scripts/               # Utility & maintenance scripts
 │
+├── docs/                      # Product documentation & pitch materials
 ├── docker-compose.yml         # PostgreSQL + Redis containers
 ├── package.json               # Root workspace configuration
 └── LICENSE                    # GNU GPL v3
 ```
+
+---
+
+## 🗺️ Roadmap
+
+| Status | Feature | Timeline |
+|---|---|---|
+| ✅ Live | Public profile + 7-step stepper | — |
+| ✅ Live | Biometric selfie verification | — |
+| ✅ Live | Lobby — 2D avatar world + sockets | — |
+| ✅ Live | Profile cards + invite system | — |
+| ✅ Live | Connection room — video + icebreakers | — |
+| ✅ Live | Shared space — chat, whiteboard, music | — |
+| ✅ Live | Public events system | — |
+| 🔜 Next | Lobby polish + avatar customisation | Q1 |
+| 🔜 Next | Interest-based lobby zones | Q1 |
+| 📱 Planned | Mobile app (React Native) | Q2 |
+| 📱 Planned | Premium subscription + payments | Q2 |
+| 📱 Planned | Arcade mini-games in shared space | Q2 |
+| 📱 Planned | AI icebreaker generation | Q3 |
+| 📱 Planned | Video stories + lobby presence signals | Q3 |
 
 ---
 
@@ -411,15 +538,15 @@ the Free Software Foundation, either version 3 of the License, or
 
 ## 💌 A Note from the Creator
 
-> TogetherUs was born from the simple belief that **love shouldn't feel distant**, even when miles apart. Every pixel, every feature, and every line of code in this project is an attempt to create a space where two people can feel **truly together** — laughing, learning, dreaming, and just… being. 
+> TogetherUs was born from the simple belief that **real connections shouldn't be left to algorithms**. Every pixel, every feature, and every line of code in this project is an attempt to create a space where people can feel **truly together** — laughing, learning, dreaming, and just… being. 
 >
-> If this project brings even one couple a little closer, it was worth every late night. 🌙💕
+> Whether it's a friendship that starts over shared music taste, a study partner found in a quiet lobby, or a love story that begins with "Stay Longer?" — if this platform helps even one real connection happen, it was worth every late night. 🌙💕
 >
 > — **Deepak Yadav**
 
 ---
 
 <p align="center">
-  <b>Made with ❤️ for couples everywhere</b><br/>
-  <sub>⭐ Star this repo if you believe in closing the distance ⭐</sub>
+  <b>Made with ❤️ for real connections everywhere</b><br/>
+  <sub>⭐ Star this repo if you believe in building the place where Chapter 1 happens ⭐</sub>
 </p>

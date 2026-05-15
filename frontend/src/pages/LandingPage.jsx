@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { useNavigate, Link } from "react-router-dom";
 import {
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Users,
   Calendar,
@@ -41,6 +42,40 @@ const FAQS = [
     a: "Yes. You can create a private room, share a unique invite link, and enjoy watch parties, music, study sessions, chat, games, and more — together.",
   },
 ];
+
+const HERO_VIDEOS = [
+  { id: "movie", label: "Movie room", src: "/moviefinal.mp4" },
+  { id: "music", label: "Music room", src: "/musicfinal.mp4" },
+  { id: "study", label: "Study room", src: "/studyfinal.mp4" },
+  { id: "gaming", label: "Gaming room", src: "/gamingfinal.mp4" },
+  { id: "garden", label: "Garden call", src: "/gardenfinal.mp4" },
+];
+
+const PAGE_TURN_VARIANTS = {
+  enter: (direction) => ({
+    opacity: 0,
+    rotateY: direction > 0 ? -70 : 70,
+    x: direction > 0 ? 76 : -76,
+    scale: 0.96,
+    filter: "brightness(0.86)",
+    transformOrigin: direction > 0 ? "right center" : "left center",
+  }),
+  center: {
+    opacity: 1,
+    rotateY: 0,
+    x: 0,
+    scale: 1,
+    filter: "brightness(1)",
+  },
+  exit: (direction) => ({
+    opacity: 0,
+    rotateY: direction > 0 ? 72 : -72,
+    x: direction > 0 ? -76 : 76,
+    scale: 0.97,
+    filter: "brightness(0.9)",
+    transformOrigin: direction > 0 ? "left center" : "right center",
+  }),
+};
 
 // Framer Motion scroll reveal wrapper
 function RevealBlock({ children, className = "", delay = 0, direction = "up" }) {
@@ -130,29 +165,97 @@ function NavBar({ onGetStarted }) {
 }
 
 // ── Video Placeholder ─────────────────────────────────────────────────────────
-function VideoPlaceholder({ label = "Video coming soon" }) {
+function VideoPlaceholder({ label = "Video coming soon", src = "" }) {
   return (
     <div className="lp-video-wrap">
       <div className="lp-video-inner">
-        {/* Drop your video src here when ready */}
         <video
           autoPlay
           loop
           muted
           playsInline
-          className="w-full h-full object-cover"
-          src=""
+          className="w-full h-full object-contain"
+          preload="metadata"
+          src={src}
+          aria-label={src ? label : undefined}
         />
-        <div className="lp-video-placeholder">
+        {!src && (
+          <div className="lp-video-placeholder">
           <div className="lp-video-icon">▶</div>
           <p className="lp-video-label">{label}</p>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
 // ── FAQ Accordion Item ────────────────────────────────────────────────────────
+function HeroVideoStack() {
+  const [activeVideoIndex, setActiveVideoIndex] = useState(0);
+  const [transitionDirection, setTransitionDirection] = useState(1);
+  const activeVideo = HERO_VIDEOS[activeVideoIndex];
+
+  const showNextVideo = () => {
+    setTransitionDirection(1);
+    setActiveVideoIndex((current) => (current + 1) % HERO_VIDEOS.length);
+  };
+
+  const showPreviousVideo = () => {
+    setTransitionDirection(-1);
+    setActiveVideoIndex((current) => (current - 1 + HERO_VIDEOS.length) % HERO_VIDEOS.length);
+  };
+
+  return (
+    <div className="lp-video-carousel-wrap">
+      <div className="lp-video-carousel" aria-live="polite">
+        <AnimatePresence initial={false} mode="sync" custom={transitionDirection}>
+          <motion.video
+            key={activeVideo.id}
+            custom={transitionDirection}
+            variants={PAGE_TURN_VARIANTS}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.56, ease: [0.22, 1, 0.36, 1] }}
+            autoPlay
+            muted
+            playsInline
+            preload="metadata"
+            className="lp-video-carousel-media"
+            src={activeVideo.src}
+            aria-label={activeVideo.label}
+            onEnded={showNextVideo}
+          />
+        </AnimatePresence>
+      </div>
+      <div className="lp-video-carousel-preload" aria-hidden="true">
+        {HERO_VIDEOS.map((video) => (
+          <video key={video.id} muted playsInline preload="auto" src={video.src} />
+        ))}
+      </div>
+
+      <button
+        type="button"
+        className="lp-video-carousel-arrow lp-video-carousel-prev"
+        onClick={showPreviousVideo}
+        aria-label="Show previous video"
+      >
+        <ChevronLeft size={28} strokeWidth={3} aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
+        className="lp-video-carousel-arrow lp-video-carousel-next"
+        onClick={showNextVideo}
+        aria-label="Show next video"
+      >
+        <ChevronRight size={28} strokeWidth={3} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 function FaqItem({ q, a }) {
   const [open, setOpen] = useState(false);
   return (
@@ -184,6 +287,75 @@ function FeatureList({ items }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function PosterPreview({ src, alt }) {
+  return (
+    <div className="lp-video-wrap lp-poster-wrap">
+      <img src={src} alt={alt} className="lp-poster-img pixelated" />
+    </div>
+  );
+}
+
+const PRIVATE_ROOM_PREVIEWS = [
+  {
+    id: "room",
+    label: "Virtual Room",
+    src: "/private-room-preview.png",
+    alt: "TogetherUs virtual private room preview",
+  },
+  {
+    id: "video",
+    label: "Video Call",
+    src: "/private-room-video-call.png",
+    alt: "TogetherUs video call inside a private room",
+  },
+  {
+    id: "chat",
+    label: "Chat Together",
+    src: "/private-room-chat.png",
+    alt: "TogetherUs encrypted chat and reactions preview",
+  },
+  {
+    id: "character",
+    label: "Change Character",
+    src: "/private-room-character.png",
+    alt: "TogetherUs character customization preview",
+  },
+];
+
+function PrivateRoomShowcase() {
+  const [activePreviewId, setActivePreviewId] = useState(PRIVATE_ROOM_PREVIEWS[0].id);
+  const activePreview =
+    PRIVATE_ROOM_PREVIEWS.find((preview) => preview.id === activePreviewId) ||
+    PRIVATE_ROOM_PREVIEWS[0];
+
+  return (
+    <div className="lp-private-preview">
+      <div className="lp-private-preview-frame">
+        <img
+          key={activePreview.id}
+          src={activePreview.src}
+          alt={activePreview.alt}
+          className="lp-private-preview-img pixelated"
+        />
+        <div className="lp-private-preview-options" aria-label="Private room preview options">
+          {PRIVATE_ROOM_PREVIEWS.map((preview) => (
+            <button
+              key={preview.id}
+              type="button"
+              className={`lp-private-preview-option ${
+                activePreview.id === preview.id ? "lp-private-preview-option--active" : ""
+              }`}
+              onClick={() => setActivePreviewId(preview.id)}
+            >
+              {preview.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -240,7 +412,7 @@ export default function LandingPage() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.85, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
-            <VideoPlaceholder label="App preview — scroll scenes & features" />
+            <HeroVideoStack />
           </motion.div>
         </motion.div>
       </section>
@@ -281,7 +453,7 @@ export default function LandingPage() {
             </RevealBlock>
 
             <RevealBlock className="lp-feature-media" delay={0.1} direction="right">
-              <VideoPlaceholder label="Private room preview" />
+              <PrivateRoomShowcase />
             </RevealBlock>
           </div>
         </div>
@@ -290,14 +462,20 @@ export default function LandingPage() {
       {/* ── PUBLIC ROOMS ─────────────────────────────────────────────────── */}
       <section className="lp-section lp-section--tinted" id="features">
         <div className="lp-section-inner">
-          <div className="lp-feature-split">
+          <div className="lp-feature-split lp-feature-split--responsive-poster-flow">
             <RevealBlock className="lp-feature-text" direction="left">
               <div className="lp-eyebrow">
                 <Users size={14} className="inline mr-1.5" />
                 Public Rooms &amp; Match
               </div>
               <h2 className="lp-section-headline">Find Your Match in Public Spaces</h2>
-              <p className="lp-section-body">
+              <div className="lp-inline-poster">
+                <PosterPreview
+                  src="/public-room-poster.png"
+                  alt="TogetherUs Public Room coming soon poster"
+                />
+              </div>
+              <p className="lp-section-body lp-responsive-hide-copy">
                 Build a profile, discover people in live public rooms, and transition
                 seamlessly into a private room when you are both ready to connect deeper.
               </p>
@@ -318,8 +496,11 @@ export default function LandingPage() {
               </button>
             </RevealBlock>
 
-            <RevealBlock className="lp-feature-media" delay={0.1} direction="right">
-              <VideoPlaceholder label="Public rooms preview" />
+            <RevealBlock className="lp-feature-media lp-desktop-poster" delay={0.1} direction="right">
+              <PosterPreview
+                src="/public-room-poster.png"
+                alt="TogetherUs Public Room coming soon poster"
+              />
             </RevealBlock>
           </div>
         </div>
@@ -328,9 +509,12 @@ export default function LandingPage() {
       {/* ── LIVE EVENTS ──────────────────────────────────────────────────── */}
       <section className="lp-section" id="events">
         <div className="lp-section-inner">
-          <div className="lp-feature-split lp-feature-split--reverse">
-            <RevealBlock className="lp-feature-media" delay={0.06} direction="left">
-              <VideoPlaceholder label="Live events preview" />
+          <div className="lp-feature-split lp-feature-split--reverse lp-feature-split--responsive-poster-flow">
+            <RevealBlock className="lp-feature-media lp-desktop-poster" delay={0.06} direction="left">
+              <PosterPreview
+                src="/event-date-poster.png"
+                alt="TogetherUs Quick Date work in progress poster"
+              />
             </RevealBlock>
 
             <RevealBlock className="lp-feature-text" delay={0.12} direction="right">
@@ -339,7 +523,13 @@ export default function LandingPage() {
                 Live Events
               </div>
               <h2 className="lp-section-headline">Join Community Events Together</h2>
-              <p className="lp-section-body">
+              <div className="lp-inline-poster">
+                <PosterPreview
+                  src="/event-date-poster.png"
+                  alt="TogetherUs Quick Date work in progress poster"
+                />
+              </div>
+              <p className="lp-section-body lp-responsive-hide-copy">
                 Stay active with scheduled events, social games, and themed gatherings while
                 keeping your own private room ready for quality time.
               </p>

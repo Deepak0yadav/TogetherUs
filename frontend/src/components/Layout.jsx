@@ -45,7 +45,7 @@ export default function Layout() {
   }
 
   return (
-    <div className={`page-scroll relative ${isAppRoute ? "bg-ink" : "bg-sky"}`}>
+    <div className={`page-scroll relative ${isAppRoute ? "bg-[#4ca8ff]" : "bg-sky"}`}>
       {!usesLandingThemeNav && <PixelNavBar />}
 
       <main>

@@ -265,6 +265,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const challengeIndexRef = useRef(0);
   const challengeStableCountRef = useRef(0);
   const lastTurnDirectionRef = useRef(null);
+  // Track last-rendered values so the detection loop only calls setState when something
+  // actually changed — avoids cascading re-renders at 200ms intervals.
+  const guideTextRef = useRef('');
+  const faceAlignedRef = useRef(false);
 
   const age = useMemo(() => Number(ageInput) || '', [ageInput]);
   const photoSetSignature = useMemo(() => [...photos].sort().join('||'), [photos]);
@@ -426,6 +430,8 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     challengeIndexRef.current = 0;
     challengeStableCountRef.current = 0;
     lastTurnDirectionRef.current = null;
+    guideTextRef.current = LIVENESS_CHALLENGES[0].hint;
+    faceAlignedRef.current = false;
     setVerificationResult(null);
     try {
       await ensureFaceApiModelsLoaded();
@@ -438,12 +444,33 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
       }
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+      // Edge desktop can throw OverconstrainedError for facingMode:'user' — fall back to plain video:true
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+      } catch (constraintErr) {
+        const n = constraintErr?.name || '';
+        if (n === 'OverconstrainedError' || n === 'ConstraintNotSatisfiedError') {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        } else {
+          throw constraintErr;
+        }
+      }
       streamRef.current = stream;
+      // NOTE: do NOT assign srcObject here — the <video> element is inside {cameraOpen && ...}
+      // and hasn't rendered yet. The useEffect below handles it after the re-render.
       setCameraOpen(true);
-      if (videoRef.current) videoRef.current.srcObject = stream;
-    } catch {
-      setCameraError('Camera access was blocked. Please allow camera permissions and try again.');
+    } catch (err) {
+      const name = err?.name || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setCameraError('Camera access was blocked. Please allow camera permissions in your browser settings and try again.');
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        setCameraError('No camera found. Please connect a camera and try again.');
+      } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+        setCameraError('Camera is in use by another application. Please close other apps using the camera and try again.');
+      } else {
+        setCameraError('Could not start the camera. Please check permissions and try again.');
+      }
     }
   }
 
@@ -471,6 +498,8 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     challengeIndexRef.current = 0;
     challengeStableCountRef.current = 0;
     lastTurnDirectionRef.current = null;
+    guideTextRef.current = LIVENESS_CHALLENGES[0].hint;
+    faceAlignedRef.current = false;
     setChallengeIndex(0);
     setCameraFaceAligned(false);
     setCameraGuideText(LIVENESS_CHALLENGES[0].hint);
@@ -523,20 +552,58 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
 
   useEffect(() => {
     if (!cameraOpen || !videoRef.current || !streamRef.current) return;
-    videoRef.current.srcObject = streamRef.current;
+    const video = videoRef.current;
+    // Set muted programmatically before srcObject — Edge does not always honour the HTML
+    // `muted` attribute, which can cause autoplay to be blocked by the browser's policy.
+    video.muted = true;
+    video.srcObject = streamRef.current;
+    // Explicit play() is required on Edge; it doesn't reliably autoplay even with the attribute.
+    video.play().catch(() => {});
   }, [cameraOpen]);
 
   useEffect(() => {
     if (!cameraOpen || !videoRef.current) return undefined;
     let cancelled = false;
     let timeoutId = null;
+    // readyState retry guard: Edge can take longer for the camera stream to produce frames
+    let readyStateRetries = 0;
+    const MAX_READY_RETRIES = 60; // 60 × 150ms = 9 seconds max wait
+
+    // Helpers that only call setState when the value actually changed, preventing
+    // cascading re-renders at every 200ms detection tick.
+    const setGuideText = (text) => {
+      if (guideTextRef.current !== text) {
+        guideTextRef.current = text;
+        setCameraGuideText(text);
+      }
+    };
+    const setAligned = (val) => {
+      if (faceAlignedRef.current !== val) {
+        faceAlignedRef.current = val;
+        setCameraFaceAligned(val);
+      }
+    };
 
     const detectFaceAlignment = async () => {
       const video = videoRef.current;
-      if (cancelled || !video || video.readyState < 2) {
+      if (cancelled) return;
+
+      // Edge: video may stay paused even after srcObject is set. Kick it back into play.
+      if (video && video.paused && video.srcObject) {
+        video.play().catch(() => {});
+      }
+
+      if (!video || video.readyState < 2) {
+        readyStateRetries += 1;
+        if (readyStateRetries > MAX_READY_RETRIES) {
+          setGuideText('Camera is taking too long to start. Try refreshing.');
+          return; // stop looping — camera never became ready
+        }
         timeoutId = window.setTimeout(detectFaceAlignment, 150);
         return;
       }
+      readyStateRetries = 0;
+
       try {
         const detectionOptions = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 });
         const detection = await faceapi.detectSingleFace(video, detectionOptions).withFaceLandmarks();
@@ -544,11 +611,9 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
 
         if (!detection?.detection?.box) {
           challengeStableCountRef.current = 0;
-          setCameraFaceAligned(false);
+          setAligned(false);
           const ci = challengeIndexRef.current;
-          const hint = ci < LIVENESS_CHALLENGES.length ? LIVENESS_CHALLENGES[ci].hint : 'Hold still...';
-          setCameraGuideText(hint);
-          timeoutId = window.setTimeout(detectFaceAlignment, 200);
+          setGuideText(ci < LIVENESS_CHALLENGES.length ? LIVENESS_CHALLENGES[ci].hint : 'Hold still...');
           return;
         }
 
@@ -579,24 +644,24 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
 
         if (ci >= LIVENESS_CHALLENGES.length) {
           const headCentered = aligned && noseRatio >= HEAD_CENTER_MIN && noseRatio <= HEAD_CENTER_MAX;
-          setCameraFaceAligned(headCentered);
+          setAligned(headCentered);
           if (headCentered) {
             challengeStableCountRef.current += 1;
             if (challengeStableCountRef.current >= 3 && !autoCaptureLockRef.current) {
               autoCaptureLockRef.current = true;
-              setCameraGuideText('Capturing now...');
+              setGuideText('Capturing now...');
               captureVerificationPhoto();
             } else {
-              setCameraGuideText('Hold still...');
+              setGuideText('Hold still...');
             }
           } else {
             challengeStableCountRef.current = 0;
-            setCameraGuideText('Look straight at the camera');
+            setGuideText('Look straight at the camera');
           }
           return;
         }
 
-        setCameraFaceAligned(aligned);
+        setAligned(aligned);
 
         const challenge = LIVENESS_CHALLENGES[ci];
         if (challenge.id === 'center') {
@@ -607,13 +672,13 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
               setChallengeIndex(ci + 1);
               challengeStableCountRef.current = 0;
             } else {
-              setCameraGuideText('Hold still...');
+              setGuideText('Hold still...');
             }
           } else {
             challengeStableCountRef.current = 0;
-            if (faceWidthCoverage < 0.44 || faceHeightCoverage < 0.5) setCameraGuideText('Move closer to the camera');
-            else if (faceWidthCoverage > 0.82 || faceHeightCoverage > 0.84) setCameraGuideText('Move back slightly');
-            else setCameraGuideText(challenge.hint);
+            if (faceWidthCoverage < 0.44 || faceHeightCoverage < 0.5) setGuideText('Move closer to the camera');
+            else if (faceWidthCoverage > 0.82 || faceHeightCoverage > 0.84) setGuideText('Move back slightly');
+            else setGuideText(challenge.hint);
           }
         } else if (challenge.id === 'turn_left') {
           const isTurned = noseRatio < HEAD_TURN_THRESHOLD || noseRatio > (1 - HEAD_TURN_THRESHOLD);
@@ -627,7 +692,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
             }
           } else {
             challengeStableCountRef.current = 0;
-            setCameraGuideText(challenge.hint);
+            setGuideText(challenge.hint);
           }
         } else if (challenge.id === 'turn_right') {
           const lastDir = lastTurnDirectionRef.current;
@@ -642,18 +707,18 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
               challengeIndexRef.current = LIVENESS_CHALLENGES.length;
               setChallengeIndex(LIVENESS_CHALLENGES.length);
               challengeStableCountRef.current = 0;
-              setCameraGuideText('Look straight at the camera');
+              setGuideText('Look straight at the camera');
             }
           } else {
             challengeStableCountRef.current = 0;
-            setCameraGuideText(challenge.hint);
+            setGuideText(challenge.hint);
           }
         }
       } catch {
         if (!cancelled) {
           challengeStableCountRef.current = 0;
-          setCameraFaceAligned(false);
-          setCameraGuideText('Looking for your face...');
+          setAligned(false);
+          setGuideText('Looking for your face...');
         }
       } finally {
         if (!cancelled) timeoutId = window.setTimeout(detectFaceAlignment, 200);
@@ -805,7 +870,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         </div>
 
         {/* Scrollable content */}
-        <div className="px-4 sm:px-6 py-4 flex-1 min-h-0 overflow-y-auto">
+        {/* willChange:transform promotes this div to its own GPU compositing layer so the
+            browser's compositor thread can process scroll events independently of the JS
+            main thread — which is busy running faceapi ML inference every 200ms. */}
+        <div className="px-4 sm:px-6 py-4 flex-1 min-h-0 overflow-y-auto" style={{ willChange: 'transform' }}>
           <AnimatePresence mode="wait">
 
             {/* Step 0 — The Basics */}
