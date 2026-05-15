@@ -303,3 +303,19 @@ export async function joinEvent(eventId) {
 export async function getTrialRoomState(roomId) {
   return api.get(`/lobby/trial-room/${encodeURIComponent(roomId)}`);
 }
+
+export async function getLobbyEligibility() {
+  return api.get('/lobby/eligibility');
+}
+
+export async function createLobbyInvite() {
+  return api.post('/lobby/invite/create', {});
+}
+
+export async function getLobbyInvite(inviteCode) {
+  return api.get(`/lobby/invite/${encodeURIComponent(inviteCode)}`);
+}
+
+export async function acceptLobbyInvite(inviteCode) {
+  return api.post(`/lobby/invite/${encodeURIComponent(inviteCode)}/accept`, {});
+}

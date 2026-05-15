@@ -1,10 +1,26 @@
 import { Router } from 'express';
 import { requireAuth } from '../auth/auth-middleware.js';
 import { getTrialRoom } from './trial-room.service.js';
+import * as blockService from './block.service.js';
+import { getLobbyEligibility } from '../public-room/publicProfile.service.js';
+import {
+  getRedis,
+  trialRoomKey,
+  lobbyInviteFromKey,
+  lobbyInviteCodeKey,
+} from '../../db/redis.js';
+import { query } from '../../db/client.js';
+import { getIO } from '../../socket.js';
+import crypto from 'crypto';
+
+const LOBBY_ROOM = 'lobby:main';
+const LINK_INVITE_TTL = 10 * 60; // 10 minutes — link invites stay valid longer than socket popups
+const TRIAL_TTL = 32 * 60;       // 32 minutes — active trial room
 
 const router = Router();
 router.use(requireAuth);
 
+// ── Trial room ────────────────────────────────────────────────
 router.get('/trial-room/:roomId', async (req, res) => {
   try {
     const room = await getTrialRoom(req.params.roomId);
@@ -17,6 +33,225 @@ router.get('/trial-room/:roomId', async (req, res) => {
     res.json({ room });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Lobby eligibility ─────────────────────────────────────────
+router.get('/eligibility', async (req, res, next) => {
+  try {
+    const result = await getLobbyEligibility(req.user.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Blocks ────────────────────────────────────────────────────
+router.get('/blocks', async (req, res, next) => {
+  try {
+    const blocks = await blockService.getMyBlocks(req.user.id);
+    res.json({ blocks });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/block/:userId', async (req, res, next) => {
+  try {
+    const { userId: targetId } = req.params;
+    if (!targetId) return res.status(400).json({ error: 'Missing userId' });
+    await blockService.blockUser(req.user.id, targetId);
+    res.json({ ok: true });
+  } catch (err) {
+    if (err.message === 'Cannot block yourself') return res.status(400).json({ error: err.message });
+    next(err);
+  }
+});
+
+router.delete('/block/:userId', async (req, res, next) => {
+  try {
+    const { userId: targetId } = req.params;
+    if (!targetId) return res.status(400).json({ error: 'Missing userId' });
+    await blockService.unblockUser(req.user.id, targetId);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Reports ───────────────────────────────────────────────────
+router.post('/report/:userId', async (req, res, next) => {
+  try {
+    const { userId: targetId } = req.params;
+    if (!targetId) return res.status(400).json({ error: 'Missing userId' });
+
+    const { reason, details, context } = req.body ?? {};
+    if (!reason) return res.status(400).json({ error: 'reason is required' });
+
+    await blockService.reportUser(req.user.id, targetId, { reason, details, context });
+    res.json({ ok: true });
+  } catch (err) {
+    if (err.message === 'Cannot report yourself') return res.status(400).json({ error: err.message });
+    next(err);
+  }
+});
+
+// ── Link-based lobby invite ───────────────────────────────────
+//
+// Flow:
+//   1. POST /invite/create  — inviter generates a unique code + link to share externally
+//   2. GET  /invite/:code   — invitee previews the invite (inviter profile, expiry)
+//   3. POST /invite/:code/accept — invitee accepts; trial room goes active; both navigate to it
+
+router.post('/invite/create', async (req, res, next) => {
+  try {
+    const redis = getRedis();
+    const userId = req.user.id;
+    const fromKey = lobbyInviteFromKey(userId);
+
+    // Reuse if an active invite already exists for this user
+    const existingRoomId = await redis.get(fromKey);
+    if (existingRoomId) {
+      const raw = await redis.get(trialRoomKey(existingRoomId));
+      if (raw) {
+        const invite = JSON.parse(raw);
+        if (invite.status === 'pending' && invite.inviteCode) {
+          const ttl = await redis.ttl(trialRoomKey(existingRoomId));
+          return res.json({ inviteCode: invite.inviteCode, expiresIn: Math.max(0, ttl) });
+        }
+      }
+      // Stale fromKey — remove it so we can create a fresh invite
+      await redis.del(fromKey);
+    }
+
+    // Require a complete public profile
+    const { rows } = await query(
+      `SELECT display_name, avatar_url, bio, interests, city_region,
+              EXTRACT(YEAR FROM AGE(NOW(), date_of_birth))::int AS age
+       FROM public_profiles
+       WHERE user_id = $1 AND is_complete = TRUE`,
+      [userId]
+    );
+    if (!rows[0]) return res.status(400).json({ error: 'Complete your profile first' });
+    const profile = rows[0];
+
+    const roomId = crypto.randomUUID();
+    const inviteCode = crypto.randomBytes(6).toString('hex'); // 12-char hex, same format as couple codes
+
+    const inviteData = {
+      roomId,
+      inviteCode,
+      fromUserId: userId,
+      toUserId: null,   // unknown until accepted via link
+      fromProfile: {
+        display_name: profile.display_name,
+        avatar_url: profile.avatar_url,
+        bio: profile.bio,
+        interests: profile.interests,
+        age: profile.age,
+        city_region: profile.city_region,
+      },
+      status: 'pending',
+      createdAt: Date.now(),
+    };
+
+    await Promise.all([
+      redis.setex(trialRoomKey(roomId), LINK_INVITE_TTL, JSON.stringify(inviteData)),
+      redis.setex(fromKey, LINK_INVITE_TTL, roomId),
+      redis.setex(lobbyInviteCodeKey(inviteCode), LINK_INVITE_TTL, roomId),
+    ]);
+
+    res.json({ inviteCode, expiresIn: LINK_INVITE_TTL });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/invite/:inviteCode', async (req, res, next) => {
+  try {
+    const redis = getRedis();
+    const { inviteCode } = req.params;
+
+    const roomId = await redis.get(lobbyInviteCodeKey(inviteCode));
+    if (!roomId) return res.status(404).json({ error: 'Invite not found or expired' });
+
+    const raw = await redis.get(trialRoomKey(roomId));
+    if (!raw) return res.status(404).json({ error: 'Invite not found or expired' });
+
+    const inviteData = JSON.parse(raw);
+    if (inviteData.status !== 'pending') {
+      return res.status(410).json({ error: 'Invite has already been used' });
+    }
+    const ttl = await redis.ttl(trialRoomKey(roomId));
+    res.json({
+      invite: {
+        roomId,
+        inviteCode,
+        fromProfile: inviteData.fromProfile,
+        isOwnInvite: inviteData.fromUserId === req.user.id,
+        expiresIn: Math.max(0, ttl),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/invite/:inviteCode/accept', async (req, res, next) => {
+  try {
+    const redis = getRedis();
+    const { inviteCode } = req.params;
+    const userId = req.user.id;
+
+    const roomId = await redis.get(lobbyInviteCodeKey(inviteCode));
+    if (!roomId) return res.status(404).json({ error: 'Invite not found or expired' });
+
+    const raw = await redis.get(trialRoomKey(roomId));
+    if (!raw) return res.status(404).json({ error: 'Invite not found or expired' });
+
+    const inviteData = JSON.parse(raw);
+    if (inviteData.status !== 'pending') return res.status(410).json({ error: 'Invite has already been used' });
+    if (inviteData.fromUserId === userId) return res.status(400).json({ error: 'Cannot accept your own invite' });
+
+    // Block enforcement — both directions
+    const [myBlocks, theirBlocks] = await Promise.all([
+      blockService.getBlockList(userId),
+      blockService.getBlockList(inviteData.fromUserId),
+    ]);
+    if (myBlocks.includes(inviteData.fromUserId) || theirBlocks.includes(userId)) {
+      return res.status(403).json({ error: 'Cannot accept this invite' });
+    }
+
+    const activeData = {
+      ...inviteData,
+      toUserId: userId,
+      status: 'active',
+      startedAt: Date.now(),
+      user1StayLonger: false,
+      user2StayLonger: false,
+    };
+
+    const fromKey = lobbyInviteFromKey(inviteData.fromUserId);
+    await Promise.all([
+      redis.setex(trialRoomKey(roomId), TRIAL_TTL, JSON.stringify(activeData)),
+      redis.del(fromKey),
+      redis.del(lobbyInviteCodeKey(inviteCode)),
+    ]);
+
+    // Notify inviter via socket if they are connected to the lobby
+    try {
+      const io = getIO();
+      const sockets = await io.in(LOBBY_ROOM).fetchSockets();
+      sockets
+        .filter((s) => (s?.user?.id || s?.data?.userId) === inviteData.fromUserId)
+        .forEach((s) => s.emit('lobby:invite_accepted', { roomId }));
+    } catch {
+      // Inviter not connected — they'll find their trial room when they reconnect
+    }
+
+    res.json({ roomId });
+  } catch (err) {
+    next(err);
   }
 });
 

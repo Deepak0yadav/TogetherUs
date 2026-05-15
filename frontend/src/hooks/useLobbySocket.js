@@ -3,7 +3,7 @@ import { io } from 'socket.io-client';
 import { useAuthStore } from '../store/authStore';
 import { SOCKET_ORIGIN } from '../lib/runtimeConfig';
 
-export function useLobbySocket({ onSnapshot, onUserJoined, onUserMoved, onUserLeft, onInviteReceived, onInviteAccepted }) {
+export function useLobbySocket({ onSnapshot, onUserJoined, onUserMoved, onUserLeft, onInviteReceived, onInviteAccepted, onInviteDeclined, onInviteExpired }) {
   const token = useAuthStore((s) => s.token);
   const socketRef = useRef(null);
   const [connected, setConnected] = useState(false);
@@ -28,6 +28,8 @@ export function useLobbySocket({ onSnapshot, onUserJoined, onUserMoved, onUserLe
     socket.on('lobby:user_left', ({ userId }) => onUserLeft?.(userId));
     socket.on('lobby:invite_received', (data) => onInviteReceived?.(data));
     socket.on('lobby:invite_accepted', ({ roomId }) => onInviteAccepted?.(roomId));
+    socket.on('lobby:invite_declined', ({ roomId }) => onInviteDeclined?.(roomId));
+    socket.on('lobby:invite_expired', ({ roomId }) => onInviteExpired?.(roomId));
 
     return () => {
       socket.disconnect();
