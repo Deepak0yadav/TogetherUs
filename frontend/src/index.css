@@ -2009,6 +2009,57 @@ body {
   transform: scale(1.06);
 }
 
+/* Responsive overrides: landing page only — remove extra borders/padding on mobile */
+@media (max-width: 640px) {
+  .lp-root .lp-video-carousel-wrap {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .lp-root .lp-video-carousel,
+  .lp-root .lp-video-wrap,
+  .lp-root .lp-poster-wrap,
+  .lp-root .lp-private-preview {
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+
+  .lp-root .lp-video-carousel::before {
+    display: none !important;
+  }
+
+  .lp-root .lp-video-carousel-media,
+  .lp-root .lp-video-inner video,
+  .lp-root .lp-poster-img,
+  .lp-root .lp-private-preview-img {
+    position: relative !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+  }
+
+  .lp-root .lp-video-carousel {
+    padding: 0 !important;
+  }
+
+  .lp-root .lp-video-carousel-arrow {
+    display: none !important;
+  }
+
+  .lp-root .lp-video-icon,
+  .lp-root .lp-video-label {
+    display: none !important;
+  }
+
+  .lp-root .lp-video-inner {
+    background: none !important;
+  }
+}
+
 .lp-video-label {
   font-size: 0.78rem;
   color: rgba(255,255,255,0.45);
@@ -2150,6 +2201,17 @@ body {
 
 .lp-feature-media {
   width: 100%;
+}
+
+.lp-inline-poster {
+  display: none;
+}
+
+.lp-inline-poster .lp-poster-wrap {
+  border: 4px solid #000000;
+  border-radius: 14px;
+  background: #FFFFFF;
+  box-shadow: 6px 6px 0 #000000;
 }
 
 .lp-eyebrow {
@@ -3323,6 +3385,618 @@ body {
     height: 46px;
     border-width: 3px;
     box-shadow: 4px 4px 0 #000000;
+  }
+}
+
+/* Landing responsive-only refinements. PC/desktop styles above remain unchanged. */
+@media (max-width: 1024px) {
+  .lp-root,
+  .lp-root * {
+    min-width: 0;
+  }
+
+  .lp-root img,
+  .lp-root video {
+    max-width: 100%;
+  }
+
+  .lp-nav-inner {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    padding-inline: clamp(16px, 3vw, 32px);
+  }
+
+  .lp-mobile-menu {
+    max-height: calc(100dvh - 68px);
+    overflow-y: auto;
+  }
+
+  .lp-section-inner,
+  .lp-feature-media,
+  .lp-pricing-section,
+  .lp-faq-section {
+    width: 100%;
+  }
+
+  .lp-hero-headline,
+  .lp-section-headline,
+  .lp-hero-sub,
+  .lp-section-body,
+  .lp-faq-trigger,
+  .lp-faq-body,
+  .lp-pricing-features li,
+  .lp-footer-tagline,
+  .lp-footer-link {
+    overflow-wrap: anywhere;
+  }
+
+  .lp-hero {
+    padding-top: 118px;
+  }
+
+  .lp-hero-actions {
+    margin-bottom: 48px;
+  }
+
+  .lp-section {
+    padding-inline: clamp(18px, 4vw, 36px);
+  }
+
+  .lp-hero {
+    padding-left: clamp(8px, 2vw, 18px);
+    padding-right: clamp(8px, 2vw, 18px);
+  }
+
+  .lp-section--private {
+    padding-left: clamp(8px, 2vw, 18px);
+    padding-right: clamp(12px, 2.4vw, 22px);
+  }
+
+  .lp-section--private .lp-section-inner {
+    max-width: none;
+  }
+
+  .lp-hero-inner,
+  .lp-hero-video-wrap {
+    max-width: none;
+    width: 100%;
+  }
+
+  .lp-video-carousel-wrap {
+    width: calc(100vw - 18px);
+    margin-left: 50%;
+    margin-right: 0;
+    padding-left: 0;
+    padding-right: 0;
+    transform: translateX(-50%);
+  }
+
+  .lp-video-carousel {
+    aspect-ratio: 16 / 9;
+    padding: 8px 10px;
+    border: 4px solid #000000;
+    border-radius: 14px;
+    background: #FFFFFF;
+    box-shadow: 7px 7px 0 #000000, 0 22px 48px rgba(23, 36, 60, 0.14);
+  }
+
+  .lp-video-carousel::before {
+    content: "";
+    position: absolute;
+    inset: 8px 10px;
+    z-index: 2;
+    border: 4px solid #000000;
+    border-radius: 8px;
+    pointer-events: none;
+  }
+
+  .lp-video-carousel-media {
+    inset: 8px 10px;
+    width: calc(100% - 20px);
+    height: calc(100% - 16px);
+    object-fit: contain;
+    object-position: center;
+  }
+
+  .lp-private-preview {
+    width: calc(100vw - 24px);
+    margin-left: 50%;
+    margin-right: auto;
+    transform: translateX(-50%);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .lp-private-preview-frame {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    aspect-ratio: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    background: transparent;
+  }
+
+  .lp-private-preview-img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: auto;
+    object-fit: contain;
+    object-position: center;
+    border: 4px solid #000000;
+    border-radius: 12px;
+    background: #FFFFFF;
+    box-shadow: 8px 8px 0 #000000, 0 22px 48px rgba(23, 36, 60, 0.14);
+  }
+
+  .lp-private-preview-options {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 8px;
+    margin-top: 6px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .lp-private-preview-option {
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 8px;
+    border: 3px solid #000000;
+    border-radius: 8px;
+    background: #FFFFFF;
+    box-shadow: 3px 3px 0 #000000;
+    font-size: 0.72rem;
+    line-height: 1.15;
+    text-align: center;
+  }
+
+  .lp-private-preview-option:hover {
+    transform: translateY(-1px);
+    box-shadow: 4px 4px 0 #000000;
+  }
+
+  .lp-private-preview-option--active {
+    border-color: #000000;
+    background: #FFF1B5;
+  }
+
+  .lp-poster-wrap {
+    max-width: min(74vw, 300px);
+  }
+
+  .lp-poster-img {
+    object-fit: contain;
+  }
+}
+
+@media (max-width: 768px) {
+  .lp-nav-inner {
+    height: 64px;
+    padding-inline: 18px;
+  }
+
+  .lp-mobile-menu {
+    max-height: calc(100dvh - 64px);
+    padding: 10px 18px 18px;
+  }
+
+  .lp-hero {
+    padding: 104px 18px 56px;
+  }
+
+  .lp-hero-headline {
+    font-size: clamp(2rem, 9vw, 3.2rem);
+    margin-bottom: 18px;
+    line-height: 1.2;
+  }
+
+  .lp-hero-sub {
+    font-size: 1rem;
+    line-height: 1.6;
+    margin-bottom: 30px;
+  }
+
+  .lp-hero-actions {
+    margin-bottom: 40px;
+  }
+
+  .lp-section {
+    padding: 64px 18px;
+  }
+
+  .lp-feature-split {
+    gap: 34px;
+  }
+
+  .lp-feature-split--reverse > .lp-feature-media {
+    order: 2;
+  }
+
+  .lp-feature-split--reverse > .lp-feature-text {
+    order: 1;
+  }
+
+  .lp-feature-split--responsive-poster-flow {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .lp-feature-split--responsive-poster-flow .lp-feature-text {
+    width: min(100%, 640px);
+    align-items: center;
+    text-align: center;
+  }
+
+  .lp-feature-split--responsive-poster-flow .lp-desktop-poster,
+  .lp-responsive-hide-copy {
+    display: none;
+  }
+
+  .lp-feature-split--responsive-poster-flow .lp-inline-poster {
+    display: block;
+    width: 100%;
+    margin: 8px 0 24px;
+  }
+
+  .lp-feature-split--responsive-poster-flow .lp-feature-list {
+    width: min(100%, 430px);
+    margin: 22px auto 0;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .lp-feature-split--responsive-poster-flow .lp-feature-list li {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    line-height: 1.45;
+  }
+
+  .lp-feature-split--responsive-poster-flow .lp-check {
+    width: 18px;
+    margin-top: 2px;
+    text-align: center;
+  }
+
+  .lp-section-headline {
+    font-size: clamp(1.65rem, 7vw, 2.25rem);
+    margin-bottom: 14px;
+  }
+
+  .lp-section-body {
+    font-size: 0.98rem;
+    line-height: 1.65;
+  }
+
+  .lp-video-carousel-wrap {
+    width: calc(100vw - 12px);
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .lp-video-carousel {
+    aspect-ratio: 16 / 9;
+    border: 4px solid #000000;
+  }
+
+  .lp-pricing-cards {
+    width: min(100%, 430px);
+    margin-top: 36px;
+  }
+
+  .lp-faq-list {
+    margin-top: 36px;
+  }
+
+  .lp-footer {
+    padding: 56px 20px 30px;
+  }
+
+  .lp-footer-tagline {
+    max-width: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .lp-logo.lp-pixel {
+    font-size: 0.72rem;
+  }
+
+  .lp-logo-mark {
+    width: 16px;
+    height: 16px;
+  }
+
+  .lp-btn-primary,
+  .lp-btn-ghost {
+    min-height: 46px;
+    padding: 11px 18px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .lp-btn-primary--lg {
+    min-height: 52px;
+    padding: 13px 18px;
+  }
+
+  .lp-video-carousel-wrap {
+    width: calc(100vw - 6px);
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .lp-video-carousel,
+  .lp-root .lp-video-carousel {
+    aspect-ratio: 16 / 9 !important;
+    padding: 6px 7px !important;
+    border: 4px solid #000000 !important;
+    border-radius: 12px !important;
+    background: #FFFFFF !important;
+    box-shadow: 5px 5px 0 #000000, 0 18px 36px rgba(23, 36, 60, 0.16) !important;
+  }
+
+  .lp-root .lp-video-carousel-media {
+    position: absolute !important;
+    inset: 6px 7px !important;
+    width: calc(100% - 14px) !important;
+    height: calc(100% - 12px) !important;
+    object-fit: contain !important;
+    object-position: center !important;
+  }
+
+  .lp-root .lp-video-inner video,
+  .lp-root .lp-poster-img,
+  .lp-root .lp-private-preview-img {
+    object-fit: contain !important;
+    object-position: center !important;
+  }
+
+  .lp-root .lp-private-preview {
+    width: calc(100vw - 10px) !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .lp-root .lp-private-preview-frame {
+    gap: 12px;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .lp-video-carousel-arrow,
+  .lp-root .lp-video-carousel-arrow {
+    display: inline-flex !important;
+    width: 26px;
+    height: 26px;
+    border-width: 2px;
+    box-shadow: 2px 2px 0 #000000;
+    z-index: 8;
+  }
+
+  .lp-root .lp-video-carousel-arrow svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .lp-root .lp-video-carousel-prev {
+    left: 2px;
+  }
+
+  .lp-root .lp-video-carousel-next {
+    right: 2px;
+  }
+
+  .lp-private-preview-frame {
+    gap: 12px;
+  }
+
+  .lp-private-preview-img {
+    border-width: 3px;
+    border-radius: 9px;
+    box-shadow: none;
+  }
+
+  .lp-root .lp-private-preview-img {
+    width: 100% !important;
+    height: auto !important;
+    border: 3px solid #000000 !important;
+    border-radius: 9px !important;
+    background: #FFFFFF !important;
+    box-shadow: 5px 5px 0 #000000 !important;
+  }
+
+  .lp-root .lp-private-preview-options {
+    position: static !important;
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100% !important;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .lp-private-preview-options {
+    gap: 6px;
+  }
+
+  .lp-private-preview-option {
+    min-height: 32px;
+    padding: 5px 4px;
+    border-width: 2px;
+    border-radius: 7px;
+    box-shadow: 2px 2px 0 #000000;
+    font-size: 0.62rem;
+  }
+
+  .lp-poster-wrap {
+    max-width: min(72vw, 270px);
+  }
+
+  .lp-root .lp-poster-wrap {
+    max-width: min(72vw, 270px) !important;
+  }
+
+  .lp-root .lp-inline-poster .lp-poster-wrap {
+    padding: 0 !important;
+    border: 3px solid #000000 !important;
+    border-radius: 10px !important;
+    background: #FFFFFF !important;
+    box-shadow: 4px 4px 0 #000000 !important;
+  }
+
+  .lp-pricing-card {
+    padding: 30px 20px;
+  }
+
+  .lp-faq-trigger {
+    align-items: flex-start;
+    padding: 18px;
+  }
+
+  .lp-faq-body {
+    padding: 0 18px 18px;
+  }
+}
+
+@media (max-width: 480px) {
+  .lp-nav-inner {
+    padding-inline: 14px;
+  }
+
+  .lp-hamburger {
+    padding: 6px;
+  }
+
+  .lp-hero {
+    padding: 96px 14px 48px;
+  }
+
+  .lp-hero-headline {
+    font-size: clamp(1.85rem, 10vw, 2.55rem);
+  }
+
+  .lp-hero-sub {
+    font-size: 0.95rem;
+  }
+
+  .lp-hero-actions,
+  .lp-hero-actions .lp-btn-primary {
+    width: 100%;
+  }
+
+  .lp-section {
+    padding: 56px 14px;
+  }
+
+  .lp-video-carousel-wrap {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .lp-video-carousel-arrow,
+  .lp-root .lp-video-carousel-arrow {
+    display: inline-flex !important;
+    width: 24px;
+    height: 24px;
+    border-width: 2px;
+    box-shadow: 2px 2px 0 #000000;
+  }
+
+  .lp-root .lp-video-carousel-prev {
+    left: 0;
+  }
+
+  .lp-root .lp-video-carousel-next {
+    right: 0;
+  }
+
+  .lp-video-carousel-arrow svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .lp-feature-list li,
+  .lp-pricing-features {
+    font-size: 0.9rem;
+  }
+
+  .lp-eyebrow {
+    font-size: 0.72rem;
+    line-height: 1.35;
+  }
+
+  .lp-pricing-price {
+    font-size: 2.55rem;
+  }
+
+  .lp-footer {
+    padding-inline: 16px;
+  }
+
+  .lp-footer-bottom {
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .lp-logo.lp-pixel {
+    font-size: 0.64rem;
+  }
+
+  .lp-logo {
+    gap: 6px;
+  }
+
+  .lp-hero-headline {
+    font-size: 1.7rem;
+  }
+
+  .lp-btn-primary,
+  .lp-btn-ghost {
+    font-size: 0.82rem;
+    padding-inline: 14px;
+  }
+
+  .lp-video-carousel-wrap {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .lp-private-preview-options {
+    gap: 4px;
+  }
+
+  .lp-private-preview-option {
+    min-height: 30px;
+    padding-inline: 3px;
+    font-size: 0.56rem;
   }
 }
 
