@@ -430,7 +430,7 @@ export default function PublicRoom() {
       await loadEvents({ silent: true });
     } catch (err) {
       if (err.response?.code === 'PROFILE_INCOMPLETE') {
-        navigate('/public-space', { replace: true });
+        navigate('/create-profile', { replace: true, state: { from: '/events' } });
       } else {
         setError(err.message || 'Action failed. Please try again.');
       }

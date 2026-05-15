@@ -1,24 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as faceapi from '@vladmandic/face-api';
-import { Camera, Check, ImagePlus, X } from 'lucide-react';
+import { Camera, Check, ImagePlus, Mic, Music2, Search, X } from 'lucide-react';
 import {
   PixelButton,
   PixelInput,
   PixelLabel,
   PixelTextarea,
 } from './PixelUIComponents';
-import { upsertMyPublicProfile, verifySelfieForProfile } from '../api/client';
-import { useAuthStore } from '../store/authStore';
+import { upsertMyPublicProfileFormData, verifySelfieForProfile } from '../api/client';
+import { getYouTubeWatchUrl, parseYouTubeVideoId } from '../lib/youtube';
+
 
 const INTEREST_OPTIONS = [
   'Music', 'Movies', 'Gaming', 'Fitness', 'Travel', 'Books',
   'Anime', 'Art', 'Food',
 ];
-const INTEREST_ICONS = {
-  Music: '🎵', Movies: '🎬', Gaming: '🎮', Fitness: '💪',
-  Travel: '✈️', Books: '📚', Anime: '⛩️', Art: '🎨', Food: '🍜',
-};
 const INTEREST_GENRE_OPTIONS = {
   Music: ['Pop', 'Rock', 'Hip Hop', 'Classical', 'Indie', 'Lo-fi', 'EDM', 'Jazz'],
   Movies: ['Action', 'Comedy', 'Romance', 'Thriller', 'Sci-Fi', 'Drama', 'Horror', 'Documentary'],
@@ -38,10 +35,69 @@ const GENDER_OPTIONS = [
 ];
 const INTERESTED_IN_OPTIONS = ['Men', 'Women', 'Everyone', 'Custom'];
 const RELATIONSHIP_INTENT_OPTIONS = [
-  'Serious relationship',
-  'Casual dating',
-  'New friends first',
-  'Open to see where it goes',
+  { value: 'Serious relationship', label: 'Serious' },
+  { value: 'Casual dating', label: 'Casual' },
+  { value: 'New friends first', label: 'Friends' },
+  { value: 'Open to see where it goes', label: 'Open' },
+];
+const FREE_TIME_OPTIONS = ['Morning', 'Evening', 'Late Night'];
+const VIBE_TAG_OPTIONS = [
+  'Night Owl',
+  'Study Dates',
+  'Music Nerd',
+  'Movie Marathons',
+  'Bookworm',
+  'Gamer',
+  'Gym Rat',
+  'Cafe Hopping',
+  'Deep Talks',
+  'Anime Nights',
+  'Road Trips',
+  'Foodie',
+  'Creative Soul',
+  'Pet Lover',
+  'Early Bird',
+  'Techie',
+  'Concerts',
+  'Long Walks',
+];
+const AVATAR_OPTIONS = [
+  { id: 'arcade-boy', label: 'Arcade', src: '/boy_character.png', panel: 'bg-blue-100', filter: 'none' },
+  { id: 'sunset-girl', label: 'Sunset', src: '/girl_character.png', panel: 'bg-rose-100', filter: 'none' },
+  { id: 'mint-boy', label: 'Mint', src: '/boy_character.png', panel: 'bg-emerald-100', filter: 'hue-rotate(40deg)' },
+  { id: 'gold-girl', label: 'Gold', src: '/girl_character.png', panel: 'bg-yellow-100', filter: 'hue-rotate(18deg)' },
+  { id: 'violet-boy', label: 'Violet', src: '/boy_character.png', panel: 'bg-violet-100', filter: 'hue-rotate(205deg)' },
+  { id: 'sky-girl', label: 'Sky', src: '/girl_character.png', panel: 'bg-cyan-100', filter: 'hue-rotate(165deg)' },
+  { id: 'mono-boy', label: 'Mono', src: '/boy_character.png', panel: 'bg-zinc-100', filter: 'grayscale(1)' },
+  { id: 'lime-girl', label: 'Lime', src: '/girl_character.png', panel: 'bg-lime-100', filter: 'hue-rotate(70deg)' },
+];
+const TIMEZONE_OPTIONS = [
+  'UTC',
+  'Asia/Kolkata',
+  'Asia/Dubai',
+  'Asia/Singapore',
+  'Europe/London',
+  'Europe/Berlin',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'Australia/Sydney',
+];
+const PRONOUN_OPTIONS = ['He/Him', 'She/Her', 'They/Them', 'Ask me'];
+const ZODIAC_OPTIONS = [
+  { value: 'Aries', label: 'Aries', emoji: '\u2648' },
+  { value: 'Taurus', label: 'Taurus', emoji: '\u2649' },
+  { value: 'Gemini', label: 'Gemini', emoji: '\u264A' },
+  { value: 'Cancer', label: 'Cancer', emoji: '\u264B' },
+  { value: 'Leo', label: 'Leo', emoji: '\u264C' },
+  { value: 'Virgo', label: 'Virgo', emoji: '\u264D' },
+  { value: 'Libra', label: 'Libra', emoji: '\u264E' },
+  { value: 'Scorpio', label: 'Scorpio', emoji: '\u264F' },
+  { value: 'Sagittarius', label: 'Sagittarius', emoji: '\u2650' },
+  { value: 'Capricorn', label: 'Capricorn', emoji: '\u2651' },
+  { value: 'Aquarius', label: 'Aquarius', emoji: '\u2652' },
+  { value: 'Pisces', label: 'Pisces', emoji: '\u2653' },
 ];
 const FACE_API_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
 const HEAD_TURN_THRESHOLD = 0.34;
@@ -52,7 +108,7 @@ const LIVENESS_CHALLENGES = [
   { id: 'turn_left',  label: 'Turn Left',  hint: 'Slowly turn your head to the left' },
   { id: 'turn_right', label: 'Turn Right', hint: 'Now turn your head to the right' },
 ];
-const STEPS = ['The Basics', 'Your Look', 'Your Vibe'];
+const STEPS = ['The Basics & Background', 'Your Look & Verification', 'Your Vibe & Lobby Presence'];
 
 function ChipButton({ active, children, className = '', ...props }) {
   return (
@@ -61,8 +117,8 @@ function ChipButton({ active, children, className = '', ...props }) {
       className={
         'font-pixel text-[8px] sm:text-[9px] uppercase px-2.5 sm:px-3 py-2 border-2 sm:border-4 border-ink transition-all duration-100 cursor-pointer ' +
         (active
-          ? 'bg-ink text-cloud shadow-none translate-x-[2px] translate-y-[2px]'
-          : 'bg-cloud text-ink shadow-neo-sm hover:-translate-y-0.5 hover:shadow-neo') +
+          ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
+          : 'bg-white text-ink shadow-neo hover:-translate-y-0.5 hover:shadow-neo') +
         ` ${className}`
       }
       {...props}
@@ -177,39 +233,32 @@ const CONFIDENCE_CONFIG = {
 function VerificationResultCard({ photo, matched, loading, result, status }) {
   if (loading || result === null) {
     return (
-      <div className="mt-2 flex items-center gap-2 border-2 border-ink/30 px-2 py-1.5 bg-cloud animate-pulse">
-        <div className="w-10 h-10 border-2 border-ink/30 bg-ink/10 shrink-0" />
+      <div className="mt-2 flex items-center gap-2 border-2 border-ink/30 bg-cloud px-2 py-1.5 animate-pulse">
+        <div className="h-10 w-10 shrink-0 border-2 border-ink/30 bg-ink/10" />
         <p className="font-pixel text-[8px] uppercase text-ink/50">Verifying face match...</p>
       </div>
     );
   }
 
-  const cfg = CONFIDENCE_CONFIG[result?.confidence ?? (matched ? 'medium' : 'none')];
-  const displayDistance = !matched && result?.crossPhotoIssue && result?.primaryDistance != null
-    ? result.primaryDistance
-    : result?.distance;
-  const distanceLabel = !matched && result?.crossPhotoIssue ? 'Main photo distance' : 'Distance';
+  if (matched) {
+    return (
+      <div className="mt-2 border-4 border-black bg-[#10b981] px-3 py-3 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+        <p className="font-pixel text-[9px] uppercase leading-relaxed text-black">
+          {String.fromCodePoint(0x2705)} Identity Confirmed! Real person verified.
+        </p>
+      </div>
+    );
+  }
+
+  const cfg = CONFIDENCE_CONFIG[result?.confidence ?? 'none'];
   return (
-    <div className={`mt-2 border-2 ${cfg.border} ${cfg.bg} px-2 py-2`}>
+    <div className={`mt-2 border-4 border-black ${cfg.bg} px-3 py-2 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]`}>
       <div className="flex items-center gap-2">
-        <img src={photo} alt="Selfie" className={`w-10 h-10 border-2 ${cfg.border} object-cover shrink-0`} />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <p className={`font-pixel text-[8px] uppercase ${cfg.color}`}>{cfg.label}</p>
-            <div className="flex gap-0.5">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className={`w-3 h-2 border border-ink/40 ${i < cfg.bars ? cfg.barColor : 'bg-ink/10'}`} />
-              ))}
-            </div>
-          </div>
-          {displayDistance != null && (
-            <p className="font-sans text-[10px] text-ink/55 mt-0.5">
-              {distanceLabel}: <span className={`font-semibold ${cfg.color}`}>{displayDistance}</span>
-              <span className="text-ink/40"> / 0.52 threshold</span>
-            </p>
-          )}
+        <img src={photo} alt="Selfie" className="h-10 w-10 shrink-0 border-2 border-black object-cover" />
+        <div className="min-w-0 flex-1">
+          <p className={`font-pixel text-[8px] uppercase ${cfg.color}`}>{cfg.label}</p>
           {!matched && status && (
-            <p className="font-sans text-[10px] text-alert mt-0.5 leading-tight">{status}</p>
+            <p className="mt-0.5 font-sans text-[10px] leading-tight text-alert">{status}</p>
           )}
         </div>
       </div>
@@ -218,8 +267,6 @@ function VerificationResultCard({ photo, matched, loading, result, status }) {
 }
 
 export default function PublicProfileStepper({ onComplete, onClose, initialProfile = null }) {
-  const authUser = useAuthStore((state) => state.user);
-
   const [step, setStep] = useState(0);
   const [displayName, setDisplayName] = useState(initialProfile?.display_name ?? '');
   const [ageInput, setAgeInput] = useState(
@@ -229,6 +276,16 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const [interestedIn, setInterestedIn] = useState(initialProfile?.interested_in ?? []);
   const [interestedInCustom, setInterestedInCustom] = useState('');
   const [cityRegion, setCityRegion] = useState(initialProfile?.city_region ?? '');
+  const [timezone, setTimezone] = useState(() => {
+    const defaultTimezone = typeof Intl !== 'undefined'
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+      : '';
+    return initialProfile?.timezone || defaultTimezone;
+  });
+  const [freeTimeWindow, setFreeTimeWindow] = useState(initialProfile?.preferred_event_times?.[0] ?? '');
+  const [pronouns, setPronouns] = useState(initialProfile?.pronouns ?? '');
+  const [zodiacSign, setZodiacSign] = useState(initialProfile?.zodiac_sign ?? '');
+  const [currentQuest, setCurrentQuest] = useState(initialProfile?.work_study_status ?? '');
   const [photos, setPhotos] = useState(() => {
     const initialPhotos = [
       initialProfile?.avatar_url,
@@ -236,12 +293,30 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     ].filter(Boolean);
     return initialPhotos.slice(0, 3);
   });
+  const [photoFiles, setPhotoFiles] = useState(() => [null, null, null]);
+  const [photoCaptions, setPhotoCaptions] = useState(() => {
+    const caps = Array.isArray(initialProfile?.photo_captions) ? initialProfile.photo_captions : [];
+    return [0, 1, 2].map((idx) => String(caps[idx] || ''));
+  });
   const [bio, setBio] = useState(initialProfile?.bio ?? '');
-  const [personality, setPersonality] = useState(initialProfile?.personality ?? '');
+  const [selectedAvatar, setSelectedAvatar] = useState(() => (
+    initialProfile?.custom_avatar_url
+      ? ''
+      : (initialProfile?.avatar_selection || (initialProfile?.gender === 'female' ? 'sunset-girl' : 'arcade-boy'))
+  ));
+  const [customAvatarFile, setCustomAvatarFile] = useState(null);
+  const [customAvatarPreview, setCustomAvatarPreview] = useState(initialProfile?.custom_avatar_url ?? '');
   const [relationshipIntent, setRelationshipIntent] = useState(initialProfile?.relationship_intent ?? '');
   const [interests, setInterests] = useState(initialProfile?.interests ?? []);
   const [interestGenres, setInterestGenres] = useState(() => sanitizeInterestGenresMap(initialProfile?.interest_genres));
-  const [activeInterestGenreEditor, setActiveInterestGenreEditor] = useState(null);
+  const [profileAnthem, setProfileAnthem] = useState(initialProfile?.profile_anthem ?? '');
+  const [profileAnthemUrl, setProfileAnthemUrl] = useState(() => (
+    initialProfile?.profile_anthem_url || getYouTubeWatchUrl(initialProfile?.profile_anthem_video_id) || ''
+  ));
+  const [isRecording, setIsRecording] = useState(false);
+  const [audioBlob, setAudioBlob] = useState(null);
+  const [audioUrl, setAudioUrl] = useState(initialProfile?.intro_audio_url ?? '');
+  const [audioError, setAudioError] = useState('');
   const [selfieVerified, setSelfieVerified] = useState(Boolean(initialProfile?.selfie_verified));
   const [verificationPhoto, setVerificationPhoto] = useState('');
   const [verificationStatus, setVerificationStatus] = useState('');
@@ -253,7 +328,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const [cameraGuideText, setCameraGuideText] = useState('Center your face inside the circle to capture.');
   const [cameraAutoCaptureCountdown, setCameraAutoCaptureCountdown] = useState(0);
   const [verificationLoading, setVerificationLoading] = useState(false);
-  const [communityRulesAccepted, setCommunityRulesAccepted] = useState(Boolean(initialProfile?.community_rules_accepted));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [challengeIndex, setChallengeIndex] = useState(0);
@@ -262,6 +336,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const faceModelsPromiseRef = useRef(null);
   const alignmentStableCountRef = useRef(0);
   const autoCaptureLockRef = useRef(false);
+  const audioObjectUrlRef = useRef('');
+  const audioChunksRef = useRef([]);
+  const mediaRecorderRef = useRef(null);
+  const audioStreamRef = useRef(null);
   const challengeIndexRef = useRef(0);
   const challengeStableCountRef = useRef(0);
   const lastTurnDirectionRef = useRef(null);
@@ -272,6 +350,14 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
 
   const age = useMemo(() => Number(ageInput) || '', [ageInput]);
   const photoSetSignature = useMemo(() => [...photos].sort().join('||'), [photos]);
+  const availableVibeTags = useMemo(
+    () => [...new Set([...VIBE_TAG_OPTIONS, ...interests])],
+    [interests],
+  );
+  const profileAnthemVideoId = useMemo(
+    () => parseYouTubeVideoId(profileAnthemUrl),
+    [profileAnthemUrl],
+  );
 
   useEffect(() => {
     return () => {
@@ -279,15 +365,19 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
       }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      if (audioStreamRef.current) {
+        audioStreamRef.current.getTracks().forEach((track) => track.stop());
+        audioStreamRef.current = null;
+      }
+      if (audioObjectUrlRef.current) {
+        URL.revokeObjectURL(audioObjectUrlRef.current);
+        audioObjectUrlRef.current = '';
+      }
     };
   }, []);
-
-  function toggleItem(setter, value) {
-    setter((prev) => {
-      if (prev.includes(value)) return prev.filter((item) => item !== value);
-      return [...prev, value];
-    });
-  }
 
   function toggleInterestedInOption(option) {
     setInterestedIn((prev) => {
@@ -298,43 +388,132 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     });
   }
 
-  function toggleInterestOption(interest) {
+  function toggleVibeTag(tag) {
     setInterests((prev) => {
-      const exists = prev.includes(interest);
-      if (exists) {
-        setInterestGenres((current) => {
-          if (!(interest in current)) return current;
-          const next = { ...current };
-          delete next[interest];
-          return next;
-        });
-        setActiveInterestGenreEditor((current) => (current === interest ? null : current));
-        return prev.filter((item) => item !== interest);
-      }
+      if (prev.includes(tag)) return prev.filter((item) => item !== tag);
       if (prev.length >= 5) return prev;
-      setActiveInterestGenreEditor(interest);
-      return [...prev, interest];
+      return [...prev, tag];
     });
   }
 
-  function toggleInterestGenre(interest, genre) {
-    setInterestGenres((prev) => {
-      const currentGenres = prev[interest] ?? [];
-      const nextGenres = currentGenres.includes(genre)
-        ? currentGenres.filter((item) => item !== genre)
-        : [...currentGenres, genre].slice(0, 5);
-      if (!nextGenres.length) {
-        const next = { ...prev };
-        delete next[interest];
-        return next;
-      }
-      return { ...prev, [interest]: nextGenres };
-    });
+  function handleCancel() {
+    if (onClose) {
+      onClose();
+      return;
+    }
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      window.history.back();
+      return;
+    }
+    if (typeof window !== 'undefined') window.location.assign('/');
+  }
+
+  function cleanupAudioStream() {
+    if (audioStreamRef.current) {
+      audioStreamRef.current.getTracks().forEach((track) => track.stop());
+      audioStreamRef.current = null;
+    }
+  }
+
+  async function startVoiceRecording() {
+    setAudioError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioStreamRef.current = stream;
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+      setIsRecording(true);
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const blob = new Blob(audioChunksRef.current, {
+          type: recorder.mimeType || 'audio/webm',
+        });
+        setAudioBlob(blob);
+        if (audioObjectUrlRef.current) {
+          URL.revokeObjectURL(audioObjectUrlRef.current);
+          audioObjectUrlRef.current = '';
+        }
+        const nextUrl = URL.createObjectURL(blob);
+        audioObjectUrlRef.current = nextUrl;
+        setAudioUrl(nextUrl);
+        setIsRecording(false);
+        cleanupAudioStream();
+      };
+
+      recorder.onerror = () => {
+        setAudioError('Could not record audio. Please try again.');
+        setIsRecording(false);
+        cleanupAudioStream();
+      };
+
+      recorder.start();
+    } catch {
+      setAudioError('Microphone access is blocked. Please allow mic permission and try again.');
+      setIsRecording(false);
+      cleanupAudioStream();
+    }
+  }
+
+  function stopVoiceRecording() {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
+  }
+
+  function handleVoiceIntroToggle() {
+    if (isRecording) {
+      stopVoiceRecording();
+      return;
+    }
+    startVoiceRecording();
+  }
+
+  function handleRetakeVoiceIntro() {
+    setAudioBlob(null);
+    setAudioError('');
+    if (audioObjectUrlRef.current) {
+      URL.revokeObjectURL(audioObjectUrlRef.current);
+      audioObjectUrlRef.current = '';
+    }
+    setAudioUrl('');
   }
 
   function getInterestedInValues() {
     if (!interestedIn.includes('Custom')) return interestedIn;
     return [...interestedIn.filter((item) => item !== 'Custom'), ...splitListInput(interestedInCustom)];
+  }
+
+  function handleAnthemUrlChange(value) {
+    const next = value.slice(0, 500);
+    setProfileAnthemUrl(next);
+    setProfileAnthem(next);
+  }
+
+  async function handleCustomAvatarUpload(event) {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    try {
+      const preview = await readFileAsDataUrl(file);
+      setCustomAvatarFile(file);
+      setCustomAvatarPreview(preview);
+      setSelectedAvatar('');
+      setError('');
+    } catch (err) {
+      setError(err?.message || 'Could not load that custom avatar.');
+    } finally {
+      if (event?.target) event.target.value = '';
+    }
+  }
+
+  function clearCustomAvatarSelection() {
+    setCustomAvatarFile(null);
+    setCustomAvatarPreview('');
   }
 
   function validateStep(currentStep) {
@@ -347,16 +526,15 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     }
     if (currentStep === 1) {
       if (photos.length < 1) return 'Please upload at least 1 photo.';
-      if (!bio.trim()) return 'Short bio is required.';
       if (verificationLoading) return 'Please wait while we verify your live selfie.';
       if (!verificationPhoto) return 'Please capture a live verification selfie.';
       if (!selfieVerified) return verificationStatus || 'Please verify that your live selfie matches your uploaded photo.';
     }
     if (currentStep === 2) {
-      if (!personality) return 'Pick your personality vibe.';
+      if (!selectedAvatar && !customAvatarPreview) return 'Please choose or upload your avatar.';
+      if (!bio.trim()) return 'Short bio is required.';
       if (!relationshipIntent) return 'Choose your relationship intent.';
-      if (interests.length < 3) return 'Select at least 3 interests.';
-      if (!communityRulesAccepted) return 'You must agree to the community rules.';
+      if (interests.length < 3) return 'Select at least 3 vibe tags.';
     }
     return '';
   }
@@ -374,23 +552,63 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     setLoading(true);
     setError('');
     try {
-      const result = await upsertMyPublicProfile({
-        display_name: displayName.trim(),
-        bio: bio.trim(),
-        gender,
-        date_of_birth: deriveDobFromAge(ageInput),
-        interested_in: getInterestedInValues(),
-        city_region: cityRegion.trim(),
-        interests,
-        interest_genres: interestGenres,
-        avatar_url: photos[0] || null,
-        additional_photo_urls: photos.slice(1),
-        age: Number(age),
-        personality,
-        relationship_intent: relationshipIntent,
-        selfie_verified: selfieVerified,
-        community_rules_accepted: communityRulesAccepted,
+      const formData = new FormData();
+      formData.append('displayName', displayName.trim());
+      formData.append('age', String(Number(age) || ''));
+      formData.append('dateOfBirth', deriveDobFromAge(ageInput) || '');
+      formData.append('gender', gender);
+      formData.append('interestedIn', JSON.stringify(getInterestedInValues()));
+      formData.append('city', cityRegion.trim());
+      formData.append('timezone', timezone || '');
+      formData.append('freeTime', freeTimeWindow || '');
+      formData.append('pronouns', pronouns || '');
+      formData.append('zodiac', zodiacSign || '');
+      formData.append('quest', currentQuest.trim());
+      formData.append('avatarSelection', selectedAvatar || '');
+      formData.append('bio', bio.trim());
+      formData.append('relationshipIntent', relationshipIntent || '');
+      formData.append('vibeTags', JSON.stringify(interests));
+      formData.append('anthem', profileAnthem.trim() || profileAnthemUrl.trim());
+      formData.append('anthemUrl', profileAnthemUrl || '');
+      formData.append('anthemVideoId', profileAnthemVideoId || '');
+      formData.append('photoCaptions', JSON.stringify(photoCaptions.map((caption) => String(caption || ''))));
+      formData.append('selfieVerified', String(Boolean(selfieVerified)));
+      formData.append('communityRulesAccepted', 'true');
+      formData.append('personality', initialProfile?.personality || 'Ambivert');
+      formData.append('existingCustomAvatarUrl', customAvatarPreview || '');
+
+      const existingPhotoMap = {};
+      const photoFileSlots = [];
+
+      photoFiles.forEach((file, index) => {
+        if (file) {
+          formData.append('photos', file, file.name || `profile-photo-${Date.now()}.jpg`);
+          photoFileSlots.push(index);
+          return;
+        }
+        const url = photos[index];
+        if (typeof url === 'string' && (/^https?:\/\//i.test(url) || /^data:/i.test(url))) {
+          existingPhotoMap[index] = url;
+        }
       });
+
+      formData.append('existingPhotoMap', JSON.stringify(existingPhotoMap));
+      formData.append('photoFileSlots', JSON.stringify(photoFileSlots));
+
+      if (audioBlob) {
+        const audioMime = audioBlob.type || 'audio/webm';
+        const extension = audioMime.includes('ogg') ? 'ogg' : audioMime.includes('mp4') ? 'm4a' : 'webm';
+        const voiceFile = new File([audioBlob], `voice-intro-${Date.now()}.${extension}`, { type: audioMime });
+        formData.append('voiceIntro', voiceFile);
+      } else if (audioUrl && !audioObjectUrlRef.current) {
+        formData.append('existingIntroAudioUrl', audioUrl);
+      }
+
+      if (customAvatarFile) {
+        formData.append('customAvatar', customAvatarFile, customAvatarFile.name || `custom-avatar-${Date.now()}.png`);
+      }
+
+      const result = await upsertMyPublicProfileFormData(formData);
       onComplete?.(result.profile ?? result);
     } catch (err) {
       const message = String(err?.message || '');
@@ -411,10 +629,30 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       const urls = await Promise.all(
         files.map((file) => fileToOptimizedDataUrl(file, { maxWidth: 1280, maxHeight: 1280, quality: 0.82 })),
       );
+      const startIndex = photos.length;
       setPhotos((prev) => [...prev, ...urls].slice(0, 3));
+      setPhotoFiles((prev) => {
+        const next = [...prev];
+        let cursor = startIndex;
+        for (const file of files) {
+          if (cursor >= 3) break;
+          next[cursor] = file;
+          cursor += 1;
+        }
+        return next.slice(0, 3);
+      });
+      setPhotoCaptions((prev) => {
+        const next = [...prev];
+        for (let i = startIndex; i < Math.min(3, startIndex + urls.length); i += 1) {
+          if (typeof next[i] !== 'string') next[i] = '';
+        }
+        return next.slice(0, 3);
+      });
       setError('');
     } catch (err) {
       setError(err.message || 'Could not load those photos.');
+    } finally {
+      event.target.value = '';
     }
   }
 
@@ -539,10 +777,32 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
 
   function removePhoto(index) {
     setPhotos((prev) => prev.filter((_, i) => i !== index));
+    setPhotoFiles((prev) => {
+      const next = prev.filter((_, i) => i !== index);
+      while (next.length < 3) next.push(null);
+      return next.slice(0, 3);
+    });
+    setPhotoCaptions((prev) => {
+      const next = prev.filter((_, i) => i !== index);
+      while (next.length < 3) next.push('');
+      return next.slice(0, 3);
+    });
   }
 
   function movePhotoToFront(index) {
     setPhotos((prev) => {
+      if (index <= 0 || index >= prev.length) return prev;
+      const selected = prev[index];
+      const remaining = prev.filter((_, i) => i !== index);
+      return [selected, ...remaining];
+    });
+    setPhotoFiles((prev) => {
+      if (index <= 0 || index >= prev.length) return prev;
+      const selected = prev[index];
+      const remaining = prev.filter((_, i) => i !== index);
+      return [selected, ...remaining];
+    });
+    setPhotoCaptions((prev) => {
       if (index <= 0 || index >= prev.length) return prev;
       const selected = prev[index];
       const remaining = prev.filter((_, i) => i !== index);
@@ -742,7 +1002,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       const nextKeys = Object.keys(next).sort().join('||');
       return prevKeys === nextKeys ? prev : next;
     });
-    setActiveInterestGenreEditor((current) => (current && interests.includes(current) ? current : null));
   }, [interests]);
 
   useEffect(() => {
@@ -786,17 +1045,13 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         if (cancelled) return;
         setSelfieVerified(result.matched);
         setVerificationResult(result);
-        const confidenceLabel = { high: 'High confidence', medium: 'Medium confidence', none: '' }[result.confidence ?? 'none'];
-        const failureDistance = result.crossPhotoIssue && result.primaryDistance != null
-          ? `main photo distance: ${result.primaryDistance}`
-          : `best match distance: ${result.distance ?? '?'}`;
         const nextStatus = result.matched
-          ? `Verified. ${confidenceLabel} (distance: ${result.distance}).`
-          : `Failed - ${failureDistance} (need <= 0.52). ${result.reason}. Use a well-lit, close-up selfie matching your uploaded photos.`;
+          ? 'Identity confirmed. Real person verified.'
+          : 'Verification failed. Please use a clear, well-lit selfie that matches your main photo.';
         setVerificationStatus(nextStatus);
         setVerificationPopup({
           tone: result.matched ? 'success' : 'error',
-          title: result.matched ? `Verified ✓ ${confidenceLabel}` : 'Verification Failed',
+          title: result.matched ? 'Identity Confirmed' : 'Verification Failed',
           message: nextStatus,
         });
       } catch (err) {
@@ -815,28 +1070,25 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   }, [photoSetSignature, verificationPhoto]);
 
   return (
-    <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5"
-      style={{ background: 'rgba(0,0,0,0.85)' }}
-    >
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#3B82F6] p-3 sm:p-5">
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 20 }}
-        className="relative w-full max-w-2xl bg-cloud border-4 border-ink shadow-neo flex flex-col overflow-hidden"
-        style={{ height: 'min(92vh, 840px)' }}
+        className="relative flex w-full max-w-3xl flex-col overflow-hidden border-4 border-black bg-[#FFF9E6] shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
+        style={{ height: 'min(92vh, 900px)' }}
       >
-        {onClose && (
-          <button
-            onClick={onClose}
-            className="absolute top-3 right-3 w-8 h-8 bg-alert text-cloud border-2 border-ink flex items-center justify-center z-10 cursor-pointer hover:opacity-80"
-          >
-            <X size={14} strokeWidth={3} />
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={handleCancel}
+          aria-label="Cancel profile setup"
+          className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center border-4 border-black bg-white font-pixel text-[10px] font-black text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#FFD12B]"
+        >
+          X
+        </button>
 
         {/* Header */}
-        <div className="bg-ink px-5 py-4 shrink-0">
+        <div className="shrink-0 border-b-4 border-black bg-[#FFF9E6] px-5 py-4">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-1.5">
               {STEPS.map((_, i) => (
@@ -844,10 +1096,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                   key={i}
                   className={`border-2 flex items-center justify-center transition-all duration-300 ${
                     i < step
-                      ? 'w-5 h-5 border-grass bg-grass'
+                      ? 'w-5 h-5 border-black bg-[#10b981]'
                       : i === step
-                        ? 'w-6 h-6 border-cloud bg-cloud'
-                        : 'w-4 h-4 border-white/20 bg-transparent'
+                        ? 'w-6 h-6 border-black bg-[#FFD12B]'
+                        : 'w-4 h-4 border-black/25 bg-white'
                   }`}
                 >
                   {i < step && <Check size={9} strokeWidth={3} className="text-ink" />}
@@ -855,14 +1107,14 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                 </div>
               ))}
             </div>
-            <span className="font-pixel text-[8px] text-white/40 uppercase tracking-widest">
+            <span className="font-pixel text-[8px] uppercase tracking-widest text-black/50">
               {step + 1} / {STEPS.length}
             </span>
           </div>
-          <h2 className="font-pixel text-sm sm:text-base text-cloud leading-snug">{STEPS[step]}</h2>
-          <div className="mt-2.5 h-1 bg-white/10 overflow-hidden">
+          <h2 className="font-pixel text-sm leading-snug text-black sm:text-base">{STEPS[step]}</h2>
+          <div className="mt-2.5 h-2 overflow-hidden border-2 border-black bg-white">
             <motion.div
-              className="h-full bg-cloud"
+              className="h-full bg-[#FFD12B]"
               animate={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
               transition={{ duration: 0.35 }}
             />
@@ -876,22 +1128,22 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         <div className="px-4 sm:px-6 py-4 flex-1 min-h-0 overflow-y-auto" style={{ willChange: 'transform' }}>
           <AnimatePresence mode="wait">
 
-            {/* Step 0 — The Basics */}
+            {/* Step 0 - The Basics */}
             {step === 0 && (
               <motion.div key="step0" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
                 <div className="grid gap-4">
-                  <p className="font-sans text-xs text-ink/50">Quick setup — only what matters for matching.</p>
+                  <p className="font-sans text-xs text-ink/60">The essentials before entering TogetherUs.</p>
 
-                  {/* Name + Age */}
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <PixelLabel>Display Name *</PixelLabel>
                       <PixelInput
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="Your name"
+                        placeholder="Your display name"
                         maxLength={40}
                         autoFocus
+                        className="border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] rounded-none"
                       />
                     </div>
                     <div>
@@ -903,151 +1155,172 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         value={ageInput}
                         onChange={(e) => setAgeInput(e.target.value.replace(/[^\d]/g, '').slice(0, 2))}
                         placeholder="18"
+                        className="border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] rounded-none"
                       />
-                      <p className="font-sans text-[10px] text-ink/40 mt-1">{age ? `${age} years old` : '18+ only'}</p>
                     </div>
                   </div>
 
-                  {/* Gender */}
-                  <div>
-                    <PixelLabel>Gender *</PixelLabel>
-                    <div className="grid grid-cols-3 gap-2 mt-1">
-                      {GENDER_OPTIONS.map(({ value, label }) => (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => setGender(value)}
-                          className={`border-4 border-ink py-3 font-pixel text-[9px] uppercase cursor-pointer transition-all
-                            ${gender === value
-                              ? 'bg-ink text-cloud shadow-none translate-x-[2px] translate-y-[2px]'
-                              : 'bg-cloud text-ink shadow-neo-sm hover:-translate-y-0.5'}`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Interested In */}
-                  <div>
-                    <PixelLabel>Interested In *</PixelLabel>
-                    <div className="flex flex-wrap gap-2 mt-1">
-                      {INTERESTED_IN_OPTIONS.map((option) => (
-                        <ChipButton key={option} active={interestedIn.includes(option)} onClick={() => toggleInterestedInOption(option)}>
-                          {option}
-                        </ChipButton>
-                      ))}
-                    </div>
-                    {interestedIn.includes('Custom') && (
-                      <div className="mt-2">
-                        <PixelInput
-                          value={interestedInCustom}
-                          onChange={(e) => setInterestedInCustom(e.target.value)}
-                          placeholder="e.g. Non-binary, Trans women..."
-                        />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <PixelLabel>Gender *</PixelLabel>
+                      <div className="grid grid-cols-3 gap-2">
+                        {GENDER_OPTIONS.map(({ value, label }) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setGender(value)}
+                            className={`border-4 border-black py-2 font-pixel text-[8px] uppercase transition-all rounded-none                               ${gender === value
+                                ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
+                                : 'bg-white text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}`}
+                          >
+                            {label}
+                          </button>
+                        ))}
                       </div>
-                    )}
+                    </div>
+
+                    <div>
+                      <PixelLabel>Interested In *</PixelLabel>
+                      <div className="flex flex-wrap gap-2">
+                        {INTERESTED_IN_OPTIONS.map((option) => (
+                          <ChipButton key={option} active={interestedIn.includes(option)} onClick={() => toggleInterestedInOption(option)}>
+                            {option}
+                          </ChipButton>
+                        ))}
+                      </div>
+                      {interestedIn.includes('Custom') && (
+                        <div className="mt-2">
+                          <PixelInput
+                            value={interestedInCustom}
+                            onChange={(e) => setInterestedInCustom(e.target.value)}
+                            placeholder="e.g. Non-binary, Trans women..."
+                            className="border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] rounded-none"
+                          />
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  {/* City */}
-                  <div>
-                    <PixelLabel>City / Region *</PixelLabel>
-                    <PixelInput
-                      value={cityRegion}
-                      onChange={(e) => setCityRegion(e.target.value)}
-                      placeholder="Mumbai, India"
-                      maxLength={120}
-                    />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <PixelLabel>City / Region *</PixelLabel>
+                      <PixelInput
+                        value={cityRegion}
+                        onChange={(e) => setCityRegion(e.target.value)}
+                        placeholder="Mumbai, India"
+                        maxLength={120}
+                        className="border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] rounded-none"
+                      />
+                    </div>
+                    <div>
+                      <PixelLabel>Timezone</PixelLabel>
+                      <select
+                        value={timezone}
+                        onChange={(e) => setTimezone(e.target.value)}
+                        className="w-full border-4 border-black bg-white px-3 py-2 font-sans text-sm shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] focus:outline-none rounded-none"
+                      >
+                        <option value="">Select timezone</option>
+                        {TIMEZONE_OPTIONS.map((tz) => (
+                          <option key={tz} value={tz}>{tz}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <PixelLabel>Free-Time Window</PixelLabel>
+                      <div className="flex flex-wrap gap-2">
+                        {FREE_TIME_OPTIONS.map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => setFreeTimeWindow(option)}
+                            className={`border-4 border-black px-3 py-2 font-pixel text-[8px] uppercase transition-all rounded-none                               ${freeTimeWindow === option
+                                ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
+                                : 'bg-white text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}`}
+                          >
+                            {option}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <PixelLabel>Pronouns</PixelLabel>
+                      <div className="flex flex-wrap gap-2">
+                        {PRONOUN_OPTIONS.map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => setPronouns(option)}
+                            className={`border-4 border-black px-3 py-2 font-pixel text-[8px] uppercase transition-all rounded-none                               ${pronouns === option
+                                ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
+                                : 'bg-white text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}`}
+                          >
+                            {option}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <PixelLabel>Zodiac Sign</PixelLabel>
+                      <select
+                        value={zodiacSign}
+                        onChange={(e) => setZodiacSign(e.target.value)}
+                        className="w-full border-4 border-black bg-white px-3 py-2 font-sans text-sm shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] focus:outline-none rounded-none"
+                      >
+                        <option value="">Select zodiac sign</option>
+                        {ZODIAC_OPTIONS.map(({ value, emoji, label }) => (
+                          <option key={value} value={value}>{emoji} {label}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <PixelLabel>Current Quest</PixelLabel>
+                      <PixelInput
+                        value={currentQuest}
+                        onChange={(e) => setCurrentQuest(e.target.value)}
+                        placeholder="e.g., Studying Computer Science and Engineering..."
+                        maxLength={120}
+                        className="border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] rounded-none"
+                      />
+                    </div>
                   </div>
                 </div>
               </motion.div>
             )}
 
-            {/* Step 1 — Your Look */}
+            {/* Step 1 - Your Look & Verification */}
             {step === 1 && (
               <motion.div key="step1" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
                 <div className="grid gap-4">
-
-                  {/* Photos */}
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <PixelLabel>
-                        Photos *{' '}
-                        <span className="font-sans normal-case font-normal text-[10px] text-ink/40">
-                          ({photos.length}/3 · 1 required)
-                        </span>
-                      </PixelLabel>
-                      {photos.length < 3 && (
-                        <label className="flex items-center gap-1.5 border-2 border-ink bg-cloud px-2.5 py-1 cursor-pointer hover:bg-ink hover:text-cloud transition-colors">
-                          <ImagePlus size={11} />
-                          <span className="font-pixel text-[7px] uppercase">Add photo</span>
-                          <input type="file" accept="image/*" multiple className="hidden" onChange={handlePrimaryPhotoChange} />
-                        </label>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-3 gap-2.5">
-                      {[0, 1, 2].map((slot) => {
-                        const photo = photos[slot];
-                        return photo ? (
-                          <div key={`photo-${slot}-${photo.slice(0, 12)}`} className="relative aspect-[3/4] border-4 border-ink overflow-hidden group">
-                            <img src={photo} alt={`Photo ${slot + 1}`} className="w-full h-full object-cover" />
-                            {slot === 0 && (
-                              <div className="absolute top-0 left-0 bg-ink px-2 py-0.5">
-                                <span className="font-pixel text-[7px] text-cloud uppercase">Main</span>
-                              </div>
-                            )}
-                            <div className="absolute inset-0 bg-ink/0 group-hover:bg-ink/50 transition-all duration-150 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
-                              {slot !== 0 && (
-                                <button type="button" onClick={() => movePhotoToFront(slot)}
-                                  className="bg-cloud border-2 border-ink px-2 py-1 font-pixel text-[7px] uppercase text-ink cursor-pointer">
-                                  Make Main
-                                </button>
-                              )}
-                              <button type="button" onClick={() => removePhoto(slot)}
-                                className="w-8 h-8 bg-alert border-2 border-ink flex items-center justify-center cursor-pointer">
-                                <X size={13} strokeWidth={3} className="text-cloud" />
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <label
-                            key={`empty-${slot}`}
-                            className="relative aspect-[3/4] border-4 border-dashed border-ink/30 bg-ink/5 flex flex-col items-center justify-center gap-2 cursor-pointer hover:border-ink/60 hover:bg-ink/10 transition-all"
-                          >
-                            <span className="font-pixel text-3xl text-ink/15">{slot + 1}</span>
-                            <ImagePlus size={20} className="text-ink/25" />
-                            <span className="font-pixel text-[7px] uppercase text-ink/30">
-                              {slot === 0 ? 'Main photo' : `Optional`}
-                            </span>
-                            <input type="file" accept="image/*" multiple className="hidden" onChange={handlePrimaryPhotoChange} />
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Live Face Check */}
-                  <div className={`border-4 border-ink transition-colors ${selfieVerified ? 'bg-grass/8' : 'bg-ink/3'}`}>
-                    <div className="px-3.5 py-3 flex items-center justify-between gap-3">
+                  {/* Live Face Check (pinned first) */}
+                  <div className={`border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors rounded-none ${selfieVerified ? 'bg-[#eafff5]' : 'bg-white'}`}>
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-3">
                       <div className="flex items-center gap-3">
-                        <div className={`w-9 h-9 border-2 border-ink flex items-center justify-center shrink-0 transition-colors ${selfieVerified ? 'bg-grass border-grass' : 'bg-cloud'}`}>
-                          {selfieVerified ? <Check size={17} strokeWidth={3} className="text-cloud" /> : <Camera size={16} className="text-ink/60" />}
+                        <div className={`flex h-9 w-9 shrink-0 items-center justify-center border-2 border-black transition-colors ${selfieVerified ? 'bg-[#10b981]' : 'bg-white'}`}>
+                          {selfieVerified ? <Check size={17} strokeWidth={3} className="text-black" /> : <Camera size={16} className="text-ink/60" />}
                         </div>
                         <div>
                           <p className="font-pixel text-[9px] uppercase text-ink">Live Face Check *</p>
-                          <p className="font-sans text-[10px] text-ink/50 mt-0.5 leading-tight">
+                          <p className="mt-0.5 font-sans text-[10px] leading-tight text-ink/55">
                             {selfieVerified
-                              ? "You're verified — real person confirmed."
+                              ? 'Identity confirmed for lobby access.'
                               : verificationLoading
-                                ? 'Analyzing your selfie against photo...'
-                                : 'Pass 3 liveness checks to verify identity'}
+                                ? 'Analyzing your selfie against photos...'
+                                : 'Pass all liveness checks to verify'}
                           </p>
                         </div>
                       </div>
                       {!selfieVerified && !cameraOpen && (
                         <PixelButton
                           variant="action"
-                          className="px-3 py-1.5 text-[8px] shrink-0"
+                          className="shrink-0 px-3 py-1.5 text-[8px]"
                           onClick={openCamera}
                           disabled={verificationLoading}
                         >
@@ -1055,77 +1328,54 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                           {verificationLoading ? 'Analyzing...' : verificationPhoto ? 'Retake' : 'Start Check'}
                         </PixelButton>
                       )}
-                      {selfieVerified && (
-                        <div className="border-2 border-grass bg-grass/15 px-2.5 py-1 font-pixel text-[8px] uppercase text-grass flex items-center gap-1.5">
-                          <Check size={10} strokeWidth={3} /> Verified
-                        </div>
-                      )}
                     </div>
 
-                    {/* Analyzing */}
                     {verificationLoading && verificationPhoto && (
-                      <div className="mx-3.5 mb-3 border-t-2 border-ink/15 pt-3 flex items-center gap-3">
+                      <div className="mx-3.5 mb-3 flex items-center gap-3 border-t-2 border-ink/15 pt-3">
                         <div className="relative shrink-0">
-                          <img src={verificationPhoto} alt="Selfie" className="w-14 h-14 border-2 border-ink object-cover" />
-                          <div className="absolute inset-0 border-2 border-grass animate-pulse opacity-60" />
+                          <img src={verificationPhoto} alt="Selfie" className="h-14 w-14 border-2 border-black object-cover" />
+                          <div className="absolute inset-0 animate-pulse border-2 border-[#10b981] opacity-60" />
                         </div>
                         <div>
                           <p className="font-pixel text-[8px] uppercase text-ink">Comparing faces...</p>
-                          <div className="flex gap-1 mt-2">
+                          <div className="mt-2 flex gap-1">
                             {[0, 1, 2].map((i) => (
-                              <div key={i} className="w-2 h-2 bg-ink animate-bounce" style={{ animationDelay: `${i * 0.15}s` }} />
+                              <div key={i} className="h-2 w-2 animate-bounce bg-ink" style={{ animationDelay: `${i * 0.15}s` }} />
                             ))}
                           </div>
                         </div>
                       </div>
                     )}
 
-                    {/* Camera UI */}
                     {cameraOpen && (
-                      <div className="mx-3.5 mb-3 border-t-2 border-ink/15 pt-3 grid gap-3">
+                      <div className="mx-3.5 mb-3 grid gap-3 border-t-2 border-ink/15 pt-3">
                         <div className="flex justify-center gap-6">
                           {LIVENESS_CHALLENGES.map((ch, i) => (
                             <div key={ch.id} className="flex flex-col items-center gap-1">
-                              <div className={`w-8 h-8 border-2 border-ink flex items-center justify-center font-pixel text-[9px] transition-all duration-200 ${
-                                challengeIndex > i ? 'bg-grass border-grass text-cloud' : challengeIndex === i ? 'bg-sunny text-ink animate-pulse' : 'bg-cloud text-ink/30'
-                              }`}>
+                              <div className={`flex h-8 w-8 items-center justify-center border-2 border-ink font-pixel text-[9px] transition-all duration-200                                 ${challengeIndex > i ? 'bg-grass border-grass text-cloud' : challengeIndex === i ? 'bg-sunny text-ink animate-pulse' : 'bg-cloud text-ink/30'}`}>
                                 {challengeIndex > i ? <Check size={12} strokeWidth={3} /> : i + 1}
                               </div>
-                              <span className={`font-pixel text-[6px] uppercase text-center leading-tight ${challengeIndex === i ? 'text-ink' : challengeIndex > i ? 'text-grass' : 'text-ink/30'}`}>
+                              <span className={`text-center font-pixel text-[6px] uppercase leading-tight ${challengeIndex === i ? 'text-ink' : challengeIndex > i ? 'text-grass' : 'text-ink/30'}`}>
                                 {ch.label}
                               </span>
                             </div>
                           ))}
                         </div>
 
-                        <div className="relative border-4 border-ink overflow-hidden bg-ink aspect-video">
-                          <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover scale-x-[-1]" />
+                        <div className="relative aspect-video overflow-hidden border-4 border-black bg-ink">
+                          <video ref={videoRef} autoPlay playsInline muted className="h-full w-full scale-x-[-1] object-cover" />
                           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                             <div
-                              className={`rounded-[50%] border-[3px] transition-colors duration-150 ${
-                                challengeIndex >= LIVENESS_CHALLENGES.length
+                              className={`rounded-[50%] border-[3px] transition-colors duration-150                                 ${challengeIndex >= LIVENESS_CHALLENGES.length
                                   ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.45),0_0_14px_rgba(74,222,128,0.5)]'
                                   : cameraFaceAligned
                                     ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.52)]'
-                                    : 'border-white/50 shadow-[0_0_0_9999px_rgba(15,23,42,0.52)]'
-                              }`}
+                                    : 'border-white/50 shadow-[0_0_0_9999px_rgba(15,23,42,0.52)]'}`}
                               style={{ width: '68%', height: '78%' }}
                             />
                           </div>
-                          {challengeIndex === 1 && (
-                            <div className="pointer-events-none absolute inset-0 flex items-center justify-start pl-4">
-                              <span className="text-white/80 text-4xl leading-none animate-pulse">←</span>
-                            </div>
-                          )}
-                          {challengeIndex === 2 && (
-                            <div className="pointer-events-none absolute inset-0 flex items-center justify-end pr-4">
-                              <span className="text-white/80 text-4xl leading-none animate-pulse">→</span>
-                            </div>
-                          )}
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 pb-2 flex justify-center">
-                            <div className={`border-2 border-ink/60 px-3 py-1 font-pixel text-[8px] uppercase tracking-wide transition-colors duration-200 ${
-                              challengeIndex >= LIVENESS_CHALLENGES.length ? 'bg-grass/90 text-cloud border-grass' : cameraFaceAligned && challengeIndex < LIVENESS_CHALLENGES.length ? 'bg-sunny/90 text-ink' : 'bg-ink/80 text-cloud'
-                            }`}>
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pb-2">
+                            <div className={`border-2 border-ink/60 px-3 py-1 font-pixel text-[8px] uppercase tracking-wide transition-colors duration-200                               ${challengeIndex >= LIVENESS_CHALLENGES.length ? 'bg-grass/90 text-cloud border-grass' : cameraFaceAligned && challengeIndex < LIVENESS_CHALLENGES.length ? 'bg-sunny/90 text-ink' : 'bg-ink/80 text-cloud'}`}>
                               {cameraGuideText}
                             </div>
                           </div>
@@ -1135,16 +1385,15 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                           <p className="font-sans text-[10px] text-ink/50">
                             {challengeIndex < LIVENESS_CHALLENGES.length
                               ? `${challengeIndex + 1}/${LIVENESS_CHALLENGES.length}: ${LIVENESS_CHALLENGES[challengeIndex].hint}`
-                              : 'All checks passed - look straight once more.'}
+                              : 'All checks passed. Hold straight once more.'}
                           </p>
-                          <PixelButton variant="secondary" className="px-2.5 py-1 text-[8px] shrink-0" onClick={closeCamera}>
+                          <PixelButton variant="secondary" className="shrink-0 px-2.5 py-1 text-[8px]" onClick={closeCamera}>
                             Cancel
                           </PixelButton>
                         </div>
                       </div>
                     )}
 
-                    {/* Result card */}
                     {!cameraOpen && !verificationLoading && verificationPhoto && (
                       <div className="mx-3.5 mb-3 border-t-2 border-ink/15 pt-3">
                         <VerificationResultCard
@@ -1162,205 +1411,276 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                     )}
                   </div>
 
-                  {/* Bio */}
+                  {/* 3-photo grid with captions */}
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <PixelLabel>Short Bio *</PixelLabel>
-                      <span className="font-sans text-[10px] text-ink/35">{bio.length}/120</span>
+                    <div className="mb-2 flex items-center justify-between">
+                      <PixelLabel>
+                        Profile Photos *{' '}
+                        <span className="font-sans text-[10px] font-normal normal-case text-ink/40">({photos.length}/3)</span>
+                      </PixelLabel>
+                      {photos.length < 3 && (
+                        <label className="flex cursor-pointer items-center gap-1.5 border-4 border-black bg-white px-2.5 py-1 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]">
+                          <ImagePlus size={11} />
+                          <span className="font-pixel text-[7px] uppercase">Add photo</span>
+                          <input type="file" accept="image/*" multiple className="hidden" onChange={handlePrimaryPhotoChange} />
+                        </label>
+                      )}
                     </div>
-                    <PixelTextarea
-                      value={bio}
-                      onChange={(e) => setBio(e.target.value.slice(0, 120))}
-                      placeholder='"Coffee addict who loves deep talks."'
-                      maxLength={120}
-                      rows={3}
-                      className="text-xs sm:text-sm"
-                    />
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {[
-                        'Engineer by day, musician by night.',
-                        'Making the world better one laugh at a time.',
-                      ].map((ex) => (
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      {[0, 1, 2].map((slot) => {
+                        const photo = photos[slot];
+                        return (
+                          <div key={`photo-slot-${slot}`} className="grid gap-2">
+                            {photo ? (
+                              <div className="group relative aspect-[3/4] overflow-hidden border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+                                <img src={photo} alt={`Photo ${slot + 1}`} className="h-full w-full object-cover" />
+                                {slot === 0 && (
+                                  <div className="absolute left-0 top-0 bg-black px-2 py-0.5">
+                                    <span className="font-pixel text-[7px] uppercase text-white">Main</span>
+                                  </div>
+                                )}
+                                <div className="absolute inset-0 flex items-center justify-center gap-2 bg-ink/0 opacity-0 transition-all duration-150 group-hover:bg-ink/50 group-hover:opacity-100">
+                                  {slot !== 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => movePhotoToFront(slot)}
+                                      className="border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
+                                    >
+                                      Make Main
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => removePhoto(slot)}
+                                    className="flex h-8 w-8 items-center justify-center border-2 border-black bg-alert"
+                                  >
+                                    <X size={13} strokeWidth={3} className="text-white" />
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <label className="relative flex aspect-[3/4] cursor-pointer flex-col items-center justify-center gap-2 border-4 border-dashed border-black/30 bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all hover:bg-[#f3f7ff]">
+                                <span className="font-pixel text-3xl text-ink/20">{slot + 1}</span>
+                                <ImagePlus size={20} className="text-ink/30" />
+                                <span className="font-pixel text-[7px] uppercase text-ink/40">Upload</span>
+                                <input type="file" accept="image/*" multiple className="hidden" onChange={handlePrimaryPhotoChange} />
+                              </label>
+                            )}
+
+                            <PixelInput
+                              value={photoCaptions[slot] || ''}
+                              onChange={(e) => setPhotoCaptions((prev) => {
+                                const next = [...prev];
+                                next[slot] = e.target.value.slice(0, 80);
+                                return next;
+                              })}
+                              placeholder="Add a caption, e.g., Me in my element..."
+                              className="border-2 border-black bg-white px-2 py-1 text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] rounded-none"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2">
+                    <button
+                      type="button"
+                      onClick={handleVoiceIntroToggle}
+                      className={`flex w-full items-center justify-center gap-2 border-4 border-black px-4 py-3 font-pixel text-[9px] uppercase text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all ${
+                        isRecording
+                          ? 'animate-pulse bg-red-500 text-white hover:bg-red-600'
+                          : 'bg-[#FFD12B] hover:bg-[#ffe070]'
+                      }`}
+                    >
+                      <Mic size={14} />
+                      {isRecording ? '⏹️ Stop Recording' : '🎙️ Record Voice Intro'}
+                    </button>
+
+                    {audioUrl && (
+                      <div className="grid gap-2 border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                        <audio controls src={audioUrl} className="w-full" />
                         <button
-                          key={ex}
                           type="button"
-                          onClick={() => setBio(ex)}
-                          className="font-sans text-[10px] text-ink/40 hover:text-ink/70 border border-ink/15 hover:border-ink/30 px-2 py-0.5 cursor-pointer transition-colors"
+                          onClick={handleRetakeVoiceIntro}
+                          className="w-fit border-4 border-black bg-white px-3 py-1.5 font-pixel text-[8px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]"
                         >
-                          "{ex}"
+                          🗑️ Retake
                         </button>
-                      ))}
-                    </div>
+                      </div>
+                    )}
+
+                    {audioError && <p className="font-sans text-[11px] text-alert">{audioError}</p>}
                   </div>
                 </div>
               </motion.div>
             )}
 
-            {/* Step 2 — Your Vibe */}
+            {/* Step 2 - Your Vibe */}
             {step === 2 && (
               <motion.div key="step2" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
                 <div className="grid gap-5">
-
-                  {/* Personality */}
                   <div>
-                    <PixelLabel>Personality *</PixelLabel>
-                    <div className="grid grid-cols-3 gap-2 mt-1">
-                      {[
-                        { value: 'Introvert', emoji: '🎧', desc: 'Recharge solo' },
-                        { value: 'Ambivert',  emoji: '⚖️',  desc: 'Both worlds' },
-                        { value: 'Extrovert', emoji: '🎉', desc: 'Energy giver' },
-                      ].map(({ value, emoji, desc }) => (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => setPersonality(value)}
-                          className={`border-4 border-ink p-3 flex flex-col items-center gap-1 cursor-pointer transition-all
-                            ${personality === value
-                              ? 'bg-ink text-cloud shadow-none translate-x-[2px] translate-y-[2px]'
-                              : 'bg-cloud text-ink shadow-neo-sm hover:-translate-y-0.5'}`}
-                        >
-                          <span className="text-2xl leading-none">{emoji}</span>
-                          <p className="font-pixel text-[8px] uppercase mt-0.5">{value}</p>
-                          <p className={`font-sans text-[10px] ${personality === value ? 'text-cloud/60' : 'text-ink/45'}`}>{desc}</p>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Relationship Intent */}
-                  <div>
-                    <PixelLabel>Relationship Intent *</PixelLabel>
-                    <div className="grid gap-1.5 mt-1">
-                      {RELATIONSHIP_INTENT_OPTIONS.map((option) => (
-                        <button
-                          key={option}
-                          type="button"
-                          onClick={() => setRelationshipIntent(option)}
-                          className={`flex items-center justify-between border-4 border-ink px-3.5 py-2.5 text-left cursor-pointer transition-all
-                            ${relationshipIntent === option
-                              ? 'bg-ink text-cloud shadow-none translate-x-[2px] translate-y-[2px]'
-                              : 'bg-cloud text-ink shadow-neo-sm hover:-translate-y-0.5'}`}
-                        >
-                          <span className="font-pixel text-[9px] uppercase">{option}</span>
-                          {relationshipIntent === option && <Check size={14} strokeWidth={3} className="text-cloud shrink-0" />}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Interests */}
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <PixelLabel>Interests *</PixelLabel>
-                      <span className={`font-pixel text-[9px] uppercase border-2 border-ink px-2 py-0.5 transition-colors ${interests.length >= 3 ? 'bg-ink text-cloud' : 'bg-cloud text-ink'}`}>
-                        {interests.length}/5
-                      </span>
-                    </div>
-                    <p className="font-sans text-xs text-ink/50 mb-2">Pick at least 3 — genres are optional.</p>
-
-                    <div className="grid grid-cols-3 gap-2">
-                      {INTEREST_OPTIONS.map((label) => {
-                        const icon = INTEREST_ICONS[label] ?? '•';
-                        const active = interests.includes(label);
-                        const hasGenres = (interestGenres[label] ?? []).length > 0;
+                    <PixelLabel>Choose Your Avatar *</PixelLabel>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {AVATAR_OPTIONS.map((avatar) => {
+                        const active = selectedAvatar === avatar.id;
                         return (
                           <button
-                            key={label}
+                            key={avatar.id}
                             type="button"
-                            onClick={() => toggleInterestOption(label)}
-                            className={`relative border-4 border-ink p-2.5 flex flex-col items-center gap-1 cursor-pointer transition-all
-                              ${active
-                                ? 'bg-ink text-cloud shadow-none translate-x-[2px] translate-y-[2px]'
-                                : 'bg-cloud text-ink shadow-neo-sm hover:-translate-y-0.5'}
-                              ${!active && interests.length >= 5 ? 'opacity-40 cursor-not-allowed hover:translate-y-0 hover:shadow-neo-sm' : ''}`}
+                            onClick={() => {
+                              setSelectedAvatar(avatar.id);
+                              clearCustomAvatarSelection();
+                            }}
+                            className={`flex flex-col items-center gap-2 border-4 p-3 transition-all rounded-none                               ${active
+                                ? 'border-[#FFD12B] bg-white shadow-none translate-x-[2px] translate-y-[2px]'
+                                : 'border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}`}
                           >
-                            <span className="text-xl leading-none">{icon}</span>
-                            <span className="font-pixel text-[8px] uppercase">{label}</span>
-                            {active && hasGenres && (
-                              <div className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-grass border-2 border-cloud flex items-center justify-center">
-                                <Check size={8} strokeWidth={3} className="text-cloud" />
-                              </div>
-                            )}
+                            <div className={`flex h-20 w-full items-end justify-center border-2 border-black ${avatar.panel}`}>
+                              <img
+                                src={avatar.src}
+                                alt=""
+                                className="h-16 w-auto pixelated"
+                                style={{ filter: avatar.filter }}
+                              />
+                            </div>
+                            <span className="font-pixel text-[8px] uppercase text-black">{avatar.label}</span>
                           </button>
                         );
                       })}
                     </div>
-
-                    {/* Genre editor */}
-                    {activeInterestGenreEditor && (
-                      <div className="mt-3 border-4 border-ink bg-sunny/15 p-3">
-                        <div className="flex items-center justify-between mb-2.5">
-                          <div>
-                            <p className="font-pixel text-[9px] uppercase text-ink">
-                              {INTEREST_ICONS[activeInterestGenreEditor]} {activeInterestGenreEditor} — Pick genres
-                            </p>
-                            <p className="font-sans text-[10px] text-ink/50 mt-0.5">
-                              {(interestGenres[activeInterestGenreEditor] ?? []).length}/5 selected · optional
-                            </p>
-                          </div>
-                          <PixelButton variant="secondary" className="px-2.5 py-1 text-[8px]" onClick={() => setActiveInterestGenreEditor(null)}>
-                            Done
-                          </PixelButton>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {(INTEREST_GENRE_OPTIONS[activeInterestGenreEditor] ?? []).map((genre) => (
-                            <ChipButton
-                              key={`${activeInterestGenreEditor}-${genre}`}
-                              active={(interestGenres[activeInterestGenreEditor] ?? []).includes(genre)}
-                              onClick={() => toggleInterestGenre(activeInterestGenreEditor, genre)}
-                            >
-                              {genre}
-                            </ChipButton>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Genre summary */}
-                    {interests.length > 0 && Object.values(interestGenres).some((g) => g.length > 0) && (
-                      <div className="mt-2 grid gap-1.5">
-                        {interests
-                          .filter((i) => (interestGenres[i] ?? []).length > 0)
-                          .map((interest) => (
+                    <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-start">
+                      {customAvatarPreview ? (
+                        <div className="border-4 border-[#FFD12B] bg-white p-2 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+                          <div className="flex items-center justify-between gap-2 border-b-2 border-black pb-1">
+                            <p className="font-pixel text-[8px] uppercase text-black">Custom Avatar Selected</p>
                             <button
-                              key={`sum-${interest}`}
                               type="button"
-                              onClick={() => setActiveInterestGenreEditor(interest)}
-                              className="flex items-center gap-3 border-2 border-ink/30 bg-cloud px-3 py-1.5 text-left hover:border-ink cursor-pointer transition-colors"
+                              onClick={clearCustomAvatarSelection}
+                              className="border-2 border-black bg-white px-2 py-0.5 font-pixel text-[7px] uppercase text-black hover:bg-[#fff3c4]"
                             >
-                              <span className="font-pixel text-[8px] text-ink/50 uppercase w-14 shrink-0">{interest}</span>
-                              <span className="font-sans text-[11px] text-ink/65 truncate flex-1">{interestGenres[interest].join(', ')}</span>
-                              <span className="font-pixel text-[7px] text-ink/30 shrink-0">edit</span>
+                              Clear
                             </button>
-                          ))}
-                      </div>
-                    )}
+                          </div>
+                          <div className="mt-2 flex h-28 items-center justify-center border-2 border-black bg-[#FFF9E6]">
+                            <img src={customAvatarPreview} alt="Custom avatar preview" className="max-h-24 max-w-full object-contain pixelated" />
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="font-sans text-[11px] text-ink/60">
+                          Want your own look? Upload a custom avatar image.
+                        </p>
+                      )}
+                      <label className="inline-flex cursor-pointer items-center justify-center border-4 border-black bg-[#FFD12B] px-3 py-2 font-pixel text-[8px] uppercase text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#ffe070]">
+                        ⬆️ Upload Custom Avatar
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handleCustomAvatarUpload}
+                        />
+                      </label>
+                    </div>
                   </div>
 
-                  {/* Community Rules */}
                   <div>
-                    <PixelLabel>Community Rules *</PixelLabel>
-                    <button
-                      type="button"
-                      onClick={() => setCommunityRulesAccepted((v) => !v)}
-                      className={`mt-1 w-full flex items-center gap-3.5 border-4 border-ink px-4 py-3 text-left cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-neo-sm ${communityRulesAccepted ? 'bg-grass/10' : 'bg-cloud'}`}
-                    >
-                      <span className="text-2xl shrink-0 leading-none">📜</span>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="font-pixel text-[9px] uppercase text-ink">I agree to the Community Rules</p>
-                          {!communityRulesAccepted && (
-                            <span className="font-pixel text-[7px] text-alert uppercase border border-alert px-1">Required</span>
-                          )}
-                        </div>
-                        <p className="font-sans text-[11px] text-ink/50 mt-0.5 leading-tight">
-                          Respect everyone. No harassment, hate speech, or explicit content.
+                    <div className="mb-1 flex items-center justify-between">
+                      <div>
+                        <PixelLabel className="mb-1">Short Bio *</PixelLabel>
+                        <p className="font-sans text-[11px] text-ink/55">Max 3 lines. Keep it real.</p>
+                      </div>
+                      <span className="font-sans text-[10px] text-ink/35">{bio.length}/120</span>
+                    </div>
+                    <PixelTextarea
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value.slice(0, 120))}
+                      placeholder="Tell people your vibe in 3 lines."
+                      maxLength={120}
+                      rows={3}
+                      className="rounded-none border-4 border-black bg-white text-xs shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] sm:text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <PixelLabel>Relationship Intent *</PixelLabel>
+                    <div className="grid gap-1.5">
+                      {RELATIONSHIP_INTENT_OPTIONS.map(({ value, label }) => (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => setRelationshipIntent(value)}
+                          className={`flex items-center justify-between border-4 border-black px-3.5 py-2.5 text-left transition-all rounded-none                             ${relationshipIntent === value
+                              ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
+                              : 'bg-white text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}`}
+                        >
+                          <span className="font-pixel text-[9px] uppercase">{label}</span>
+                          {relationshipIntent === value && <Check size={14} strokeWidth={3} className="shrink-0 text-black" />}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <PixelLabel>Vibe Tags *</PixelLabel>
+                      <span className="border-4 border-black bg-white px-2 py-1 font-pixel text-[9px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                        {interests.length}/5 selected
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {availableVibeTags.map((tag) => {
+                        const active = interests.includes(tag);
+                        const disabled = !active && interests.length >= 5;
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => toggleVibeTag(tag)}
+                            disabled={disabled}
+                            className={`border-4 border-black px-3 py-2 font-pixel text-[8px] uppercase transition-all rounded-none                               ${active
+                                ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
+                                : 'bg-white text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}                               ${disabled ? 'cursor-not-allowed opacity-45 hover:bg-white' : ''}`}
+                          >
+                            {tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <PixelLabel>Profile Anthem</PixelLabel>
+                    <div className="flex items-start gap-2">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center border-4 border-black bg-[#FFD12B] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                        <Music2 size={16} className="text-black" />
+                      </div>
+                      <div className="relative w-full space-y-2">
+                        <Search size={14} className="pointer-events-none absolute left-3 top-3 text-black/45" />
+                        <input
+                          value={profileAnthemUrl}
+                          onChange={(e) => handleAnthemUrlChange(e.target.value)}
+                          placeholder="Paste a YouTube link for your vibe song"
+                          className="w-full rounded-none border-4 border-black bg-white py-2 pl-8 pr-3 font-sans text-sm text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] focus:outline-none"
+                        />
+                        <p className="font-sans text-[11px] text-ink/55">
+                          Paste a YouTube or YouTube Music URL. We&apos;ll embed it right on your profile.
                         </p>
+
+                        {profileAnthemUrl && !profileAnthemVideoId && (
+                          <p className="font-sans text-[11px] text-alert">
+                            That link doesn&apos;t look like a valid YouTube URL yet.
+                          </p>
+                        )}
+
+                        {profileAnthemVideoId && (
+                          <div className="border-2 border-black bg-[#E6FFF3] px-2 py-1">
+                            <p className="font-pixel text-[7px] uppercase text-black">YouTube track connected</p>
+                          </div>
+                        )}
                       </div>
-                      <div className={`w-8 h-8 border-4 border-ink flex items-center justify-center shrink-0 transition-colors ${communityRulesAccepted ? 'bg-ink' : 'bg-cloud'}`}>
-                        {communityRulesAccepted && <Check size={14} strokeWidth={3} className="text-cloud" />}
-                      </div>
-                    </button>
+                    </div>
                   </div>
                 </div>
               </motion.div>
@@ -1376,14 +1696,14 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         </div>
 
         {/* Footer */}
-        <div className="border-t-4 border-ink px-4 sm:px-6 py-3 flex justify-between items-center gap-3 bg-cloud shrink-0">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t-4 border-ink bg-[#FFF9E6] px-4 py-3 sm:px-6">
           {step > 0 ? (
             <PixelButton
               variant="secondary"
               className="min-w-[100px]"
               onClick={() => { setError(''); setStep((current) => current - 1); }}
             >
-              ← Back
+              Back
             </PixelButton>
           ) : (
             <div className="min-w-[100px]" />
@@ -1396,11 +1716,11 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
               onClick={handleNext}
               disabled={step === 1 && (verificationLoading || !verificationPhoto || !selfieVerified)}
             >
-              Next →
+              Next
             </PixelButton>
           ) : (
-            <PixelButton variant="action" className="min-w-[100px]" onClick={handleFinish} disabled={loading}>
-              {loading ? 'Saving...' : 'Enter Room →'}
+            <PixelButton variant="primary" className="min-w-[100px]" onClick={handleFinish} disabled={loading}>
+              {loading ? 'Saving...' : 'Enter Lobby'}
             </PixelButton>
           )}
         </div>

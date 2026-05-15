@@ -143,12 +143,12 @@ export default function LobbyPage() {
     getMyPublicProfile()
       .then((res) => {
         if (!res?.profile?.is_complete) {
-          navigate('/public-room');
+          navigate('/create-profile', { replace: true, state: { from: '/lobby' } });
           return;
         }
         setMyProfile(res.profile);
       })
-      .catch(() => navigate('/public-room'))
+      .catch(() => navigate('/create-profile', { replace: true, state: { from: '/lobby' } }))
       .finally(() => setProfileLoading(false));
   }, []);
 
