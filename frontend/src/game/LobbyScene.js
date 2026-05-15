@@ -22,7 +22,7 @@ const TOP_LAYERS = ['OBJECT TOP', 'trunk', 'tree'];
 export class LobbyScene extends Phaser.Scene {
   constructor() {
     super({ key: 'LobbyScene' });
-    this._avatars = new Map();   // userId -> { container, nameTag, vibeTag, tween }
+    this._avatars = new Map();   // userId -> { container, nameTag, vibeTag, tween, idleTween }
     this._myUserId = null;
     this._myContainer = null;
     this._keys = null;
@@ -326,53 +326,96 @@ export class LobbyScene extends Phaser.Scene {
     };
   }
 
-  // Search for a walkable spawn tile starting from the center of tileBounds, expanding outward.
-  _findSpawnTileFromZone(tileBounds) {
-    if (!tileBounds) return null;
-    const cx = Math.floor((tileBounds.x1 + tileBounds.x2) / 2);
-    const cy = Math.floor((tileBounds.y1 + tileBounds.y2) / 2);
-    if (this._canSpawnAt(cx, cy)) return { x: cx, y: cy };
-    for (let radius = 1; radius <= 5; radius++) {
-      for (let gy = cy - radius; gy <= cy + radius; gy++) {
-        for (let gx = cx - radius; gx <= cx + radius; gx++) {
-          if (this._canSpawnAt(gx, gy)) return { x: gx, y: gy };
+  // Returns true if any existing avatar occupies a tile within `radius` of (tx, ty).
+  _isTileOccupied(tx, ty, radius = 1) {
+    const check = (wx, wy) => {
+      if (wx == null || wy == null) return false;
+      const otx = Math.floor(wx / this._tileSize);
+      const oty = Math.floor(wy / this._tileSize);
+      return Math.abs(otx - tx) <= radius && Math.abs(oty - ty) <= radius;
+    };
+    if (this._myContainer && check(this._myContainer.x, this._myContainer.y)) return true;
+    for (const { container } of this._avatars.values()) {
+      if (check(container.x, container.y)) return true;
+    }
+    return false;
+  }
+
+  // Pick a random walkable tile inside the Spawn zone, excluding tiles near existing avatars.
+  // Falls back: any spawn-zone tile → full-map scan → hard zone/map centre.
+  _findRandomSpawnTile() {
+    const data = getLobbyMapData();
+    const spawnZone = data.spawnZones?.[0];
+
+    // Collect all walkable tiles inside the spawn zone
+    const candidates = [];
+    if (spawnZone?.tileBounds) {
+      const { x1, y1, x2, y2 } = spawnZone.tileBounds;
+      for (let ty = y1; ty <= y2; ty++) {
+        for (let tx = x1; tx <= x2; tx++) {
+          if (this._canSpawnAt(tx, ty)) candidates.push({ x: tx, y: ty });
         }
       }
     }
-    return null;
-  }
 
-  _findSpawnTile() {
-    const spawnZone = getLobbyMapData().spawnZones?.[0];
-    const tile = this._findSpawnTileFromZone(spawnZone?.tileBounds);
-    if (tile) return tile;
-    // Full-map scan fallback
-    for (let ty = 0; ty < this._mapHeight; ty++) {
-      for (let tx = 0; tx < this._mapWidth; tx++) {
-        if (this._canSpawnAt(tx, ty)) return { x: tx, y: ty };
+    if (candidates.length === 0) {
+      console.warn('[LobbyScene] No walkable tiles in spawn zone — full-map fallback');
+      for (let ty = 0; ty < this._mapHeight; ty++) {
+        for (let tx = 0; tx < this._mapWidth; tx++) {
+          if (this._canSpawnAt(tx, ty)) candidates.push({ x: tx, y: ty });
+        }
       }
     }
-    // Hard fallback: zone center regardless of occupancy
-    const tb = spawnZone?.tileBounds;
-    if (tb) return { x: Math.floor((tb.x1 + tb.x2) / 2), y: Math.floor((tb.y1 + tb.y2) / 2) };
-    return { x: Math.floor(this._mapWidth / 2), y: Math.floor(this._mapHeight / 2) };
+
+    if (candidates.length === 0) {
+      const tb = spawnZone?.tileBounds;
+      const cx = tb ? Math.floor((tb.x1 + tb.x2) / 2) : Math.floor(this._mapWidth / 2);
+      const cy = tb ? Math.floor((tb.y1 + tb.y2) / 2) : Math.floor(this._mapHeight / 2);
+      console.warn('[LobbyScene] Emergency fallback spawn at zone centre');
+      return { x: cx, y: cy };
+    }
+
+    // Build exclusion zone from avatar positions (2-tile radius)
+    const TILE_RADIUS = 2;
+    const occupiedKeys = new Set();
+    const markOccupied = (wx, wy) => {
+      if (wx == null || wy == null) return;
+      const otx = Math.floor(wx / this._tileSize);
+      const oty = Math.floor(wy / this._tileSize);
+      for (let dy = -TILE_RADIUS; dy <= TILE_RADIUS; dy++) {
+        for (let dx = -TILE_RADIUS; dx <= TILE_RADIUS; dx++) {
+          occupiedKeys.add(`${otx + dx},${oty + dy}`);
+        }
+      }
+    };
+    if (this._myContainer) markOccupied(this._myContainer.x, this._myContainer.y);
+    this._avatars.forEach(({ container }) => markOccupied(container.x, container.y));
+
+    const free = candidates.filter((t) => !occupiedKeys.has(`${t.x},${t.y}`));
+    const pool = free.length > 0 ? free : candidates;
+
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  spawnMyAvatar(userId, avatarId, startX, startY) {
+  // Spawns the local player's avatar. Returns the actual world-space {x, y} chosen.
+  // hintX/hintY: preferred position (from pickLobbySpawnPoint in LobbyPage).
+  // If the hint is blocked or overlaps an existing avatar the scene picks its own random tile.
+  spawnMyAvatar(userId, avatarId, hintX, hintY) {
     this._myUserId = userId;
 
     let wx, wy;
-    if (startX != null && startY != null) {
-      // Validate passed coords; fall back to zone search if the tile is occupied
-      const tx = Math.floor(startX / this._tileSize);
-      const ty = Math.floor(startY / this._tileSize);
-      if (this._canSpawnAt(tx, ty)) { wx = startX; wy = startY; }
+    if (hintX != null && hintY != null) {
+      const tx = Math.floor(hintX / this._tileSize);
+      const ty = Math.floor(hintY / this._tileSize);
+      if (this._canSpawnAt(tx, ty) && !this._isTileOccupied(tx, ty)) {
+        wx = hintX; wy = hintY;
+      }
     }
+
     if (wx == null) {
-      const tile = this._findSpawnTile();
+      const tile = this._findRandomSpawnTile();
       const pt = this._toWorldPoint(tile.x, tile.y);
-      wx = pt.x;
-      wy = pt.y;
+      wx = pt.x; wy = pt.y;
     }
 
     const container = this._createAvatarContainer(userId, avatarId, '▶ You', '', true);
@@ -382,8 +425,14 @@ export class LobbyScene extends Phaser.Scene {
     container.body.setCollideWorldBounds(true);
 
     this._myContainer = container;
-    this.cameras.main.startFollow(container, true, 0.08, 0.08);
-    return container;
+    this.cameras.main.startFollow(container, true, 0.1, 0.1);
+
+    // Sync actual spawn position to backend so other clients see the right initial location.
+    // This is a best-effort fire — if the socket join hasn't completed yet the move handler
+    // will silently drop it; the position will self-correct on first keyboard movement.
+    this._onMove?.({ x: Math.round(wx), y: Math.round(wy), direction: 'down' });
+
+    return { x: wx, y: wy };
   }
 
   spawnRemoteAvatar(userId, avatarId, x, y, displayName, vibeTag) {
@@ -393,8 +442,8 @@ export class LobbyScene extends Phaser.Scene {
     }
     const container = this._createAvatarContainer(userId, avatarId, displayName, vibeTag, false);
     container.setPosition(x, y);
-    this._avatars.set(userId, { container, userId });
-    this._startIdleWander(userId);
+    this._avatars.set(userId, { container, userId, tween: null, idleTween: null });
+    this._startIdleAnimation(userId);
   }
 
   _createAvatarContainer(userId, avatarId, displayName, vibeTag, isMe) {
@@ -467,36 +516,22 @@ export class LobbyScene extends Phaser.Scene {
     return container;
   }
 
-  _startIdleWander(userId) {
+  _startIdleAnimation(userId) {
     const entry = this._avatars.get(userId);
     if (!entry) return;
 
-    const worldW = this._mapWidth * this._tileSize;
-    const worldH = this._mapHeight * this._tileSize;
+    const sprite = entry.container?._sprite;
+    if (!sprite || entry.idleTween) return;
 
-    const wander = () => {
-      const current = this._avatars.get(userId);
-      if (!current) return;
-      const { container } = current;
-      const tx = Phaser.Math.Between(100, worldW - 100);
-      const ty = Phaser.Math.Between(100, worldH - 100);
-      const dist = Phaser.Math.Distance.Between(container.x, container.y, tx, ty);
-      const dur = (dist / 80) * 1000;
-
-      const tween = this.tweens.add({
-        targets: container,
-        x: tx,
-        y: ty,
-        duration: dur,
-        ease: 'Linear',
-        onComplete: () => {
-          this.time.delayedCall(IDLE_WANDER_INTERVAL + Math.random() * 2000, wander);
-        },
-      });
-      current.tween = tween;
-    };
-
-    this.time.delayedCall(Math.random() * 2000, wander);
+    entry.idleTween = this.tweens.add({
+      targets: sprite,
+      y: -2,
+      duration: IDLE_WANDER_INTERVAL / 2,
+      ease: 'Sine.easeInOut',
+      yoyo: true,
+      repeat: -1,
+      delay: Math.random() * 1000,
+    });
   }
 
   updateRemoteAvatar(userId, x, y, direction) {
@@ -530,6 +565,7 @@ export class LobbyScene extends Phaser.Scene {
     const { container } = entry;
     if (container._nameTxt) container._nameTxt.destroy();
     if (container._vibeTxt) container._vibeTxt.destroy();
+    if (entry.idleTween) entry.idleTween.stop();
     container.destroy();
     this._avatars.delete(userId);
   }
@@ -633,9 +669,10 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   shutdown() {
-    this._avatars.forEach(({ container }) => {
+    this._avatars.forEach(({ container, idleTween }) => {
       if (container._nameTxt) container._nameTxt.destroy();
       if (container._vibeTxt) container._vibeTxt.destroy();
+      if (idleTween) idleTween.stop();
       container.destroy();
     });
     this._avatars.clear();

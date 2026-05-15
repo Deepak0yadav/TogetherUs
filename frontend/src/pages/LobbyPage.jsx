@@ -2,16 +2,17 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Phaser from 'phaser';
 import { LobbyScene } from '../game/LobbyScene';
-import { getLobbySpawnPoint } from '../game/lobbyMapData';
+import { pickLobbySpawnPoint } from '../game/lobbyMapData';
 import { useLobbySocket } from '../hooks/useLobbySocket';
 import LobbyProfileCard from '../components/LobbyProfileCard';
 import LobbyInvitePopup from '../components/LobbyInvitePopup';
 import { useAuthStore } from '../store/authStore';
-import { getMyPublicProfile } from '../api/client';
+import { getMyPublicProfile, createLobbyInvite } from '../api/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { LogOut, X, Home, CalendarDays } from 'lucide-react';
 import { PixelButton } from '../components/PixelUIComponents';
 import ExitFeedbackModal from '../components/ExitFeedbackModal';
+import { Users, Copy, Check, Share2, Loader2 } from 'lucide-react';
 
 export default function LobbyPage() {
   const navigate = useNavigate();
@@ -36,6 +37,15 @@ export default function LobbyPage() {
   // Online count
   const [onlineCount, setOnlineCount] = useState(0);
 
+  // Pending outgoing invite: { roomId, displayName }
+  const [pendingInvite, setPendingInvite] = useState(null);
+  // Invite status toast: 'declined' | 'expired' | null
+  const [inviteStatus, setInviteStatus] = useState(null);
+  const [codeCopied, setCodeCopied] = useState(false);
+  // Link invite: { inviteCode, expiresIn } | null
+  const [linkInvite, setLinkInvite] = useState(null);
+  const [linkInviteLoading, setLinkInviteLoading] = useState(false);
+
   const [mapReady, setMapReady] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [exitIntent, setExitIntent] = useState(null);
@@ -47,6 +57,8 @@ export default function LobbyPage() {
 
   // Lobby users snapshot (userId -> data)
   const usersRef = useRef(new Map());
+  // Random spawn position chosen at join time; shared with the Phaser scene as a hint
+  const mySpawnRef = useRef(null);
 
   const handleSnapshot = useCallback((users) => {
     usersRef.current = new Map(users.map((u) => [u.userId, u]));
@@ -61,7 +73,8 @@ export default function LobbyPage() {
 
   const handleUserJoined = useCallback((data) => {
     if (data.userId === user?.id) return;
-    setOnlineCount((c) => c + 1);
+    const alreadyKnown = usersRef.current.has(data.userId);
+    if (!alreadyKnown) setOnlineCount((c) => c + 1);
     sceneRef.current?.spawnRemoteAvatar(data.userId, data.avatarId, data.x, data.y, data.displayName, data.vibeTag);
     usersRef.current.set(data.userId, data);
   }, [user?.id]);
@@ -85,8 +98,21 @@ export default function LobbyPage() {
   }, []);
 
   const handleInviteAccepted = useCallback((roomId) => {
+    setPendingInvite(null);
     navigate(`/trial-room/${roomId}`);
   }, [navigate]);
+
+  const handleInviteDeclined = useCallback(() => {
+    setPendingInvite(null);
+    setInviteStatus('declined');
+    setTimeout(() => setInviteStatus(null), 3500);
+  }, []);
+
+  const handleInviteExpired = useCallback(() => {
+    setPendingInvite(null);
+    setInviteStatus('expired');
+    setTimeout(() => setInviteStatus(null), 3500);
+  }, []);
 
   const { connected, joinLobby, leaveLobby, sendMove, getProfile, sendInvite, respondToInvite } = useLobbySocket({
     onSnapshot: handleSnapshot,
@@ -95,6 +121,8 @@ export default function LobbyPage() {
     onUserLeft: handleUserLeft,
     onInviteReceived: handleInviteReceived,
     onInviteAccepted: handleInviteAccepted,
+    onInviteDeclined: handleInviteDeclined,
+    onInviteExpired: handleInviteExpired,
   });
 
   const handleExitConfirm = useCallback(() => {
@@ -161,8 +189,13 @@ export default function LobbyPage() {
 
       scene.events.once('create', () => {
         setMapReady(true);
-        const { x: spawnX, y: spawnY } = getLobbySpawnPoint();
-        scene.spawnMyAvatar(user.id, avatarId, spawnX, spawnY);
+        // Use the pre-computed random spawn hint if available; scene validates and may pick another
+        const hint = mySpawnRef.current;
+        scene.spawnMyAvatar(user.id, avatarId, hint?.x, hint?.y);
+        usersRef.current.forEach((u) => {
+          if (u.userId === user?.id) return;
+          scene.spawnRemoteAvatar(u.userId, u.avatarId, u.x, u.y, u.displayName, u.vibeTag);
+        });
       });
     });
 
@@ -176,9 +209,12 @@ export default function LobbyPage() {
   // Join lobby socket once connected + profile ready
   useEffect(() => {
     if (!connected || !myProfile) return;
-    const { x: spawnX, y: spawnY } = getLobbySpawnPoint();
+    // Pick a random valid spawn, avoiding tiles near already-connected users
+    const occupied = [...usersRef.current.values()].map((u) => ({ x: u.x, y: u.y }));
+    const spawn = pickLobbySpawnPoint(occupied);
+    mySpawnRef.current = spawn;
     const myAvatarId = myProfile?.gender === 'female' ? 'girl2' : 'boy2';
-    joinLobby({ avatarId: myAvatarId, x: spawnX, y: spawnY }).catch(() => {});
+    joinLobby({ avatarId: myAvatarId, x: spawn.x, y: spawn.y }).catch(() => {});
 
     return () => leaveLobby();
   }, [connected, myProfile]);
@@ -208,8 +244,8 @@ export default function LobbyPage() {
     try {
       const res = await sendInvite(cardProfile.user_id);
       if (res?.roomId) {
+        setPendingInvite({ roomId: res.roomId, displayName: cardProfile.display_name || 'them' });
         setCardProfile(null);
-        // Wait for lobby:invite_accepted event to redirect
       }
     } catch (err) {
       setInviteError(err.message || 'Could not send invite');
@@ -251,141 +287,215 @@ export default function LobbyPage() {
   ).split(' ')[0];
 
   return (
-    <div className="w-screen h-screen bg-[#1a1a2e] overflow-hidden flex flex-col">
-      {/* ── Pixel-art top bar (matches private room GameHUD style) ── */}
-      <div className="flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 box-border relative z-50">
-        {/* Left: Lobby label */}
-        <div className="flex items-center gap-1.5 min-w-[20px] overflow-hidden">
-          <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
-          <span className="font-pixel text-[10px] sm:text-[11px] md:text-[12px] text-ink whitespace-nowrap">
-            Lobby
-          </span>
-        </div>
+    <div className="w-screen h-screen bg-[#1a1a2e] overflow-hidden flex flex-col relative">
+  {/* ── Pixel-art top bar (merged version) ── */}
+  <div className="flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 box-border relative z-50 gap-3">
+    
+    {/* Left: Lobby + Online */}
+    <div className="flex items-center gap-2 flex-shrink-0 min-w-0">
+      <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
+      <span className="font-pixel text-[10px] sm:text-[11px] md:text-[12px] text-ink whitespace-nowrap">
+        Lobby
+      </span>
 
-        {/* Center: Online status + navigation buttons */}
-        <div className="flex items-center gap-1 sm:gap-2">
-          <span className="hidden md:inline font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-0.5">
-            Online
-          </span>
-          <div className="hidden md:flex h-7 bg-sky/20 border-2 border-ink text-ink text-[8px] md:text-[9px] font-bold px-1.5 min-w-[32px] items-center justify-center font-pixel tracking-wider">
-            {onlineCount}
-          </div>
-          <div className="hidden sm:block w-[2px] h-4 bg-ink mx-0.5" />
-          <PixelButton
-            onClick={() => navigate('/home')}
-            variant="action"
-            className="text-[8px] md:text-[9px] py-0.5 shadow-neo-sm h-7 px-2 sm:px-2.5 flex items-center justify-center gap-1"
-          >
-            <Home size={12} />
-            <span className="hidden sm:inline">Your Space</span>
-          </PixelButton>
-          <PixelButton
-            onClick={() => navigate('/public-space')}
-            variant="primary"
-            className="text-[8px] md:text-[9px] py-0.5 shadow-neo-sm h-7 px-2 sm:px-2.5 flex items-center justify-center gap-1"
-          >
-            <CalendarDays size={12} />
-            <span className="hidden sm:inline">Events</span>
-          </PixelButton>
-        </div>
-
-        {/* Right: Profile pill + action buttons */}
-        <div className="flex items-center gap-1 sm:gap-2">
-          {/* Profile pill */}
-          <div className="flex items-center bg-sky/20 border-2 border-ink px-1 md:px-2 py-1 gap-1 md:gap-2 cursor-default">
-            <div className="relative">
-              <div className="w-5 h-5 md:w-6 md:h-6 bg-action border-2 border-ink flex items-center justify-center text-[9px] md:text-[10px] font-bold text-cloud flex-shrink-0 font-pixel">
-                {displayName[0]?.toUpperCase()}
-              </div>
-              <div className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 md:w-2 md:h-2 border border-ink ${connected ? 'bg-grass' : 'bg-alert'}`} />
-            </div>
-            <span className="hidden sm:inline text-ink text-[9px] font-bold whitespace-nowrap font-pixel">
-              {displayName}
-            </span>
-            <div className="w-[2px] h-4 bg-ink hidden md:block" />
-            <span className={`hidden md:inline font-pixel text-[7px] whitespace-nowrap ${connected ? 'text-ink/60' : 'text-alert'}`}>
-              {connected ? 'Connected' : 'Connecting'}
-            </span>
-          </div>
-
-          {/* Leave button */}
-          <PixelButton
-            onClick={() => interceptExit('leave')}
-            variant="danger"
-            className="!px-0 !py-0 w-7 h-7 sm:w-8 sm:h-8 shadow-neo-sm flex items-center justify-center"
-            title="Leave lobby"
-          >
-            <X size={15} strokeWidth={3} className="text-cloud" />
-          </PixelButton>
-
-          {/* Logout button */}
-          <PixelButton
-            onClick={() => interceptExit('logout')}
-            variant="secondary"
-            className="!px-0 !py-0 w-7 h-7 sm:w-8 sm:h-8 shadow-neo-sm flex items-center justify-center"
-            title="Logout"
-          >
-            <LogOut size={15} strokeWidth={3} className="text-ink" />
-          </PixelButton>
-        </div>
+      <div className="hidden sm:flex items-center gap-1.5 px-2 py-1 border-2 border-ink bg-cloud shadow-neo-sm">
+        <div
+          className={`w-2 h-2 rounded-full flex-shrink-0 ${
+            connected ? 'bg-green-500' : 'bg-red-500'
+          }`}
+        />
+        <Users size={10} className="text-ink/70" />
+        <span className="font-pixel text-[8px] md:text-[9px] text-ink leading-none">
+          {onlineCount}
+        </span>
       </div>
+    </div>
 
-      {/* Game canvas + overlays */}
-      <div className="flex-1 relative overflow-hidden">
-        {/* Phaser canvas container */}
-        <div ref={canvasRef} className="w-full h-full" />
+    {/* Center: Invite Link */}
+    <div className="flex-1 flex items-center justify-center gap-2 min-w-0">
+      {linkInvite ? (
+        <>
+          <span className="hidden md:block font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-[#e8f4ff] text-ink shadow-neo-sm truncate max-w-[260px]">
+            {`${window.location.origin}/lobby/invite/${linkInvite.inviteCode}`}
+          </span>
 
-        {/* Map loading overlay — hidden once Phaser scene.create() fires */}
-        {!mapReady && (
-          <div className="absolute inset-0 bg-[#1a1a2e] flex flex-col items-center justify-center z-20 pointer-events-none">
-            <div className="text-white/70 text-sm font-mono mb-2">Building lobby map...</div>
-            <div className="w-48 h-1.5 bg-white/10 rounded-full overflow-hidden">
-              <div className="h-full bg-purple-500 rounded-full animate-pulse w-1/2" />
-            </div>
-          </div>
+          <button
+            onClick={async () => {
+              await navigator.clipboard.writeText(
+                `${window.location.origin}/lobby/invite/${linkInvite.inviteCode}`
+              );
+              setCodeCopied(true);
+              setTimeout(() => setCodeCopied(false), 2000);
+            }}
+            className="flex items-center gap-1 font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-cloud text-ink shadow-neo-sm"
+          >
+            {codeCopied ? <Check size={10} /> : <Copy size={10} />}
+            {codeCopied ? 'Copied' : 'Copy'}
+          </button>
+
+          <button
+            onClick={async () => {
+              const url = `${window.location.origin}/lobby/invite/${linkInvite.inviteCode}`;
+              if (navigator.share) {
+                try {
+                  await navigator.share({
+                    title: 'Join me in the TogetherUs Lobby',
+                    url,
+                  });
+                  return;
+                } catch {}
+              }
+
+              await navigator.clipboard.writeText(url);
+              setCodeCopied(true);
+              setTimeout(() => setCodeCopied(false), 2000);
+            }}
+            className="flex items-center gap-1 font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-ink text-cloud shadow-neo-sm"
+          >
+            <Share2 size={10} />
+            Share
+          </button>
+        </>
+      ) : (
+        <button
+          disabled={linkInviteLoading}
+          onClick={async () => {
+            setLinkInviteLoading(true);
+            try {
+              const data = await createLobbyInvite();
+              setLinkInvite({
+                inviteCode: data.inviteCode,
+                expiresIn: data.expiresIn,
+              });
+            } finally {
+              setLinkInviteLoading(false);
+            }
+          }}
+          className="flex items-center gap-1 font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-ink text-cloud shadow-neo-sm disabled:opacity-50"
+        >
+          {linkInviteLoading ? (
+            <Loader2 size={10} className="animate-spin" />
+          ) : (
+            <Share2 size={10} />
+          )}
+          Invite
+        </button>
+      )}
+    </div>
+
+    {/* Right: Name + Navigation */}
+    <div className="flex items-center gap-2 flex-shrink-0">
+      <span className="hidden md:block font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-cloud text-ink shadow-neo-sm truncate max-w-[120px]">
+        {myProfile?.display_name || user?.name || ''}
+      </span>
+
+      <PixelButton
+        onClick={() => navigate('/home')}
+        variant="action"
+        className="text-[8px] py-1 px-2"
+      >
+        Home
+      </PixelButton>
+
+      <button
+        onClick={() => {
+          leaveLobby();
+          navigate(-1);
+        }}
+        className="font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-cloud text-ink shadow-neo-sm flex items-center gap-1"
+      >
+        <LogOut size={10} />
+        Leave
+      </button>
+    </div>
+  </div>
+
+  {/* Phaser canvas */}
+  <div ref={canvasRef} className="flex-1 relative" />
+
+  {/* Loading overlay */}
+  {!mapReady && (
+    <div className="absolute inset-0 top-[48px] bg-[#1a1a2e] flex flex-col items-center justify-center z-20 pointer-events-none">
+      <div className="text-white/70 text-sm font-mono mb-2">
+        Building lobby map...
+      </div>
+      <div className="w-48 h-1.5 bg-white/10 rounded-full overflow-hidden">
+        <div className="h-full bg-purple-500 rounded-full animate-pulse w-1/2" />
+      </div>
+    </div>
+  )}
+
+  {/* Pending invite */}
+  <AnimatePresence>
+    {(pendingInvite || inviteStatus) && (
+      <motion.div
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -8 }}
+        className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 border-4 border-ink bg-cloud shadow-neo"
+      >
+        {pendingInvite && !inviteStatus && (
+          <>
+            <div className="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" />
+            <span className="font-pixel text-[9px] uppercase text-ink">
+              Waiting for {pendingInvite.displayName}...
+            </span>
+          </>
         )}
 
-        {/* Invite error toast */}
-        <AnimatePresence>
-          {inviteError && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 20 }}
-              className="absolute bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl text-sm text-red-300"
-              style={{ background: 'rgba(200,50,50,0.2)', border: '1px solid rgba(200,50,50,0.3)' }}
-            >
-              {inviteError}
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {inviteStatus && (
+          <span className="font-pixel text-[9px] uppercase text-ink">
+            {inviteStatus === 'declined'
+              ? 'Invite declined'
+              : 'Invite expired — no response'}
+          </span>
+        )}
+      </motion.div>
+    )}
+  </AnimatePresence>
 
-        {/* Profile card popup */}
-        <AnimatePresence>
-          {cardProfile && (
-            <LobbyProfileCard
-              profile={cardProfile}
-              myProfile={myProfile}
-              loading={inviteLoading}
-              onInvite={handleSendInvite}
-              onClose={() => { setCardProfile(null); setInviteError(''); }}
-            />
-          )}
-        </AnimatePresence>
+  {/* Invite error */}
+  <AnimatePresence>
+    {inviteError && (
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 20 }}
+        className="absolute bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl text-sm text-red-300"
+        style={{
+          background: 'rgba(200,50,50,0.2)',
+          border: '1px solid rgba(200,50,50,0.3)',
+        }}
+      >
+        {inviteError}
+      </motion.div>
+    )}
+  </AnimatePresence>
+      <AnimatePresence>
+        {cardProfile && (
+          <LobbyProfileCard
+            profile={cardProfile}
+            myProfile={myProfile}
+            loading={inviteLoading}
+            onInvite={handleSendInvite}
+            onClose={() => {
+              setCardProfile(null);
+              setInviteError('');
+            }}
+          />
+        )}
+      </AnimatePresence>
 
-        {/* Incoming invite popup */}
-        <AnimatePresence>
-          {incomingInvite && (
-            <LobbyInvitePopup
-              invite={incomingInvite}
-              onAccept={handleAcceptInvite}
-              onDecline={handleDeclineInvite}
-            />
-          )}
-        </AnimatePresence>
-      </div>
+      <AnimatePresence>
+        {incomingInvite && (
+          <LobbyInvitePopup
+            invite={incomingInvite}
+            onAccept={handleAcceptInvite}
+            onDecline={handleDeclineInvite}
+          />
+        )}
+      </AnimatePresence>
 
-      {/* Exit-intent feedback modal */}
       <ExitFeedbackModal
         isOpen={exitModalOpen}
         onConfirmExit={handleExitConfirm}

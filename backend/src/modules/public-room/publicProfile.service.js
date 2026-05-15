@@ -75,6 +75,10 @@ async function ensurePublicProfileSchema() {
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS is_complete BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS timezone TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS usual_free_window TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS vibe_tags TEXT[] DEFAULT '{}';
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS connection_intent TEXT;
 
       DO $$
       BEGIN
@@ -218,6 +222,10 @@ const PROFILE_COLS = `
   selfie_verified,
   community_rules_accepted,
   is_complete,
+  timezone,
+  usual_free_window,
+  vibe_tags,
+  connection_intent,
   created_at,
   updated_at
 `;
@@ -271,11 +279,16 @@ export async function upsertProfile(userId, payload = {}) {
        phone_verified,
        selfie_verified,
        community_rules_accepted,
+       timezone,
+       usual_free_window,
+       vibe_tags,
+       connection_intent,
        updated_at
      )
      VALUES (
        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15,
-       $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, NOW()
+       $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29,
+       $30, $31, $32, $33, NOW()
      )
      ON CONFLICT (user_id) DO UPDATE SET
        display_name = EXCLUDED.display_name,
@@ -306,6 +319,10 @@ export async function upsertProfile(userId, payload = {}) {
        phone_verified = EXCLUDED.phone_verified,
        selfie_verified = EXCLUDED.selfie_verified,
        community_rules_accepted = EXCLUDED.community_rules_accepted,
+       timezone = EXCLUDED.timezone,
+       usual_free_window = EXCLUDED.usual_free_window,
+       vibe_tags = EXCLUDED.vibe_tags,
+       connection_intent = EXCLUDED.connection_intent,
        updated_at = NOW()
      RETURNING ${PROFILE_COLS}`,
     [
@@ -338,6 +355,10 @@ export async function upsertProfile(userId, payload = {}) {
       payload.phone_verified === true,
       payload.selfie_verified === true,
       payload.community_rules_accepted === true,
+      cleanText(payload.timezone, 60),
+      cleanText(payload.usual_free_window, 40),
+      cleanStringArray(payload.vibe_tags, 5, 30),
+      cleanText(payload.connection_intent, 80),
     ]
   );
 
@@ -365,4 +386,24 @@ export async function isProfileComplete(userId) {
     [userId]
   );
   return rows[0]?.is_complete === true;
+}
+
+export async function getLobbyEligibility(userId) {
+  await ensurePublicProfileSchema();
+  const { rows } = await query(
+    `SELECT is_complete, date_of_birth, community_rules_accepted FROM public_profiles WHERE user_id = $1`,
+    [userId]
+  );
+  const profile = rows[0];
+  if (!profile || !profile.is_complete) {
+    return { eligible: false, reason: 'profile_incomplete' };
+  }
+  if (!profile.community_rules_accepted) {
+    return { eligible: false, reason: 'rules_not_accepted' };
+  }
+  const age = computeAgeFromDateOfBirth(profile.date_of_birth);
+  if (age === null || age < 18) {
+    return { eligible: false, reason: 'age_too_young' };
+  }
+  return { eligible: true };
 }
