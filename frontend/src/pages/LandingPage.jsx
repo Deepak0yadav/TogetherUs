@@ -462,14 +462,20 @@ export default function LandingPage() {
       {/* ── PUBLIC ROOMS ─────────────────────────────────────────────────── */}
       <section className="lp-section lp-section--tinted" id="features">
         <div className="lp-section-inner">
-          <div className="lp-feature-split">
+          <div className="lp-feature-split lp-feature-split--responsive-poster-flow">
             <RevealBlock className="lp-feature-text" direction="left">
               <div className="lp-eyebrow">
                 <Users size={14} className="inline mr-1.5" />
                 Public Rooms &amp; Match
               </div>
               <h2 className="lp-section-headline">Find Your Match in Public Spaces</h2>
-              <p className="lp-section-body">
+              <div className="lp-inline-poster">
+                <PosterPreview
+                  src="/public-room-poster.png"
+                  alt="TogetherUs Public Room coming soon poster"
+                />
+              </div>
+              <p className="lp-section-body lp-responsive-hide-copy">
                 Build a profile, discover people in live public rooms, and transition
                 seamlessly into a private room when you are both ready to connect deeper.
               </p>
@@ -490,7 +496,7 @@ export default function LandingPage() {
               </button>
             </RevealBlock>
 
-            <RevealBlock className="lp-feature-media" delay={0.1} direction="right">
+            <RevealBlock className="lp-feature-media lp-desktop-poster" delay={0.1} direction="right">
               <PosterPreview
                 src="/public-room-poster.png"
                 alt="TogetherUs Public Room coming soon poster"
@@ -503,8 +509,8 @@ export default function LandingPage() {
       {/* ── LIVE EVENTS ──────────────────────────────────────────────────── */}
       <section className="lp-section" id="events">
         <div className="lp-section-inner">
-          <div className="lp-feature-split lp-feature-split--reverse">
-            <RevealBlock className="lp-feature-media" delay={0.06} direction="left">
+          <div className="lp-feature-split lp-feature-split--reverse lp-feature-split--responsive-poster-flow">
+            <RevealBlock className="lp-feature-media lp-desktop-poster" delay={0.06} direction="left">
               <PosterPreview
                 src="/event-date-poster.png"
                 alt="TogetherUs Quick Date work in progress poster"
@@ -517,7 +523,13 @@ export default function LandingPage() {
                 Live Events
               </div>
               <h2 className="lp-section-headline">Join Community Events Together</h2>
-              <p className="lp-section-body">
+              <div className="lp-inline-poster">
+                <PosterPreview
+                  src="/event-date-poster.png"
+                  alt="TogetherUs Quick Date work in progress poster"
+                />
+              </div>
+              <p className="lp-section-body lp-responsive-hide-copy">
                 Stay active with scheduled events, social games, and themed gatherings while
                 keeping your own private room ready for quality time.
               </p>
