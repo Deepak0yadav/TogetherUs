@@ -260,14 +260,6 @@ export default function LobbyPage() {
         </button>
       </div>
 
-      {/* Controls hint */}
-      <div
-        className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl text-white/40 text-xs font-mono pointer-events-none"
-        style={{ background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(6px)' }}
-      >
-        WASD / Arrow keys to move · Click avatars to view profiles
-      </div>
-
       {/* Invite error toast */}
       <AnimatePresence>
         {inviteError && (

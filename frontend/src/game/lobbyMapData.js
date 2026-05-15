@@ -26,7 +26,10 @@ const TILESET_IMAGE_BY_SOURCE = {
   'Third.tsx': new URL('../../assets/tilesets/Third.png', import.meta.url).href,
   'Second.tsx': new URL('../../assets/tilesets/Second.png', import.meta.url).href,
   'Fountain.tsx': new URL('../../assets/tilesets/Fountain.png', import.meta.url).href,
-  // Wall.tsx and Drum.tsx have no matching PNG assets — those tiles will not render
+  'Drum.tsx': new URL('../../assets/tilesets/Drum.png', import.meta.url).href,
+  'Fountain1.tsx': new URL('../../assets/tilesets/Fountain1.png', import.meta.url).href,
+  'benches.tsx': new URL('../../assets/tilesets/benches.png', import.meta.url).href,
+  'Wall.tsx': new URL('../../assets/tilesets/Wall.png', import.meta.url).href,
 };
 
 // Feature zones named in the TMX Zones objectgroup
