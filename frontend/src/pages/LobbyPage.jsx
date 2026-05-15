@@ -9,7 +9,9 @@ import LobbyInvitePopup from '../components/LobbyInvitePopup';
 import { useAuthStore } from '../store/authStore';
 import { getMyPublicProfile } from '../api/client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Users, LogOut } from 'lucide-react';
+import { LogOut, X, Home, CalendarDays } from 'lucide-react';
+import { PixelButton } from '../components/PixelUIComponents';
+import ExitFeedbackModal from '../components/ExitFeedbackModal';
 
 export default function LobbyPage() {
   const navigate = useNavigate();
@@ -35,6 +37,13 @@ export default function LobbyPage() {
   const [onlineCount, setOnlineCount] = useState(0);
 
   const [mapReady, setMapReady] = useState(false);
+  const [exitModalOpen, setExitModalOpen] = useState(false);
+  const [exitIntent, setExitIntent] = useState(null);
+
+  const interceptExit = useCallback((intent) => {
+    setExitIntent(intent);
+    setExitModalOpen(true);
+  }, []);
 
   // Lobby users snapshot (userId -> data)
   const usersRef = useRef(new Map());
@@ -88,6 +97,19 @@ export default function LobbyPage() {
     onInviteAccepted: handleInviteAccepted,
   });
 
+  const handleExitConfirm = useCallback(() => {
+    const intent = exitIntent;
+    setExitModalOpen(false);
+    setExitIntent(null);
+    if (intent === 'leave') {
+      leaveLobby();
+      navigate(-1);
+    } else if (intent === 'logout') {
+      leaveLobby();
+      useAuthStore.getState().logout();
+    }
+  }, [exitIntent, leaveLobby, navigate]);
+
   // Load own public profile
   useEffect(() => {
     getMyPublicProfile()
@@ -112,6 +134,7 @@ export default function LobbyPage() {
       width: canvasRef.current.clientWidth || 800,
       height: canvasRef.current.clientHeight || 600,
       backgroundColor: '#4a7c59',
+      pixelArt: true,
       physics: { default: 'arcade', arcade: { debug: false } },
       scene: LobbyScene,
       scale: {
@@ -220,84 +243,157 @@ export default function LobbyPage() {
     );
   }
 
+  const displayName = (
+    myProfile?.display_name ||
+    user?.name ||
+    user?.email?.split('@')[0] ||
+    'Explorer'
+  ).split(' ')[0];
+
   return (
-    <div className="w-screen h-screen bg-[#1a1a2e] overflow-hidden relative">
-      {/* Phaser canvas container */}
-      <div ref={canvasRef} className="w-full h-full" />
-
-      {/* Map loading overlay — hidden once Phaser scene.create() fires */}
-      {!mapReady && (
-        <div className="absolute inset-0 bg-[#1a1a2e] flex flex-col items-center justify-center z-20 pointer-events-none">
-          <div className="text-white/70 text-sm font-mono mb-2">Building lobby map...</div>
-          <div className="w-48 h-1.5 bg-white/10 rounded-full overflow-hidden">
-            <div className="h-full bg-purple-500 rounded-full animate-pulse w-1/2" />
-          </div>
-        </div>
-      )}
-
-      {/* HUD top bar */}
-      <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 py-3 z-10 pointer-events-none">
-        <div
-          className="flex items-center gap-2 px-3 py-1.5 rounded-xl pointer-events-auto"
-          style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.1)' }}
-        >
-          <div className={`w-2 h-2 rounded-full ${connected ? 'bg-green-400' : 'bg-red-400'}`} />
-          <span className="text-white/70 text-xs font-mono">
-            {connected ? 'Connected' : 'Connecting...'}
+    <div className="w-screen h-screen bg-[#1a1a2e] overflow-hidden flex flex-col">
+      {/* ── Pixel-art top bar (matches private room GameHUD style) ── */}
+      <div className="flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 box-border relative z-50">
+        {/* Left: Lobby label */}
+        <div className="flex items-center gap-1.5 min-w-[20px] overflow-hidden">
+          <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
+          <span className="font-pixel text-[10px] sm:text-[11px] md:text-[12px] text-ink whitespace-nowrap">
+            Lobby
           </span>
-          <span className="text-white/40 text-xs">·</span>
-          <Users size={12} className="text-white/50" />
-          <span className="text-white/70 text-xs font-mono">{onlineCount} online</span>
         </div>
 
-        <button
-          onClick={() => { leaveLobby(); navigate(-1); }}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-white/60 text-xs font-mono pointer-events-auto transition-colors hover:text-white"
-          style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.1)' }}
-        >
-          <LogOut size={13} />
-          Leave
-        </button>
+        {/* Center: Online status + navigation buttons */}
+        <div className="flex items-center gap-1 sm:gap-2">
+          <span className="hidden md:inline font-pixel text-[7px] md:text-[8px] text-ink tracking-wide uppercase mr-0.5">
+            Online
+          </span>
+          <div className="hidden md:flex h-7 bg-sky/20 border-2 border-ink text-ink text-[8px] md:text-[9px] font-bold px-1.5 min-w-[32px] items-center justify-center font-pixel tracking-wider">
+            {onlineCount}
+          </div>
+          <div className="hidden sm:block w-[2px] h-4 bg-ink mx-0.5" />
+          <PixelButton
+            onClick={() => navigate('/home')}
+            variant="action"
+            className="text-[8px] md:text-[9px] py-0.5 shadow-neo-sm h-7 px-2 sm:px-2.5 flex items-center justify-center gap-1"
+          >
+            <Home size={12} />
+            <span className="hidden sm:inline">Your Space</span>
+          </PixelButton>
+          <PixelButton
+            onClick={() => navigate('/public-space')}
+            variant="primary"
+            className="text-[8px] md:text-[9px] py-0.5 shadow-neo-sm h-7 px-2 sm:px-2.5 flex items-center justify-center gap-1"
+          >
+            <CalendarDays size={12} />
+            <span className="hidden sm:inline">Events</span>
+          </PixelButton>
+        </div>
+
+        {/* Right: Profile pill + action buttons */}
+        <div className="flex items-center gap-1 sm:gap-2">
+          {/* Profile pill */}
+          <div className="flex items-center bg-sky/20 border-2 border-ink px-1 md:px-2 py-1 gap-1 md:gap-2 cursor-default">
+            <div className="relative">
+              <div className="w-5 h-5 md:w-6 md:h-6 bg-action border-2 border-ink flex items-center justify-center text-[9px] md:text-[10px] font-bold text-cloud flex-shrink-0 font-pixel">
+                {displayName[0]?.toUpperCase()}
+              </div>
+              <div className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 md:w-2 md:h-2 border border-ink ${connected ? 'bg-grass' : 'bg-alert'}`} />
+            </div>
+            <span className="hidden sm:inline text-ink text-[9px] font-bold whitespace-nowrap font-pixel">
+              {displayName}
+            </span>
+            <div className="w-[2px] h-4 bg-ink hidden md:block" />
+            <span className={`hidden md:inline font-pixel text-[7px] whitespace-nowrap ${connected ? 'text-ink/60' : 'text-alert'}`}>
+              {connected ? 'Connected' : 'Connecting'}
+            </span>
+          </div>
+
+          {/* Leave button */}
+          <PixelButton
+            onClick={() => interceptExit('leave')}
+            variant="danger"
+            className="!px-0 !py-0 w-7 h-7 sm:w-8 sm:h-8 shadow-neo-sm flex items-center justify-center"
+            title="Leave lobby"
+          >
+            <X size={15} strokeWidth={3} className="text-cloud" />
+          </PixelButton>
+
+          {/* Logout button */}
+          <PixelButton
+            onClick={() => interceptExit('logout')}
+            variant="secondary"
+            className="!px-0 !py-0 w-7 h-7 sm:w-8 sm:h-8 shadow-neo-sm flex items-center justify-center"
+            title="Logout"
+          >
+            <LogOut size={15} strokeWidth={3} className="text-ink" />
+          </PixelButton>
+        </div>
       </div>
 
-      {/* Invite error toast */}
-      <AnimatePresence>
-        {inviteError && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className="absolute bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl text-sm text-red-300"
-            style={{ background: 'rgba(200,50,50,0.2)', border: '1px solid rgba(200,50,50,0.3)' }}
-          >
-            {inviteError}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Game canvas + overlays */}
+      <div className="flex-1 relative overflow-hidden">
+        {/* Phaser canvas container */}
+        <div ref={canvasRef} className="w-full h-full" />
 
-      {/* Profile card popup */}
-      <AnimatePresence>
-        {cardProfile && (
-          <LobbyProfileCard
-            profile={cardProfile}
-            myProfile={myProfile}
-            loading={inviteLoading}
-            onInvite={handleSendInvite}
-            onClose={() => { setCardProfile(null); setInviteError(''); }}
-          />
+        {/* Map loading overlay — hidden once Phaser scene.create() fires */}
+        {!mapReady && (
+          <div className="absolute inset-0 bg-[#1a1a2e] flex flex-col items-center justify-center z-20 pointer-events-none">
+            <div className="text-white/70 text-sm font-mono mb-2">Building lobby map...</div>
+            <div className="w-48 h-1.5 bg-white/10 rounded-full overflow-hidden">
+              <div className="h-full bg-purple-500 rounded-full animate-pulse w-1/2" />
+            </div>
+          </div>
         )}
-      </AnimatePresence>
 
-      {/* Incoming invite popup */}
-      <AnimatePresence>
-        {incomingInvite && (
-          <LobbyInvitePopup
-            invite={incomingInvite}
-            onAccept={handleAcceptInvite}
-            onDecline={handleDeclineInvite}
-          />
-        )}
-      </AnimatePresence>
+        {/* Invite error toast */}
+        <AnimatePresence>
+          {inviteError && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 20 }}
+              className="absolute bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl text-sm text-red-300"
+              style={{ background: 'rgba(200,50,50,0.2)', border: '1px solid rgba(200,50,50,0.3)' }}
+            >
+              {inviteError}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Profile card popup */}
+        <AnimatePresence>
+          {cardProfile && (
+            <LobbyProfileCard
+              profile={cardProfile}
+              myProfile={myProfile}
+              loading={inviteLoading}
+              onInvite={handleSendInvite}
+              onClose={() => { setCardProfile(null); setInviteError(''); }}
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Incoming invite popup */}
+        <AnimatePresence>
+          {incomingInvite && (
+            <LobbyInvitePopup
+              invite={incomingInvite}
+              onAccept={handleAcceptInvite}
+              onDecline={handleDeclineInvite}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Exit-intent feedback modal */}
+      <ExitFeedbackModal
+        isOpen={exitModalOpen}
+        onConfirmExit={handleExitConfirm}
+        onClose={() => {
+          setExitModalOpen(false);
+          setExitIntent(null);
+        }}
+      />
     </div>
   );
 }

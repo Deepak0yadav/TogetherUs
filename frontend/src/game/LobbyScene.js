@@ -11,6 +11,9 @@ const IDLE_WANDER_INTERVAL = 3000;
 const NAMETAG_OFFSET_Y = -42;
 const SPRITE_SCALE = 0.75;
 const WALK_FRAME_MS = 180;
+const ZOOM_MIN = 0.75;
+const ZOOM_MAX = 2.0;
+const ZOOM_STEP = 0.003;  // zoom units per ms while key held
 
 // Layer render order: BOTTOM_LAYERS depth 0–3 (below avatars), TOP_LAYERS depth 50+ (above)
 const BOTTOM_LAYERS = ['Ground', 'Floor', 'wall', 'Object'];
@@ -37,6 +40,8 @@ export class LobbyScene extends Phaser.Scene {
     this._layerData = new Map();
     this._tilemap = null;
     this._tilesetByGidCache = new Map();  // gid -> Tileset | false
+    this._keyZoomIn = null;
+    this._keyZoomOut = null;
   }
 
   init({ userId, onAvatarClick, onMove } = {}) {
@@ -108,8 +113,21 @@ export class LobbyScene extends Phaser.Scene {
       right: Phaser.Input.Keyboard.KeyCodes.D,
     });
 
+    // Zoom keys: + / = for zoom-in, - for zoom-out (both main keyboard and numpad)
+    this._keyZoomIn = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.PLUS);
+    this._keyZoomOut = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.MINUS);
+    this._keyZoomInNum = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NUMPAD_ADD);
+    this._keyZoomOutNum = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NUMPAD_SUBTRACT);
+
+    // Mouse-wheel zoom: scroll up = zoom in, scroll down = zoom out
+    this.input.on('wheel', (_ptr, _objs, _dx, deltaY) => {
+      const cam = this.cameras.main;
+      cam.setZoom(Phaser.Math.Clamp(cam.zoom - deltaY * 0.0008, ZOOM_MIN, ZOOM_MAX));
+    });
+
     this.physics.world.setBounds(0, 0, worldW, worldH);
     this.cameras.main.setBounds(0, 0, worldW, worldH);
+    this.cameras.main.setZoom(1.0);
     this.cameras.main.setBackgroundColor('#1a3a2a');
   }
 
@@ -209,6 +227,7 @@ export class LobbyScene extends Phaser.Scene {
       .fill(null)
       .map(() => Array(this._mapWidth).fill(false));
 
+    // Explicit collision layers from the map author
     ['wall', 'hidden'].forEach((layerName) => {
       const data = this._layerData.get(layerName);
       if (!data) return;
@@ -218,6 +237,52 @@ export class LobbyScene extends Phaser.Scene {
         }
       }
     });
+
+    // terrain_atlas = cobblestone walkable paths. Everything else in Object layer is solid
+    // (plants, planters, bushes, fence posts, pond border, furniture — all garden and others).
+    const WALKABLE_IN_OBJECT = new Set(['terrain_atlas']);
+    // Block only large above-player structures in OBJECT TOP.
+    // Also extend their footprint 1 tile downward so the avatar can't stand "behind" the
+    // visible base/stand of a screen or sign panel (e.g. whiteboard stand, leaderboard base).
+    const SOLID_IN_OBJECT_TOP = new Set(['Fountain1', 'LeaderBoard', 'Whiteboard']);
+    const EXTEND_BELOW_OBJECT_TOP = new Set(['Whiteboard', 'LeaderBoard']);
+
+    const allTilesets = getLobbyMapData().tilesets;
+    const gidToName = (gid) => {
+      for (const ts of allTilesets) {
+        if (gid >= ts.firstgid && gid <= ts.lastgid) return ts.name;
+      }
+      return null;
+    };
+
+    const objData = this._layerData.get('Object');
+    if (objData) {
+      for (let y = 0; y < objData.height; y++) {
+        for (let x = 0; x < objData.width; x++) {
+          const gid = objData.rows[y]?.[x] ?? 0;
+          if (!gid) continue;
+          const name = gidToName(gid);
+          if (name && !WALKABLE_IN_OBJECT.has(name)) blocked[y][x] = true;
+        }
+      }
+    }
+
+    const topData = this._layerData.get('OBJECT TOP');
+    if (topData) {
+      for (let y = 0; y < topData.height; y++) {
+        for (let x = 0; x < topData.width; x++) {
+          const gid = topData.rows[y]?.[x] ?? 0;
+          if (!gid) continue;
+          const name = gidToName(gid);
+          if (!name) continue;
+          if (SOLID_IN_OBJECT_TOP.has(name)) blocked[y][x] = true;
+          // Extend 1 row below so the avatar can't stand behind the screen/panel base.
+          if (EXTEND_BELOW_OBJECT_TOP.has(name) && y + 1 < this._mapHeight) {
+            blocked[y + 1][x] = true;
+          }
+        }
+      }
+    }
 
     return blocked;
   }
@@ -317,7 +382,7 @@ export class LobbyScene extends Phaser.Scene {
     container.body.setCollideWorldBounds(true);
 
     this._myContainer = container;
-    this.cameras.main.startFollow(container, true, 0.1, 0.1);
+    this.cameras.main.startFollow(container, true, 0.08, 0.08);
     return container;
   }
 
@@ -471,7 +536,16 @@ export class LobbyScene extends Phaser.Scene {
 
   update(time, delta) {
     this._updateMyMovement(delta);
+    this._updateZoom(delta);
     this._syncNametags();
+  }
+
+  _updateZoom(delta) {
+    const cam = this.cameras.main;
+    let zd = 0;
+    if (this._keyZoomIn?.isDown || this._keyZoomInNum?.isDown) zd = ZOOM_STEP * delta;
+    if (this._keyZoomOut?.isDown || this._keyZoomOutNum?.isDown) zd = -ZOOM_STEP * delta;
+    if (zd !== 0) cam.setZoom(Phaser.Math.Clamp(cam.zoom + zd, ZOOM_MIN, ZOOM_MAX));
   }
 
   _updateMyMovement(delta) {
@@ -490,20 +564,27 @@ export class LobbyScene extends Phaser.Scene {
 
     if (vx !== 0 && vy !== 0) { vx *= 0.707; vy *= 0.707; }
 
-    // Tile-based collision: check proposed destination before applying velocity
+    // Tile-based collision: multi-point check at avatar foot-area leading edges.
+    // HW = horizontal half-width (pixels), VR = vertical foot-area radius.
     if (this._blocked && (vx !== 0 || vy !== 0)) {
       const ts = this._tileSize;
       const cx = this._myContainer.x;
       const cy = this._myContainer.y;
       const dt = delta / 1000;
+      const HW = 11;  // half foot-width
+      const VR = 8;   // vertical foot radius
 
       if (vx !== 0) {
         const nx = cx + vx * dt;
-        if (!this._canMoveTo(Math.floor(nx / ts), Math.floor(cy / ts))) vx = 0;
+        const ex = nx + Math.sign(vx) * HW;
+        if (!this._canMoveTo(Math.floor(ex / ts), Math.floor(cy / ts)) ||
+            !this._canMoveTo(Math.floor(ex / ts), Math.floor((cy - VR) / ts))) vx = 0;
       }
       if (vy !== 0) {
         const ny = cy + vy * dt;
-        if (!this._canMoveTo(Math.floor(cx / ts), Math.floor(ny / ts))) vy = 0;
+        const ey = ny + Math.sign(vy) * VR;
+        if (!this._canMoveTo(Math.floor((cx - HW) / ts), Math.floor(ey / ts)) ||
+            !this._canMoveTo(Math.floor((cx + HW) / ts), Math.floor(ey / ts))) vy = 0;
       }
     }
 
