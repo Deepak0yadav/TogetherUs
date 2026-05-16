@@ -31,3 +31,13 @@ export const lobbyActiveKey = () => `lobby:active`;
 export const lobbyPositionKey = (userId) => `lobby:pos:${userId}`;
 export const trialRoomKey = (roomId) => `trial:room:${roomId}`;
 export const trialStayKey = (roomId) => `trial:stay:${roomId}`;
+
+// Lobby invite tracking keys
+export const lobbyInviteFromKey = (userId) => `lobby:invite:from:${userId}`;
+export const lobbyInviteToKey = (userId) => `lobby:invite:to:${userId}`;
+export const lobbyInviteCooldownKey = (uid1, uid2) => {
+  const [a, b] = [uid1, uid2].sort();
+  return `lobby:invite:cooldown:${a}:${b}`;
+};
+// Short invite code → roomId index (used by shareable link invites)
+export const lobbyInviteCodeKey = (inviteCode) => `lobby:invite:code:${inviteCode}`;

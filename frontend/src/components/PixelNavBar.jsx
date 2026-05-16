@@ -387,12 +387,14 @@ export default function PixelNavBar() {
             {isMenuOpen ? (
               <div className={isSkyDescentRoute ? glassDropdownClass : "absolute right-0 top-[calc(100%+8px)] z-[80] w-[min(92vw,260px)] bg-cloud border-4 border-ink shadow-neo p-2.5 flex flex-col gap-2"}>
                 {displayName ? (
-                  <span
-                    className={isSkyDescentRoute ? "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md truncate" : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-ink bg-sky/25 text-ink truncate"}
+                  <Link
+                    to="/profile"
+                    onClick={() => setIsMenuOpen(false)}
+                    className={isSkyDescentRoute ? "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md truncate no-underline hover:bg-white/20 transition-colors" : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-ink bg-sky/25 text-ink truncate no-underline hover:bg-[#FFD12B] transition-colors"}
                     title={displayName}
                   >
                     {displayName}
-                  </span>
+                  </Link>
                 ) : null}
 
                 {location.pathname !== "/home" ? (
@@ -433,13 +435,14 @@ export default function PixelNavBar() {
             className={`flex items-center justify-end ${responsiveProfile.navClass}`}>
             <div className={responsiveProfile.actionsClass}>
               {displayName && !isTabletLikeDevice && (
-                <span
+                <Link
+                  to="/profile"
                   className={isSkyDescentRoute
-                    ? "hidden sm:inline-flex font-pixel text-[8px] md:text-[10px] uppercase px-3 md:px-4 py-1.5 md:py-2 border-2 border-white/35 bg-white/10 text-cloud rounded-md backdrop-blur-md max-w-[120px] sm:max-w-[150px] truncate"
-                    : "hidden sm:inline-flex font-pixel text-[9px] md:text-[11px] px-3 md:px-4 py-2 md:py-2.5 border-2 md:border-4 border-ink uppercase bg-cloud text-ink shadow-neo-sm max-w-[120px] sm:max-w-[150px] truncate"}
+                    ? "hidden sm:inline-flex font-pixel text-[8px] md:text-[10px] uppercase px-3 md:px-4 py-1.5 md:py-2 border-2 border-white/35 bg-white/10 text-cloud rounded-md backdrop-blur-md max-w-[120px] sm:max-w-[150px] truncate no-underline hover:bg-white/20 transition-colors"
+                    : "hidden sm:inline-flex font-pixel text-[9px] md:text-[11px] px-3 md:px-4 py-2 md:py-2.5 border-2 md:border-4 border-ink uppercase bg-cloud text-ink shadow-neo-sm max-w-[120px] sm:max-w-[150px] truncate no-underline hover:bg-[#FFD12B] transition-colors"}
                   title={displayName}>
                   {displayName}
-                </span>
+                </Link>
               )}
               {location.pathname !== "/home" && (
                 <Link

@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useEffect } from "react";
 import PixelNavBar from "./PixelNavBar";
 
-const GAME_ROUTES = ["/home"];
+const GAME_ROUTES = ["/home", "/lobby", "/trial-room"];
 const LANDING_THEME_ROUTES = ["/", "/aboutUs", "/privacy-policy", "/terms-of-service"];
 
 export default function Layout() {

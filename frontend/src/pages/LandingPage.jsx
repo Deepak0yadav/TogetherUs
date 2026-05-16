@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useNavigate, Link } from "react-router-dom";
 import {
@@ -8,10 +8,7 @@ import {
   Users,
   Calendar,
   Gamepad2,
-  Sparkles,
   Lock,
-  Video,
-  Heart,
 } from "lucide-react";
 import SiteFooter from "../components/SiteFooter";
 
@@ -77,24 +74,112 @@ const PAGE_TURN_VARIANTS = {
   }),
 };
 
-// Framer Motion scroll reveal wrapper
-function RevealBlock({ children, className = "", delay = 0, direction = "up" }) {
-  const variants = {
-    up: { opacity: 0, y: 36 },
-    left: { opacity: 0, x: -36 },
-    right: { opacity: 0, x: 36 },
-  };
-  return (
-    <motion.div
-      className={className}
-      initial={variants[direction] ?? variants.up}
-      whileInView={{ opacity: 1, y: 0, x: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.62, delay, ease: [0.22, 1, 0.36, 1] }}
-    >
-      {children}
-    </motion.div>
-  );
+// ═══════════════════════════════════════════════════════════════════════════════
+// SCROLL ANIMATION HOOK — IntersectionObserver-driven reveals, parallax,
+// navbar transitions, and scroll progress bar.
+// ═══════════════════════════════════════════════════════════════════════════════
+function useScrollAnimations(rootRef, progressRef) {
+  useEffect(() => {
+    if (!rootRef.current) return;
+
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    // ── IntersectionObserver for reveal animations ──
+    const revealElements = rootRef.current.querySelectorAll("[data-reveal]");
+
+    if (prefersReducedMotion) {
+      // Immediately reveal everything — no animation
+      revealElements.forEach((el) => {
+        el.classList.add("lp-revealed", "lp-reveal-done");
+      });
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+
+          const el = entry.target;
+          el.classList.add("lp-revealed");
+          observer.unobserve(el);
+
+          // Remove will-change after transition completes
+          const delay = parseInt(
+            getComputedStyle(el).getPropertyValue("--reveal-delay") || "0",
+            10
+          );
+          setTimeout(() => {
+            el.classList.add("lp-reveal-done");
+          }, 600 + delay + 50); // transition duration + delay + buffer
+        });
+      },
+      { threshold: 0.12 }
+    );
+
+    revealElements.forEach((el) => observer.observe(el));
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [rootRef]);
+
+  // ── Parallax + Navbar + Progress bar — scroll handler ──
+  useEffect(() => {
+    if (!rootRef.current) return;
+
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    const nav = rootRef.current.querySelector(".lp-nav");
+    const blobs = rootRef.current.querySelectorAll(".lp-hero-parallax");
+    const progressBar = progressRef.current;
+    let rafId = null;
+
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const scrollY = window.scrollY;
+        const docHeight =
+          document.documentElement.scrollHeight - window.innerHeight;
+        const scrollFraction = docHeight > 0 ? scrollY / docHeight : 0;
+
+        // ── Progress bar ──
+        if (progressBar) {
+          progressBar.style.width = `${scrollFraction * 100}%`;
+        }
+
+        // ── Navbar scroll state ──
+        if (nav) {
+          if (scrollY > 80) {
+            nav.classList.add("lp-nav--scrolled");
+          } else {
+            nav.classList.remove("lp-nav--scrolled");
+          }
+        }
+
+        // ── Parallax (only if motion is OK) ──
+        if (!prefersReducedMotion && blobs.length > 0) {
+          const parallaxY = scrollY * 0.3;
+          blobs.forEach((blob) => {
+            blob.style.setProperty("--parallax-y", `${parallaxY}px`);
+          });
+        }
+      });
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll(); // init
+
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [rootRef, progressRef]);
 }
 
 // ── NavBar ────────────────────────────────────────────────────────────────────
@@ -190,7 +275,7 @@ function VideoPlaceholder({ label = "Video coming soon", src = "" }) {
   );
 }
 
-// ── FAQ Accordion Item ────────────────────────────────────────────────────────
+// ── Hero Video Carousel ───────────────────────────────────────────────────────
 function HeroVideoStack() {
   const [activeVideoIndex, setActiveVideoIndex] = useState(0);
   const [transitionDirection, setTransitionDirection] = useState(1);
@@ -256,6 +341,7 @@ function HeroVideoStack() {
   );
 }
 
+// ── FAQ Accordion Item ────────────────────────────────────────────────────────
 function FaqItem({ q, a }) {
   const [open, setOpen] = useState(false);
   return (
@@ -362,18 +448,26 @@ function PrivateRoomShowcase() {
 // ══════════════════════════════════════════════════════════════════════════════
 export default function LandingPage() {
   const navigate = useNavigate();
+  const rootRef = useRef(null);
+  const progressRef = useRef(null);
   const handleGetStarted = () => navigate("/app");
   const handleExploreEvents = () => navigate("/public-space/list");
 
+  // Initialize scroll animation system
+  useScrollAnimations(rootRef, progressRef);
+
   return (
-    <div className="lp-root">
+    <div className="lp-root" ref={rootRef}>
+      {/* ── SCROLL PROGRESS BAR ─────────────────────────────────────── */}
+      <div className="lp-scroll-progress" ref={progressRef} />
+
       <NavBar onGetStarted={handleGetStarted} />
 
       {/* ── HERO ─────────────────────────────────────────────────────────── */}
       <section className="lp-hero" id="hero">
-        <div className="lp-blob lp-blob--1" aria-hidden="true" />
-        <div className="lp-blob lp-blob--2" aria-hidden="true" />
-        <div className="lp-blob lp-blob--3" aria-hidden="true" />
+        <div className="lp-blob lp-blob--1 lp-hero-parallax" aria-hidden="true" />
+        <div className="lp-blob lp-blob--2 lp-hero-parallax" aria-hidden="true" />
+        <div className="lp-blob lp-blob--3 lp-hero-parallax" aria-hidden="true" />
 
         <motion.div
           className="lp-hero-inner"
@@ -417,11 +511,14 @@ export default function LandingPage() {
         </motion.div>
       </section>
 
-      {/* ── PRIVATE ROOMS (NEW) ───────────────────────────────────────────── */}
+      {/* ── PRIVATE ROOMS ───────────────────────────────────────────── */}
       <section className="lp-section lp-section--private" id="private-rooms">
         <div className="lp-section-inner">
           <div className="lp-feature-split">
-            <RevealBlock className="lp-feature-text" direction="left">
+            <div
+              className="lp-feature-text"
+              data-reveal="fade-up"
+            >
               <div className="lp-eyebrow">
                 <Lock size={14} className="inline mr-1.5" />
                 Private Rooms
@@ -450,11 +547,15 @@ export default function LandingPage() {
               >
                 Create Your Room
               </button>
-            </RevealBlock>
+            </div>
 
-            <RevealBlock className="lp-feature-media" delay={0.1} direction="right">
+            <div
+              className="lp-feature-media"
+              data-reveal="fade-up"
+              style={{ "--reveal-delay": "120ms" }}
+            >
               <PrivateRoomShowcase />
-            </RevealBlock>
+            </div>
           </div>
         </div>
       </section>
@@ -463,7 +564,10 @@ export default function LandingPage() {
       <section className="lp-section lp-section--tinted" id="features">
         <div className="lp-section-inner">
           <div className="lp-feature-split lp-feature-split--responsive-poster-flow">
-            <RevealBlock className="lp-feature-text" direction="left">
+            <div
+              className="lp-feature-text"
+              data-reveal="fade-up"
+            >
               <div className="lp-eyebrow">
                 <Users size={14} className="inline mr-1.5" />
                 Public Rooms &amp; Match
@@ -494,14 +598,18 @@ export default function LandingPage() {
               >
                 Get Started
               </button>
-            </RevealBlock>
+            </div>
 
-            <RevealBlock className="lp-feature-media lp-desktop-poster" delay={0.1} direction="right">
+            <div
+              className="lp-feature-media lp-desktop-poster"
+              data-reveal="fade-up"
+              style={{ "--reveal-delay": "120ms" }}
+            >
               <PosterPreview
                 src="/public-room-poster.png"
                 alt="TogetherUs Public Room coming soon poster"
               />
-            </RevealBlock>
+            </div>
           </div>
         </div>
       </section>
@@ -510,14 +618,22 @@ export default function LandingPage() {
       <section className="lp-section" id="events">
         <div className="lp-section-inner">
           <div className="lp-feature-split lp-feature-split--reverse lp-feature-split--responsive-poster-flow">
-            <RevealBlock className="lp-feature-media lp-desktop-poster" delay={0.06} direction="left">
+            <div
+              className="lp-feature-media lp-desktop-poster"
+              data-reveal="fade-up"
+              style={{ "--reveal-delay": "60ms" }}
+            >
               <PosterPreview
                 src="/event-date-poster.png"
                 alt="TogetherUs Quick Date work in progress poster"
               />
-            </RevealBlock>
+            </div>
 
-            <RevealBlock className="lp-feature-text" delay={0.12} direction="right">
+            <div
+              className="lp-feature-text"
+              data-reveal="fade-up"
+              style={{ "--reveal-delay": "120ms" }}
+            >
               <div className="lp-eyebrow">
                 <Calendar size={14} className="inline mr-1.5" />
                 Live Events
@@ -548,7 +664,7 @@ export default function LandingPage() {
               >
                 Explore Events
               </button>
-            </RevealBlock>
+            </div>
           </div>
         </div>
       </section>
@@ -556,7 +672,10 @@ export default function LandingPage() {
       {/* ── PRICING ──────────────────────────────────────────────────────── */}
       <section className="lp-section lp-section--tinted" id="pricing">
         <div className="lp-section-inner lp-pricing-section">
-          <RevealBlock className="w-full flex flex-col items-center">
+          <div
+            className="w-full flex flex-col items-center"
+            data-reveal="fade"
+          >
             <div className="lp-eyebrow">
               <Gamepad2 size={14} className="inline mr-1.5" />
               Pricing
@@ -568,10 +687,13 @@ export default function LandingPage() {
               Core features are completely free — including private-room creation and
               invite-based partner access.
             </p>
-          </RevealBlock>
+          </div>
 
           <div className="lp-pricing-cards">
-            <RevealBlock className="lp-pricing-card">
+            <div
+              className="lp-pricing-card"
+              data-reveal="scale"
+            >
               <div className="lp-pricing-tier">Free</div>
               <div className="lp-pricing-price">
                 $0<span>/mo</span>
@@ -589,9 +711,13 @@ export default function LandingPage() {
               >
                 Get Started Free
               </button>
-            </RevealBlock>
+            </div>
 
-            <RevealBlock className="lp-pricing-card lp-pricing-card--featured" delay={0.08}>
+            <div
+              className="lp-pricing-card lp-pricing-card--featured"
+              data-reveal="scale"
+              style={{ "--reveal-delay": "80ms" }}
+            >
               <div className="lp-pricing-badge">Coming Soon</div>
               <div className="lp-pricing-tier">Pro</div>
               <div className="lp-pricing-price">
@@ -609,7 +735,7 @@ export default function LandingPage() {
               >
                 Notify Me
               </button>
-            </RevealBlock>
+            </div>
           </div>
         </div>
       </section>
@@ -617,7 +743,10 @@ export default function LandingPage() {
       {/* ── FAQ ──────────────────────────────────────────────────────────── */}
       <section className="lp-section" id="faq">
         <div className="lp-section-inner lp-faq-section">
-          <RevealBlock className="w-full flex flex-col items-center">
+          <div
+            className="w-full flex flex-col items-center"
+            data-reveal="fade"
+          >
             <div className="lp-eyebrow">FAQ</div>
             <h2 className="lp-section-headline lp-section-headline--center">
               Common Questions
@@ -625,13 +754,17 @@ export default function LandingPage() {
             <p className="lp-section-body lp-section-body--center">
               Everything you need to know before entering your shared room.
             </p>
-          </RevealBlock>
+          </div>
 
           <div className="lp-faq-list">
             {FAQS.map((faq, index) => (
-              <RevealBlock key={faq.q} delay={index * 0.05}>
+              <div
+                key={faq.q}
+                data-reveal="drift-up"
+                style={{ "--reveal-delay": `${index * 80}ms` }}
+              >
                 <FaqItem q={faq.q} a={faq.a} />
-              </RevealBlock>
+              </div>
             ))}
           </div>
         </div>

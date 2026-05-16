@@ -307,8 +307,18 @@ CREATE TABLE IF NOT EXISTS public_profiles (
   interests TEXT[] DEFAULT '{}',
   interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb,
   avatar_url TEXT,
+  custom_avatar_url TEXT,
   additional_photo_urls TEXT[] DEFAULT '{}',
+  photo_captions TEXT[] DEFAULT '{}',
   intro_video_url TEXT,
+  intro_audio_url TEXT,
+  profile_anthem TEXT,
+  profile_anthem_url TEXT,
+  profile_anthem_video_id TEXT,
+  avatar_selection TEXT,
+  timezone TEXT,
+  pronouns TEXT,
+  zodiac_sign TEXT,
   age INTEGER,
   personality TEXT,
   conversation_styles TEXT[] DEFAULT '{}',
@@ -341,8 +351,18 @@ ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS languages TEXT[] DEFAULT '{
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interests TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS custom_avatar_url TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS additional_photo_urls TEXT[] DEFAULT '{}';
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS photo_captions TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS intro_video_url TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS intro_audio_url TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS profile_anthem TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS profile_anthem_url TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS profile_anthem_video_id TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS avatar_selection TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS timezone TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS pronouns TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS zodiac_sign TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS age INTEGER;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS personality TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS conversation_styles TEXT[] DEFAULT '{}';
@@ -599,3 +619,68 @@ CREATE INDEX IF NOT EXISTS idx_trial_room_outcomes_room_id ON trial_room_outcome
 CREATE INDEX IF NOT EXISTS idx_trial_room_outcomes_users ON trial_room_outcomes(user1_id, user2_id);
 CREATE INDEX IF NOT EXISTS idx_event_notification_logs_status ON event_notification_logs(status);
 CREATE INDEX IF NOT EXISTS idx_event_notification_logs_type ON event_notification_logs(notification_type);
+
+-- Lobby-specific profile fields
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS timezone TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS usual_free_window TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS vibe_tags TEXT[] DEFAULT '{}';
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS connection_intent TEXT;
+
+-- User blocks (bidirectional lobby enforcement)
+CREATE TABLE IF NOT EXISTS blocks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  blocker_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (blocker_id, blocked_id)
+);
+
+ALTER TABLE blocks ADD COLUMN IF NOT EXISTS blocker_id UUID;
+ALTER TABLE blocks ADD COLUMN IF NOT EXISTS blocked_id UUID;
+ALTER TABLE blocks ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'blocks_pair_key'
+  ) THEN
+    ALTER TABLE blocks ADD CONSTRAINT blocks_pair_key UNIQUE (blocker_id, blocked_id);
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_blocks_blocker ON blocks(blocker_id);
+CREATE INDEX IF NOT EXISTS idx_blocks_blocked ON blocks(blocked_id);
+
+-- User reports
+CREATE TABLE IF NOT EXISTS reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  reporter_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reported_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  details TEXT,
+  context TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS reporter_id UUID;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS reported_id UUID;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS reason TEXT;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS details TEXT;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS context TEXT;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending';
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'reports_status_check'
+  ) THEN
+    ALTER TABLE reports ADD CONSTRAINT reports_status_check
+      CHECK (status IN ('pending', 'reviewed', 'dismissed'));
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_reports_reporter ON reports(reporter_id);
+CREATE INDEX IF NOT EXISTS idx_reports_reported ON reports(reported_id);
+CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status);

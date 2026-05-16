@@ -14,9 +14,12 @@ import Apartment from './pages/Apartment';
 import InviteRedirect from './pages/InviteRedirect';
 import AboutUs from './pages/AboutUs';
 import PublicRoom from './pages/PublicRoom';
+import PublicProfile from './pages/PublicProfile';
 import EventsHub from './pages/EventsHub';
 import FindAMatch from './pages/FindAMatch';
+import CreateProfilePage from './pages/CreateProfilePage';
 import LobbyPage from './pages/LobbyPage';
+import LobbyInviteRedirect from './pages/LobbyInviteRedirect';
 import TrialRoom from './pages/TrialRoom';
 import JoinEvent from './pages/JoinEvent';
 import PrivacyPolicy from './pages/PrivacyPolicy';
@@ -24,6 +27,7 @@ import TermsOfService from './pages/TermsOfService';
 import AdminLogin from './pages/AdminLogin';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminRoute from './components/AdminRoute';
+import RequireProfile from './components/RequireProfile';
 import { OverlayProvider } from './context/OverlayContext';
 import { initializeAnalytics, trackPageView } from './lib/analytics';
 
@@ -111,9 +115,14 @@ export default function App() {
           <Route path="invite/:inviteCode" element={<InviteRedirect />} />
           <Route path="home" element={<ApartmentRoute />} />
           <Route path="public-space" element={<ProtectedRoute><EventsHub /></ProtectedRoute>} />
-          <Route path="public-space/list" element={<PublicRoom />} />
+          <Route path="public-space/list" element={<Navigate to="/events" replace />} />
+          <Route path="public-space/profile" element={<Navigate to="/profile" replace />} />
+          <Route path="profile" element={<ProtectedRoute><PublicProfile /></ProtectedRoute>} />
+          <Route path="create-profile" element={<ProtectedRoute><CreateProfilePage /></ProtectedRoute>} />
+          <Route path="events" element={<ProtectedRoute><RequireProfile><PublicRoom /></RequireProfile></ProtectedRoute>} />
           <Route path="find-match" element={<Navigate to="/public-space" replace />} />
-          <Route path="lobby" element={<ProtectedRoute><LobbyPage /></ProtectedRoute>} />
+          <Route path="lobby/invite/:inviteCode" element={<ProtectedRoute><LobbyInviteRedirect /></ProtectedRoute>} />
+          <Route path="lobby" element={<ProtectedRoute><RequireProfile><LobbyPage /></RequireProfile></ProtectedRoute>} />
           <Route path="trial-room/:roomId" element={<ProtectedRoute><TrialRoom /></ProtectedRoute>} />
           <Route path="public-space/:eventId/join" element={<JoinEvent />} />
           <Route path="public-room" element={<Navigate to="/public-space" replace />} />

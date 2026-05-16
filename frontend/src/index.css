@@ -4000,3 +4000,192 @@ body {
   }
 }
 
+/* ═══════════════════════════════════════════════════════════════════
+   SCROLL ANIMATION SYSTEM — IntersectionObserver-driven reveals,
+   parallax, navbar transitions, progress bar, hover micro-interactions.
+   All motion wrapped in prefers-reduced-motion: no-preference.
+═══════════════════════════════════════════════════════════════════ */
+
+/* ── SCROLL PROGRESS BAR ────────────────────────────────────────── */
+.lp-scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 0%;
+  z-index: 101;
+  background: linear-gradient(90deg, #7c3aed, #FF6B9D);
+  pointer-events: none;
+}
+
+/* ── SMOOTH SCROLL ──────────────────────────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* ── REVEAL FALLBACK (always visible when no animation support) ── */
+[data-reveal] {
+  opacity: 1;
+  transform: none;
+}
+
+/* ── NAVBAR SCROLL STATE ────────────────────────────────────────── */
+.lp-nav {
+  transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+.lp-nav--scrolled {
+  background: rgba(10, 10, 10, 0.88) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.25) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.lp-nav--scrolled .lp-logo.lp-pixel {
+  color: #FFFFFF;
+}
+
+.lp-nav--scrolled .lp-logo-mark {
+  filter: brightness(10);
+}
+
+.lp-nav--scrolled .lp-nav-link {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.lp-nav--scrolled .lp-nav-link:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.lp-nav--scrolled .lp-ham-bar {
+  background: #FFFFFF;
+}
+
+.lp-nav--scrolled .lp-mobile-menu {
+  background: rgba(10, 10, 10, 0.95);
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+.lp-nav--scrolled .lp-mobile-link {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.lp-nav--scrolled .lp-mobile-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* ── MOTION-RESPECTING ANIMATIONS ───────────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+
+  /* Override the fallback — start hidden for reveal */
+  [data-reveal] {
+    opacity: 0;
+    transition:
+      opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
+      transform 0.6s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
+    will-change: opacity, transform;
+  }
+
+  /* Reveal type: fade-up (40px offset) */
+  [data-reveal="fade-up"] {
+    transform: translateY(40px);
+  }
+
+  /* Reveal type: slide-left (-30px) */
+  [data-reveal="slide-left"] {
+    transform: translateX(-30px);
+  }
+
+  /* Reveal type: slide-right (+30px) */
+  [data-reveal="slide-right"] {
+    transform: translateX(30px);
+  }
+
+  /* Reveal type: scale-in (0.92 → 1) */
+  [data-reveal="scale"] {
+    transform: scale(0.92);
+  }
+
+  /* Reveal type: drift-up (20px, subtle FAQ) */
+  [data-reveal="drift-up"] {
+    transform: translateY(20px);
+  }
+
+  /* Reveal type: fade (pure opacity, no movement) */
+  [data-reveal="fade"] {
+    transform: none;
+  }
+
+  /* Revealed state — applied by IntersectionObserver */
+  [data-reveal].lp-revealed {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* After transition completes, JS removes will-change */
+  [data-reveal].lp-reveal-done {
+    will-change: auto;
+  }
+
+  /* ── PARALLAX ── */
+  .lp-hero-parallax {
+    will-change: transform;
+    transform: translateY(var(--parallax-y, 0px));
+  }
+
+  /* ── HOVER: Pricing cards — lift + border-color (neobrutalist) ── */
+  .lp-pricing-card {
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .lp-pricing-card:hover {
+    transform: translateY(-4px);
+    border-color: #FFD12B;
+  }
+
+  .lp-faq-item {
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .lp-faq-item:hover {
+    transform: translateY(-2px);
+    border-color: #FFD12B;
+  }
+
+  /* ── HOVER: CTA buttons — neobrutalist pressed-stamp effect ── */
+  .lp-btn-primary:hover {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 #000000;
+  }
+
+  .lp-btn-primary:active {
+    transform: translate(3px, 3px);
+    box-shadow: 1px 1px 0 #000000;
+  }
+
+  .lp-btn-ghost:hover {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 #000000;
+  }
+
+  .lp-btn-ghost:active {
+    transform: translate(3px, 3px);
+    box-shadow: 1px 1px 0 #000000;
+  }
+
+  /* ── AVATAR FLOAT ANIMATION ── */
+  @keyframes lp-avatar-float {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-6px); }
+  }
+
+  .lp-avatar-float {
+    animation: lp-avatar-float 3s ease-in-out infinite;
+    animation-delay: var(--float-delay, 0s);
+  }
+}
+

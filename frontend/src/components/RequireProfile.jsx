@@ -1,0 +1,90 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
+import { checkPublicRoomEligibility } from '../api/client';
+import { useAuthStore } from '../store/authStore';
+import { PixelButton } from './PixelUIComponents';
+
+export default function RequireProfile({ children }) {
+  const location = useLocation();
+  const user = useAuthStore((s) => s.user);
+  const updateUser = useAuthStore((s) => s.updateUser);
+  const [checking, setChecking] = useState(true);
+  const [error, setError] = useState('');
+  const [hasProfile, setHasProfile] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const fromPath = useMemo(
+    () => `${location.pathname}${location.search}${location.hash}`,
+    [location.pathname, location.search, location.hash],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function run() {
+      if (!user?.id) {
+        if (!cancelled) {
+          setHasProfile(false);
+          setChecking(false);
+        }
+        return;
+      }
+
+      if (user?.hasProfile === true) {
+        if (!cancelled) {
+          setHasProfile(true);
+          setChecking(false);
+        }
+        return;
+      }
+
+      setChecking(true);
+      setError('');
+      try {
+        const { eligible } = await checkPublicRoomEligibility();
+        if (cancelled) return;
+        const nextHasProfile = Boolean(eligible);
+        setHasProfile(nextHasProfile);
+        updateUser((prev) => ({ ...(prev || {}), hasProfile: nextHasProfile }));
+      } catch (err) {
+        if (cancelled) return;
+        setError(err?.message || 'Could not verify your profile status right now.');
+      } finally {
+        if (!cancelled) setChecking(false);
+      }
+    }
+
+    run();
+    return () => { cancelled = true; };
+  }, [reloadKey, updateUser, user?.hasProfile, user?.id]);
+
+  if (checking) {
+    return (
+      <div className="min-h-[100dvh] bg-[#3B82F6] flex items-center justify-center">
+        <div className="w-10 h-10 border-4 border-black border-t-transparent animate-spin bg-[#FFF9E6]" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-[100dvh] bg-[#3B82F6] px-4 py-10 flex items-center justify-center">
+        <div className="w-full max-w-xl border-4 border-black bg-[#FFF9E6] p-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+          <p className="font-pixel text-[10px] uppercase text-black">Couldn&apos;t verify your profile right now.</p>
+          <p className="mt-2 text-sm text-alert">{error}</p>
+          <div className="mt-4">
+            <PixelButton variant="primary" onClick={() => setReloadKey((v) => v + 1)}>
+              Retry
+            </PixelButton>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!hasProfile) {
+    return <Navigate to="/create-profile" replace state={{ from: fromPath }} />;
+  }
+
+  return children;
+}

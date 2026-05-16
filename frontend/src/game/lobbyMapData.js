@@ -26,7 +26,10 @@ const TILESET_IMAGE_BY_SOURCE = {
   'Third.tsx': new URL('../../assets/tilesets/Third.png', import.meta.url).href,
   'Second.tsx': new URL('../../assets/tilesets/Second.png', import.meta.url).href,
   'Fountain.tsx': new URL('../../assets/tilesets/Fountain.png', import.meta.url).href,
-  // Wall.tsx and Drum.tsx have no matching PNG assets — those tiles will not render
+  'Drum.tsx': new URL('../../assets/tilesets/Drum.png', import.meta.url).href,
+  'Fountain1.tsx': new URL('../../assets/tilesets/Fountain1.png', import.meta.url).href,
+  'benches.tsx': new URL('../../assets/tilesets/benches.png', import.meta.url).href,
+  'Wall.tsx': new URL('../../assets/tilesets/Wall.png', import.meta.url).href,
 };
 
 // Feature zones named in the TMX Zones objectgroup
@@ -202,7 +205,7 @@ export function getLobbyMapData() {
 }
 
 // Returns the center of the TMX Spawn zone as world-space pixel coordinates.
-// Used by LobbyPage to report a position to the socket before the scene validates walkability.
+// Kept as a fallback; prefer pickLobbySpawnPoint() for actual spawning.
 export function getLobbySpawnPoint() {
   const data = getLobbyMapData();
   const spawnZone = data.spawnZones?.[0];
@@ -215,9 +218,87 @@ export function getLobbySpawnPoint() {
       y: ty * data.tileHeight + Math.floor(data.tileHeight / 2),
     };
   }
-  // Fallback: map center
   return {
     x: Math.floor(data.width / 2) * data.tileWidth + Math.floor(data.tileWidth / 2),
     y: Math.floor(data.height / 2) * data.tileHeight + Math.floor(data.tileHeight / 2),
   };
+}
+
+const SPAWN_BLOCK_LAYERS = ['hidden', 'wall', 'Object', 'OBJECT TOP', 'trunk', 'tree'];
+// Tiles to keep clear around each occupied position (prevents visible overlap)
+const SPAWN_OCCUPY_RADIUS = 2;
+
+// Returns all valid spawn tile candidates inside the TMX Spawn zone, cached after first call.
+// Each entry: { tx, ty, x, y } where x/y are world-space pixel centres.
+export function buildSpawnCandidates() {
+  if (buildSpawnCandidates._cache) return buildSpawnCandidates._cache;
+
+  const data = getLobbyMapData();
+  const spawnZone = data.spawnZones?.[0];
+  if (!spawnZone?.tileBounds) {
+    buildSpawnCandidates._cache = [];
+    return [];
+  }
+
+  const { x1, y1, x2, y2 } = spawnZone.tileBounds;
+  const tw = data.tileWidth;
+  const th = data.tileHeight;
+
+  const blocked = new Set();
+  SPAWN_BLOCK_LAYERS.forEach((layerName) => {
+    const layer = data.layers.find((l) => l.name === layerName);
+    if (!layer) return;
+    for (let ty = y1; ty <= y2; ty++) {
+      for (let tx = x1; tx <= x2; tx++) {
+        if ((layer.rows[ty]?.[tx] ?? 0) > 0) blocked.add(`${tx},${ty}`);
+      }
+    }
+  });
+
+  const candidates = [];
+  for (let ty = y1; ty <= y2; ty++) {
+    for (let tx = x1; tx <= x2; tx++) {
+      if (!blocked.has(`${tx},${ty}`)) {
+        candidates.push({ tx, ty, x: tx * tw + Math.floor(tw / 2), y: ty * th + Math.floor(th / 2) });
+      }
+    }
+  }
+
+  buildSpawnCandidates._cache = candidates;
+  return candidates;
+}
+
+// Pick a random valid spawn point that is not near any of the occupiedPositions.
+// occupiedPositions: Array<{x, y}> in world-space pixels.
+// Falls back to any valid candidate if all are occupied, then to zone centre.
+export function pickLobbySpawnPoint(occupiedPositions = []) {
+  const data = getLobbyMapData();
+  const candidates = buildSpawnCandidates();
+
+  if (candidates.length === 0) {
+    console.warn('[lobbyMapData] No spawn candidates — using centre fallback');
+    return getLobbySpawnPoint();
+  }
+
+  const tw = data.tileWidth;
+  const R = SPAWN_OCCUPY_RADIUS;
+
+  const occupiedTileKeys = new Set();
+  occupiedPositions.forEach(({ x, y }) => {
+    const otx = Math.floor(x / tw);
+    const oty = Math.floor(y / tw);
+    for (let dy = -R; dy <= R; dy++) {
+      for (let dx = -R; dx <= R; dx++) {
+        occupiedTileKeys.add(`${otx + dx},${oty + dy}`);
+      }
+    }
+  });
+
+  let pool = candidates.filter((c) => !occupiedTileKeys.has(`${c.tx},${c.ty}`));
+  if (pool.length === 0) {
+    console.warn('[lobbyMapData] All spawn candidates occupied — picking any valid tile');
+    pool = candidates;
+  }
+
+  return pool[Math.floor(Math.random() * pool.length)];
 }
