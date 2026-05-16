@@ -11,9 +11,10 @@ const IDLE_WANDER_INTERVAL = 3000;
 const NAMETAG_OFFSET_Y = -42;
 const SPRITE_SCALE = 0.75;
 const WALK_FRAME_MS = 180;
-const ZOOM_MIN = 0.75;
-const ZOOM_MAX = 2.0;
-const ZOOM_STEP = 0.003;  // zoom units per ms while key held
+const ZOOM_MIN = 0.8;
+const ZOOM_MAX = 2.5;
+const ZOOM_STEP = 0.002;          // target zoom delta per ms while key held
+const ZOOM_WHEEL_STEP = 0.12;     // fixed target step per discrete mouse-wheel click
 
 // Layer render order: BOTTOM_LAYERS depth 0–3 (below avatars), TOP_LAYERS depth 50+ (above)
 const BOTTOM_LAYERS = ['Ground', 'Floor', 'wall', 'Object'];
@@ -40,6 +41,8 @@ export class LobbyScene extends Phaser.Scene {
     this._layerData = new Map();
     this._tilemap = null;
     this._tilesetByGidCache = new Map();  // gid -> Tileset | false
+    this._targetZoom = 1.5;   // lerp destination; cam.zoom smoothly approaches this each frame
+    this._zoomDiscrete = false; // true when last wheel event was a discrete mouse click
     this._keyZoomIn = null;
     this._keyZoomOut = null;
   }
@@ -119,16 +122,15 @@ export class LobbyScene extends Phaser.Scene {
     this._keyZoomInNum = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NUMPAD_ADD);
     this._keyZoomOutNum = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NUMPAD_SUBTRACT);
 
-    // Mouse-wheel zoom: scroll up = zoom in, scroll down = zoom out
-    this.input.on('wheel', (_ptr, _objs, _dx, deltaY) => {
-      const cam = this.cameras.main;
-      cam.setZoom(Phaser.Math.Clamp(cam.zoom - deltaY * 0.0008, ZOOM_MIN, ZOOM_MAX));
-    });
+    // Wheel zoom is handled by the DOM-level non-passive listener in LobbyPage.jsx
+    // (via adjustZoomFromWheel). Do NOT register input.on('wheel') here — Phaser's
+    // internal handler cannot call preventDefault(), which causes Mac momentum scroll
+    // to compete with the zoom interpolation and produce jitter.
 
     this.physics.world.setBounds(0, 0, worldW, worldH);
     this.cameras.main.setBounds(0, 0, worldW, worldH);
-    this.cameras.main.setZoom(1.0);
-    this.cameras.main.setBackgroundColor('#1a3a2a');
+    this.cameras.main.setZoom(1.5);
+    this.cameras.main.setBackgroundColor('#0a0f1e');
   }
 
   // Returns the loaded Tileset object for a given GID, or null if the GID belongs
@@ -425,7 +427,7 @@ export class LobbyScene extends Phaser.Scene {
     container.body.setCollideWorldBounds(true);
 
     this._myContainer = container;
-    this.cameras.main.startFollow(container, true, 0.1, 0.1);
+    this.cameras.main.startFollow(container, true, 0.12, 0.12);
 
     // Sync actual spawn position to backend so other clients see the right initial location.
     // This is a best-effort fire — if the socket join hasn't completed yet the move handler
@@ -576,12 +578,67 @@ export class LobbyScene extends Phaser.Scene {
     this._syncNametags();
   }
 
+  // Called by the non-passive DOM wheel listener in LobbyPage.jsx.
+  // deltaMode: 0 = pixel (Chrome/Safari, touchpad/mouse), 1 = line (Firefox mouse), 2 = page.
+  adjustZoomFromWheel(deltaY, deltaMode = 0) {
+    if (!deltaY) return;
+    const sign = deltaY > 0 ? -1 : 1;
+    let step;
+
+    if (deltaMode === 1 || deltaMode === 2) {
+      // Firefox line/page mode — each event is one discrete mouse-wheel click.
+      // Use full ZOOM_WHEEL_STEP regardless of deltaY magnitude.
+      step = sign * ZOOM_WHEEL_STEP;
+      this._zoomDiscrete = true;
+    } else {
+      // Pixel mode (Chrome, Safari, Edge) — covers both touchpad and mouse wheel.
+      // Chrome Windows mouse: deltaY ≈ 100 per click → capped to ZOOM_WHEEL_STEP.
+      // Touchpad / Mac magic mouse: deltaY ≈ 3–40, many events per gesture.
+      // preventDefault() in LobbyPage cancels Mac momentum so large inertia deltaY
+      // values can't accumulate after the finger lifts.
+      const abs = Math.abs(deltaY);
+      if (abs >= 80) {
+        // Large discrete jump → full step (physical mouse wheel in Chrome/Edge)
+        step = sign * ZOOM_WHEEL_STEP;
+        this._zoomDiscrete = true;
+      } else {
+        // Proportional touchpad / magic mouse (abs < 80)
+        step = sign * Phaser.Math.Clamp(abs * 0.005, 0.008, ZOOM_WHEEL_STEP * 0.85);
+        this._zoomDiscrete = false;
+      }
+    }
+
+    this._targetZoom = Phaser.Math.Clamp(this._targetZoom + step, ZOOM_MIN, ZOOM_MAX);
+  }
+
   _updateZoom(delta) {
     const cam = this.cameras.main;
-    let zd = 0;
-    if (this._keyZoomIn?.isDown || this._keyZoomInNum?.isDown) zd = ZOOM_STEP * delta;
-    if (this._keyZoomOut?.isDown || this._keyZoomOutNum?.isDown) zd = -ZOOM_STEP * delta;
-    if (zd !== 0) cam.setZoom(Phaser.Math.Clamp(cam.zoom + zd, ZOOM_MIN, ZOOM_MAX));
+    let keyHeld = false;
+
+    if (this._keyZoomIn?.isDown || this._keyZoomInNum?.isDown) {
+      this._targetZoom = Phaser.Math.Clamp(this._targetZoom + ZOOM_STEP * delta, ZOOM_MIN, ZOOM_MAX);
+      keyHeld = true;
+    }
+    if (this._keyZoomOut?.isDown || this._keyZoomOutNum?.isDown) {
+      this._targetZoom = Phaser.Math.Clamp(this._targetZoom - ZOOM_STEP * delta, ZOOM_MIN, ZOOM_MAX);
+      keyHeld = true;
+    }
+
+    const diff = this._targetZoom - cam.zoom;
+    if (Math.abs(diff) < 0.0002) {
+      if (cam.zoom !== this._targetZoom) cam.setZoom(this._targetZoom);
+      this._zoomDiscrete = false;
+      return;
+    }
+
+    // Frame-rate-independent exponential approach.
+    // Three rates:
+    //   0.25 — key held: camera tracks key press with minimal perceived lag
+    //   0.18 — discrete mouse-wheel click: fast settle so each click feels snappy
+    //   0.10 — touchpad / magic mouse: cinematic ease-out deceleration
+    const rate = keyHeld ? 0.25 : this._zoomDiscrete ? 0.18 : 0.10;
+    const alpha = 1 - Math.pow(1 - rate, delta / 16.667);
+    cam.setZoom(cam.zoom + diff * alpha);
   }
 
   _updateMyMovement(delta) {

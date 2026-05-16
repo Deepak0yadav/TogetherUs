@@ -14,6 +14,20 @@ import { PixelButton } from '../components/PixelUIComponents';
 import ExitFeedbackModal from '../components/ExitFeedbackModal';
 import { Users, Copy, Check, Share2, Loader2 } from 'lucide-react';
 
+// Fixed logical canvas size matching the private room (Game.jsx).
+// FIT mode letterboxes this to the available container while preserving the aspect ratio.
+const LOBBY_W = 1216;
+const LOBBY_H = 768;
+
+function getPixelPerfectZoom() {
+  if (typeof window === 'undefined') return 1;
+  const w = Math.min(window.innerWidth ?? Infinity, window.visualViewport?.width ?? Infinity);
+  const h = Math.min(window.innerHeight ?? Infinity, window.visualViewport?.height ?? Infinity);
+  const scale = Math.min(w / LOBBY_W, h / LOBBY_H);
+  if (!Number.isFinite(scale) || scale <= 0) return 1;
+  return Math.max(1, Math.floor(scale));
+}
+
 export default function LobbyPage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
@@ -157,22 +171,45 @@ export default function LobbyPage() {
     if (profileLoading || !myProfile || !canvasRef.current) return;
 
     const config = {
-      type: Phaser.AUTO,
+      // Canvas renderer avoids WebGL sub-pixel UV seams between tiles when FIT scaling is non-integer
+      type: Phaser.CANVAS,
+      banner: false,
+      autoRound: true,
       parent: canvasRef.current,
-      width: canvasRef.current.clientWidth || 800,
-      height: canvasRef.current.clientHeight || 600,
-      backgroundColor: '#4a7c59',
       pixelArt: true,
+      roundPixels: true,
+      backgroundColor: '#0d1b3e',
+      render: {
+        antialias: false,
+        antialiasGL: false,
+        roundPixels: true,
+        pixelArt: true,
+        imageSmoothingEnabled: false,
+      },
       physics: { default: 'arcade', arcade: { debug: false } },
       scene: LobbyScene,
       scale: {
-        mode: Phaser.Scale.RESIZE,
+        mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
+        autoRound: true,
+        width: LOBBY_W,
+        height: LOBBY_H,
+        zoom: getPixelPerfectZoom(),
       },
     };
 
     const game = new Phaser.Game(config);
     gameRef.current = game;
+
+    // Non-passive wheel listener: must be on the DOM element (not Phaser's input system)
+    // so we can call e.preventDefault(), which cancels Mac trackpad momentum scrolling
+    // and prevents the browser scroll system from competing with our zoom interpolation.
+    const wheelTarget = canvasRef.current;
+    const onWheelEvent = (e) => {
+      e.preventDefault();
+      sceneRef.current?.adjustZoomFromWheel?.(e.deltaY, e.deltaMode);
+    };
+    wheelTarget.addEventListener('wheel', onWheelEvent, { passive: false });
 
     game.events.once(Phaser.Core.Events.READY, () => {
       const scene = game.scene.getScene('LobbyScene');
@@ -200,6 +237,7 @@ export default function LobbyPage() {
     });
 
     return () => {
+      wheelTarget.removeEventListener('wheel', onWheelEvent);
       game.destroy(true);
       gameRef.current = null;
       sceneRef.current = null;
@@ -273,7 +311,7 @@ export default function LobbyPage() {
 
   if (profileLoading) {
     return (
-      <div className="w-screen h-screen bg-[#1a1a2e] flex items-center justify-center">
+      <div className="w-screen h-screen bg-[rgb(92,185,255)] flex items-center justify-center">
         <div className="text-white/50 text-sm font-mono">Loading lobby...</div>
       </div>
     );
@@ -287,7 +325,7 @@ export default function LobbyPage() {
   ).split(' ')[0];
 
   return (
-    <div className="w-screen h-screen bg-[#1a1a2e] overflow-hidden flex flex-col relative">
+    <div className="w-screen h-screen bg-[rgb(92,185,255)] overflow-hidden flex flex-col relative">
   {/* ── Pixel-art top bar (merged version) ── */}
   <div className="flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 box-border relative z-50 gap-3">
     
@@ -411,11 +449,11 @@ export default function LobbyPage() {
   </div>
 
   {/* Phaser canvas */}
-  <div ref={canvasRef} className="flex-1 relative" />
+  <div ref={canvasRef} className="flex-1 relative overflow-hidden" />
 
   {/* Loading overlay */}
   {!mapReady && (
-    <div className="absolute inset-0 top-[48px] bg-[#1a1a2e] flex flex-col items-center justify-center z-20 pointer-events-none">
+    <div className="absolute inset-0 top-[48px] bg-[rgb(92,185,255)] flex flex-col items-center justify-center z-20 pointer-events-none">
       <div className="text-white/70 text-sm font-mono mb-2">
         Building lobby map...
       </div>
