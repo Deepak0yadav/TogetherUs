@@ -7,13 +7,14 @@ import {
 } from './characters';
 
 const AVATAR_SPEED = 160;
-const IDLE_WANDER_INTERVAL = 3000;
 const NAMETAG_OFFSET_Y = -42;
 const SPRITE_SCALE = 0.75;
 const WALK_FRAME_MS = 180;
 const ZOOM_MIN = 0.75;
 const ZOOM_MAX = 2.0;
 const ZOOM_STEP = 0.003;  // zoom units per ms while key held
+const REMOTE_LERP_TIME_MS = 90;   // exponential smoothing window for remote avatars
+const SNAPSHOT_COOLDOWN_MS = 1500; // ignore snapshot updates when live events are fresher
 
 // Layer render order: BOTTOM_LAYERS depth 0–3 (below avatars), TOP_LAYERS depth 50+ (above)
 const BOTTOM_LAYERS = ['Ground', 'Floor', 'wall', 'Object'];
@@ -22,7 +23,8 @@ const TOP_LAYERS = ['OBJECT TOP', 'trunk', 'tree'];
 export class LobbyScene extends Phaser.Scene {
   constructor() {
     super({ key: 'LobbyScene' });
-    this._avatars = new Map();   // userId -> { container, nameTag, vibeTag, tween, idleTween }
+    // userId -> { container, targetX, targetY, _targetDirection, lastNetworkAt, _walkFrameTimer, _walkFrame }
+    this._avatars = new Map();
     this._myUserId = null;
     this._myContainer = null;
     this._keys = null;
@@ -42,6 +44,7 @@ export class LobbyScene extends Phaser.Scene {
     this._tilesetByGidCache = new Map();  // gid -> Tileset | false
     this._keyZoomIn = null;
     this._keyZoomOut = null;
+    this._lastRemoteMoveAt = 0;           // used by LobbyPage snapshot cooldown check
   }
 
   init({ userId, onAvatarClick, onMove } = {}) {
@@ -435,15 +438,32 @@ export class LobbyScene extends Phaser.Scene {
     return { x: wx, y: wy };
   }
 
-  spawnRemoteAvatar(userId, avatarId, x, y, displayName, vibeTag) {
+  spawnRemoteAvatar(userId, avatarId, x, y, displayName, vibeTag, direction = 'down') {
+    if (!userId || userId === this._myUserId) return;
     if (this._avatars.has(userId)) {
-      this.updateRemoteAvatar(userId, x, y, 'down');
+      const entry = this._avatars.get(userId);
+      // Only overwrite target from snapshot if live events are not flowing
+      if (!entry.lastNetworkAt || Date.now() - entry.lastNetworkAt > SNAPSHOT_COOLDOWN_MS) {
+        entry.targetX = x;
+        entry.targetY = y;
+        entry._targetDirection = direction || entry._targetDirection || 'down';
+      }
+      if (displayName && entry.container?._nameTxt) entry.container._nameTxt.setText(displayName);
+      if (vibeTag && entry.container?._vibeTxt) entry.container._vibeTxt.setText(vibeTag);
       return;
     }
     const container = this._createAvatarContainer(userId, avatarId, displayName, vibeTag, false);
     container.setPosition(x, y);
-    this._avatars.set(userId, { container, userId, tween: null, idleTween: null });
-    this._startIdleAnimation(userId);
+    this._avatars.set(userId, {
+      container,
+      userId,
+      targetX: x,
+      targetY: y,
+      _targetDirection: direction || 'down',
+      lastNetworkAt: null,
+      _walkFrameTimer: 0,
+      _walkFrame: 0,
+    });
   }
 
   _createAvatarContainer(userId, avatarId, displayName, vibeTag, isMe) {
@@ -516,46 +536,74 @@ export class LobbyScene extends Phaser.Scene {
     return container;
   }
 
-  _startIdleAnimation(userId) {
+  // Set target position/direction for a remote avatar; lerp runs in update().
+  updateRemoteAvatar(userId, x, y, direction, data = {}) {
+    if (!userId || userId === this._myUserId) return;
+    if (typeof x !== 'number' || typeof y !== 'number') return;
+    if (!this._avatars.has(userId)) {
+      this.spawnRemoteAvatar(
+        userId,
+        data.avatarId || 'char_1',
+        x,
+        y,
+        data.displayName || 'Wanderer',
+        data.vibeTag || '',
+        direction || 'down'
+      );
+    }
     const entry = this._avatars.get(userId);
     if (!entry) return;
-
-    const sprite = entry.container?._sprite;
-    if (!sprite || entry.idleTween) return;
-
-    entry.idleTween = this.tweens.add({
-      targets: sprite,
-      y: -2,
-      duration: IDLE_WANDER_INTERVAL / 2,
-      ease: 'Sine.easeInOut',
-      yoyo: true,
-      repeat: -1,
-      delay: Math.random() * 1000,
-    });
+    entry.targetX = x;
+    entry.targetY = y;
+    entry._targetDirection = direction || entry._targetDirection || 'down';
+    entry.lastNetworkAt = Date.now();
+    this._lastRemoteMoveAt = Date.now();
+    if (data.avatarId) entry.container._avatarId = data.avatarId;
+    if (data.displayName && entry.container?._nameTxt) entry.container._nameTxt.setText(data.displayName);
+    if (data.vibeTag && entry.container?._vibeTxt) entry.container._vibeTxt.setText(data.vibeTag);
   }
 
-  updateRemoteAvatar(userId, x, y, direction) {
-    const entry = this._avatars.get(userId);
-    if (!entry) return;
-    const { container } = entry;
-    if (entry.tween) {
-      entry.tween.stop();
-      entry.tween = null;
-    }
-    if (container._sprite && direction) {
-      container._sprite.setFrame(getCharacterFrame(direction, null, true, 0));
-    }
-    entry.tween = this.tweens.add({
-      targets: container,
-      x,
-      y,
-      duration: 120,
-      ease: 'Linear',
-      onComplete: () => {
-        if (container._sprite && direction) {
-          container._sprite.setFrame(getCharacterFrame(direction, null, false, 0));
+  // Correct local avatar position after authoritative server response.
+  correctMyAvatarPosition(x, y) {
+    if (!this._myContainer) return;
+    this._myContainer.setPosition(x, y);
+  }
+
+  // Lerp all remote avatars toward their targets and animate walk frames.
+  updateRemoteAvatarSmoothing(delta) {
+    if (this._avatars.size === 0) return;
+    const alpha = 1 - Math.exp(-delta / REMOTE_LERP_TIME_MS);
+
+    this._avatars.forEach((entry) => {
+      if (typeof entry.targetX !== 'number' || typeof entry.targetY !== 'number') return;
+
+      const prevX = entry.container.x;
+      const prevY = entry.container.y;
+
+      entry.container.x += (entry.targetX - entry.container.x) * alpha;
+      entry.container.y += (entry.targetY - entry.container.y) * alpha;
+
+      const movedDist = Phaser.Math.Distance.Between(prevX, prevY, entry.container.x, entry.container.y);
+      const remainDist = Phaser.Math.Distance.Between(
+        entry.container.x, entry.container.y, entry.targetX, entry.targetY
+      );
+      const isWalking = movedDist > 0.02 || remainDist > 0.4;
+
+      const sprite = entry.container._sprite;
+      if (!sprite) return;
+
+      if (isWalking) {
+        entry._walkFrameTimer += delta;
+        if (entry._walkFrameTimer >= WALK_FRAME_MS) {
+          entry._walkFrameTimer = 0;
+          entry._walkFrame = entry._walkFrame === 0 ? 1 : 0;
         }
-      },
+        sprite.setFrame(getCharacterFrame(entry._targetDirection, null, true, entry._walkFrame));
+      } else {
+        entry._walkFrameTimer = 0;
+        entry._walkFrame = 0;
+        sprite.setFrame(getCharacterFrame(entry._targetDirection, null, false, 0));
+      }
     });
   }
 
@@ -563,16 +611,22 @@ export class LobbyScene extends Phaser.Scene {
     const entry = this._avatars.get(userId);
     if (!entry) return;
     const { container } = entry;
-    if (container._nameTxt) container._nameTxt.destroy();
-    if (container._vibeTxt) container._vibeTxt.destroy();
-    if (entry.idleTween) entry.idleTween.stop();
+    if (container._nameTxt) { container._nameTxt.destroy(); container._nameTxt = null; }
+    if (container._vibeTxt) { container._vibeTxt.destroy(); container._vibeTxt = null; }
     container.destroy();
     this._avatars.delete(userId);
   }
 
+  removeRemoteAvatarsNotIn(activeUserIds = new Set()) {
+    const active = activeUserIds instanceof Set ? activeUserIds : new Set(activeUserIds);
+    Array.from(this._avatars.keys()).forEach((userId) => {
+      if (!active.has(userId)) this.removeRemoteAvatar(userId);
+    });
+  }
+
   update(time, delta) {
     this._updateMyMovement(delta);
-    this._updateZoom(delta);
+    this.updateRemoteAvatarSmoothing(delta);
     this._syncNametags();
   }
 

@@ -65,41 +65,78 @@ export default function LobbyPage() {
 
   // Lobby users snapshot (userId -> data)
   const usersRef = useRef(new Map());
-  // Random spawn position chosen at join time; shared with the Phaser scene as a hint
-  const mySpawnRef = useRef(null);
+  // True once lobby:join ACK has returned — gates move events sent to socket
+  const lobbyJoinedRef = useRef(false);
+  // Authoritative spawn position returned by the server after join
+  const selfPositionRef = useRef(null);
+  // Interval handle for periodic snapshot recovery
+  const snapshotIntervalRef = useRef(null);
 
-  const handleSnapshot = useCallback((users) => {
-    usersRef.current = new Map(users.map((u) => [u.userId, u]));
-    setOnlineCount(users.length);
+  const getOnlineCountFromUsers = useCallback((usersMap = usersRef.current) => {
+    const selfMissing =
+      lobbyJoinedRef.current && user?.id && !usersMap.has(user.id);
+    return usersMap.size + (selfMissing ? 1 : 0);
+  }, [user?.id]);
+
+  const applyLobbySnapshot = useCallback((users = []) => {
+    const normalizedUsers = Array.isArray(users)
+      ? users.filter((u) => u?.userId)
+      : [];
+    const nextUsers = new Map(normalizedUsers.map((u) => [u.userId, u]));
+    usersRef.current = nextUsers;
+    setOnlineCount(getOnlineCountFromUsers(nextUsers));
+
     const scene = sceneRef.current;
     if (!scene) return;
-    users.forEach((u) => {
+    scene.removeRemoteAvatarsNotIn?.(
+      new Set(normalizedUsers.filter((u) => u.userId !== user?.id).map((u) => u.userId))
+    );
+    normalizedUsers.forEach((u) => {
       if (u.userId === user?.id) return;
-      scene.spawnRemoteAvatar(u.userId, u.avatarId, u.x, u.y, u.displayName, u.vibeTag);
+      scene.spawnRemoteAvatar(
+        u.userId,
+        u.avatarId,
+        u.x,
+        u.y,
+        u.displayName,
+        u.vibeTag,
+        u.direction || 'down'
+      );
     });
-  }, [user?.id]);
+  }, [getOnlineCountFromUsers, user?.id]);
+
+  const handleSnapshot = useCallback((users) => {
+    applyLobbySnapshot(users);
+  }, [applyLobbySnapshot]);
 
   const handleUserJoined = useCallback((data) => {
     if (data.userId === user?.id) return;
-    const alreadyKnown = usersRef.current.has(data.userId);
-    if (!alreadyKnown) setOnlineCount((c) => c + 1);
-    sceneRef.current?.spawnRemoteAvatar(data.userId, data.avatarId, data.x, data.y, data.displayName, data.vibeTag);
     usersRef.current.set(data.userId, data);
-  }, [user?.id]);
+    setOnlineCount(getOnlineCountFromUsers());
+    sceneRef.current?.spawnRemoteAvatar(
+      data.userId,
+      data.avatarId,
+      data.x,
+      data.y,
+      data.displayName,
+      data.vibeTag,
+      data.direction || 'down'
+    );
+  }, [getOnlineCountFromUsers, user?.id]);
 
   const handleUserMoved = useCallback((data) => {
     if (data.userId === user?.id) return;
-    sceneRef.current?.updateRemoteAvatar(data.userId, data.x, data.y, data.direction);
-    const existing = usersRef.current.get(data.userId);
-    if (existing) usersRef.current.set(data.userId, { ...existing, x: data.x, y: data.y });
-  }, [user?.id]);
+    usersRef.current.set(data.userId, { ...(usersRef.current.get(data.userId) || {}), ...data });
+    setOnlineCount(getOnlineCountFromUsers());
+    sceneRef.current?.updateRemoteAvatar(data.userId, data.x, data.y, data.direction, data);
+  }, [getOnlineCountFromUsers, user?.id]);
 
   const handleUserLeft = useCallback((userId) => {
     if (userId === user?.id) return;
-    setOnlineCount((c) => Math.max(0, c - 1));
-    sceneRef.current?.removeRemoteAvatar(userId);
     usersRef.current.delete(userId);
-  }, [user?.id]);
+    setOnlineCount(getOnlineCountFromUsers());
+    sceneRef.current?.removeRemoteAvatar(userId);
+  }, [getOnlineCountFromUsers, user?.id]);
 
   const handleInviteReceived = useCallback((data) => {
     setIncomingInvite(data);
@@ -114,22 +151,6 @@ export default function LobbyPage() {
     });
   }, []);
 
-  const handleTrialRoomStarted = useCallback((roomId) => {
-    setPendingTrialRoom(null);
-    navigate(`/trial-room/${roomId}`);
-  }, [navigate]);
-
-  const handleStartTrialRoom = useCallback(async () => {
-    if (!pendingTrialRoom) return;
-    setStartingRoom(true);
-    try {
-      await startTrialRoom(pendingTrialRoom.roomId);
-      navigate(`/trial-room/${pendingTrialRoom.roomId}`);
-    } catch {
-      setStartingRoom(false);
-    }
-  }, [pendingTrialRoom, navigate]);
-
   const handleInviteDeclined = useCallback(() => {
     setPendingInvite(null);
     setInviteStatus('declined');
@@ -142,7 +163,23 @@ export default function LobbyPage() {
     setTimeout(() => setInviteStatus(null), 3500);
   }, []);
 
-  const { connected, joinLobby, leaveLobby, sendMove, getProfile, sendInvite, respondToInvite } = useLobbySocket({
+  const handleStartTrialRoom = useCallback(async () => {
+    if (!pendingTrialRoom || startingRoom) return;
+    setStartingRoom(true);
+    try {
+      await startTrialRoom(pendingTrialRoom.roomId);
+      navigate(`/trial-room/${pendingTrialRoom.roomId}`);
+    } catch {
+      setStartingRoom(false);
+    }
+  }, [navigate, pendingTrialRoom, startingRoom]);
+
+  const handleTrialRoomStarted = useCallback((roomId) => {
+    setPendingTrialRoom(null);
+    navigate(`/trial-room/${roomId}`);
+  }, [navigate]);
+
+  const { connected, joinLobby, leaveLobby, sendMove, getProfile, sendInvite, respondToInvite, getLobbyPositions } = useLobbySocket({
     onSnapshot: handleSnapshot,
     onUserJoined: handleUserJoined,
     onUserMoved: handleUserMoved,
@@ -213,17 +250,30 @@ export default function LobbyPage() {
       scene.scene.restart({
         userId: user.id,
         onAvatarClick: (uid) => handleAvatarClickRef.current(uid),
-        onMove: (pos) => sendMove(pos),
+        // Gate moves: don't emit to socket until lobby:join ACK has returned
+        onMove: (pos) => { if (lobbyJoinedRef.current) sendMove(pos); },
       });
 
       scene.events.once('create', () => {
         setMapReady(true);
-        // Use the pre-computed random spawn hint if available; scene validates and may pick another
-        const hint = mySpawnRef.current;
-        scene.spawnMyAvatar(user.id, avatarId, hint?.x, hint?.y);
+        const { x: spawnX, y: spawnY } = pickLobbySpawnPoint();
+        scene.spawnMyAvatar(user.id, avatarId, spawnX, spawnY);
+        // If join already resolved, apply the authoritative position and force one sync
+        if (lobbyJoinedRef.current && selfPositionRef.current) {
+          scene.correctMyAvatarPosition(selfPositionRef.current.x, selfPositionRef.current.y);
+          sendMove({ x: Math.round(selfPositionRef.current.x), y: Math.round(selfPositionRef.current.y), direction: 'down' });
+        }
         usersRef.current.forEach((u) => {
           if (u.userId === user?.id) return;
-          scene.spawnRemoteAvatar(u.userId, u.avatarId, u.x, u.y, u.displayName, u.vibeTag);
+          scene.spawnRemoteAvatar(
+            u.userId,
+            u.avatarId,
+            u.x,
+            u.y,
+            u.displayName,
+            u.vibeTag,
+            u.direction || 'down'
+          );
         });
       });
     });
@@ -233,20 +283,59 @@ export default function LobbyPage() {
       gameRef.current = null;
       sceneRef.current = null;
     };
-  }, [profileLoading, myProfile]);
+  }, [profileLoading, myProfile, sendMove, user?.id]);
 
   // Join lobby socket once connected + profile ready
   useEffect(() => {
     if (!connected || !myProfile) return;
-    // Pick a random valid spawn, avoiding tiles near already-connected users
+    lobbyJoinedRef.current = false;
     const occupied = [...usersRef.current.values()].map((u) => ({ x: u.x, y: u.y }));
-    const spawn = pickLobbySpawnPoint(occupied);
-    mySpawnRef.current = spawn;
+    const { x: spawnX, y: spawnY } = pickLobbySpawnPoint(occupied);
     const myAvatarId = myProfile?.gender === 'female' ? 'girl2' : 'boy2';
-    joinLobby({ avatarId: myAvatarId, x: spawn.x, y: spawn.y }).catch(() => {});
+    joinLobby({ avatarId: myAvatarId, x: spawnX, y: spawnY })
+      .then((result) => {
+        lobbyJoinedRef.current = true;
+        if (result?.self) selfPositionRef.current = result.self;
+        if (Array.isArray(result?.users)) {
+          applyLobbySnapshot(result.users);
+        } else {
+          setOnlineCount(getOnlineCountFromUsers());
+        }
+        // Correct spawn if scene is already up; otherwise create effect handles it
+        const scene = sceneRef.current;
+        if (scene && result?.self) {
+          scene.correctMyAvatarPosition(result.self.x, result.self.y);
+          sendMove({ x: Math.round(result.self.x), y: Math.round(result.self.y), direction: 'down' });
+        }
+      })
+      .catch(() => {});
 
-    return () => leaveLobby();
-  }, [connected, myProfile]);
+    return () => {
+      leaveLobby();
+      lobbyJoinedRef.current = false;
+    };
+  }, [connected, myProfile, joinLobby, leaveLobby, sendMove, applyLobbySnapshot, getOnlineCountFromUsers]);
+
+  // Periodic snapshot recovery — re-hydrates avatars that were missed while offline/joining
+  useEffect(() => {
+    if (!mapReady || !connected) return;
+    snapshotIntervalRef.current = setInterval(async () => {
+      const scene = sceneRef.current;
+      if (!scene || !lobbyJoinedRef.current) return;
+      // Skip if live move events are flowing; let the fresh stream win
+      if (Date.now() - scene._lastRemoteMoveAt < 1500) return;
+      try {
+        const users = await getLobbyPositions();
+        applyLobbySnapshot(users);
+      } catch {
+        // best effort
+      }
+    }, 2000);
+    return () => {
+      clearInterval(snapshotIntervalRef.current);
+      snapshotIntervalRef.current = null;
+    };
+  }, [mapReady, connected, getLobbyPositions, applyLobbySnapshot]);
 
   const handleAvatarClick = useCallback(async (targetUserId) => {
     setCardLoading(true);

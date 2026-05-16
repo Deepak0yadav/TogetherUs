@@ -3,10 +3,36 @@ import { io } from 'socket.io-client';
 import { useAuthStore } from '../store/authStore';
 import { SOCKET_ORIGIN } from '../lib/runtimeConfig';
 
-export function useLobbySocket({ onSnapshot, onUserJoined, onUserMoved, onUserLeft, onInviteReceived, onInviteAccepted, onInviteDeclined, onInviteExpired, onTrialRoomStarted }) {
+export function useLobbySocket({
+  onSnapshot,
+  onUserJoined,
+  onUserMoved,
+  onUserLeft,
+  onInviteReceived,
+  onInviteAccepted,
+  onInviteDeclined,
+  onInviteExpired,
+  onTrialRoomStarted,
+}) {
   const token = useAuthStore((s) => s.token);
   const socketRef = useRef(null);
   const [connected, setConnected] = useState(false);
+
+  // Keep callbacks in a ref so socket listeners never close over stale values.
+  const cbRef = useRef({});
+  useEffect(() => {
+    cbRef.current = {
+      onSnapshot,
+      onUserJoined,
+      onUserMoved,
+      onUserLeft,
+      onInviteReceived,
+      onInviteAccepted,
+      onInviteDeclined,
+      onInviteExpired,
+      onTrialRoomStarted,
+    };
+  });
 
   useEffect(() => {
     if (!token) return;
@@ -22,15 +48,15 @@ export function useLobbySocket({ onSnapshot, onUserJoined, onUserMoved, onUserLe
     socket.on('connect', () => setConnected(true));
     socket.on('disconnect', () => setConnected(false));
 
-    socket.on('lobby:snapshot', ({ users }) => onSnapshot?.(users));
-    socket.on('lobby:user_joined', (data) => onUserJoined?.(data));
-    socket.on('lobby:user_moved', (data) => onUserMoved?.(data));
-    socket.on('lobby:user_left', ({ userId }) => onUserLeft?.(userId));
-    socket.on('lobby:invite_received', (data) => onInviteReceived?.(data));
-    socket.on('lobby:invite_accepted', ({ roomId }) => onInviteAccepted?.(roomId));
-    socket.on('lobby:invite_declined', ({ roomId }) => onInviteDeclined?.(roomId));
-    socket.on('lobby:invite_expired', ({ roomId }) => onInviteExpired?.(roomId));
-    socket.on('lobby:trial_room_started', ({ roomId }) => onTrialRoomStarted?.(roomId));
+    socket.on('lobby:snapshot', ({ users }) => cbRef.current.onSnapshot?.(users));
+    socket.on('lobby:user_joined', (data) => cbRef.current.onUserJoined?.(data));
+    socket.on('lobby:user_moved', (data) => cbRef.current.onUserMoved?.(data));
+    socket.on('lobby:user_left', ({ userId }) => cbRef.current.onUserLeft?.(userId));
+    socket.on('lobby:invite_received', (data) => cbRef.current.onInviteReceived?.(data));
+    socket.on('lobby:invite_accepted', ({ roomId }) => cbRef.current.onInviteAccepted?.(roomId));
+    socket.on('lobby:invite_declined', ({ roomId }) => cbRef.current.onInviteDeclined?.(roomId));
+    socket.on('lobby:invite_expired', ({ roomId }) => cbRef.current.onInviteExpired?.(roomId));
+    socket.on('lobby:trial_room_started', ({ roomId }) => cbRef.current.onTrialRoomStarted?.(roomId));
 
     return () => {
       socket.disconnect();
@@ -83,5 +109,24 @@ export function useLobbySocket({ onSnapshot, onUserJoined, onUserMoved, onUserLe
     });
   }, []);
 
-  return { connected, joinLobby, leaveLobby, sendMove, getProfile, sendInvite, respondToInvite };
+  // On-demand snapshot: mirrors room:positions for periodic lobby recovery
+  const getLobbyPositions = useCallback(() => {
+    return new Promise((resolve, reject) => {
+      socketRef.current?.emit('lobby:positions', {}, (res) => {
+        if (res?.error) reject(new Error(res.error));
+        else resolve(res?.users || []);
+      });
+    });
+  }, []);
+
+  return {
+    connected,
+    joinLobby,
+    leaveLobby,
+    sendMove,
+    getProfile,
+    sendInvite,
+    respondToInvite,
+    getLobbyPositions,
+  };
 }
