@@ -366,3 +366,7 @@ export async function getLobbyInvite(inviteCode) {
 export async function acceptLobbyInvite(inviteCode) {
   return api.post(`/lobby/invite/${encodeURIComponent(inviteCode)}/accept`, {});
 }
+
+export async function startTrialRoom(roomId) {
+  return api.post(`/lobby/trial-room/${encodeURIComponent(roomId)}/start`, {});
+}

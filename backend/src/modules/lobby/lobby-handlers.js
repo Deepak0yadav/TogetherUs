@@ -10,13 +10,14 @@ import {
 } from '../../db/redis.js';
 import { query } from '../../db/client.js';
 import { getBlockList } from './block.service.js';
+import { getLobbyEligibility } from '../public-room/publicProfile.service.js';
 import crypto from 'crypto';
 
 const LOBBY_ROOM = 'lobby:main';
-const POSITION_TTL = 45;         // seconds — refreshed on each move
-const INVITE_TTL = 45;           // seconds — pending invite expires
-const INVITE_COOLDOWN_TTL = 120; // seconds — re-invite block after decline/expire
-const MOVE_RATE_LIMIT = 10;      // max moves per 1-second window per socket
+const POSITION_TTL = 45;
+const INVITE_TTL = 45;
+const INVITE_COOLDOWN_TTL = 120;
+const MOVE_RATE_LIMIT = 20;      // max moves per 1-second window per socket
 
 function getUserId(socket) {
   return socket?.user?.id || null;
@@ -45,15 +46,22 @@ async function getLobbyUsers(redis) {
   const results = await pipeline.exec();
 
   const users = [];
+  const staleUserIds = [];
   results.forEach(([err, raw], i) => {
-    if (err || !raw) return;
+    if (err || !raw) {
+      staleUserIds.push(userIds[i]);
+      return;
+    }
     try {
       const data = JSON.parse(raw);
       users.push({ userId: userIds[i], ...data });
     } catch {
-      // malformed entry
+      staleUserIds.push(userIds[i]);
     }
   });
+  if (staleUserIds.length) {
+    await redis.srem(lobbyActiveKey(), ...staleUserIds);
+  }
   return users;
 }
 
@@ -89,11 +97,17 @@ export function registerLobbyHandlers(io, socket) {
   const profileCache = new Map();
 
   // Move rate-limit state — sliding 1-second window
+  // Move rate-limit: allow jitter above the client's 100ms cadence.
   let moveCount = 0;
   let moveWindowStart = 0;
 
   socket.on('lobby:join', async ({ avatarId, x, y } = {}, cb) => {
     try {
+      const eligibility = await getLobbyEligibility(userId);
+      if (!eligibility.eligible) {
+        return cb?.({ error: 'Complete your public profile and community rules before entering the lobby.' });
+      }
+
       const profile = await getPublicProfile(userId);
       if (!profile) return cb?.({ error: 'Complete your public profile first.' });
 
@@ -128,7 +142,8 @@ export function registerLobbyHandlers(io, socket) {
 
       socket.to(LOBBY_ROOM).emit('lobby:user_joined', posData);
 
-      cb?.({ ok: true });
+      // Return authoritative position so the client can correct any spawn nudge
+      cb?.({ ok: true, self: posData, users: allUsers });
     } catch (err) {
       cb?.({ error: err.message });
     }
@@ -136,6 +151,11 @@ export function registerLobbyHandlers(io, socket) {
 
   socket.on('lobby:move', async ({ x, y, direction } = {}) => {
     if (!socket.lobbyUserId) return;
+
+    // Reject non-finite coordinates (NaN, Infinity, missing)
+    const nx = Number(x);
+    const ny = Number(y);
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
 
     // Drop moves that exceed MOVE_RATE_LIMIT per second
     const now = Date.now();
@@ -153,18 +173,24 @@ export function registerLobbyHandlers(io, socket) {
       const current = JSON.parse(raw);
       const updated = {
         ...current,
-        x: Number(x) ?? current.x,
-        y: Number(y) ?? current.y,
+        x: nx,
+        y: ny,
         direction: direction || current.direction,
         updatedAt: now,
       };
 
       await redis.setex(lobbyPositionKey(userId), POSITION_TTL, JSON.stringify(updated));
+
+      // Broadcast full state so peers can upsert avatars they may have missed
       socket.to(LOBBY_ROOM).emit('lobby:user_moved', {
         userId,
+        avatarId: updated.avatarId,
+        displayName: updated.displayName,
+        vibeTag: updated.vibeTag,
         x: updated.x,
         y: updated.y,
         direction: updated.direction,
+        updatedAt: updated.updatedAt,
       });
     } catch {
       // best effort
@@ -360,37 +386,56 @@ export function registerLobbyHandlers(io, socket) {
     if (!socket.lobbyUserId) return;
     try {
       const redis = getRedis();
+      const lobbySockets = await io.in(LOBBY_ROOM).fetchSockets();
+      const hasAnotherSocketForUser = lobbySockets.some((s) => {
+        if (s.id === socket.id) return false;
+        return (s?.user?.id || s?.data?.userId) === userId;
+      });
 
-      // Cancel any pending outgoing invite
-      const fromKey = lobbyInviteFromKey(userId);
-      const pendingRoomId = await redis.get(fromKey);
-      if (pendingRoomId) {
-        const inviteRaw = await redis.get(trialRoomKey(pendingRoomId));
-        if (inviteRaw) {
-          const invite = JSON.parse(inviteRaw);
-          if (invite.status === 'pending') {
-            const ops = [redis.del(trialRoomKey(pendingRoomId))];
-            if (invite.toUserId) ops.push(redis.del(lobbyInviteToKey(invite.toUserId)));
-            if (invite.inviteCode) ops.push(redis.del(lobbyInviteCodeKey(invite.inviteCode)));
-            await Promise.all(ops);
+      if (!hasAnotherSocketForUser) {
+        // Cancel any pending outgoing invite
+        const fromKey = lobbyInviteFromKey(userId);
+        const pendingRoomId = await redis.get(fromKey);
+        if (pendingRoomId) {
+          const inviteRaw = await redis.get(trialRoomKey(pendingRoomId));
+          if (inviteRaw) {
+            const invite = JSON.parse(inviteRaw);
+            if (invite.status === 'pending') {
+              const ops = [redis.del(trialRoomKey(pendingRoomId))];
+              if (invite.toUserId) ops.push(redis.del(lobbyInviteToKey(invite.toUserId)));
+              if (invite.inviteCode) ops.push(redis.del(lobbyInviteCodeKey(invite.inviteCode)));
+              await Promise.all(ops);
+            }
           }
+          await redis.del(fromKey);
         }
-        await redis.del(fromKey);
+
+        // Remove stale incoming invite pointer
+        await redis.del(lobbyInviteToKey(userId));
+        await redis.srem(lobbyActiveKey(), userId);
+        await redis.del(lobbyPositionKey(userId));
+        socket.to(LOBBY_ROOM).emit('lobby:user_left', { userId });
       }
 
-      // Remove stale incoming invite pointer
-      await redis.del(lobbyInviteToKey(userId));
-
-      await redis.srem(lobbyActiveKey(), userId);
-      await redis.del(lobbyPositionKey(userId));
       profileCache.clear();
-      socket.to(LOBBY_ROOM).emit('lobby:user_left', { userId });
       socket.leave(LOBBY_ROOM);
       socket.lobbyUserId = null;
     } catch {
       // best effort
     }
   }
+
+  // On-demand snapshot — mirrors room:positions; used by clients for periodic recovery
+  socket.on('lobby:positions', async (_payload, cb) => {
+    try {
+      if (!socket.lobbyUserId) return cb?.({ error: 'Not in lobby' });
+      const redis = getRedis();
+      const users = await getLobbyUsers(redis);
+      cb?.({ ok: true, users });
+    } catch (err) {
+      cb?.({ error: err.message });
+    }
+  });
 
   socket.on('lobby:leave', leaveLobby);
   socket.on('disconnect', leaveLobby);
