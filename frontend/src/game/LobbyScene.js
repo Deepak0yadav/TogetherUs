@@ -17,8 +17,8 @@ const ZOOM_STEP = 0.002;          // target zoom delta per ms while key held
 const ZOOM_WHEEL_STEP = 0.12;     // fixed target step per discrete mouse-wheel click
 
 // Layer render order: BOTTOM_LAYERS depth 0–3 (below avatars), TOP_LAYERS depth 50+ (above)
-const BOTTOM_LAYERS = ['Ground', 'Floor', 'wall', 'Object'];
-const TOP_LAYERS = ['OBJECT TOP', 'trunk', 'tree'];
+const BOTTOM_LAYERS = ['Ground', 'Floor', 'wall', 'Object', 'trunk', 'tree'];
+const TOP_LAYERS = ['OBJECT TOP'];
 
 export class LobbyScene extends Phaser.Scene {
   constructor() {
@@ -229,26 +229,6 @@ export class LobbyScene extends Phaser.Scene {
       .fill(null)
       .map(() => Array(this._mapWidth).fill(false));
 
-    // Explicit collision layers from the map author
-    ['wall', 'hidden'].forEach((layerName) => {
-      const data = this._layerData.get(layerName);
-      if (!data) return;
-      for (let y = 0; y < data.height; y++) {
-        for (let x = 0; x < data.width; x++) {
-          if ((data.rows[y]?.[x] ?? 0) > 0) blocked[y][x] = true;
-        }
-      }
-    });
-
-    // terrain_atlas = cobblestone walkable paths. Everything else in Object layer is solid
-    // (plants, planters, bushes, fence posts, pond border, furniture — all garden and others).
-    const WALKABLE_IN_OBJECT = new Set(['terrain_atlas']);
-    // Block only large above-player structures in OBJECT TOP.
-    // Also extend their footprint 1 tile downward so the avatar can't stand "behind" the
-    // visible base/stand of a screen or sign panel (e.g. whiteboard stand, leaderboard base).
-    const SOLID_IN_OBJECT_TOP = new Set(['Fountain1', 'LeaderBoard', 'Whiteboard']);
-    const EXTEND_BELOW_OBJECT_TOP = new Set(['Whiteboard', 'LeaderBoard']);
-
     const allTilesets = getLobbyMapData().tilesets;
     const gidToName = (gid) => {
       for (const ts of allTilesets) {
@@ -257,17 +237,32 @@ export class LobbyScene extends Phaser.Scene {
       return null;
     };
 
-    const objData = this._layerData.get('Object');
-    if (objData) {
-      for (let y = 0; y < objData.height; y++) {
-        for (let x = 0; x < objData.width; x++) {
-          const gid = objData.rows[y]?.[x] ?? 0;
+    // Tilesets that are purely decorative and must never block movement on any layer.
+    // terrain_atlas = cobblestone path tiles (walkable surface drawn on Object layer).
+    // Lamp = lamp posts are thin decorations; players walk freely past them.
+    const ALWAYS_WALKABLE = new Set(['terrain_atlas', 'Lamp']);
+
+    // Layers that contribute solid collision tiles.
+    // For each, every non-zero GID is blocked UNLESS its tileset is in ALWAYS_WALKABLE.
+    ['wall', 'hidden', 'trunk', 'tree', 'Object'].forEach((layerName) => {
+      const data = this._layerData.get(layerName);
+      if (!data) return;
+      for (let y = 0; y < data.height; y++) {
+        for (let x = 0; x < data.width; x++) {
+          const gid = data.rows[y]?.[x] ?? 0;
           if (!gid) continue;
           const name = gidToName(gid);
-          if (name && !WALKABLE_IN_OBJECT.has(name)) blocked[y][x] = true;
+          if (name && ALWAYS_WALKABLE.has(name)) continue;
+          blocked[y][x] = true;
         }
       }
-    }
+    });
+
+    // Block only large above-player structures in OBJECT TOP.
+    // Also extend their footprint 1 tile downward so the avatar can't stand "behind" the
+    // visible base/stand of a screen or sign panel (e.g. whiteboard stand, leaderboard base).
+    const SOLID_IN_OBJECT_TOP = new Set(['Fountain1', 'LeaderBoard', 'Whiteboard']);
+    const EXTEND_BELOW_OBJECT_TOP = new Set(['Whiteboard', 'LeaderBoard']);
 
     const topData = this._layerData.get('OBJECT TOP');
     if (topData) {
@@ -278,7 +273,6 @@ export class LobbyScene extends Phaser.Scene {
           const name = gidToName(gid);
           if (!name) continue;
           if (SOLID_IN_OBJECT_TOP.has(name)) blocked[y][x] = true;
-          // Extend 1 row below so the avatar can't stand behind the screen/panel base.
           if (EXTEND_BELOW_OBJECT_TOP.has(name) && y + 1 < this._mapHeight) {
             blocked[y + 1][x] = true;
           }
