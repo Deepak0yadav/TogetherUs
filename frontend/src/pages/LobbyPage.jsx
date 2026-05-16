@@ -7,7 +7,7 @@ import { useLobbySocket } from '../hooks/useLobbySocket';
 import LobbyProfileCard from '../components/LobbyProfileCard';
 import LobbyInvitePopup from '../components/LobbyInvitePopup';
 import { useAuthStore } from '../store/authStore';
-import { getMyPublicProfile, createLobbyInvite } from '../api/client';
+import { getLobbyEligibility, getMyPublicProfile, createLobbyInvite } from '../api/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { LogOut, X, Home, CalendarDays } from 'lucide-react';
 import { PixelButton } from '../components/PixelUIComponents';
@@ -140,10 +140,10 @@ export default function LobbyPage() {
 
   // Load own public profile
   useEffect(() => {
-    getMyPublicProfile()
-      .then((res) => {
-        if (!res?.profile?.is_complete) {
-          navigate('/create-profile', { replace: true, state: { from: '/lobby' } });
+    Promise.all([getLobbyEligibility(), getMyPublicProfile()])
+      .then(([eligibility, res]) => {
+        if (!eligibility?.eligible || !res?.profile?.is_complete) {
+          navigate('/public-room');
           return;
         }
         setMyProfile(res.profile);
