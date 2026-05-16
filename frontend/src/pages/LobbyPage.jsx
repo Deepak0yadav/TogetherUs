@@ -258,6 +258,11 @@ export default function LobbyPage() {
   }, [connected, myProfile]);
 
   const handleAvatarClick = useCallback(async (targetUserId) => {
+    // Show own profile card directly without a network request
+    if (targetUserId === user?.id && myProfile) {
+      setCardProfile({ ...myProfile, user_id: user.id });
+      return;
+    }
     setCardLoading(true);
     setInviteError('');
     try {
@@ -269,7 +274,7 @@ export default function LobbyPage() {
     } finally {
       setCardLoading(false);
     }
-  }, [getProfile]);
+  }, [getProfile, myProfile, user?.id]);
 
   // Stable ref so Phaser scene always calls the latest callback without re-init
   const handleAvatarClickRef = useRef(handleAvatarClick);

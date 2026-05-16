@@ -458,15 +458,6 @@ export class LobbyScene extends Phaser.Scene {
 
     const items = [sprite];
 
-    // Gold ring around the local player's sprite
-    if (isMe) {
-      const ring = this.add.graphics();
-      const r = 14;
-      ring.lineStyle(2.5, 0xffd700, 1);
-      ring.strokeCircle(0, -r, r + 4);
-      items.unshift(ring);
-    }
-
     const spriteH = 64 * SPRITE_SCALE;
     const container = this.add.container(0, 0, items);
     container.setSize(32, spriteH);
@@ -497,19 +488,22 @@ export class LobbyScene extends Phaser.Scene {
       }).setOrigin(0.5, 1).setDepth(100);
     }
 
-    // Click to view profile (only non-me avatars)
-    if (!isMe) {
-      container.setInteractive(new Phaser.Geom.Rectangle(-16, -spriteH, 32, spriteH), Phaser.Geom.Rectangle.Contains);
-      container.on('pointerdown', () => this._onAvatarClick?.(userId));
-      container.on('pointerover', () => {
-        this.input.setDefaultCursor('pointer');
-        sprite.setTint(0xddddff);
-      });
-      container.on('pointerout', () => {
-        this.input.setDefaultCursor('default');
-        sprite.clearTint();
-      });
-    }
+    // Click to view profile (all avatars, including local player)
+    container.setInteractive(new Phaser.Geom.Rectangle(-16, -spriteH, 32, spriteH), Phaser.Geom.Rectangle.Contains);
+    container.on('pointerdown', () => this._onAvatarClick?.(userId));
+    container.on('pointerover', () => {
+      this.input.setDefaultCursor('pointer');
+      if (!isMe) sprite.setTint(0xddddff);
+    });
+    container.on('pointerout', () => {
+      this.input.setDefaultCursor('default');
+      if (!isMe) sprite.clearTint();
+    });
+
+    nameTxt.setInteractive();
+    nameTxt.on('pointerdown', () => this._onAvatarClick?.(userId));
+    nameTxt.on('pointerover', () => this.input.setDefaultCursor('pointer'));
+    nameTxt.on('pointerout', () => this.input.setDefaultCursor('default'));
 
     container._nameTxt = nameTxt;
     container._vibeTxt = vibeTxt;
