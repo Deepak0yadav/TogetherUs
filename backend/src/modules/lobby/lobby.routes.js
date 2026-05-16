@@ -16,6 +16,7 @@ import crypto from 'crypto';
 
 const LOBBY_ROOM = 'lobby:main';
 const LINK_INVITE_TTL = 10 * 60; // 10 minutes
+const ACCEPTED_TTL = 15 * 60;    // 15 minutes — window for both to meet and start the room
 const TRIAL_TTL = 32 * 60;       // 32 minutes
 
 const router = Router();
@@ -266,25 +267,23 @@ router.post('/invite/:inviteCode/accept', async (req, res, next) => {
       return res.status(403).json({ error: 'Cannot accept this invite' });
     }
 
-    const activeData = {
+    // Mark as accepted (not active yet); trial room activates when both explicitly start it
+    const acceptedData = {
       ...inviteData,
       toUserId: userId,
-      status: 'active',
-      startedAt: Date.now(),
-      user1StayLonger: false,
-      user2StayLonger: false,
+      status: 'accepted',
     };
 
     const fromKey = lobbyInviteFromKey(inviteData.fromUserId);
     const ops = [
-      redis.setex(trialRoomKey(roomId), TRIAL_TTL, JSON.stringify(activeData)),
+      redis.setex(trialRoomKey(roomId), ACCEPTED_TTL, JSON.stringify(acceptedData)),
       redis.del(fromKey),
       redis.del(lobbyInviteCodeKey(inviteCode)),
     ];
     if (inviteData.toUserId) ops.push(redis.del(lobbyInviteToKey(inviteData.toUserId)));
     await Promise.all(ops);
 
-    // Notify inviter via socket if they are connected to the lobby
+    // Notify inviter via socket so they can offer to start the private room
     try {
       const io = getIO();
       const sockets = await io.in(LOBBY_ROOM).fetchSockets();
@@ -292,7 +291,57 @@ router.post('/invite/:inviteCode/accept', async (req, res, next) => {
         .filter((s) => (s?.user?.id || s?.data?.userId) === inviteData.fromUserId)
         .forEach((s) => s.emit('lobby:invite_accepted', { roomId }));
     } catch {
-      // Inviter not connected — they'll find their trial room when they reconnect
+      // Inviter not connected — they'll find the accepted state when they reconnect
+    }
+
+    res.json({ roomId });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Activate an accepted trial room ──────────────────────────
+//
+// Either participant can call this after the invite has been accepted.
+// Transitions status: 'accepted' → 'active' and notifies both users via socket.
+
+router.post('/trial-room/:roomId/start', async (req, res, next) => {
+  try {
+    const redis = getRedis();
+    const { roomId } = req.params;
+    const userId = req.user.id;
+
+    const raw = await redis.get(trialRoomKey(roomId));
+    if (!raw) return res.status(404).json({ error: 'Trial room not found or expired' });
+
+    const roomData = JSON.parse(raw);
+    if (roomData.fromUserId !== userId && roomData.toUserId !== userId) {
+      return res.status(403).json({ error: 'Not a participant' });
+    }
+    if (roomData.status !== 'accepted') {
+      return res.status(409).json({ error: `Cannot start a room with status '${roomData.status}'` });
+    }
+
+    const activeData = {
+      ...roomData,
+      status: 'active',
+      startedAt: Date.now(),
+      user1StayLonger: false,
+      user2StayLonger: false,
+    };
+
+    await redis.setex(trialRoomKey(roomId), TRIAL_TTL, JSON.stringify(activeData));
+
+    // Notify both participants so either can navigate to the trial room
+    try {
+      const io = getIO();
+      const sockets = await io.in(LOBBY_ROOM).fetchSockets();
+      const participantIds = new Set([roomData.fromUserId, roomData.toUserId]);
+      sockets
+        .filter((s) => participantIds.has(s?.user?.id || s?.data?.userId))
+        .forEach((s) => s.emit('lobby:trial_room_started', { roomId }));
+    } catch {
+      // best effort
     }
 
     res.json({ roomId });

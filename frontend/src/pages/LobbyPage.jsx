@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import Phaser from 'phaser';
 import { LobbyScene } from '../game/LobbyScene';
 import { pickLobbySpawnPoint } from '../game/lobbyMapData';
@@ -7,7 +7,7 @@ import { useLobbySocket } from '../hooks/useLobbySocket';
 import LobbyProfileCard from '../components/LobbyProfileCard';
 import LobbyInvitePopup from '../components/LobbyInvitePopup';
 import { useAuthStore } from '../store/authStore';
-import { getLobbyEligibility, getMyPublicProfile, createLobbyInvite } from '../api/client';
+import { getLobbyEligibility, getMyPublicProfile, createLobbyInvite, startTrialRoom } from '../api/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { LogOut, X, Home, CalendarDays } from 'lucide-react';
 import { PixelButton } from '../components/PixelUIComponents';
@@ -16,6 +16,7 @@ import { Users, Copy, Check, Share2, Loader2 } from 'lucide-react';
 
 export default function LobbyPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
 
   const gameRef = useRef(null);
@@ -41,6 +42,13 @@ export default function LobbyPage() {
   const [pendingInvite, setPendingInvite] = useState(null);
   // Invite status toast: 'declined' | 'expired' | null
   const [inviteStatus, setInviteStatus] = useState(null);
+  // Accepted trial room waiting for explicit start: { roomId, displayName }
+  const [pendingTrialRoom, setPendingTrialRoom] = useState(
+    location.state?.acceptedRoomId
+      ? { roomId: location.state.acceptedRoomId, displayName: location.state.inviterName || 'them' }
+      : null
+  );
+  const [startingRoom, setStartingRoom] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   // Link invite: { inviteCode, expiresIn } | null
   const [linkInvite, setLinkInvite] = useState(null);
@@ -98,9 +106,29 @@ export default function LobbyPage() {
   }, []);
 
   const handleInviteAccepted = useCallback((roomId) => {
-    setPendingInvite(null);
+    // Grab name before clearing pendingInvite
+    setPendingInvite((prev) => {
+      const displayName = prev?.displayName || 'them';
+      setPendingTrialRoom({ roomId, displayName });
+      return null;
+    });
+  }, []);
+
+  const handleTrialRoomStarted = useCallback((roomId) => {
+    setPendingTrialRoom(null);
     navigate(`/trial-room/${roomId}`);
   }, [navigate]);
+
+  const handleStartTrialRoom = useCallback(async () => {
+    if (!pendingTrialRoom) return;
+    setStartingRoom(true);
+    try {
+      await startTrialRoom(pendingTrialRoom.roomId);
+      navigate(`/trial-room/${pendingTrialRoom.roomId}`);
+    } catch {
+      setStartingRoom(false);
+    }
+  }, [pendingTrialRoom, navigate]);
 
   const handleInviteDeclined = useCallback(() => {
     setPendingInvite(null);
@@ -123,6 +151,7 @@ export default function LobbyPage() {
     onInviteAccepted: handleInviteAccepted,
     onInviteDeclined: handleInviteDeclined,
     onInviteExpired: handleInviteExpired,
+    onTrialRoomStarted: handleTrialRoomStarted,
   });
 
   const handleExitConfirm = useCallback(() => {
@@ -450,6 +479,36 @@ export default function LobbyPage() {
               : 'Invite expired — no response'}
           </span>
         )}
+      </motion.div>
+    )}
+  </AnimatePresence>
+
+  {/* Accepted invite — prompt to start private room */}
+  <AnimatePresence>
+    {pendingTrialRoom && (
+      <motion.div
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -8 }}
+        className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-3 py-2 border-4 border-ink bg-cloud shadow-neo"
+      >
+        <div className="w-2 h-2 rounded-full bg-green-500 flex-shrink-0" />
+        <span className="font-pixel text-[9px] uppercase text-ink whitespace-nowrap">
+          {pendingTrialRoom.displayName} is in the lobby
+        </span>
+        <button
+          onClick={handleStartTrialRoom}
+          disabled={startingRoom}
+          className="font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-ink text-cloud shadow-neo-sm disabled:opacity-50 disabled:pointer-events-none"
+        >
+          {startingRoom ? 'Starting...' : 'Start Room'}
+        </button>
+        <button
+          onClick={() => setPendingTrialRoom(null)}
+          className="text-ink/50 hover:text-ink"
+        >
+          <X size={12} />
+        </button>
       </motion.div>
     )}
   </AnimatePresence>

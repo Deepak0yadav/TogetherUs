@@ -32,7 +32,10 @@ export default function LobbyInviteRedirect() {
     setErrorMsg('');
     try {
       const data = await acceptLobbyInvite(inviteCode);
-      navigate(`/trial-room/${data.roomId}`, { replace: true });
+      navigate('/lobby', {
+        replace: true,
+        state: { acceptedRoomId: data.roomId, inviterName: invite?.fromProfile?.display_name || 'them' },
+      });
     } catch (err) {
       setErrorMsg(err.message || 'Invite not found or expired');
       setStatus('error');
@@ -115,7 +118,7 @@ export default function LobbyInviteRedirect() {
             disabled={status === 'accepting'}
             className="flex-1 font-pixel text-[10px] uppercase px-3 py-2.5 border-4 border-ink bg-ink text-cloud shadow-neo-sm leading-none hover:-translate-y-0.5 hover:shadow-neo active:translate-y-0.5 transition-all duration-100 disabled:opacity-50 disabled:pointer-events-none"
           >
-            {status === 'accepting' ? 'Joining...' : invite?.isOwnInvite ? 'Go to Lobby' : 'Join Room'}
+            {status === 'accepting' ? 'Joining...' : invite?.isOwnInvite ? 'Go to Lobby' : 'Join Lobby'}
           </button>
         </div>
       </div>
