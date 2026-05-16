@@ -404,6 +404,10 @@ export default function Apartment() {
     Boolean(document.fullscreenElement),
   );
   const socketRef = useRef(null);
+  // Tracks whether the user explicitly left the room (vs. network disconnect).
+  // Prevents socket.io auto-reconnect from silently re-emitting room:join and
+  // making User B see a ghost "partner auto-joined" event.
+  const hasLeftIntentionallyRef = useRef(false);
   const copyNoticeTimeoutRef = useRef(null);
   const activeCallControlsRef = useRef(null);
   const mediaStreamRef = useRef(null);
@@ -803,7 +807,11 @@ export default function Apartment() {
   }, [activeFeature]);
 
   useEffect(() => {
-    if (!room?.id || !token || !character?.gender) return;
+    if (showSelectionScreen || !room?.id || !token || !character?.gender) return;
+
+    // Reset the intentional-leave flag whenever a new socket lifecycle starts
+    // (room change, token refresh, or re-entering from the selection screen).
+    hasLeftIntentionallyRef.current = false;
     const sock = io(SOCKET_URL, {
       path: "/socket.io",
       auth: { token },
@@ -880,7 +888,9 @@ export default function Apartment() {
     let joinInFlight = false;
     const joinRoomForRealtime = () => {
       const roomId = String(room?.id || "");
-      if (!roomId || joinInFlight) return;
+      // Do not rejoin if the user intentionally left — prevents ghost re-presence
+      // on socket.io auto-reconnect that would make User B see a false "partner joined".
+      if (!roomId || joinInFlight || hasLeftIntentionallyRef.current) return;
       joinInFlight = true;
 
       const gender = character?.gender || user?.gender || "male";
@@ -927,7 +937,12 @@ export default function Apartment() {
 
     const onConnect = () => {
       setSocketConnected(true);
-      joinRoomForRealtime();
+      // Only rejoin if the user has not explicitly left — prevents auto-rejoin on
+      // socket.io reconnect after an intentional leave (which would ghost-presence
+      // User A back in the room and show "partner joined" to User B).
+      if (!hasLeftIntentionallyRef.current) {
+        joinRoomForRealtime();
+      }
     };
     const onDisconnect = (reason) => {
       setSocketConnected(false);
@@ -945,7 +960,9 @@ export default function Apartment() {
 
     if (sock.connected) {
       setSocketConnected(true);
-      joinRoomForRealtime();
+      if (!hasLeftIntentionallyRef.current) {
+        joinRoomForRealtime();
+      }
     }
 
     const clearDismissedZoneFeatureInSocketEffect = (zone = null) => {
@@ -1238,7 +1255,7 @@ export default function Apartment() {
       setActiveFeature(null);
       setIncomingSharedPdf(null);
     };
-  }, [room?.id, token, user?.id, user?.gender, character?.gender]);
+  }, [showSelectionScreen, room?.id, token, user?.id, user?.gender, character?.gender]);
 
   const localUserId = String(user?.id ?? "");
   const liveRoomPartner =
@@ -1645,8 +1662,12 @@ export default function Apartment() {
   }
 
   async function handleLeaveRoom() {
+    // Mark intentional leave BEFORE emitting so that any synchronous socket.io
+    // reconnect callbacks cannot slip through and call joinRoomForRealtime().
+    hasLeftIntentionallyRef.current = true;
     try {
       socketRef.current?.emit("room:leave");
+      socketRef.current?.disconnect();
       trackEvent({
         category: "room",
         action: "room_leave",
@@ -1743,8 +1764,10 @@ export default function Apartment() {
   }
 
   async function handleLogout() {
+    hasLeftIntentionallyRef.current = true;
     try {
       socketRef.current?.emit("room:leave");
+      socketRef.current?.disconnect();
     } catch (e) {}
     closeAllOverlays();
     setChatOpen(false);
@@ -1850,6 +1873,10 @@ export default function Apartment() {
                   {room && (
                     <PixelButton
                       onClick={() => {
+                        // Clear the intentional-leave flag so the socket's onConnect
+                        // handler can call joinRoomForRealtime() again if needed, and
+                        // so Game.jsx's immediate joinRoom() can proceed normally.
+                        hasLeftIntentionallyRef.current = false;
                         setShowSelectionScreen(false);
                         setShowCreateFlow(false);
                       }}
