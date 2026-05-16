@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getLobbyInvite } from '../api/client';
+import { acceptLobbyInvite, getLobbyInvite } from '../api/client';
 
 export default function LobbyInviteRedirect() {
   const { inviteCode } = useParams();
@@ -22,8 +22,21 @@ export default function LobbyInviteRedirect() {
       });
   }, [inviteCode]);
 
-  function handleJoinLobby() {
-    navigate('/lobby', { replace: true, state: { lobbyInviteCode: inviteCode } });
+  async function handleJoinLobby() {
+    if (invite?.isOwnInvite) {
+      navigate('/lobby', { replace: true });
+      return;
+    }
+
+    setStatus('accepting');
+    setErrorMsg('');
+    try {
+      const data = await acceptLobbyInvite(inviteCode);
+      navigate(`/trial-room/${data.roomId}`, { replace: true });
+    } catch (err) {
+      setErrorMsg(err.message || 'Invite not found or expired');
+      setStatus('error');
+    }
   }
 
   function handleDecline() {
@@ -99,9 +112,10 @@ export default function LobbyInviteRedirect() {
           </button>
           <button
             onClick={handleJoinLobby}
+            disabled={status === 'accepting'}
             className="flex-1 font-pixel text-[10px] uppercase px-3 py-2.5 border-4 border-ink bg-ink text-cloud shadow-neo-sm leading-none hover:-translate-y-0.5 hover:shadow-neo active:translate-y-0.5 transition-all duration-100 disabled:opacity-50 disabled:pointer-events-none"
           >
-            Join Lobby
+            {status === 'accepting' ? 'Joining...' : invite?.isOwnInvite ? 'Go to Lobby' : 'Join Room'}
           </button>
         </div>
       </div>

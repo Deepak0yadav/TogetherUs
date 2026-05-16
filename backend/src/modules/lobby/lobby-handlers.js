@@ -10,12 +10,13 @@ import {
 } from '../../db/redis.js';
 import { query } from '../../db/client.js';
 import { getBlockList } from './block.service.js';
+import { getLobbyEligibility } from '../public-room/publicProfile.service.js';
 import crypto from 'crypto';
 
 const LOBBY_ROOM = 'lobby:main';
-const POSITION_TTL = 45;         // seconds — refreshed on each move
-const INVITE_TTL = 45;           // seconds — pending invite expires
-const INVITE_COOLDOWN_TTL = 120; // seconds — re-invite block after decline/expire
+const POSITION_TTL = 45;
+const INVITE_TTL = 45;
+const INVITE_COOLDOWN_TTL = 120;
 const MOVE_RATE_LIMIT = 10;      // max moves per 1-second window per socket
 
 function getUserId(socket) {
@@ -94,6 +95,11 @@ export function registerLobbyHandlers(io, socket) {
 
   socket.on('lobby:join', async ({ avatarId, x, y } = {}, cb) => {
     try {
+      const eligibility = await getLobbyEligibility(userId);
+      if (!eligibility.eligible) {
+        return cb?.({ error: 'Complete your public profile and community rules before entering the lobby.' });
+      }
+
       const profile = await getPublicProfile(userId);
       if (!profile) return cb?.({ error: 'Complete your public profile first.' });
 
