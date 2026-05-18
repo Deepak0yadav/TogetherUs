@@ -4,6 +4,8 @@ import PublicProfileStepper from '../components/PublicProfileStepper';
 import { getMyPublicProfile } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 
+const PROFILE_BOOTSTRAP_TIMEOUT_MS = 2500;
+
 export default function CreateProfilePage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -12,10 +14,38 @@ export default function CreateProfilePage() {
   const [initialProfile, setInitialProfile] = useState(null);
 
   useEffect(() => {
-    getMyPublicProfile()
-      .then((res) => setInitialProfile(res?.profile ?? null))
-      .catch(() => setInitialProfile(null))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+
+    async function loadInitialProfile() {
+      try {
+        const timeoutPromise = new Promise((_, reject) => {
+          const timerId = window.setTimeout(() => {
+            reject(new Error('profile_bootstrap_timeout'));
+          }, PROFILE_BOOTSTRAP_TIMEOUT_MS);
+          return () => window.clearTimeout(timerId);
+        });
+
+        const profileResponse = await Promise.race([
+          getMyPublicProfile(),
+          timeoutPromise,
+        ]);
+
+        if (cancelled) return;
+        setInitialProfile(profileResponse?.profile ?? null);
+      } catch {
+        if (cancelled) return;
+        // Fallback: open creation flow immediately even if profile bootstrap fails.
+        setInitialProfile(null);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadInitialProfile();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function handleComplete(profile) {
@@ -26,7 +56,18 @@ export default function CreateProfilePage() {
   }
 
   function handleClose() {
-    navigate('/public-space', { replace: true });
+    const historyIndex =
+      typeof window !== 'undefined' && typeof window.history?.state?.idx === 'number'
+        ? window.history.state.idx
+        : 0;
+
+    if (historyIndex > 0) {
+      navigate(-1);
+      return;
+    }
+
+    // Fallback when profile creation is the first history entry (e.g. direct URL open).
+    navigate('/home', { replace: true });
   }
 
   if (loading) {

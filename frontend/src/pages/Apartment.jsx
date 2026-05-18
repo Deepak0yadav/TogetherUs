@@ -9,10 +9,9 @@ import React, {
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   getMyCouple,
-  getMyRoom,
+  getRoom,
   createCouple,
   joinCouple,
-  leaveCouple,
   updateProfile,
 } from "../api/client";
 import { useAuthStore } from "../store/authStore";
@@ -925,6 +924,14 @@ export default function Apartment() {
         joinInFlight = false;
         if (res?.error) {
           setRoomJoined(false);
+          if (String(res.error || "").toLowerCase().includes("room not found")) {
+            setRoom(null);
+            setShowSelectionScreen(true);
+            setShowCreateFlow(false);
+            setError(
+              "This private room expired after 5 minutes of inactivity. Create or join a new room.",
+            );
+          }
           return;
         }
 
@@ -1606,6 +1613,40 @@ export default function Apartment() {
   useEffect(() => {
     loadSpaceData();
   }, []);
+
+  useEffect(() => {
+    if (!showSelectionScreen || !room?.id) return;
+
+    let cancelled = false;
+    const roomId = String(room.id || "").trim();
+    if (!roomId) return;
+
+    const verifyRoomStillExists = async () => {
+      try {
+        await getRoom(roomId);
+      } catch (err) {
+        if (cancelled) return;
+        if (err?.status === 404) {
+          setRoom(null);
+          setRoomJoined(false);
+          setRoomPresence([]);
+          setError(
+            "This private room expired after 5 minutes of inactivity. Create or join a new room.",
+          );
+        }
+      }
+    };
+
+    void verifyRoomStillExists();
+    const intervalId = window.setInterval(() => {
+      void verifyRoomStillExists();
+    }, 15000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [room?.id, showSelectionScreen]);
 
   async function handleCreateCouple() {
     setCreating(true);

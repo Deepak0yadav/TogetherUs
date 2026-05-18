@@ -276,12 +276,17 @@ export async function getProfile(userId) {
 
 export async function upsertProfile(userId, payload = {}) {
   await ensurePublicProfileSchema();
-  const cleanDateOfBirth = cleanText(payload.date_of_birth, 20);
+  const existingProfile = await getProfile(userId);
+  const hasOwn = (key) => Object.prototype.hasOwnProperty.call(payload, key);
+  const valueFor = (key) => (hasOwn(key) ? payload[key] : existingProfile?.[key]);
+
+  const cleanDateOfBirth = cleanText(valueFor('date_of_birth'), 20);
   const inferredAge = computeAgeFromDateOfBirth(cleanDateOfBirth);
-  const cleanAge = parseInteger(payload.age) ?? inferredAge;
-  const cleanGender = VALID_GENDERS.includes(payload.gender) ? payload.gender : null;
-  const cleanInterests = cleanStringArray(payload.interests, 5, 40);
-  const cleanInterestGenresValue = cleanInterestGenres(payload.interest_genres, cleanInterests);
+  const cleanAge = parseInteger(valueFor('age')) ?? inferredAge;
+  const rawGender = valueFor('gender');
+  const cleanGender = VALID_GENDERS.includes(rawGender) ? rawGender : null;
+  const cleanInterests = cleanStringArray(valueFor('interests'), 5, 40);
+  const cleanInterestGenresValue = cleanInterestGenres(valueFor('interest_genres'), cleanInterests);
 
   const { rows } = await query(
     `INSERT INTO public_profiles (
@@ -382,48 +387,44 @@ export async function upsertProfile(userId, payload = {}) {
      RETURNING ${PROFILE_COLS}`,
     [
       userId,
-      cleanText(payload.display_name, 40),
-      cleanText(payload.bio, 120),
+      cleanText(valueFor('display_name'), 40),
+      cleanText(valueFor('bio'), 120),
       cleanGender,
       cleanDateOfBirth,
-      cleanStringArray(payload.interested_in, 4, 50),
-      cleanText(payload.city_region, 120),
-      cleanText(payload.timezone, 80),
-      cleanText(payload.pronouns, 40),
-      cleanText(payload.zodiac_sign, 20),
-      cleanStringArray(payload.languages, 6, 40),
+      cleanStringArray(valueFor('interested_in'), 4, 50),
+      cleanText(valueFor('city_region'), 120),
+      cleanText(valueFor('timezone'), 80),
+      cleanText(valueFor('pronouns'), 40),
+      cleanText(valueFor('zodiac_sign'), 20),
+      cleanStringArray(valueFor('languages'), 6, 40),
       cleanInterests,
       JSON.stringify(cleanInterestGenresValue),
-      cleanText(payload.avatar_url, 2000000),
-      cleanText(payload.custom_avatar_url, 2000000),
-      cleanStringArray(payload.additional_photo_urls, 3, 2000000),
-      cleanFixedStringArray(payload.photo_captions, 3, 120),
-      cleanText(payload.intro_video_url, 500),
-      cleanText(payload.intro_audio_url, 800000),
-      cleanText(payload.profile_anthem, 140),
-      cleanText(payload.profile_anthem_url, 500),
-      cleanText(payload.profile_anthem_video_id, 64),
-      cleanText(payload.avatar_selection, 40),
+      cleanText(valueFor('avatar_url'), 2000000),
+      cleanText(valueFor('custom_avatar_url'), 2000000),
+      cleanStringArray(valueFor('additional_photo_urls'), 3, 2000000),
+      cleanFixedStringArray(valueFor('photo_captions'), 3, 120),
+      cleanText(valueFor('intro_video_url'), 500),
+      cleanText(valueFor('intro_audio_url'), 800000),
+      cleanText(valueFor('profile_anthem'), 140),
+      cleanText(valueFor('profile_anthem_url'), 500),
+      cleanText(valueFor('profile_anthem_video_id'), 64),
+      cleanText(valueFor('avatar_selection'), 40),
       cleanAge,
-      cleanText(payload.personality, 40),
-      cleanStringArray(payload.conversation_styles, 6, 40),
-      cleanText(payload.relationship_intent, 80),
-      cleanText(payload.smoking, 40),
-      cleanText(payload.drinking, 40),
-      cleanText(payload.fitness_level, 40),
-      cleanText(payload.sleep_schedule, 40),
-      cleanText(payload.work_study_status, 180),
-      cleanStringArray(payload.preferred_event_times, 3, 30),
-      cleanStringArray(payload.preferred_session_types, 3, 40),
-      parseInteger(payload.comfortable_age_min),
-      parseInteger(payload.comfortable_age_max),
-      payload.phone_verified === true,
-      payload.selfie_verified === true,
-      payload.community_rules_accepted === true,
-      cleanText(payload.timezone, 60),
-      cleanText(payload.usual_free_window, 40),
-      cleanStringArray(payload.vibe_tags, 5, 30),
-      cleanText(payload.connection_intent, 80),
+      cleanText(valueFor('personality'), 40),
+      cleanStringArray(valueFor('conversation_styles'), 6, 40),
+      cleanText(valueFor('relationship_intent'), 80),
+      cleanText(valueFor('smoking'), 40),
+      cleanText(valueFor('drinking'), 40),
+      cleanText(valueFor('fitness_level'), 40),
+      cleanText(valueFor('sleep_schedule'), 40),
+      cleanText(valueFor('work_study_status'), 180),
+      cleanStringArray(valueFor('preferred_event_times'), 3, 30),
+      cleanStringArray(valueFor('preferred_session_types'), 3, 40),
+      parseInteger(valueFor('comfortable_age_min')),
+      parseInteger(valueFor('comfortable_age_max')),
+      valueFor('phone_verified') === true,
+      valueFor('selfie_verified') === true,
+      valueFor('community_rules_accepted') === true,
     ]
   );
 

@@ -280,6 +280,19 @@ async function uploadImageAttachmentToCloudinary(attachment, roomId, userId) {
       overwrite: true,
     });
 
+    try {
+      await query(
+        `
+          INSERT INTO chat_media_uploads (room_id, user_id, public_id, resource_type)
+          VALUES ($1, $2, $3, $4)
+          ON CONFLICT (room_id, public_id, resource_type) DO NOTHING
+        `,
+        [roomId, userId || null, uploadResult.public_id, resourceType]
+      );
+    } catch {
+      // Best-effort: message persistence still proceeds even if media tracking fails.
+    }
+
     return {
       ...attachment,
       dataUrl: uploadResult.secure_url,

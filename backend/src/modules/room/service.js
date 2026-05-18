@@ -1,17 +1,32 @@
 import { query } from '../../db/client.js';
+import { PRIVATE_ROOM_EMPTY_GRACE_SECONDS } from './constants.js';
+
+const DEFAULT_LAYOUT = { furniture: [], theme: 'night' };
+const ACTIVE_ROOM_WHERE_SQL =
+  'empty_since IS NULL OR empty_since > NOW() - make_interval(secs => $2::double precision)';
 
 export async function getRoomByCoupleId(coupleId) {
   const { rows } = await query(
-    'SELECT id, couple_id, layout_json, created_at FROM rooms WHERE couple_id = $1',
-    [coupleId]
+    `
+      SELECT id, couple_id, layout_json, created_at, updated_at, empty_since
+      FROM rooms
+      WHERE couple_id = $1
+        AND (${ACTIVE_ROOM_WHERE_SQL})
+    `,
+    [coupleId, PRIVATE_ROOM_EMPTY_GRACE_SECONDS]
   );
   return rows[0];
 }
 
 export async function getRoomById(roomId) {
   const { rows } = await query(
-    'SELECT id, couple_id, layout_json, created_at FROM rooms WHERE id = $1',
-    [roomId]
+    `
+      SELECT id, couple_id, layout_json, created_at, updated_at, empty_since
+      FROM rooms
+      WHERE id = $1
+        AND (${ACTIVE_ROOM_WHERE_SQL})
+    `,
+    [roomId, PRIVATE_ROOM_EMPTY_GRACE_SECONDS]
   );
   return rows[0];
 }
@@ -29,8 +44,9 @@ export async function getRoomIdForUser(userId) {
     `SELECT r.id FROM rooms r
      JOIN couples c ON c.id = r.couple_id
      JOIN couple_members cm ON cm.couple_id = c.id
-     WHERE cm.user_id = $1`,
-    [userId]
+     WHERE cm.user_id = $1
+       AND (${ACTIVE_ROOM_WHERE_SQL})`,
+    [userId, PRIVATE_ROOM_EMPTY_GRACE_SECONDS]
   );
   return rows[0]?.id;
 }
@@ -41,4 +57,28 @@ export async function getCoupleMembers(coupleId) {
     [coupleId]
   );
   return rows.map((r) => r.user_id);
+}
+
+export async function getAnyRoomByCoupleId(coupleId) {
+  const { rows } = await query(
+    `
+      SELECT id, couple_id, layout_json, created_at, updated_at, empty_since
+      FROM rooms
+      WHERE couple_id = $1
+    `,
+    [coupleId]
+  );
+  return rows[0];
+}
+
+export async function createRoomForCouple(coupleId, layoutJson = DEFAULT_LAYOUT) {
+  const { rows } = await query(
+    `
+      INSERT INTO rooms (couple_id, layout_json, empty_since)
+      VALUES ($1, $2, NULL)
+      RETURNING id, couple_id, layout_json, created_at, updated_at, empty_since
+    `,
+    [coupleId, JSON.stringify(layoutJson || DEFAULT_LAYOUT)]
+  );
+  return rows[0];
 }

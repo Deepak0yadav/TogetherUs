@@ -19,6 +19,7 @@ import { registerArcadeHandlers } from './modules/socket/arcade-handlers.js';
 import { registerEventRoomHandlers } from './modules/public-room/event-socket-handlers.js';
 import { registerLobbyHandlers } from './modules/lobby/lobby-handlers.js';
 import { registerTrialRoomHandlers } from './modules/lobby/trial-room-handlers.js';
+import { startRoomLifecycleWorker } from './modules/room/lifecycle.service.js';
 
 let io;
 
@@ -59,6 +60,7 @@ export function initSocket(server) {
   });
 
   io.use(socketAuth);
+  startRoomLifecycleWorker(io).catch(() => {});
 
   // Enable cross-instance socket event propagation in deployment.
   (async () => {

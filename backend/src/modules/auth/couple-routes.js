@@ -3,6 +3,9 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, pool } from '../../db/client.js';
 import { getIO } from '../../socket.js';
 import { requireAuth } from './auth-middleware.js';
+import * as roomService from '../room/service.js';
+import { deleteRoomImmediately } from '../room/lifecycle.service.js';
+import { PRIVATE_ROOM_EMPTY_GRACE_SECONDS } from '../room/constants.js';
 
 const router = Router();
 const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
@@ -46,6 +49,7 @@ async function ensureCoupleSchema() {
       ALTER TABLE rooms ADD COLUMN IF NOT EXISTS layout_json JSONB NOT NULL DEFAULT '{"furniture":[],"theme":"night"}';
       ALTER TABLE rooms ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
       ALTER TABLE rooms ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+      ALTER TABLE rooms ADD COLUMN IF NOT EXISTS empty_since TIMESTAMPTZ;
 
       DO $$
       BEGIN
@@ -82,6 +86,30 @@ function resolveFrontendUrl(req) {
   return DEFAULT_FRONTEND_URL;
 }
 
+async function createFreshRoomForCouple(coupleId) {
+  try {
+    return await roomService.createRoomForCouple(coupleId, { furniture: [], theme: 'night' });
+  } catch (error) {
+    if (error?.code === '23505') {
+      // Concurrent recreate request won the race.
+      return roomService.getRoomByCoupleId(coupleId);
+    }
+    throw error;
+  }
+}
+
+async function ensureActiveRoomForCouple(coupleId) {
+  const activeRoom = await roomService.getRoomByCoupleId(coupleId);
+  if (activeRoom) return activeRoom;
+
+  const staleRoom = await roomService.getAnyRoomByCoupleId(coupleId);
+  if (staleRoom?.id) {
+    await deleteRoomImmediately(staleRoom.id, 'recreate_after_expiry');
+  }
+
+  return createFreshRoomForCouple(coupleId);
+}
+
 router.use(requireAuth);
 
 router.post('/create', async (req, res) => {
@@ -89,14 +117,35 @@ router.post('/create', async (req, res) => {
     await ensureCoupleSchema();
     const userId = req.user.id;
     const { rows: existing } = await query(
-      'SELECT c.id, c.invite_code, r.id as room_id FROM couple_members cm JOIN couples c ON c.id = cm.couple_id LEFT JOIN rooms r ON r.couple_id = c.id WHERE cm.user_id = $1',
-      [userId]
+      `
+        SELECT c.id, c.invite_code, r.id as room_id
+        FROM couple_members cm
+        JOIN couples c ON c.id = cm.couple_id
+        LEFT JOIN rooms r
+          ON r.couple_id = c.id
+         AND (
+           r.empty_since IS NULL
+           OR r.empty_since > NOW() - make_interval(secs => $2::double precision)
+         )
+        WHERE cm.user_id = $1
+      `,
+      [userId, PRIVATE_ROOM_EMPTY_GRACE_SECONDS]
     );
+
     if (existing.length > 0) {
+      if (!existing[0].room_id) {
+        const room = await ensureActiveRoomForCouple(existing[0].id);
+        return res.status(201).json({
+          couple_id: existing[0].id,
+          invite_code: existing[0].invite_code,
+          invite_link: `${resolveFrontendUrl(req)}/invite/${existing[0].invite_code}`,
+          room_id: room?.id || null,
+        });
+      }
+
       const coupleId = existing[0].id;
-      // Remove user from old couple
       await query('DELETE FROM couple_members WHERE user_id = $1', [userId]);
-      // Check if old couple is now empty
+
       const { rows: remainingMembers } = await query(
         'SELECT user_id FROM couple_members WHERE couple_id = $1',
         [coupleId]
@@ -105,10 +154,11 @@ router.post('/create', async (req, res) => {
         await query('DELETE FROM couples WHERE id = $1', [coupleId]);
       }
     }
+
     const inviteCode = uuidv4().replace(/-/g, '').slice(0, 12);
     const coupleId = uuidv4();
     const roomId = uuidv4();
-    // Use a dedicated client so BEGIN/COMMIT stay on the same connection
+
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -120,11 +170,12 @@ router.post('/create', async (req, res) => {
       );
       await client.query('COMMIT');
     } catch (txErr) {
-      await client.query('ROLLBACK').catch(() => { });
+      await client.query('ROLLBACK').catch(() => {});
       throw txErr;
     } finally {
       client.release();
     }
+
     res.status(201).json({
       couple_id: coupleId,
       invite_code: inviteCode,
@@ -143,51 +194,54 @@ router.post('/join', async (req, res) => {
     const { invite_code } = req.body;
     const userId = req.user.id;
     if (!invite_code) return res.status(400).json({ error: 'invite_code required' });
+
     const { rows: couples } = await query('SELECT id FROM couples WHERE invite_code = $1', [invite_code]);
     if (!couples.length) return res.status(404).json({ error: 'Invalid invite code' });
+
     const coupleId = couples[0].id;
     const { rows: members } = await query('SELECT user_id FROM couple_members WHERE couple_id = $1', [coupleId]);
-    if (members.some((m) => m.user_id === userId)) return res.json({ message: 'Already in couple', couple_id: coupleId });
 
-    // Check if couple is full: only if both members are actually present in the room
+    if (members.some((m) => m.user_id === userId)) {
+      const existingRoom = await ensureActiveRoomForCouple(coupleId);
+      return res.json({
+        message: 'Already in couple',
+        couple_id: coupleId,
+        room_id: existingRoom?.id || null,
+      });
+    }
+
     if (members.length >= 2) {
       const io = getIO();
-      const activeMembers = [];
+      const activeMembers = new Set();
       if (io) {
-        // Look up the room tied to this couple
-        const { rows: roomRows } = await query('SELECT id FROM rooms WHERE couple_id = $1', [coupleId]);
-        const roomId = roomRows[0]?.id;
+        const room = await roomService.getRoomByCoupleId(coupleId);
+        const roomId = room?.id;
         if (roomId) {
-          // Only count members whose socket has actually joined the room —
-          // not all connected sockets (a user with a tab open elsewhere
-          // should not block someone from joining).
           const roomSockets = await io.in(String(roomId)).fetchSockets();
           for (const s of roomSockets) {
             if (members.some((m) => m.user_id === s.user?.id)) {
-              activeMembers.push(s.user.id);
+              activeMembers.add(s.user.id);
             }
           }
         }
       }
 
-      // If both members are present in the room, it's truly full — reject
-      if (activeMembers.length >= 2) {
-        return res.status(400).json({ error: 'Room is full — both members are online' });
+      if (activeMembers.size >= 2) {
+        return res.status(400).json({ error: 'Room is full - both members are online' });
       }
 
-      // Remove members who are NOT present in the room to free a slot
       for (const member of members) {
-        if (!activeMembers.includes(member.user_id)) {
+        if (!activeMembers.has(member.user_id)) {
           await query('DELETE FROM couple_members WHERE user_id = $1', [member.user_id]);
         }
       }
     }
 
-    // User can only be in one couple (UNIQUE user_id); leave current couple before joining the new one (switch space)
     await query('DELETE FROM couple_members WHERE user_id = $1', [userId]);
     await query('INSERT INTO couple_members (couple_id, user_id) VALUES ($1, $2)', [coupleId, userId]);
-    const { rows: [room] } = await query('SELECT id FROM rooms WHERE couple_id = $1', [coupleId]);
-    res.json({ couple_id: coupleId, room_id: room.id });
+
+    const room = await ensureActiveRoomForCouple(coupleId);
+    res.json({ couple_id: coupleId, room_id: room?.id || null });
   } catch (e) {
     console.error('[couples/join] failed', e);
     res.status(500).json({ error: e.message });
@@ -229,7 +283,7 @@ router.delete('/leave', async (req, res) => {
     return res.json({ ok: true, left: true });
   } catch (e) {
     console.error('[couples/leave] failed', e);
-    await client?.query('ROLLBACK').catch(() => { });
+    await client?.query('ROLLBACK').catch(() => {});
     return res.status(500).json({ error: e.message });
   } finally {
     client?.release();
@@ -241,18 +295,26 @@ router.get('/my', async (req, res) => {
     await ensureCoupleSchema();
     const userId = req.user.id;
     const { rows } = await query(
-      `SELECT c.id as couple_id, c.invite_code, r.id as room_id, r.layout_json
-       FROM couple_members cm
-       JOIN couples c ON c.id = cm.couple_id
-       LEFT JOIN rooms r ON r.couple_id = c.id
-       WHERE cm.user_id = $1`,
-      [userId]
+      `
+        SELECT c.id as couple_id, c.invite_code, r.id as room_id, r.layout_json
+        FROM couple_members cm
+        JOIN couples c ON c.id = cm.couple_id
+        LEFT JOIN rooms r
+          ON r.couple_id = c.id
+         AND (
+           r.empty_since IS NULL
+           OR r.empty_since > NOW() - make_interval(secs => $2::double precision)
+         )
+        WHERE cm.user_id = $1
+      `,
+      [userId, PRIVATE_ROOM_EMPTY_GRACE_SECONDS]
     );
+
     if (!rows.length) return res.json({ couple: null, room: null, partner: null });
     const { couple_id, invite_code, room_id, layout_json } = rows[0];
 
     const { rows: partnerRows } = await query(
-      `SELECT u.id, u.name, u.email 
+      `SELECT u.id, u.name, u.email
        FROM couple_members cm
        JOIN users u ON u.id = cm.user_id
        WHERE cm.couple_id = $1 AND cm.user_id != $2

@@ -69,6 +69,44 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+function GuestRoute({ children }) {
+  const user = useAuthStore((s) => s.user);
+  if (user) {
+    return <Navigate to="/home" replace />;
+  }
+  return children;
+}
+
+function CreateProfileRoute() {
+  const location = useLocation();
+  const user = useAuthStore((s) => s.user);
+
+  if (!user) {
+    const from = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to="/login" replace state={{ from }} />;
+  }
+
+  if (user?.hasProfile === true) {
+    return <Navigate to="/profile" replace />;
+  }
+
+  const fromRaw = typeof location.state?.from === 'string' ? location.state.from : '';
+  const allowedOrigins = ['/profile', '/events', '/public-space', '/public-room', '/lobby'];
+  const hasAllowedOrigin = allowedOrigins.some(
+    (prefix) =>
+      fromRaw === prefix ||
+      fromRaw.startsWith(`${prefix}/`) ||
+      fromRaw.startsWith(`${prefix}?`) ||
+      fromRaw.startsWith(`${prefix}#`)
+  );
+
+  if (!hasAllowedOrigin) {
+    return <Navigate to="/public-space" replace />;
+  }
+
+  return <CreateProfilePage />;
+}
+
 function ApartmentRoute() {
   return (
     <ProtectedRoute>
@@ -106,19 +144,19 @@ export default function App() {
           <Route path="aboutUs" element={<AboutUs />} />
           <Route path="privacy-policy" element={<PrivacyPolicy />} />
           <Route path="terms-of-service" element={<TermsOfService />} />
-          <Route path="login" element={<Login />} />
+          <Route path="login" element={<GuestRoute><Login /></GuestRoute>} />
           <Route path="forgot-password" element={<ForgotPassword />} />
-          <Route path="register" element={<Register />} />
+          <Route path="register" element={<GuestRoute><Register /></GuestRoute>} />
           <Route path="signup-success" element={<SignupSuccess />} />
           <Route path="verify-email" element={<VerifyEmail />} />
           <Route path="reset-password" element={<ResetPassword />} />
           <Route path="invite/:inviteCode" element={<InviteRedirect />} />
           <Route path="home" element={<ApartmentRoute />} />
-          <Route path="public-space" element={<ProtectedRoute><EventsHub /></ProtectedRoute>} />
+          <Route path="public-space" element={<ProtectedRoute><RequireProfile><EventsHub /></RequireProfile></ProtectedRoute>} />
           <Route path="public-space/list" element={<Navigate to="/events" replace />} />
           <Route path="public-space/profile" element={<Navigate to="/profile" replace />} />
-          <Route path="profile" element={<ProtectedRoute><PublicProfile /></ProtectedRoute>} />
-          <Route path="create-profile" element={<ProtectedRoute><CreateProfilePage /></ProtectedRoute>} />
+          <Route path="profile" element={<ProtectedRoute><RequireProfile><PublicProfile /></RequireProfile></ProtectedRoute>} />
+          <Route path="create-profile" element={<CreateProfileRoute />} />
           <Route path="events" element={<ProtectedRoute><RequireProfile><PublicRoom /></RequireProfile></ProtectedRoute>} />
           <Route path="find-match" element={<Navigate to="/public-space" replace />} />
           <Route path="lobby/invite/:inviteCode" element={<ProtectedRoute><LobbyInviteRedirect /></ProtectedRoute>} />

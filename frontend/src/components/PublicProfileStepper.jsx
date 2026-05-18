@@ -1,15 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as faceapi from '@vladmandic/face-api';
-import { Camera, Check, ImagePlus, Mic, Music2, Search, X } from 'lucide-react';
+import { Camera, Check, ImagePlus, Mic, Music2, Plus, Search, X } from 'lucide-react';
 import {
   PixelButton,
   PixelInput,
   PixelLabel,
   PixelTextarea,
 } from './PixelUIComponents';
-import { upsertMyPublicProfileFormData, verifySelfieForProfile } from '../api/client';
-import { getYouTubeWatchUrl, parseYouTubeVideoId } from '../lib/youtube';
+import {
+  searchProfileAnthemTracks,
+  upsertMyPublicProfileFormData,
+  verifySelfieForProfile,
+} from '../api/client';
+import ProfileAnthemMiniPlayer from './ProfileAnthemMiniPlayer';
+import {
+  PUBLIC_PROFILE_AVATAR_OPTIONS,
+  normalizePublicProfileAvatarSelection,
+} from '../constants/publicProfileAvatars';
 
 
 const INTEREST_OPTIONS = [
@@ -60,16 +68,53 @@ const VIBE_TAG_OPTIONS = [
   'Techie',
   'Concerts',
   'Long Walks',
-];
-const AVATAR_OPTIONS = [
-  { id: 'arcade-boy', label: 'Arcade', src: '/boy_character.png', panel: 'bg-blue-100', filter: 'none' },
-  { id: 'sunset-girl', label: 'Sunset', src: '/girl_character.png', panel: 'bg-rose-100', filter: 'none' },
-  { id: 'mint-boy', label: 'Mint', src: '/boy_character.png', panel: 'bg-emerald-100', filter: 'hue-rotate(40deg)' },
-  { id: 'gold-girl', label: 'Gold', src: '/girl_character.png', panel: 'bg-yellow-100', filter: 'hue-rotate(18deg)' },
-  { id: 'violet-boy', label: 'Violet', src: '/boy_character.png', panel: 'bg-violet-100', filter: 'hue-rotate(205deg)' },
-  { id: 'sky-girl', label: 'Sky', src: '/girl_character.png', panel: 'bg-cyan-100', filter: 'hue-rotate(165deg)' },
-  { id: 'mono-boy', label: 'Mono', src: '/boy_character.png', panel: 'bg-zinc-100', filter: 'grayscale(1)' },
-  { id: 'lime-girl', label: 'Lime', src: '/girl_character.png', panel: 'bg-lime-100', filter: 'hue-rotate(70deg)' },
+  'Binge Watcher',
+  'Casual Gamer',
+  'Cozy Vibes',
+  'Beach Days',
+  'Board Games',
+  'Gym Buddy',
+  'Coffee Runs',
+  'Tea Person',
+  'Brunch Lover',
+  'Night Drives',
+  'City Explorer',
+  'Nature Trails',
+  'Food Adventures',
+  'Photography',
+  'Painting',
+  'Coding',
+  'Karaoke',
+  'Dancing',
+  'Meditation',
+  'Mindfulness',
+  'Self Care',
+  'Plant Parent',
+  'Dog Person',
+  'Cat Person',
+  'Skincare',
+  'Fashion',
+  'Sneakerhead',
+  'Late Night Chats',
+  'Sunrise Chaser',
+  'Thrifting',
+  'Volunteering',
+  'Museums',
+  'Live Sports',
+  'Festival Goer',
+  'K-Pop',
+  'Hip Hop',
+  'Lo-fi',
+  'Rock Fan',
+  'Indie',
+  'Ramen Runs',
+  'Baking',
+  'Street Food',
+  'Travel Buddy',
+  'Weekend Trips',
+  'Study Buddy',
+  'Work Mode',
+  'Chill Mode',
 ];
 const TIMEZONE_OPTIONS = [
   'UTC',
@@ -109,22 +154,42 @@ const LIVENESS_CHALLENGES = [
   { id: 'turn_right', label: 'Turn Right', hint: 'Now turn your head to the right' },
 ];
 const STEPS = ['The Basics & Background', 'Your Look & Verification', 'Your Vibe & Lobby Presence'];
+const RETRO_FIELD_CLASS = 'h-11 w-full rounded-none border-4 border-black bg-white px-3 font-sans text-sm text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] focus:outline-none';
 
-function ChipButton({ active, children, className = '', ...props }) {
+function PixelSelectField({
+  value,
+  onChange,
+  options,
+  placeholder,
+  className = '',
+}) {
   return (
-    <button
-      type="button"
-      className={
-        'font-pixel text-[8px] sm:text-[9px] uppercase px-2.5 sm:px-3 py-2 border-2 sm:border-4 border-ink transition-all duration-100 cursor-pointer ' +
-        (active
-          ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
-          : 'bg-white text-ink shadow-neo hover:-translate-y-0.5 hover:shadow-neo') +
-        ` ${className}`
-      }
-      {...props}
-    >
-      {children}
-    </button>
+    <div className={`relative ${className}`}>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={`${RETRO_FIELD_CLASS} appearance-none pr-10`}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((option) => {
+          if (typeof option === 'string') {
+            return (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            );
+          }
+          return (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          );
+        })}
+      </select>
+      <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center justify-center">
+        <span className="block h-2.5 w-2.5 rotate-45 border-b-[3px] border-r-[3px] border-black" />
+      </div>
+    </div>
   );
 }
 
@@ -187,6 +252,16 @@ function splitListInput(value) {
     .filter(Boolean);
 }
 
+function getInterestedInDropdownValue(values) {
+  if (!Array.isArray(values) || !values.length) return '';
+  if (values.includes('Everyone')) return 'Everyone';
+  if (values.includes('Custom')) return 'Custom';
+  if (values.includes('Men') && values.includes('Women')) return 'Everyone';
+  if (values.includes('Men')) return 'Men';
+  if (values.includes('Women')) return 'Women';
+  return 'Custom';
+}
+
 function calculateAgeFromDob(value) {
   if (!value) return '';
   const dob = new Date(value);
@@ -204,6 +279,21 @@ function deriveDobFromAge(ageValue) {
   const today = new Date();
   const derived = new Date(today.getFullYear() - numericAge, today.getMonth(), today.getDate());
   return derived.toISOString().slice(0, 10);
+}
+
+function isLikelyPlayableAudioUrl(value) {
+  const url = String(value || '').trim();
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    if (!/^https?:$/i.test(parsed.protocol)) return false;
+  } catch {
+    return false;
+  }
+  return (
+    /\.(mp3|m4a|aac|wav|oga|ogg)(\?|$)/i.test(url) ||
+    /(itunes\.apple\.com|mzstatic\.com)/i.test(url)
+  );
 }
 
 function sanitizeInterestGenresMap(value) {
@@ -267,6 +357,7 @@ function VerificationResultCard({ photo, matched, loading, result, status }) {
 }
 
 export default function PublicProfileStepper({ onComplete, onClose, initialProfile = null }) {
+  const isEditMode = Boolean(initialProfile?.id);
   const [step, setStep] = useState(0);
   const [displayName, setDisplayName] = useState(initialProfile?.display_name ?? '');
   const [ageInput, setAgeInput] = useState(
@@ -300,19 +391,35 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   });
   const [bio, setBio] = useState(initialProfile?.bio ?? '');
   const [selectedAvatar, setSelectedAvatar] = useState(() => (
-    initialProfile?.custom_avatar_url
-      ? ''
-      : (initialProfile?.avatar_selection || (initialProfile?.gender === 'female' ? 'sunset-girl' : 'arcade-boy'))
+    normalizePublicProfileAvatarSelection(initialProfile?.avatar_selection, initialProfile?.gender)
   ));
-  const [customAvatarFile, setCustomAvatarFile] = useState(null);
-  const [customAvatarPreview, setCustomAvatarPreview] = useState(initialProfile?.custom_avatar_url ?? '');
+  const [avatarGenderFilter, setAvatarGenderFilter] = useState(() => (
+    initialProfile?.gender === 'female' ? 'female' : 'male'
+  ));
+  const [avatarPage, setAvatarPage] = useState(0);
   const [relationshipIntent, setRelationshipIntent] = useState(initialProfile?.relationship_intent ?? '');
   const [interests, setInterests] = useState(initialProfile?.interests ?? []);
+  const [vibeTagQuery, setVibeTagQuery] = useState('');
+  const [vibeTagMenuOpen, setVibeTagMenuOpen] = useState(false);
   const [interestGenres, setInterestGenres] = useState(() => sanitizeInterestGenresMap(initialProfile?.interest_genres));
   const [profileAnthem, setProfileAnthem] = useState(initialProfile?.profile_anthem ?? '');
+  const [profileAnthemArtist, setProfileAnthemArtist] = useState(() => {
+    const raw = String(initialProfile?.profile_anthem || '');
+    const [first, ...rest] = raw.split(' - ');
+    if (!first || !rest.length) return '';
+    return rest.join(' - ');
+  });
   const [profileAnthemUrl, setProfileAnthemUrl] = useState(() => (
-    initialProfile?.profile_anthem_url || getYouTubeWatchUrl(initialProfile?.profile_anthem_video_id) || ''
+    isLikelyPlayableAudioUrl(initialProfile?.profile_anthem_url) ? initialProfile.profile_anthem_url : ''
   ));
+  const [anthemSearchQuery, setAnthemSearchQuery] = useState('');
+  const [anthemThumbnail, setAnthemThumbnail] = useState('');
+  const [anthemPickerOpen, setAnthemPickerOpen] = useState(false);
+  const [anthemResults, setAnthemResults] = useState([]);
+  const [anthemSearchLoading, setAnthemSearchLoading] = useState(false);
+  const [anthemSearchError, setAnthemSearchError] = useState('');
+  const [showAnthemResults, setShowAnthemResults] = useState(false);
+  const [anthemAutoPlaySeed, setAnthemAutoPlaySeed] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState(null);
   const [audioUrl, setAudioUrl] = useState(initialProfile?.intro_audio_url ?? '');
@@ -343,21 +450,72 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const challengeIndexRef = useRef(0);
   const challengeStableCountRef = useRef(0);
   const lastTurnDirectionRef = useRef(null);
+  const anthemSearchAbortRef = useRef(null);
+  const anthemBlurTimeoutRef = useRef(null);
+  const vibeTagBlurTimeoutRef = useRef(null);
+  const replacedAllPrevRef = useRef(false);
   // Track last-rendered values so the detection loop only calls setState when something
   // actually changed — avoids cascading re-renders at 200ms intervals.
   const guideTextRef = useRef('');
   const faceAlignedRef = useRef(false);
 
   const age = useMemo(() => Number(ageInput) || '', [ageInput]);
+  const initialVerificationPhotos = useMemo(
+    () => [initialProfile?.avatar_url, ...(initialProfile?.additional_photo_urls ?? [])].filter(Boolean).slice(0, 3),
+    [initialProfile?.additional_photo_urls, initialProfile?.avatar_url],
+  );
   const photoSetSignature = useMemo(() => [...photos].sort().join('||'), [photos]);
+  const replacedAllVerificationPhotos = useMemo(() => (
+    isEditMode &&
+    initialVerificationPhotos.length === 3 &&
+    photos.length === 3 &&
+    photoFiles.slice(0, 3).every(Boolean) &&
+    initialVerificationPhotos.every((url) => !photos.includes(url))
+  ), [initialVerificationPhotos, isEditMode, photoFiles, photos]);
+  const requiresLiveVerification = useMemo(() => {
+    if (!isEditMode) return true;
+    if (!initialProfile?.selfie_verified) return true;
+    return replacedAllVerificationPhotos;
+  }, [initialProfile?.selfie_verified, isEditMode, replacedAllVerificationPhotos]);
   const availableVibeTags = useMemo(
     () => [...new Set([...VIBE_TAG_OPTIONS, ...interests])],
     [interests],
   );
-  const profileAnthemVideoId = useMemo(
-    () => parseYouTubeVideoId(profileAnthemUrl),
-    [profileAnthemUrl],
+  const filteredVibeTagOptions = useMemo(() => {
+    const query = vibeTagQuery.trim().toLowerCase();
+    return availableVibeTags
+      .filter((tag) => !interests.includes(tag))
+      .filter((tag) => (!query ? true : tag.toLowerCase().includes(query)))
+      .slice(0, 16);
+  }, [availableVibeTags, interests, vibeTagQuery]);
+  const interestedInDropdownValue = useMemo(
+    () => getInterestedInDropdownValue(interestedIn),
+    [interestedIn],
   );
+  const avatarGridOptions = useMemo(() => {
+    if (avatarGenderFilter === 'all') return PUBLIC_PROFILE_AVATAR_OPTIONS;
+    return PUBLIC_PROFILE_AVATAR_OPTIONS.filter((avatar) => avatar.gender === avatarGenderFilter);
+  }, [avatarGenderFilter]);
+  const avatarVisibleOptions = useMemo(() => {
+    const start = avatarPage * 10;
+    return avatarGridOptions.slice(start, start + 10);
+  }, [avatarGridOptions, avatarPage]);
+
+  useEffect(() => {
+    if (gender === 'male' || gender === 'female') {
+      setAvatarGenderFilter(gender);
+    } else {
+      setAvatarGenderFilter('all');
+    }
+    setAvatarPage(0);
+  }, [gender]);
+
+  useEffect(() => {
+    if (!avatarVisibleOptions.length) return;
+    if (!avatarVisibleOptions.some((avatar) => avatar.id === selectedAvatar)) {
+      setSelectedAvatar(avatarVisibleOptions[0].id);
+    }
+  }, [avatarVisibleOptions, selectedAvatar]);
 
   useEffect(() => {
     return () => {
@@ -376,16 +534,82 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         URL.revokeObjectURL(audioObjectUrlRef.current);
         audioObjectUrlRef.current = '';
       }
+      if (anthemSearchAbortRef.current) {
+        anthemSearchAbortRef.current.abort();
+        anthemSearchAbortRef.current = null;
+      }
+      if (anthemBlurTimeoutRef.current) {
+        window.clearTimeout(anthemBlurTimeoutRef.current);
+        anthemBlurTimeoutRef.current = null;
+      }
+      if (vibeTagBlurTimeoutRef.current) {
+        window.clearTimeout(vibeTagBlurTimeoutRef.current);
+        vibeTagBlurTimeoutRef.current = null;
+      }
     };
   }, []);
 
-  function toggleInterestedInOption(option) {
-    setInterestedIn((prev) => {
-      if (option === 'Everyone') return prev.includes('Everyone') ? [] : ['Everyone'];
-      const withoutEveryone = prev.filter((item) => item !== 'Everyone');
-      if (withoutEveryone.includes(option)) return withoutEveryone.filter((item) => item !== option);
-      return [...withoutEveryone, option];
-    });
+  async function handleAnthemSearchSubmit() {
+    const query = anthemSearchQuery.trim();
+    if (query.length < 2) {
+      setAnthemResults([]);
+      setAnthemSearchError('Type at least 2 characters to search songs.');
+      setShowAnthemResults(true);
+      return;
+    }
+    if (anthemSearchAbortRef.current) {
+      anthemSearchAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    anthemSearchAbortRef.current = controller;
+    setAnthemSearchLoading(true);
+    setAnthemSearchError('');
+    setShowAnthemResults(true);
+
+    try {
+      const results = await searchProfileAnthemTracks(query, { signal: controller.signal, limit: 5 });
+      if (anthemSearchAbortRef.current !== controller) return;
+      setAnthemResults(results);
+      if (!results.length) {
+        setAnthemSearchError('');
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      if (anthemSearchAbortRef.current !== controller) return;
+      setAnthemResults([]);
+      setAnthemSearchError(err?.message || 'Could not search iTunes tracks right now.');
+    } finally {
+      if (anthemSearchAbortRef.current === controller) {
+        anthemSearchAbortRef.current = null;
+        setAnthemSearchLoading(false);
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!anthemPickerOpen) return undefined;
+    const query = anthemSearchQuery.trim();
+    if (query.length < 2) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      handleAnthemSearchSubmit();
+    }, 280);
+    return () => window.clearTimeout(timeoutId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anthemPickerOpen, anthemSearchQuery]);
+
+  function handleInterestedInSelectionChange(value) {
+    const nextValue = String(value || '');
+    if (!nextValue) {
+      setInterestedIn([]);
+      setInterestedInCustom('');
+      return;
+    }
+    if (nextValue === 'Custom') {
+      setInterestedIn(['Custom']);
+      return;
+    }
+    setInterestedIn([nextValue]);
+    setInterestedInCustom('');
   }
 
   function toggleVibeTag(tag) {
@@ -394,6 +618,27 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       if (prev.length >= 5) return prev;
       return [...prev, tag];
     });
+  }
+
+  function handleVibeTagInputFocus() {
+    setVibeTagMenuOpen(true);
+    if (vibeTagBlurTimeoutRef.current) {
+      window.clearTimeout(vibeTagBlurTimeoutRef.current);
+      vibeTagBlurTimeoutRef.current = null;
+    }
+  }
+
+  function handleVibeTagInputBlur() {
+    vibeTagBlurTimeoutRef.current = window.setTimeout(() => {
+      setVibeTagMenuOpen(false);
+      vibeTagBlurTimeoutRef.current = null;
+    }, 120);
+  }
+
+  function handleVibeTagSelect(tag) {
+    toggleVibeTag(tag);
+    setVibeTagQuery('');
+    setVibeTagMenuOpen(true);
   }
 
   function handleCancel() {
@@ -489,31 +734,90 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     return [...interestedIn.filter((item) => item !== 'Custom'), ...splitListInput(interestedInCustom)];
   }
 
-  function handleAnthemUrlChange(value) {
-    const next = value.slice(0, 500);
-    setProfileAnthemUrl(next);
-    setProfileAnthem(next);
-  }
+  function handleAnthemInputChange(value) {
+    const next = value.slice(0, 140);
+    setAnthemSearchQuery(next);
+    setAnthemSearchError('');
+    if (!anthemPickerOpen) setAnthemPickerOpen(true);
 
-  async function handleCustomAvatarUpload(event) {
-    const file = event?.target?.files?.[0];
-    if (!file) return;
-    try {
-      const preview = await readFileAsDataUrl(file);
-      setCustomAvatarFile(file);
-      setCustomAvatarPreview(preview);
-      setSelectedAvatar('');
-      setError('');
-    } catch (err) {
-      setError(err?.message || 'Could not load that custom avatar.');
-    } finally {
-      if (event?.target) event.target.value = '';
+    if (!next.trim()) {
+      setAnthemResults([]);
+      setShowAnthemResults(false);
     }
   }
 
-  function clearCustomAvatarSelection() {
-    setCustomAvatarFile(null);
-    setCustomAvatarPreview('');
+  function handleAnthemInputFocus() {
+    if (anthemBlurTimeoutRef.current) {
+      window.clearTimeout(anthemBlurTimeoutRef.current);
+      anthemBlurTimeoutRef.current = null;
+    }
+  }
+
+  function handleAnthemInputBlur() {
+    anthemBlurTimeoutRef.current = window.setTimeout(() => {
+      setShowAnthemResults(false);
+      anthemBlurTimeoutRef.current = null;
+    }, 120);
+  }
+
+  function handleSelectAnthemTrack(track) {
+    const title = String(track?.title || '').trim();
+    const artist = String(track?.artist || '').trim();
+    const previewUrl = String(track?.previewUrl || '').trim();
+    const thumbnail = String(track?.thumbnail || track?.artwork || '').trim();
+
+    if (!title || !isLikelyPlayableAudioUrl(previewUrl)) {
+      setAnthemSearchError('This track preview is unavailable. Try another result.');
+      return;
+    }
+
+    setProfileAnthem(title.slice(0, 140));
+    setProfileAnthemArtist(artist.slice(0, 120));
+    setProfileAnthemUrl(previewUrl);
+    setAnthemThumbnail(thumbnail);
+    setAnthemSearchQuery('');
+    setAnthemResults([]);
+    setAnthemSearchError('');
+    setShowAnthemResults(false);
+    setAnthemPickerOpen(false);
+    setAnthemAutoPlaySeed(Date.now());
+  }
+
+  function handleOpenAnthemPicker() {
+    setAnthemPickerOpen(true);
+    setAnthemSearchQuery(profileAnthem || '');
+    setShowAnthemResults(Boolean(anthemResults.length));
+    setAnthemSearchError('');
+  }
+
+  function handleCloseAnthemPicker() {
+    if (anthemSearchAbortRef.current) {
+      anthemSearchAbortRef.current.abort();
+      anthemSearchAbortRef.current = null;
+    }
+    setAnthemPickerOpen(false);
+    setAnthemSearchQuery('');
+    setShowAnthemResults(false);
+    setAnthemSearchLoading(false);
+    setAnthemSearchError('');
+  }
+
+  function handleRemoveProfileAnthem() {
+    if (anthemSearchAbortRef.current) {
+      anthemSearchAbortRef.current.abort();
+      anthemSearchAbortRef.current = null;
+    }
+    setProfileAnthem('');
+    setProfileAnthemArtist('');
+    setProfileAnthemUrl('');
+    setAnthemThumbnail('');
+    setAnthemSearchQuery('');
+    setAnthemResults([]);
+    setAnthemSearchError('');
+    setAnthemSearchLoading(false);
+    setShowAnthemResults(false);
+    setAnthemPickerOpen(false);
+    setAnthemAutoPlaySeed(0);
   }
 
   function validateStep(currentStep) {
@@ -527,11 +831,13 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     if (currentStep === 1) {
       if (photos.length < 1) return 'Please upload at least 1 photo.';
       if (verificationLoading) return 'Please wait while we verify your live selfie.';
-      if (!verificationPhoto) return 'Please capture a live verification selfie.';
-      if (!selfieVerified) return verificationStatus || 'Please verify that your live selfie matches your uploaded photo.';
+      if (requiresLiveVerification) {
+        if (!verificationPhoto) return 'Please capture a live verification selfie.';
+        if (!selfieVerified) return verificationStatus || 'Please verify that your live selfie matches your uploaded photo.';
+      }
     }
     if (currentStep === 2) {
-      if (!selectedAvatar && !customAvatarPreview) return 'Please choose or upload your avatar.';
+      if (!selectedAvatar) return 'Please choose an avatar.';
       if (!bio.trim()) return 'Short bio is required.';
       if (!relationshipIntent) return 'Choose your relationship intent.';
       if (interests.length < 3) return 'Select at least 3 vibe tags.';
@@ -568,14 +874,20 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       formData.append('bio', bio.trim());
       formData.append('relationshipIntent', relationshipIntent || '');
       formData.append('vibeTags', JSON.stringify(interests));
-      formData.append('anthem', profileAnthem.trim() || profileAnthemUrl.trim());
+      const anthemLabel = profileAnthemArtist
+        ? `${profileAnthem.trim()} - ${profileAnthemArtist.trim()}`
+        : profileAnthem.trim();
+      formData.append('anthem', anthemLabel || profileAnthemUrl.trim());
       formData.append('anthemUrl', profileAnthemUrl || '');
-      formData.append('anthemVideoId', profileAnthemVideoId || '');
+      formData.append('anthemVideoId', '');
       formData.append('photoCaptions', JSON.stringify(photoCaptions.map((caption) => String(caption || ''))));
-      formData.append('selfieVerified', String(Boolean(selfieVerified)));
+      const nextSelfieVerified = requiresLiveVerification
+        ? Boolean(selfieVerified)
+        : Boolean(initialProfile?.selfie_verified || selfieVerified);
+      formData.append('selfieVerified', String(nextSelfieVerified));
       formData.append('communityRulesAccepted', 'true');
       formData.append('personality', initialProfile?.personality || 'Ambivert');
-      formData.append('existingCustomAvatarUrl', customAvatarPreview || '');
+      formData.append('existingCustomAvatarUrl', '');
 
       const existingPhotoMap = {};
       const photoFileSlots = [];
@@ -602,10 +914,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         formData.append('voiceIntro', voiceFile);
       } else if (audioUrl && !audioObjectUrlRef.current) {
         formData.append('existingIntroAudioUrl', audioUrl);
-      }
-
-      if (customAvatarFile) {
-        formData.append('customAvatar', customAvatarFile, customAvatarFile.name || `custom-avatar-${Date.now()}.png`);
       }
 
       const result = await upsertMyPublicProfileFormData(formData);
@@ -770,7 +1078,9 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     setSelfieVerified(false);
     setVerificationStatus('');
     setVerificationResult(null);
-    setVerificationLoading(true);
+    // Let the verification effect own the loading state so early validation
+    // exits (e.g. no main photo) cannot leave "Analyzing..." stuck on.
+    setVerificationLoading(false);
     setCameraError('');
     closeCamera();
   }
@@ -1005,17 +1315,51 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   }, [interests]);
 
   useEffect(() => {
-    if (!photos.length) setSelfieVerified(Boolean(initialProfile?.selfie_verified));
-  }, [photos.length, initialProfile?.selfie_verified]);
+    if (replacedAllVerificationPhotos && !replacedAllPrevRef.current) {
+      setSelfieVerified(false);
+      setVerificationPhoto('');
+      setVerificationResult(null);
+      setVerificationPopup(null);
+      setVerificationStatus('All 3 verification photos changed. Please complete a fresh live selfie check.');
+    }
+    replacedAllPrevRef.current = replacedAllVerificationPhotos;
+
+    if (!requiresLiveVerification && !verificationPhoto) {
+      setSelfieVerified(Boolean(initialProfile?.selfie_verified));
+      setVerificationStatus('');
+    }
+  }, [
+    initialProfile?.selfie_verified,
+    replacedAllVerificationPhotos,
+    requiresLiveVerification,
+    verificationPhoto,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
 
     async function runVerification() {
-      if (!verificationPhoto) return;
+      if (!requiresLiveVerification) {
+        setVerificationLoading(false);
+        return;
+      }
+      if (!verificationPhoto) {
+        setVerificationLoading(false);
+        return;
+      }
       if (!photos[0]) {
         setSelfieVerified(false);
         setVerificationStatus('Upload your main profile photo first, then capture a live selfie.');
+        setVerificationLoading(false);
+        return;
+      }
+      const verificationReferencePhotos = replacedAllVerificationPhotos
+        ? photos.filter((_, index) => Boolean(photoFiles[index])).slice(0, 3)
+        : photos;
+      if (!verificationReferencePhotos.length) {
+        setSelfieVerified(false);
+        setVerificationStatus('Add profile photos before starting verification.');
+        setVerificationLoading(false);
         return;
       }
       setVerificationLoading(true);
@@ -1028,7 +1372,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         const options = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 });
         const [selfieImg, ...refImgs] = await Promise.all([
           loadImageElement(verificationPhoto),
-          ...photos.map(loadImageElement),
+          ...verificationReferencePhotos.map(loadImageElement),
         ]);
         const [liveFace, ...refFaces] = await Promise.all([
           faceapi.detectSingleFace(selfieImg, options).withFaceLandmarks().withFaceDescriptor(),
@@ -1067,7 +1411,13 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
 
     runVerification();
     return () => { cancelled = true; };
-  }, [photoSetSignature, verificationPhoto]);
+  }, [
+    photoFiles,
+    photoSetSignature,
+    replacedAllVerificationPhotos,
+    requiresLiveVerification,
+    verificationPhoto,
+  ]);
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#3B82F6] p-3 sm:p-5">
@@ -1143,7 +1493,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         placeholder="Your display name"
                         maxLength={40}
                         autoFocus
-                        className="border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] rounded-none"
+                        className={`${RETRO_FIELD_CLASS} rounded-none`}
                       />
                     </div>
                     <div>
@@ -1155,7 +1505,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         value={ageInput}
                         onChange={(e) => setAgeInput(e.target.value.replace(/[^\d]/g, '').slice(0, 2))}
                         placeholder="18"
-                        className="border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] rounded-none"
+                        className={`${RETRO_FIELD_CLASS} rounded-none`}
                       />
                     </div>
                   </div>
@@ -1163,38 +1513,29 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <PixelLabel>Gender *</PixelLabel>
-                      <div className="grid grid-cols-3 gap-2">
-                        {GENDER_OPTIONS.map(({ value, label }) => (
-                          <button
-                            key={value}
-                            type="button"
-                            onClick={() => setGender(value)}
-                            className={`border-4 border-black py-2 font-pixel text-[8px] uppercase transition-all rounded-none                               ${gender === value
-                                ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
-                                : 'bg-white text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
+                      <PixelSelectField
+                        value={gender}
+                        onChange={setGender}
+                        options={GENDER_OPTIONS}
+                        placeholder="Select gender"
+                      />
                     </div>
 
                     <div>
                       <PixelLabel>Interested In *</PixelLabel>
-                      <div className="flex flex-wrap gap-2">
-                        {INTERESTED_IN_OPTIONS.map((option) => (
-                          <ChipButton key={option} active={interestedIn.includes(option)} onClick={() => toggleInterestedInOption(option)}>
-                            {option}
-                          </ChipButton>
-                        ))}
-                      </div>
+                      <PixelSelectField
+                        value={interestedInDropdownValue}
+                        onChange={handleInterestedInSelectionChange}
+                        options={INTERESTED_IN_OPTIONS}
+                        placeholder="Select preference"
+                      />
                       {interestedIn.includes('Custom') && (
                         <div className="mt-2">
                           <PixelInput
                             value={interestedInCustom}
                             onChange={(e) => setInterestedInCustom(e.target.value)}
                             placeholder="e.g. Non-binary, Trans women..."
-                            className="border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] rounded-none"
+                            className={`${RETRO_FIELD_CLASS} rounded-none`}
                           />
                         </div>
                       )}
@@ -1209,75 +1550,51 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         onChange={(e) => setCityRegion(e.target.value)}
                         placeholder="Mumbai, India"
                         maxLength={120}
-                        className="border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] rounded-none"
+                        className={`${RETRO_FIELD_CLASS} rounded-none`}
                       />
                     </div>
                     <div>
                       <PixelLabel>Timezone</PixelLabel>
-                      <select
+                      <PixelSelectField
                         value={timezone}
-                        onChange={(e) => setTimezone(e.target.value)}
-                        className="w-full border-4 border-black bg-white px-3 py-2 font-sans text-sm shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] focus:outline-none rounded-none"
-                      >
-                        <option value="">Select timezone</option>
-                        {TIMEZONE_OPTIONS.map((tz) => (
-                          <option key={tz} value={tz}>{tz}</option>
-                        ))}
-                      </select>
+                        onChange={setTimezone}
+                        options={TIMEZONE_OPTIONS}
+                        placeholder="Select timezone"
+                      />
                     </div>
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <PixelLabel>Free-Time Window</PixelLabel>
-                      <div className="flex flex-wrap gap-2">
-                        {FREE_TIME_OPTIONS.map((option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            onClick={() => setFreeTimeWindow(option)}
-                            className={`border-4 border-black px-3 py-2 font-pixel text-[8px] uppercase transition-all rounded-none                               ${freeTimeWindow === option
-                                ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
-                                : 'bg-white text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}`}
-                          >
-                            {option}
-                          </button>
-                        ))}
-                      </div>
+                      <PixelSelectField
+                        value={freeTimeWindow}
+                        onChange={setFreeTimeWindow}
+                        options={FREE_TIME_OPTIONS}
+                        placeholder="Select time window"
+                      />
                     </div>
 
                     <div>
                       <PixelLabel>Pronouns</PixelLabel>
-                      <div className="flex flex-wrap gap-2">
-                        {PRONOUN_OPTIONS.map((option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            onClick={() => setPronouns(option)}
-                            className={`border-4 border-black px-3 py-2 font-pixel text-[8px] uppercase transition-all rounded-none                               ${pronouns === option
-                                ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
-                                : 'bg-white text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}`}
-                          >
-                            {option}
-                          </button>
-                        ))}
-                      </div>
+                      <PixelSelectField
+                        value={pronouns}
+                        onChange={setPronouns}
+                        options={PRONOUN_OPTIONS}
+                        placeholder="Select pronouns"
+                      />
                     </div>
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <PixelLabel>Zodiac Sign</PixelLabel>
-                      <select
+                      <PixelSelectField
                         value={zodiacSign}
-                        onChange={(e) => setZodiacSign(e.target.value)}
-                        className="w-full border-4 border-black bg-white px-3 py-2 font-sans text-sm shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] focus:outline-none rounded-none"
-                      >
-                        <option value="">Select zodiac sign</option>
-                        {ZODIAC_OPTIONS.map(({ value, emoji, label }) => (
-                          <option key={value} value={value}>{emoji} {label}</option>
-                        ))}
-                      </select>
+                        onChange={setZodiacSign}
+                        options={ZODIAC_OPTIONS.map(({ value, emoji, label }) => ({ value, label: `${emoji} ${label}` }))}
+                        placeholder="Select zodiac sign"
+                      />
                     </div>
 
                     <div>
@@ -1287,7 +1604,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         onChange={(e) => setCurrentQuest(e.target.value)}
                         placeholder="e.g., Studying Computer Science and Engineering..."
                         maxLength={120}
-                        className="border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] rounded-none"
+                        className={`${RETRO_FIELD_CLASS} rounded-none`}
                       />
                     </div>
                   </div>
@@ -1307,9 +1624,13 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                           {selfieVerified ? <Check size={17} strokeWidth={3} className="text-black" /> : <Camera size={16} className="text-ink/60" />}
                         </div>
                         <div>
-                          <p className="font-pixel text-[9px] uppercase text-ink">Live Face Check *</p>
+                          <p className="font-pixel text-[9px] uppercase text-ink">
+                            Live Face Check {requiresLiveVerification ? '*' : '(optional)'}
+                          </p>
                           <p className="mt-0.5 font-sans text-[10px] leading-tight text-ink/55">
-                            {selfieVerified
+                            {!requiresLiveVerification
+                              ? 'Already verified. Re-check is only needed if all 3 verification photos are replaced.'
+                              : selfieVerified
                               ? 'Identity confirmed for lobby access.'
                               : verificationLoading
                                 ? 'Analyzing your selfie against photos...'
@@ -1317,7 +1638,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                           </p>
                         </div>
                       </div>
-                      {!selfieVerified && !cameraOpen && (
+                      {requiresLiveVerification && !selfieVerified && !cameraOpen && (
                         <PixelButton
                           variant="action"
                           className="shrink-0 px-3 py-1.5 text-[8px]"
@@ -1426,6 +1747,9 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         </label>
                       )}
                     </div>
+                    <p className="mb-2 font-sans text-[11px] text-ink/70">
+                      These photos are used for face verification. Please make sure your face is clearly visible.
+                    </p>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       {[0, 1, 2].map((slot) => {
@@ -1522,67 +1846,43 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
               <motion.div key="step2" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
                 <div className="grid gap-5">
                   <div>
-                    <PixelLabel>Choose Your Avatar *</PixelLabel>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      {AVATAR_OPTIONS.map((avatar) => {
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <PixelLabel>Choose Your Avatar *</PixelLabel>
+                    </div>
+                    <div className="mt-1 grid grid-cols-2 place-items-center gap-3 sm:grid-cols-4 lg:grid-cols-5">
+                      {avatarVisibleOptions.map((avatar) => {
                         const active = selectedAvatar === avatar.id;
                         return (
                           <button
                             key={avatar.id}
                             type="button"
-                            onClick={() => {
-                              setSelectedAvatar(avatar.id);
-                              clearCustomAvatarSelection();
-                            }}
-                            className={`flex flex-col items-center gap-2 border-4 p-3 transition-all rounded-none                               ${active
-                                ? 'border-[#FFD12B] bg-white shadow-none translate-x-[2px] translate-y-[2px]'
-                                : 'border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}`}
+                            onClick={() => setSelectedAvatar(avatar.id)}
+                            className={`group flex w-full max-w-[132px] flex-col items-center gap-2 border-4 p-2 transition-all rounded-none                               ${active
+                                ? 'border-[#FFD12B] bg-[#fff7cf] shadow-none translate-x-[2px] translate-y-[2px]'
+                                : 'border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:border-[#FFD12B] hover:bg-[#fffdf0]'}`}
                           >
-                            <div className={`flex h-20 w-full items-end justify-center border-2 border-black ${avatar.panel}`}>
+                            <div className={`flex h-16 w-full items-center justify-center border-2 border-black ${avatar.panel}`}>
                               <img
                                 src={avatar.src}
                                 alt=""
-                                className="h-16 w-auto pixelated"
-                                style={{ filter: avatar.filter }}
+                                className="h-14 w-14 rounded-full border border-black/15 object-cover pixelated"
                               />
                             </div>
-                            <span className="font-pixel text-[8px] uppercase text-black">{avatar.label}</span>
                           </button>
                         );
                       })}
                     </div>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-start">
-                      {customAvatarPreview ? (
-                        <div className="border-4 border-[#FFD12B] bg-white p-2 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
-                          <div className="flex items-center justify-between gap-2 border-b-2 border-black pb-1">
-                            <p className="font-pixel text-[8px] uppercase text-black">Custom Avatar Selected</p>
-                            <button
-                              type="button"
-                              onClick={clearCustomAvatarSelection}
-                              className="border-2 border-black bg-white px-2 py-0.5 font-pixel text-[7px] uppercase text-black hover:bg-[#fff3c4]"
-                            >
-                              Clear
-                            </button>
-                          </div>
-                          <div className="mt-2 flex h-28 items-center justify-center border-2 border-black bg-[#FFF9E6]">
-                            <img src={customAvatarPreview} alt="Custom avatar preview" className="max-h-24 max-w-full object-contain pixelated" />
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="font-sans text-[11px] text-ink/60">
-                          Want your own look? Upload a custom avatar image.
-                        </p>
-                      )}
-                      <label className="inline-flex cursor-pointer items-center justify-center border-4 border-black bg-[#FFD12B] px-3 py-2 font-pixel text-[8px] uppercase text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#ffe070]">
-                        ⬆️ Upload Custom Avatar
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={handleCustomAvatarUpload}
-                        />
-                      </label>
-                    </div>
+                    {avatarGridOptions.length > 10 && (
+                      <div className="mt-3 flex justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setAvatarPage((prev) => (prev === 0 ? 1 : 0))}
+                          className="border-4 border-black bg-white px-3 py-1.5 font-pixel text-[8px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]"
+                        >
+                          {avatarPage === 0 ? 'Show more' : 'Show less'}
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -1605,21 +1905,12 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
 
                   <div>
                     <PixelLabel>Relationship Intent *</PixelLabel>
-                    <div className="grid gap-1.5">
-                      {RELATIONSHIP_INTENT_OPTIONS.map(({ value, label }) => (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => setRelationshipIntent(value)}
-                          className={`flex items-center justify-between border-4 border-black px-3.5 py-2.5 text-left transition-all rounded-none                             ${relationshipIntent === value
-                              ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
-                              : 'bg-white text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}`}
-                        >
-                          <span className="font-pixel text-[9px] uppercase">{label}</span>
-                          {relationshipIntent === value && <Check size={14} strokeWidth={3} className="shrink-0 text-black" />}
-                        </button>
-                      ))}
-                    </div>
+                    <PixelSelectField
+                      value={relationshipIntent}
+                      onChange={setRelationshipIntent}
+                      options={RELATIONSHIP_INTENT_OPTIONS}
+                      placeholder="Select relationship intent"
+                    />
                   </div>
 
                   <div>
@@ -1629,58 +1920,176 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         {interests.length}/5 selected
                       </span>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {availableVibeTags.map((tag) => {
-                        const active = interests.includes(tag);
-                        const disabled = !active && interests.length >= 5;
-                        return (
+                    <div className="relative">
+                      <Search size={14} className="pointer-events-none absolute left-3 top-3.5 text-black/45" />
+                      <input
+                        value={vibeTagQuery}
+                        onChange={(event) => {
+                          setVibeTagQuery(event.target.value.slice(0, 40));
+                          setVibeTagMenuOpen(true);
+                        }}
+                        onFocus={handleVibeTagInputFocus}
+                        onBlur={handleVibeTagInputBlur}
+                        placeholder={interests.length >= 5 ? 'Maximum 5 tags selected' : 'Search and add vibe tags'}
+                        className={`${RETRO_FIELD_CLASS} pl-8 ${interests.length >= 5 ? 'cursor-not-allowed bg-black/5' : ''}`}
+                        disabled={interests.length >= 5}
+                      />
+                      {vibeTagMenuOpen && filteredVibeTagOptions.length > 0 && interests.length < 5 && (
+                        <div className="absolute z-10 mt-2 max-h-52 w-full overflow-y-auto border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+                          {filteredVibeTagOptions.map((tag) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => handleVibeTagSelect(tag)}
+                              className="flex w-full items-center justify-between border-b-2 border-black/10 px-3 py-2 text-left transition-colors hover:bg-[#fff3c4] last:border-b-0"
+                            >
+                              <span className="font-pixel text-[8px] uppercase text-black">{tag}</span>
+                              <Plus size={12} className="text-black" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    {!!interests.length && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {interests.map((tag) => (
                           <button
                             key={tag}
                             type="button"
                             onClick={() => toggleVibeTag(tag)}
-                            disabled={disabled}
-                            className={`border-4 border-black px-3 py-2 font-pixel text-[8px] uppercase transition-all rounded-none                               ${active
-                                ? 'bg-[#FFD12B] text-black shadow-none translate-x-[2px] translate-y-[2px]'
-                                : 'bg-white text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#fff3c4]'}                               ${disabled ? 'cursor-not-allowed opacity-45 hover:bg-white' : ''}`}
+                            className="inline-flex items-center gap-1.5 border-4 border-black bg-[#FFD12B] px-2.5 py-1.5 font-pixel text-[8px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
                           >
                             {tag}
+                            <X size={11} className="text-black" />
                           </button>
-                        );
-                      })}
-                    </div>
+                        ))}
+                      </div>
+                    )}
+                    {interests.length >= 5 && (
+                      <p className="mt-2 font-sans text-[11px] text-ink/60">
+                        You can select up to 5 vibe tags.
+                      </p>
+                    )}
                   </div>
 
                   <div>
                     <PixelLabel>Profile Anthem</PixelLabel>
-                    <div className="flex items-start gap-2">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center border-4 border-black bg-[#FFD12B] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-                        <Music2 size={16} className="text-black" />
-                      </div>
-                      <div className="relative w-full space-y-2">
-                        <Search size={14} className="pointer-events-none absolute left-3 top-3 text-black/45" />
-                        <input
-                          value={profileAnthemUrl}
-                          onChange={(e) => handleAnthemUrlChange(e.target.value)}
-                          placeholder="Paste a YouTube link for your vibe song"
-                          className="w-full rounded-none border-4 border-black bg-white py-2 pl-8 pr-3 font-sans text-sm text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] focus:outline-none"
-                        />
-                        <p className="font-sans text-[11px] text-ink/55">
-                          Paste a YouTube or YouTube Music URL. We&apos;ll embed it right on your profile.
-                        </p>
+                    {!profileAnthemUrl && !anthemPickerOpen && (
+                      <button
+                        type="button"
+                        onClick={handleOpenAnthemPicker}
+                        className="mt-1 flex w-full items-center justify-center gap-2 border-4 border-black bg-white px-3 py-3 font-pixel text-[9px] uppercase text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]"
+                      >
+                        <Plus size={13} />
+                        Add Profile Anthem
+                      </button>
+                    )}
 
-                        {profileAnthemUrl && !profileAnthemVideoId && (
-                          <p className="font-sans text-[11px] text-alert">
-                            That link doesn&apos;t look like a valid YouTube URL yet.
-                          </p>
+                    {anthemPickerOpen && (
+                      <div className="mt-1 grid gap-2 border-4 border-black bg-white p-3 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+                        <div className="relative">
+                          <Search size={14} className="pointer-events-none absolute left-3 top-3.5 text-black/45" />
+                          <input
+                            value={anthemSearchQuery}
+                            onChange={(event) => handleAnthemInputChange(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') {
+                                event.preventDefault();
+                                handleAnthemSearchSubmit();
+                              }
+                            }}
+                            onFocus={handleAnthemInputFocus}
+                            onBlur={handleAnthemInputBlur}
+                            placeholder="Search iTunes songs"
+                            className={`${RETRO_FIELD_CLASS} pl-8 pr-24`}
+                          />
+                          <button
+                            type="button"
+                            onClick={handleCloseAnthemPicker}
+                            className="absolute right-2 top-2.5 border-2 border-black bg-white p-0.5 transition-colors hover:bg-[#fff3c4]"
+                            aria-label="Close anthem search"
+                          >
+                            <X size={12} className="text-black" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleAnthemSearchSubmit}
+                            disabled={anthemSearchLoading}
+                            className={`absolute right-9 top-2 border-2 border-black px-2 py-1 font-pixel text-[7px] uppercase transition-colors ${
+                              anthemSearchLoading
+                                ? 'bg-white text-ink/40'
+                                : 'bg-[#FFD12B] text-black hover:bg-[#ffe070]'
+                            }`}
+                          >
+                            Search
+                          </button>
+                        </div>
+
+                        {anthemSearchLoading && (
+                          <p className="font-sans text-[11px] text-ink/65">Searching tracks...</p>
                         )}
 
-                        {profileAnthemVideoId && (
-                          <div className="border-2 border-black bg-[#E6FFF3] px-2 py-1">
-                            <p className="font-pixel text-[7px] uppercase text-black">YouTube track connected</p>
+                        {anthemSearchError && (
+                          <p className="font-sans text-[11px] text-alert">{anthemSearchError}</p>
+                        )}
+
+                        {showAnthemResults && (
+                          <div className="max-h-56 overflow-y-auto border-4 border-black bg-white">
+                            {!anthemSearchLoading && !anthemResults.length && !anthemSearchError && (
+                              <p className="px-3 py-3 font-pixel text-[8px] uppercase text-black/60">
+                                No songs found. Try another search.
+                              </p>
+                            )}
+                            {anthemResults.map((track) => (
+                              <button
+                                key={`${track.id}-${track.previewUrl}`}
+                                type="button"
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => handleSelectAnthemTrack(track)}
+                                className="flex w-full items-center gap-2 border-b-2 border-black/15 px-2 py-2 text-left transition-colors hover:bg-[#fff3c4] last:border-b-0"
+                              >
+                                {track.thumbnail ? (
+                                  <img
+                                    src={track.thumbnail}
+                                    alt=""
+                                    className="h-10 w-10 shrink-0 border-2 border-black object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-10 w-10 shrink-0 items-center justify-center border-2 border-black bg-[#FFD12B]">
+                                    <Music2 size={12} className="text-black" />
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="truncate font-pixel text-[7px] uppercase text-black">{track.title}</p>
+                                  <p className="truncate font-sans text-[11px] text-ink/70">
+                                    {track.artist || 'Unknown artist'}
+                                  </p>
+                                  {track.album && (
+                                    <p className="truncate font-sans text-[10px] text-black/45">{track.album}</p>
+                                  )}
+                                </div>
+                              </button>
+                            ))}
                           </div>
                         )}
                       </div>
-                    </div>
+                    )}
+
+                    {profileAnthemUrl && !anthemPickerOpen && (
+                      <ProfileAnthemMiniPlayer
+                        track={{
+                          title: profileAnthem,
+                          artist: profileAnthemArtist,
+                          previewUrl: profileAnthemUrl,
+                          artwork: anthemThumbnail,
+                        }}
+                        autoPlaySeed={anthemAutoPlaySeed}
+                        onChange={handleOpenAnthemPicker}
+                        onRemove={handleRemoveProfileAnthem}
+                        onError={setAnthemSearchError}
+                      />
+                    )}
                   </div>
                 </div>
               </motion.div>
@@ -1714,13 +2123,13 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
               variant="primary"
               className="min-w-[100px]"
               onClick={handleNext}
-              disabled={step === 1 && (verificationLoading || !verificationPhoto || !selfieVerified)}
+              disabled={step === 1 && (verificationLoading || (requiresLiveVerification && (!verificationPhoto || !selfieVerified)))}
             >
               Next
             </PixelButton>
           ) : (
             <PixelButton variant="primary" className="min-w-[100px]" onClick={handleFinish} disabled={loading}>
-              {loading ? 'Saving...' : 'Enter Lobby'}
+              {loading ? 'Saving...' : (isEditMode ? 'Save Changes' : 'Enter Lobby')}
             </PixelButton>
           )}
         </div>
@@ -1763,3 +2172,4 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     </div>
   );
 }
+

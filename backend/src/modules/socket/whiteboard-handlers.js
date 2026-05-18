@@ -153,6 +153,19 @@ function getRoomSceneSerialized(roomId, board = 'whiteboard') {
   return boardSceneSerializedByRoom.get(storeKey) || '';
 }
 
+export function clearWhiteboardRoomState(roomId) {
+  const normalizedRoomId = normalizeRoomId(roomId);
+  if (!normalizedRoomId) return;
+
+  const prefix = `${normalizedRoomId}::`;
+  for (const key of [...boardScenesByRoom.keys()]) {
+    if (!key.startsWith(prefix)) continue;
+    boardScenesByRoom.delete(key);
+    boardSceneSerializedByRoom.delete(key);
+    boardSceneTouchedAt.delete(key);
+  }
+}
+
 export function registerWhiteboardHandlers(io, socket) {
   const emitBoardState = (roomId, board = 'whiteboard') => {
     const normalizedRoomId = normalizeRoomId(roomId);
