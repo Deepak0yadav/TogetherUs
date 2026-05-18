@@ -86,9 +86,12 @@ CREATE TABLE IF NOT EXISTS rooms (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   couple_id UUID NOT NULL UNIQUE REFERENCES couples(id) ON DELETE CASCADE,
   layout_json JSONB NOT NULL DEFAULT '{"furniture":[],"theme":"night"}',
+  empty_since TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE rooms ADD COLUMN IF NOT EXISTS empty_since TIMESTAMPTZ;
 
 -- Sessions (watch/focus history)
 CREATE TABLE IF NOT EXISTS sessions (
@@ -122,6 +125,16 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS chat_media_uploads (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  room_id UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  public_id TEXT NOT NULL,
+  resource_type TEXT NOT NULL DEFAULT 'image',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (room_id, public_id, resource_type)
+);
+
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS media_kind TEXT;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS media_url TEXT;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_kind TEXT;
@@ -135,6 +148,11 @@ ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_encrypted BOOLEAN NOT NULL
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS encrypted_payload JSONB;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS read_by JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE chat_media_uploads ADD COLUMN IF NOT EXISTS room_id UUID;
+ALTER TABLE chat_media_uploads ADD COLUMN IF NOT EXISTS user_id UUID;
+ALTER TABLE chat_media_uploads ADD COLUMN IF NOT EXISTS public_id TEXT;
+ALTER TABLE chat_media_uploads ADD COLUMN IF NOT EXISTS resource_type TEXT NOT NULL DEFAULT 'image';
+ALTER TABLE chat_media_uploads ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_couples_invite_code ON couples(invite_code);
@@ -144,6 +162,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON sessions(created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_room_id ON chat_messages(room_id);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_created_at ON chat_messages(created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_read_by ON chat_messages USING GIN (read_by);
+CREATE INDEX IF NOT EXISTS idx_chat_media_uploads_room_id ON chat_media_uploads(room_id);
 
 -- Constraint: max 2 members per couple
 CREATE OR REPLACE FUNCTION check_couple_size()

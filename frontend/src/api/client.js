@@ -265,6 +265,34 @@ export async function searchYouTubeMusic(query, options = {}) {
   return Array.isArray(data) ? data : [];
 }
 
+export async function searchProfileAnthemTracks(query, options = {}) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const requestedLimit = Number(options.limit);
+  const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(25, requestedLimit)) : 5;
+  const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=${limit}`, {
+    method: 'GET',
+    signal: options.signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error('Could not search iTunes right now.');
+  const rawResults = Array.isArray(data?.results) ? data.results : [];
+  return rawResults
+    .filter((track) => typeof track?.previewUrl === 'string' && track.previewUrl.trim())
+    .map((track) => {
+      const rawArtwork = String(track.artworkUrl100 || track.artworkUrl60 || '').trim();
+      return {
+        id: track.trackId || track.collectionId || `${track.trackName || 'track'}-${track.artistName || 'artist'}`,
+        title: String(track.trackName || '').trim(),
+        artist: String(track.artistName || '').trim(),
+        album: String(track.collectionName || '').trim(),
+        previewUrl: String(track.previewUrl || '').trim(),
+        thumbnail: rawArtwork ? rawArtwork.replace('100x100bb', '400x400bb') : '',
+      };
+    })
+    .filter((track) => track.title && track.previewUrl);
+}
+
 // ---------- Public Room ----------
 
 export async function checkPublicRoomEligibility() {

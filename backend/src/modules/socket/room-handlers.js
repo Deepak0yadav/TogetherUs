@@ -2,6 +2,7 @@ import { getRoomById } from '../room/service.js';
 import { getRedis, roomPositionsKey, focusStateKey, chatHistoryVisibleSinceKey } from '../../db/redis.js';
 import { getSharedPdfState } from './feature-handlers.js';
 import { findUserById } from '../auth/service.js';
+import { markRoomEmptyIfVacant, markRoomOccupied } from '../room/lifecycle.service.js';
 
 const ROOM_POSITION_TTL_SECONDS = 300;
 const MAX_DISPLAY_NAME_LENGTH = 48;
@@ -199,6 +200,7 @@ export function registerRoomHandlers(io, socket) {
 
     io.to(roomId).emit('room:positions', positions);
     await broadcastPresence(roomId);
+    await markRoomEmptyIfVacant(roomId);
     socket.roomId = null;
     logRoomLifecycle(socket, 'leave:done', { leftRoomId: roomId });
   }
@@ -221,6 +223,8 @@ export function registerRoomHandlers(io, socket) {
         });
         return cb?.({ error: 'Room not found' });
       }
+
+      await markRoomOccupied(roomId);
 
       const redis = getRedis();
       const key = roomPositionsKey(roomId);

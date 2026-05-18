@@ -307,6 +307,22 @@ router.post('/upload-media', requireAuth, upload.single('file'), handleMulterErr
       overwrite: true,
     });
 
+    try {
+      const roomId = await getRoomIdForUser(req.user?.id);
+      if (roomId && uploadResult?.public_id) {
+        await query(
+          `
+            INSERT INTO chat_media_uploads (room_id, user_id, public_id, resource_type)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (room_id, public_id, resource_type) DO NOTHING
+          `,
+          [roomId, req.user?.id || null, uploadResult.public_id, resourceType]
+        );
+      }
+    } catch {
+      // Best-effort tracking for later room-expiry cleanup.
+    }
+
     return res.json({
       ok: true,
       kind,

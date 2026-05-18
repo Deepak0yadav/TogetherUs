@@ -2,25 +2,43 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, Mic2, Music2, Sparkles } from 'lucide-react';
 import { getMyPublicProfile } from '../api/client';
+import ProfileAnthemMiniPlayer from '../components/ProfileAnthemMiniPlayer';
 import { PixelButton } from '../components/PixelUIComponents';
-import { getYouTubeEmbedUrl, getYouTubeWatchUrl, parseYouTubeVideoId } from '../lib/youtube';
+import PublicProfileStepper from '../components/PublicProfileStepper';
+import { resolvePublicProfileAvatarSrc } from '../constants/publicProfileAvatars';
 
-const AVATAR_LOOKUP = {
-  'arcade-boy': '/boy_character.png',
-  'sunset-girl': '/girl_character.png',
-  'mint-boy': '/boy_character.png',
-  'gold-girl': '/girl_character.png',
-  'violet-boy': '/boy_character.png',
-  'sky-girl': '/girl_character.png',
-  'mono-boy': '/boy_character.png',
-  'lime-girl': '/girl_character.png',
-};
+function isLikelyPlayableAudioUrl(value) {
+  const url = String(value || '').trim();
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    if (!/^https?:$/i.test(parsed.protocol)) return false;
+  } catch {
+    return false;
+  }
+  return (
+    /\.(mp3|m4a|aac|wav|oga|ogg)(\?|$)/i.test(url) ||
+    /(itunes\.apple\.com|mzstatic\.com)/i.test(url)
+  );
+}
+
+function parseProfileAnthemLabel(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return { title: '', artist: '' };
+  const [first, ...rest] = raw.split(' - ');
+  if (!first) return { title: '', artist: '' };
+  return {
+    title: first.trim(),
+    artist: rest.join(' - ').trim(),
+  };
+}
 
 export default function PublicProfile() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     getMyPublicProfile()
@@ -34,10 +52,23 @@ export default function PublicProfile() {
     [profile],
   );
   const captions = Array.isArray(profile?.photo_captions) ? profile.photo_captions : [];
-  const avatarSrc = profile?.custom_avatar_url || AVATAR_LOOKUP[profile?.avatar_selection] || '/boy_character.png';
-  const anthemSourceUrl = profile?.profile_anthem_url || getYouTubeWatchUrl(profile?.profile_anthem_video_id);
-  const anthemVideoId = parseYouTubeVideoId(anthemSourceUrl || '');
-  const anthemEmbedUrl = getYouTubeEmbedUrl(anthemVideoId);
+  const avatarSrc = resolvePublicProfileAvatarSrc({
+    customAvatarUrl: profile?.custom_avatar_url,
+    avatarSelection: profile?.avatar_selection,
+    gender: profile?.gender,
+  });
+  const anthemAudioUrl = isLikelyPlayableAudioUrl(profile?.profile_anthem_url) ? profile.profile_anthem_url : '';
+  const anthemLabel = useMemo(
+    () => parseProfileAnthemLabel(profile?.profile_anthem),
+    [profile?.profile_anthem],
+  );
+
+  function handleEditComplete(updatedProfile) {
+    if (updatedProfile) {
+      setProfile(updatedProfile);
+    }
+    setEditing(false);
+  }
 
   if (loading) {
     return (
@@ -58,7 +89,7 @@ export default function PublicProfile() {
           <div className="mt-6">
             <button
               type="button"
-              onClick={() => navigate('/create-profile')}
+              onClick={() => navigate('/create-profile', { state: { from: '/profile' } })}
               className="inline-flex items-center justify-center border-4 border-black bg-[#FFD12B] px-6 py-3 font-pixel text-[10px] uppercase text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#ffe070]"
             >
               Create Profile
@@ -90,9 +121,14 @@ export default function PublicProfile() {
               </p>
             </div>
           </div>
-          <PixelButton variant="secondary" onClick={() => navigate('/public-space')}>
-            Back
-          </PixelButton>
+          <div className="flex items-center gap-2">
+            <PixelButton variant="primary" onClick={() => setEditing(true)}>
+              Edit Profile
+            </PixelButton>
+            <PixelButton variant="secondary" onClick={() => navigate('/public-space')}>
+              Back
+            </PixelButton>
+          </div>
         </div>
 
         <div className="mb-5 border-4 border-black bg-[#FFD12B] px-4 py-3 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
@@ -101,71 +137,96 @@ export default function PublicProfile() {
           </p>
         </div>
 
-        <div className="mb-5 grid gap-3 md:grid-cols-2">
-          <div className="border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-            <div className="mb-2 flex items-center gap-2">
-              <Mic2 size={14} />
-              <p className="font-pixel text-[8px] uppercase">Voice Intro</p>
+        <div className="mb-5 grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
+          <div className="grid min-w-0 gap-4">
+            <div className="overflow-hidden border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Music2 size={14} />
+                  <p className="font-pixel text-[8px] uppercase">Profile Anthem</p>
+                </div>
+                <span className="border-2 border-black bg-[#FFD12B] px-2 py-0.5 font-pixel text-[7px] uppercase text-black">
+                  30 sec preview
+                </span>
+              </div>
+              <div className="border-4 border-black bg-[#FFD12B] p-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
+                {anthemAudioUrl ? (
+                  <ProfileAnthemMiniPlayer
+                    track={{
+                      title: anthemLabel.title || 'Profile Anthem',
+                      artist: anthemLabel.artist || 'TogetherUs anthem pick',
+                      previewUrl: anthemAudioUrl,
+                      artwork: '',
+                    }}
+                    showActions={false}
+                    showWave={false}
+                    className="mt-0 overflow-hidden border-2 shadow-none"
+                  />
+                ) : (
+                  <div className="grid gap-2 border-2 border-black bg-white p-3">
+                    {!!anthemLabel.title && (
+                      <div>
+                        <p className="truncate font-pixel text-[8px] uppercase text-black">{anthemLabel.title}</p>
+                        <p className="truncate font-sans text-[11px] text-black/70">
+                          {anthemLabel.artist || 'Unknown artist'}
+                        </p>
+                      </div>
+                    )}
+                    <p className="font-pixel text-[8px] uppercase text-black">
+                      {profile.profile_anthem_url
+                        ? 'Preview unavailable. Re-select anthem from profile setup.'
+                        : 'No anthem selected yet'}
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
-            {profile.intro_audio_url ? (
-              <audio controls src={profile.intro_audio_url} className="w-full" />
-            ) : (
-              <p className="text-xs text-black/60">No voice intro yet.</p>
-            )}
+
+            <div className="border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+              <p className="mb-2 font-pixel text-[8px] uppercase">About Me</p>
+              <p className="text-sm leading-relaxed text-black/80">{profile.bio || 'No bio yet.'}</p>
+            </div>
           </div>
 
-          <div className="border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-            <div className="mb-2 flex items-center gap-2">
-              <Music2 size={14} />
-              <p className="font-pixel text-[8px] uppercase">Profile Anthem</p>
-            </div>
-            <div className="border-4 border-black bg-[#FFD12B] p-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
-              {anthemEmbedUrl ? (
-                <div className="overflow-hidden border-2 border-black bg-black">
-                  <iframe
-                    title="Profile anthem"
-                    src={anthemEmbedUrl}
-                    className="h-40 w-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
+          <div className="grid gap-4">
+            <div className="border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+              <div className="mb-2 flex items-center gap-2">
+                <Mic2 size={14} />
+                <p className="font-pixel text-[8px] uppercase">Voice Intro</p>
+              </div>
+              {profile.intro_audio_url ? (
+                <div className="border-2 border-black bg-[#FFF9E6] p-2">
+                  <audio controls src={profile.intro_audio_url} className="w-full" />
                 </div>
               ) : (
-                <p className="font-pixel text-[8px] uppercase text-black">
-                  {profile.profile_anthem_url ? 'Invalid anthem link' : 'No anthem selected yet'}
-                </p>
+                <p className="text-xs text-black/60">No voice intro yet.</p>
               )}
             </div>
-          </div>
-        </div>
 
-        <div className="mb-5 grid gap-3 md:grid-cols-3">
-          <div className="border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-            <p className="mb-2 font-pixel text-[8px] uppercase">Short Bio</p>
-            <p className="text-sm text-black/80">{profile.bio || 'No bio yet.'}</p>
-          </div>
-          <div className="border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-            <p className="mb-2 font-pixel text-[8px] uppercase">Relationship Intent</p>
-            <p className="text-sm text-black/80">{profile.relationship_intent || 'Not set'}</p>
-          </div>
-          <div className="border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-            <div className="mb-2 flex items-center gap-1">
-              <Sparkles size={13} />
-              <p className="font-pixel text-[8px] uppercase">Vibe Tags</p>
+            <div className="border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+              <p className="mb-2 font-pixel text-[8px] uppercase">Relationship Intent</p>
+              <p className="text-sm text-black/80">{profile.relationship_intent || 'Not set'}</p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {(profile.interests || []).length ? (
-                profile.interests.map((tag) => (
-                  <span
-                    key={tag}
-                    className="border-4 border-black bg-[#FFD12B] px-2 py-1 font-pixel text-[7px] uppercase shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]"
-                  >
-                    {tag}
-                  </span>
-                ))
-              ) : (
-                <p className="text-sm text-black/60">No vibe tags yet.</p>
-              )}
+
+            <div className="border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+              <div className="mb-2 flex items-center gap-1">
+                <Sparkles size={13} />
+                <p className="font-pixel text-[8px] uppercase">Vibe Tags</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(profile.interests || []).length ? (
+                  profile.interests.map((tag) => (
+                    <span
+                      key={tag}
+                      className="border-4 border-black bg-[#FFD12B] px-2 py-1 font-pixel text-[7px] uppercase shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]"
+                    >
+                      {tag}
+                    </span>
+                  ))
+                ) : (
+                  <p className="text-sm text-black/60">No vibe tags yet.</p>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -186,6 +247,13 @@ export default function PublicProfile() {
           </div>
         </div>
       </div>
+      {editing && (
+        <PublicProfileStepper
+          initialProfile={profile}
+          onClose={() => setEditing(false)}
+          onComplete={handleEditComplete}
+        />
+      )}
     </div>
   );
 }

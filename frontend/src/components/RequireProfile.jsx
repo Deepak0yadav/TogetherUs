@@ -4,6 +4,8 @@ import { checkPublicRoomEligibility } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import { PixelButton } from './PixelUIComponents';
 
+const ELIGIBILITY_TIMEOUT_MS = 7000;
+
 export default function RequireProfile({ children }) {
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
@@ -40,16 +42,28 @@ export default function RequireProfile({ children }) {
 
       setChecking(true);
       setError('');
+      let timeoutId;
       try {
-        const { eligible } = await checkPublicRoomEligibility();
+        const timeoutPromise = new Promise((_, reject) => {
+          timeoutId = window.setTimeout(
+            () => reject(new Error('eligibility_check_timeout')),
+            ELIGIBILITY_TIMEOUT_MS
+          );
+        });
+        const { eligible } = await Promise.race([checkPublicRoomEligibility(), timeoutPromise]);
         if (cancelled) return;
         const nextHasProfile = Boolean(eligible);
         setHasProfile(nextHasProfile);
         updateUser((prev) => ({ ...(prev || {}), hasProfile: nextHasProfile }));
       } catch (err) {
         if (cancelled) return;
-        setError(err?.message || 'Could not verify your profile status right now.');
+        const fallbackMessage =
+          err?.message === 'eligibility_check_timeout'
+            ? 'Profile check timed out. Please retry.'
+            : 'Could not verify your profile status right now.';
+        setError(err?.message && err.message !== 'eligibility_check_timeout' ? err.message : fallbackMessage);
       } finally {
+        if (timeoutId) window.clearTimeout(timeoutId);
         if (!cancelled) setChecking(false);
       }
     }
