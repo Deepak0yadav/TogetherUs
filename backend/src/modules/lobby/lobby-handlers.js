@@ -1,7 +1,9 @@
 import {
   getRedis,
-  lobbyActiveKey,
-  lobbyPositionKey,
+  lobbyRoomsKey,
+  lobbyInstanceActiveKey,
+  lobbyInstancePositionKey,
+  lobbyUserRoomKey,
   trialRoomKey,
   lobbyInviteFromKey,
   lobbyInviteToKey,
@@ -13,14 +15,32 @@ import { getBlockList } from './block.service.js';
 import { getLobbyEligibility } from '../public-room/publicProfile.service.js';
 import crypto from 'crypto';
 
-const LOBBY_ROOM = 'lobby:main';
+const LOBBY_MAX_USERS = 20;
+const LOBBY_TARGET_MALE = 10;
+const LOBBY_TARGET_FEMALE = 10;
 const POSITION_TTL = 45;
 const INVITE_TTL = 45;
 const INVITE_COOLDOWN_TTL = 120;
 const MOVE_RATE_LIMIT = 20;      // max moves per 1-second window per socket
 
+// Lua: release lock only if we still own it
+const LUA_RELEASE_LOCK = `
+  if redis.call('get', KEYS[1]) == ARGV[1] then
+    return redis.call('del', KEYS[1])
+  else
+    return 0
+  end
+`;
+
 function getUserId(socket) {
   return socket?.user?.id || null;
+}
+
+function normalizeGender(gender) {
+  const g = String(gender || '').toLowerCase().trim();
+  if (g === 'male') return 'male';
+  if (g === 'female') return 'female';
+  return 'other';
 }
 
 async function getPublicProfile(userId) {
@@ -37,12 +57,51 @@ async function getPublicProfile(userId) {
   return rows[0] || null;
 }
 
-async function getLobbyUsers(redis) {
-  const userIds = await redis.smembers(lobbyActiveKey());
+async function createNewLobbyId(redis) {
+  for (let i = 0; i < 8; i++) {
+    const candidate = `main-${crypto.randomBytes(4).toString('hex')}`;
+    if (!(await lobbyExists(redis, candidate))) {
+      return candidate;
+    }
+  }
+
+  throw new Error('Unable to allocate lobby id');
+}
+
+async function lobbyExists(redis, lobbyId) {
+  if (!lobbyId) return false;
+  return (await redis.sismember(lobbyRoomsKey(), lobbyId)) === 1;
+}
+
+async function removeLobbyMembership(redis, io, socket, userId, lobbyId, lobbyRoomName, emitLeft = true) {
+  if (!lobbyId || !lobbyRoomName) return;
+
+  const remaining = await redis.scard(lobbyInstanceActiveKey(lobbyId));
+  await Promise.all([
+    redis.srem(lobbyInstanceActiveKey(lobbyId), userId),
+    redis.del(lobbyInstancePositionKey(lobbyId, userId)),
+    redis.del(lobbyUserRoomKey(userId)),
+  ]);
+
+  if (remaining <= 1) {
+    await redis.srem(lobbyRoomsKey(), lobbyId);
+  }
+
+  socket.leave(lobbyRoomName);
+  if (emitLeft) {
+    socket.to(lobbyRoomName).emit('lobby:user_left', { userId });
+  }
+}
+
+// Returns visible (non-placeholder) users with valid positions in a lobby.
+// __reserved entries are in-flight joins whose real posData hasn't been written yet;
+// they count toward capacity in assignLobby but are invisible to snapshots/collisions.
+async function getLobbyUsers(redis, lobbyId) {
+  const userIds = await redis.smembers(lobbyInstanceActiveKey(lobbyId));
   if (!userIds.length) return [];
 
   const pipeline = redis.pipeline();
-  userIds.forEach((uid) => pipeline.get(lobbyPositionKey(uid)));
+  userIds.forEach((uid) => pipeline.get(lobbyInstancePositionKey(lobbyId, uid)));
   const results = await pipeline.exec();
 
   const users = [];
@@ -54,23 +113,24 @@ async function getLobbyUsers(redis) {
     }
     try {
       const data = JSON.parse(raw);
+      if (data.__reserved) return; // placeholder — don't expose, don't prune
       users.push({ userId: userIds[i], ...data });
     } catch {
       staleUserIds.push(userIds[i]);
     }
   });
   if (staleUserIds.length) {
-    await redis.srem(lobbyActiveKey(), ...staleUserIds);
+    if (process.env.NODE_ENV !== 'production') {
+      try { console.debug(`[getLobbyUsers] pruning stale userIds=${staleUserIds.join(',')} for lobby=${lobbyId}`); } catch { }
+    }
+    await redis.srem(lobbyInstanceActiveKey(lobbyId), ...staleUserIds);
   }
   return users;
 }
 
-// If the requested (x, y) is within one tile of an existing user, nudge it to a free slot.
-// This is a safety net for the rare case two clients pick the same random tile simultaneously.
-// The backend has no map knowledge, so it only avoids known Redis positions.
-async function findSafePosition(redis, userId, x, y) {
+async function findSafePosition(redis, lobbyId, userId, x, y) {
   const TILE = 32;
-  const existing = await getLobbyUsers(redis);
+  const existing = await getLobbyUsers(redis, lobbyId);
   const others = existing.filter((u) => u.userId !== userId);
 
   const collides = (px, py) =>
@@ -78,7 +138,6 @@ async function findSafePosition(redis, userId, x, y) {
 
   if (!collides(x, y)) return { x, y };
 
-  // Try up to 8 single-tile nudges in cardinal + diagonal directions
   const offsets = [
     [TILE, 0], [-TILE, 0], [0, TILE], [0, -TILE],
     [TILE, TILE], [-TILE, TILE], [TILE, -TILE], [-TILE, -TILE],
@@ -86,23 +145,133 @@ async function findSafePosition(redis, userId, x, y) {
   for (const [dx, dy] of offsets) {
     if (!collides(x + dx, y + dy)) return { x: x + dx, y: y + dy };
   }
-  return { x, y }; // accept collision as-is if no free adjacent tile found
+  return { x, y };
+}
+
+// Select (or create) the best lobby shard for a user of the given gender.
+// Holds a short Redis lock so concurrent joins don't over-fill a shard.
+// Claims the slot for `userId` inside the lock so subsequent assignLobby calls
+// see this user and don't prune the shard as empty.
+async function assignLobby(redis, userId, gender) {
+  const lockKey = 'lobby:assign:lock';
+  const lockToken = crypto.randomBytes(8).toString('hex');
+  // Placeholder written atomically with the slot claim so the shard isn't pruned
+  // before this user's real posData arrives.
+  const reservedPos = JSON.stringify({ gender, __reserved: true, updatedAt: Date.now() });
+
+  let acquired = false;
+  for (let i = 0; i < 10; i++) {
+    const r = await redis.set(lockKey, lockToken, 'NX', 'EX', 5);
+    if (r === 'OK') { acquired = true; break; }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+
+  if (!acquired) {
+    // Fallback under extreme contention: spin up a fresh shard
+    const newId = await createNewLobbyId(redis);
+    await redis.multi()
+      .sadd(lobbyRoomsKey(), newId)
+      .sadd(lobbyInstanceActiveKey(newId), userId)
+      .setex(lobbyInstancePositionKey(newId, userId), POSITION_TTL, reservedPos)
+      .exec();
+    return newId;
+  }
+
+  try {
+    const lobbyIds = await redis.smembers(lobbyRoomsKey());
+
+    let bestLobbyId = null;
+    let bestScore = -Infinity;
+    const emptyLobbyIds = [];
+
+    for (const lid of lobbyIds) {
+      const userIds = await redis.smembers(lobbyInstanceActiveKey(lid));
+
+      if (!userIds.length) {
+        emptyLobbyIds.push(lid);
+        continue;
+      }
+
+      const pipeline = redis.pipeline();
+      userIds.forEach((uid) => pipeline.get(lobbyInstancePositionKey(lid, uid)));
+      const results = await pipeline.exec();
+
+      let male = 0, female = 0, other = 0;
+      const stale = [];
+      results.forEach(([err, raw], i) => {
+        if (err || !raw) { stale.push(userIds[i]); return; }
+        try {
+          const d = JSON.parse(raw);
+          // Count both real users and reserved placeholders by gender
+          if (d.gender === 'male') male++;
+          else if (d.gender === 'female') female++;
+          else other++;
+        } catch { stale.push(userIds[i]); }
+      });
+
+      if (stale.length) await redis.srem(lobbyInstanceActiveKey(lid), ...stale);
+
+      const total = male + female + other;
+      if (total === 0) { emptyLobbyIds.push(lid); continue; }
+      if (total >= LOBBY_MAX_USERS) continue;
+
+      let score;
+      if (gender === 'male') {
+        if (male >= LOBBY_TARGET_MALE) continue;
+        // Prefer lowest post-join imbalance; break ties by preferring more populated shards
+        score = -Math.abs((male + 1) - female) * 100 + total;
+      } else if (gender === 'female') {
+        if (female >= LOBBY_TARGET_FEMALE) continue;
+        score = -Math.abs(male - (female + 1)) * 100 + total;
+      } else {
+        // 'other': prefer least-crowded shard to avoid disrupting forming 10/10 rooms
+        score = -total;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestLobbyId = lid;
+      }
+    }
+
+    // Remove stale empty shards from the directory
+    if (emptyLobbyIds.length) {
+      await redis.srem(lobbyRoomsKey(), ...emptyLobbyIds);
+    }
+
+    if (!bestLobbyId) {
+      const newId = await createNewLobbyId(redis);
+      await redis.sadd(lobbyRoomsKey(), newId);
+      bestLobbyId = newId;
+    }
+
+    // Claim the slot atomically before releasing the lock so the next
+    // assignLobby call sees this user and doesn't prune the shard.
+    await redis.multi()
+      .sadd(lobbyInstanceActiveKey(bestLobbyId), userId)
+      .setex(lobbyInstancePositionKey(bestLobbyId, userId), POSITION_TTL, reservedPos)
+      .exec();
+
+    return bestLobbyId;
+  } finally {
+    await redis.eval(LUA_RELEASE_LOCK, 1, lockKey, lockToken);
+  }
 }
 
 export function registerLobbyHandlers(io, socket) {
   const userId = getUserId(socket);
   if (!userId) return;
 
-  // Per-session profile cache — avoids repeated DB hits for the same profile
   const profileCache = new Map();
 
-  // Move rate-limit state — sliding 1-second window
-  // Move rate-limit: allow jitter above the client's 100ms cadence.
   let moveCount = 0;
   let moveWindowStart = 0;
 
-  socket.on('lobby:join', async ({ avatarId, x, y } = {}, cb) => {
+  socket.on('lobby:join', async ({ avatarId, x, y, lobbyId: requestedLobbyId } = {}, cb) => {
     try {
+      if (process.env.NODE_ENV !== 'production') {
+        console.debug(`[lobby:join] incoming user=${userId} requested=${String(requestedLobbyId || '')}`);
+      }
       const eligibility = await getLobbyEligibility(userId);
       if (!eligibility.eligible) {
         return cb?.({ error: 'Complete your public profile and community rules before entering the lobby.' });
@@ -111,9 +280,58 @@ export function registerLobbyHandlers(io, socket) {
       const profile = await getPublicProfile(userId);
       if (!profile) return cb?.({ error: 'Complete your public profile first.' });
 
+      const gender = normalizeGender(profile.gender);
       const redis = getRedis();
-      // Nudge if another user already occupies the same tile (rare with frontend randomisation)
-      const safe = await findSafePosition(redis, userId, Number(x) || 400, Number(y) || 300);
+      const desiredLobbyId = String(requestedLobbyId || '').trim();
+
+      // Reconnect / second-tab / refresh: reuse the shard and restore last position
+      let lobbyId;
+      let restoredPos = null;
+
+      const existingLobbyId = await redis.get(lobbyUserRoomKey(userId));
+      if (existingLobbyId) {
+        const inLobby = await redis.sismember(lobbyInstanceActiveKey(existingLobbyId), userId);
+        if (inLobby) {
+          lobbyId = existingLobbyId;
+          // Restore last known position (disconnect/refresh case)
+          const rawPos = await redis.get(lobbyInstancePositionKey(existingLobbyId, userId));
+          if (rawPos) {
+            try {
+              const stored = JSON.parse(rawPos);
+              if (!stored.__reserved && stored.x != null && stored.y != null) {
+                restoredPos = { x: stored.x, y: stored.y };
+              }
+            } catch { /* ignore */ }
+          }
+        } else {
+          await redis.del(lobbyUserRoomKey(userId));
+        }
+      }
+
+      if (desiredLobbyId && lobbyId && lobbyId !== desiredLobbyId) {
+        const oldLobbyRoomName = `lobby:${lobbyId}`;
+        await removeLobbyMembership(redis, io, socket, userId, lobbyId, oldLobbyRoomName, true);
+        lobbyId = null;
+      }
+
+      if (!lobbyId && desiredLobbyId) {
+        if (await lobbyExists(redis, desiredLobbyId)) {
+          lobbyId = desiredLobbyId;
+        }
+      }
+
+      if (!lobbyId) {
+        lobbyId = await assignLobby(redis, userId, gender);
+      }
+
+      const lobbyRoomName = `lobby:${lobbyId}`;
+
+      if (process.env.NODE_ENV !== 'production') {
+        console.debug(`[lobby:join] user=${userId} assignedLobby=${lobbyId} restored=${!!restoredPos}`);
+      }
+
+      // Use restored position on reconnect; find a safe spawn only for first join
+      const safe = restoredPos ?? await findSafePosition(redis, lobbyId, userId, Number(x) || 400, Number(y) || 300);
       const posData = {
         userId,
         avatarId: String(avatarId || 'char_1'),
@@ -122,27 +340,47 @@ export function registerLobbyHandlers(io, socket) {
         displayName: profile.display_name || 'Wanderer',
         vibeTag: Array.isArray(profile.interests) ? (profile.interests[0] || '') : '',
         direction: 'down',
+        gender,
+        lobbyId,
         updatedAt: Date.now(),
       };
 
-      await redis.sadd(lobbyActiveKey(), userId);
-      await redis.setex(lobbyPositionKey(userId), POSITION_TTL, JSON.stringify(posData));
+      await Promise.all([
+        redis.sadd(lobbyInstanceActiveKey(lobbyId), userId),
+        redis.setex(lobbyInstancePositionKey(lobbyId, userId), POSITION_TTL, JSON.stringify(posData)),
+        redis.set(lobbyUserRoomKey(userId), lobbyId, 'EX', 86400),
+        redis.sadd(lobbyRoomsKey(), lobbyId),
+        socket.join(lobbyRoomName),
+      ]);
+
+      // For compatibility with existing room-scoped handlers (music, watch, etc.)
+      // set socket.roomId so those modules can operate against the lobby room.
+      socket.roomId = lobbyRoomName;
+
       socket.lobbyUserId = userId;
-      await socket.join(LOBBY_ROOM);
+      socket.lobbyId = lobbyId;
+      socket.lobbyRoomName = lobbyRoomName;
 
       const [allUsers, myBlockList] = await Promise.all([
-        getLobbyUsers(redis),
+        getLobbyUsers(redis, lobbyId),
         getBlockList(userId),
       ]);
 
-      // Filter blocked users from the snapshot sent to the joining user
+      if (process.env.NODE_ENV !== 'production') {
+        try {
+          console.debug(`[lobby:join] emitting snapshot to ${userId} users=${allUsers.map(u => u.userId).join(',')}`);
+        } catch { }
+      }
+
       const blockSet = new Set(myBlockList);
       const filteredUsers = allUsers.filter((u) => !blockSet.has(u.userId));
       socket.emit('lobby:snapshot', { users: filteredUsers });
 
-      socket.to(LOBBY_ROOM).emit('lobby:user_joined', posData);
+      if (process.env.NODE_ENV !== 'production') {
+        console.debug(`[lobby:user_joined] user=${userId} lobby=${lobbyId}`);
+      }
+      socket.to(lobbyRoomName).emit('lobby:user_joined', posData);
 
-      // Return authoritative position so the client can correct any spawn nudge
       cb?.({ ok: true, self: posData, users: allUsers });
     } catch (err) {
       cb?.({ error: err.message });
@@ -150,14 +388,12 @@ export function registerLobbyHandlers(io, socket) {
   });
 
   socket.on('lobby:move', async ({ x, y, direction } = {}) => {
-    if (!socket.lobbyUserId) return;
+    if (!socket.lobbyUserId || !socket.lobbyId) return;
 
-    // Reject non-finite coordinates (NaN, Infinity, missing)
     const nx = Number(x);
     const ny = Number(y);
     if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
 
-    // Drop moves that exceed MOVE_RATE_LIMIT per second
     const now = Date.now();
     if (now - moveWindowStart > 1000) {
       moveWindowStart = now;
@@ -167,7 +403,7 @@ export function registerLobbyHandlers(io, socket) {
 
     try {
       const redis = getRedis();
-      const raw = await redis.get(lobbyPositionKey(userId));
+      const raw = await redis.get(lobbyInstancePositionKey(socket.lobbyId, userId));
       if (!raw) return;
 
       const current = JSON.parse(raw);
@@ -179,10 +415,9 @@ export function registerLobbyHandlers(io, socket) {
         updatedAt: now,
       };
 
-      await redis.setex(lobbyPositionKey(userId), POSITION_TTL, JSON.stringify(updated));
+      await redis.setex(lobbyInstancePositionKey(socket.lobbyId, userId), POSITION_TTL, JSON.stringify(updated));
 
-      // Broadcast full state so peers can upsert avatars they may have missed
-      socket.to(LOBBY_ROOM).emit('lobby:user_moved', {
+      socket.to(socket.lobbyRoomName).emit('lobby:user_moved', {
         userId,
         avatarId: updated.avatarId,
         displayName: updated.displayName,
@@ -219,23 +454,21 @@ export function registerLobbyHandlers(io, socket) {
     try {
       if (!toUserId) return cb?.({ error: 'Missing toUserId' });
       if (toUserId === userId) return cb?.({ error: 'Cannot invite yourself' });
+      if (!socket.lobbyId) return cb?.({ error: 'Not in lobby' });
 
       const redis = getRedis();
       const fromKey = lobbyInviteFromKey(userId);
       const toKey = lobbyInviteToKey(toUserId);
       const cooldownKey = lobbyInviteCooldownKey(userId, toUserId);
 
-      // One active outgoing invite per sender
       if (await redis.get(fromKey)) {
         return cb?.({ error: 'You already have an active invite out' });
       }
 
-      // Cooldown between this pair after a decline or expiry
       if (await redis.get(cooldownKey)) {
         return cb?.({ error: 'Please wait before inviting this person again' });
       }
 
-      // Target can only have one pending incoming invite at a time
       if (await redis.get(toKey)) {
         return cb?.({ error: 'That person already has a pending invite' });
       }
@@ -250,16 +483,16 @@ export function registerLobbyHandlers(io, socket) {
       if (!myProfile) return cb?.({ error: 'Complete your profile first' });
       if (!theirProfile) return cb?.({ error: 'That user has no public profile' });
 
-      // Refuse if either side has blocked the other
       if (myBlockList.includes(toUserId) || theirBlockList.includes(userId)) {
         return cb?.({ error: 'Cannot invite this user' });
       }
 
-      const inLobby = await redis.sismember(lobbyActiveKey(), toUserId);
-      if (!inLobby) return cb?.({ error: 'That person has left the lobby' });
+      // Direct invites only work within the same lobby shard
+      const inSameLobby = await redis.sismember(lobbyInstanceActiveKey(socket.lobbyId), toUserId);
+      if (!inSameLobby) return cb?.({ error: 'That person is no longer available' });
 
       const roomId = crypto.randomUUID();
-      const inviteCode = crypto.randomBytes(6).toString('hex'); // 12-char hex, used for shareable link
+      const inviteCode = crypto.randomBytes(6).toString('hex');
       const inviteData = {
         roomId,
         inviteCode,
@@ -284,12 +517,8 @@ export function registerLobbyHandlers(io, socket) {
         redis.setex(lobbyInviteCodeKey(inviteCode), INVITE_TTL, roomId),
       ]);
 
-      const lobbyRoomSockets = await io.in(LOBBY_ROOM).fetchSockets();
-      lobbyRoomSockets
-        .filter((s) => (s?.user?.id || s?.data?.userId) === toUserId)
-        .forEach((s) => s.emit('lobby:invite_received', { roomId, fromProfile: inviteData.fromProfile }));
+      io.to(`user:${toUserId}`).emit('lobby:invite_received', { roomId, fromProfile: inviteData.fromProfile });
 
-      // Authoritative expiry — fires if invite is never responded to
       setTimeout(async () => {
         try {
           const r = getRedis();
@@ -307,11 +536,7 @@ export function registerLobbyHandlers(io, socket) {
           ]);
 
           socket.emit('lobby:invite_expired', { roomId });
-
-          const allSockets = await io.in(LOBBY_ROOM).fetchSockets();
-          allSockets
-            .filter((s) => (s?.user?.id || s?.data?.userId) === toUserId)
-            .forEach((s) => s.emit('lobby:invite_expired', { roomId }));
+          io.to(`user:${toUserId}`).emit('lobby:invite_expired', { roomId });
         } catch {
           // best effort
         }
@@ -346,15 +571,11 @@ export function registerLobbyHandlers(io, socket) {
           inviteData.inviteCode ? redis.del(lobbyInviteCodeKey(inviteData.inviteCode)) : Promise.resolve(),
         ]);
 
-        const allSockets = await io.in(LOBBY_ROOM).fetchSockets();
-        allSockets
-          .filter((s) => (s?.user?.id || s?.data?.userId) === inviteData.fromUserId)
-          .forEach((s) => s.emit('lobby:invite_declined', { roomId }));
+        io.to(`user:${inviteData.fromUserId}`).emit('lobby:invite_declined', { roomId });
 
         return cb?.({ ok: true, accepted: false });
       }
 
-      // Accept — promote to active trial room, 32-minute TTL
       const TRIAL_TTL = 32 * 60;
       const activeData = {
         ...inviteData,
@@ -371,10 +592,8 @@ export function registerLobbyHandlers(io, socket) {
         inviteData.inviteCode ? redis.del(lobbyInviteCodeKey(inviteData.inviteCode)) : Promise.resolve(),
       ]);
 
-      const allSockets = await io.in(LOBBY_ROOM).fetchSockets();
-      allSockets
-        .filter((s) => (s?.user?.id || s?.data?.userId) === inviteData.fromUserId)
-        .forEach((s) => s.emit('lobby:invite_accepted', { roomId }));
+      // Room is active immediately for direct (in-lobby) invites — both navigate now
+      io.to(`user:${inviteData.fromUserId}`).emit('lobby:trial_room_started', { roomId });
 
       cb?.({ ok: true, accepted: true, roomId });
     } catch (err) {
@@ -382,61 +601,73 @@ export function registerLobbyHandlers(io, socket) {
     }
   });
 
-  async function leaveLobby() {
+  // isExplicit = true  → user clicked Leave: full Redis cleanup + notify room
+  // isExplicit = false → socket disconnected (refresh/drop): keep Redis so position
+  //                      survives reconnect; ghost avatar cleans up via posData TTL
+  async function leaveLobby(isExplicit) {
     if (!socket.lobbyUserId) return;
+    const lobbyId = socket.lobbyId;
+    const lobbyRoomName = socket.lobbyRoomName;
+
     try {
       const redis = getRedis();
-      const lobbySockets = await io.in(LOBBY_ROOM).fetchSockets();
+
+      const lobbySockets = await io.in(lobbyRoomName).fetchSockets();
       const hasAnotherSocketForUser = lobbySockets.some((s) => {
         if (s.id === socket.id) return false;
         return (s?.user?.id || s?.data?.userId) === userId;
       });
 
       if (!hasAnotherSocketForUser) {
-        // Cancel any pending outgoing invite
-        const fromKey = lobbyInviteFromKey(userId);
-        const pendingRoomId = await redis.get(fromKey);
-        if (pendingRoomId) {
-          const inviteRaw = await redis.get(trialRoomKey(pendingRoomId));
-          if (inviteRaw) {
-            const invite = JSON.parse(inviteRaw);
-            if (invite.status === 'pending') {
-              const ops = [redis.del(trialRoomKey(pendingRoomId))];
-              if (invite.toUserId) ops.push(redis.del(lobbyInviteToKey(invite.toUserId)));
-              if (invite.inviteCode) ops.push(redis.del(lobbyInviteCodeKey(invite.inviteCode)));
-              await Promise.all(ops);
+        if (isExplicit) {
+          // Explicit leave: cancel pending invites and wipe all Redis state
+          const fromKey = lobbyInviteFromKey(userId);
+          const pendingRoomId = await redis.get(fromKey);
+          if (pendingRoomId) {
+            const inviteRaw = await redis.get(trialRoomKey(pendingRoomId));
+            if (inviteRaw) {
+              const invite = JSON.parse(inviteRaw);
+              if (invite.status === 'pending') {
+                const ops = [redis.del(trialRoomKey(pendingRoomId))];
+                if (invite.toUserId) ops.push(redis.del(lobbyInviteToKey(invite.toUserId)));
+                if (invite.inviteCode) ops.push(redis.del(lobbyInviteCodeKey(invite.inviteCode)));
+                await Promise.all(ops);
+              }
             }
+            await redis.del(fromKey);
           }
-          await redis.del(fromKey);
-        }
 
-        // Remove stale incoming invite pointer
-        await redis.del(lobbyInviteToKey(userId));
-        await redis.srem(lobbyActiveKey(), userId);
-        await redis.del(lobbyPositionKey(userId));
-        socket.to(LOBBY_ROOM).emit('lobby:user_left', { userId });
+          await redis.del(lobbyInviteToKey(userId));
+          await removeLobbyMembership(redis, io, socket, userId, lobbyId, lobbyRoomName, true);
+        }
+        // On disconnect: Redis data intentionally preserved so the user can
+        // reconnect within the posData TTL (45 s) and restore their position.
+        // The posData TTL acts as the cleanup deadline; snapshot recovery on
+        // other clients removes the ghost avatar once it expires.
       }
 
       profileCache.clear();
-      socket.leave(LOBBY_ROOM);
+      socket.leave(lobbyRoomName);
+      socket.roomId = null;
       socket.lobbyUserId = null;
+      socket.lobbyId = null;
+      socket.lobbyRoomName = null;
     } catch {
       // best effort
     }
   }
 
-  // On-demand snapshot — mirrors room:positions; used by clients for periodic recovery
   socket.on('lobby:positions', async (_payload, cb) => {
     try {
-      if (!socket.lobbyUserId) return cb?.({ error: 'Not in lobby' });
+      if (!socket.lobbyUserId || !socket.lobbyId) return cb?.({ error: 'Not in lobby' });
       const redis = getRedis();
-      const users = await getLobbyUsers(redis);
+      const users = await getLobbyUsers(redis, socket.lobbyId);
       cb?.({ ok: true, users });
     } catch (err) {
       cb?.({ error: err.message });
     }
   });
 
-  socket.on('lobby:leave', leaveLobby);
-  socket.on('disconnect', leaveLobby);
+  socket.on('lobby:leave', () => leaveLobby(true));
+  socket.on('disconnect', () => leaveLobby(false));
 }

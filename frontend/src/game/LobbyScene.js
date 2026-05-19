@@ -12,7 +12,8 @@ const SPRITE_SCALE = 0.75;
 const WALK_FRAME_MS = 180;
 const ZOOM_MIN = 0.75;
 const ZOOM_MAX = 2.0;
-const ZOOM_STEP = 0.003;  // zoom units per ms while key held
+const ZOOM_STEP = 0.003;      // zoom units per ms while key held
+const ZOOM_WHEEL_STEP = 0.15; // zoom units per discrete mouse-wheel click
 const REMOTE_LERP_TIME_MS = 90;   // exponential smoothing window for remote avatars
 const SNAPSHOT_COOLDOWN_MS = 1500; // ignore snapshot updates when live events are fresher
 
@@ -47,12 +48,19 @@ export class LobbyScene extends Phaser.Scene {
     this._keyZoomIn = null;
     this._keyZoomOut = null;
     this._lastRemoteMoveAt = 0;           // used by LobbyPage snapshot cooldown check
+    this._activeZone = null;
+    this._onZoneChange = null;
   }
 
-  init({ userId, onAvatarClick, onMove } = {}) {
+  init({ userId, onAvatarClick, onMove, onZoneChange } = {}) {
     this._myUserId = userId;
     this._onAvatarClick = onAvatarClick;
     this._onMove = onMove;
+    this._onZoneChange = onZoneChange;
+    // Reset readiness flag on every restart so pre-create calls are queued
+    this._mapReady = false;
+    this._pendingAvatars = [];
+    this._activeZone = null;
   }
 
   preload() {
@@ -133,6 +141,31 @@ export class LobbyScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, worldW, worldH);
     this.cameras.main.setZoom(1.5);
     this.cameras.main.setBackgroundColor('#0a0f1e');
+
+    // Textures are now loaded — mark ready and flush any avatars that arrived early
+    this._mapReady = true;
+    if (this._pendingAvatars?.length) {
+      const pending = this._pendingAvatars;
+      this._pendingAvatars = [];
+      pending.forEach((args) => this.spawnRemoteAvatar(...args));
+    }
+
+    this._syncFeatureZone = () => {
+      if (!this.myAvatar || !this._onZoneChange) return;
+      const zones = getLobbyMapData().featureZones || [];
+      const tx = Math.floor(this.myAvatar.x / this._tileSize);
+      const ty = Math.floor(this.myAvatar.y / this._tileSize);
+      const active = zones.find((zone) => {
+        const bounds = zone?.tileBounds;
+        if (!bounds) return false;
+        return tx >= bounds.x1 && tx <= bounds.x2 && ty >= bounds.y1 && ty <= bounds.y2;
+      }) || null;
+      const nextZoneId = active?.id || null;
+      if (nextZoneId !== this._activeZone) {
+        this._activeZone = nextZoneId;
+        this._onZoneChange(nextZoneId, active);
+      }
+    };
   }
 
   // Returns the loaded Tileset object for a given GID, or null if the GID belongs
@@ -435,6 +468,15 @@ export class LobbyScene extends Phaser.Scene {
 
   spawnRemoteAvatar(userId, avatarId, x, y, displayName, vibeTag, direction = 'down') {
     if (!userId || userId === this._myUserId) return;
+    // Textures aren't ready until create() completes — queue and replay once ready
+    if (!this._mapReady) {
+      if (!this._pendingAvatars) this._pendingAvatars = [];
+      const idx = this._pendingAvatars.findIndex((a) => a[0] === userId);
+      const entry = [userId, avatarId, x, y, displayName, vibeTag, direction];
+      if (idx >= 0) this._pendingAvatars[idx] = entry;
+      else this._pendingAvatars.push(entry);
+      return;
+    }
     if (this._avatars.has(userId)) {
       const entry = this._avatars.get(userId);
       // Only overwrite target from snapshot if live events are not flowing
@@ -614,6 +656,7 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   update(time, delta) {
+    this._syncFeatureZone?.();
     this._updateMyMovement(delta);
     this.updateRemoteAvatarSmoothing(delta);
     this._syncNametags();
@@ -712,13 +755,13 @@ export class LobbyScene extends Phaser.Scene {
         const nx = cx + vx * dt;
         const ex = nx + Math.sign(vx) * HW;
         if (!this._canMoveTo(Math.floor(ex / ts), Math.floor(cy / ts)) ||
-            !this._canMoveTo(Math.floor(ex / ts), Math.floor((cy - VR) / ts))) vx = 0;
+          !this._canMoveTo(Math.floor(ex / ts), Math.floor((cy - VR) / ts))) vx = 0;
       }
       if (vy !== 0) {
         const ny = cy + vy * dt;
         const ey = ny + Math.sign(vy) * VR;
         if (!this._canMoveTo(Math.floor((cx - HW) / ts), Math.floor(ey / ts)) ||
-            !this._canMoveTo(Math.floor((cx + HW) / ts), Math.floor(ey / ts))) vy = 0;
+          !this._canMoveTo(Math.floor((cx + HW) / ts), Math.floor(ey / ts))) vy = 0;
       }
     }
 

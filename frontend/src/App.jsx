@@ -161,6 +161,7 @@ export default function App() {
           <Route path="find-match" element={<Navigate to="/public-space" replace />} />
           <Route path="lobby/invite/:inviteCode" element={<ProtectedRoute><LobbyInviteRedirect /></ProtectedRoute>} />
           <Route path="lobby" element={<ProtectedRoute><RequireProfile><LobbyPage /></RequireProfile></ProtectedRoute>} />
+          <Route path="lobby/:lobbyId" element={<ProtectedRoute><RequireProfile><LobbyPage /></RequireProfile></ProtectedRoute>} />
           <Route path="trial-room/:roomId" element={<ProtectedRoute><TrialRoom /></ProtectedRoute>} />
           <Route path="public-space/:eventId/join" element={<JoinEvent />} />
           <Route path="public-room" element={<Navigate to="/public-space" replace />} />
