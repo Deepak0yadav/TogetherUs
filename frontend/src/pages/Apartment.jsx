@@ -386,6 +386,7 @@ export default function Apartment() {
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
   const [copied, setCopied] = useState(false);
   const [roomType, setRoomType] = useState(null);
   const [character, setCharacter] = useState(() => {
@@ -408,6 +409,7 @@ export default function Apartment() {
   // making User B see a ghost "partner auto-joined" event.
   const hasLeftIntentionallyRef = useRef(false);
   const copyNoticeTimeoutRef = useRef(null);
+  const noticeTimeoutRef = useRef(null);
   const activeCallControlsRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const latestPdfRevisionRef = useRef(0);
@@ -428,6 +430,26 @@ export default function Apartment() {
   const chatOpenRef = useRef(false);
   const lastTrackedFeatureRef = useRef("");
   const sessionIdRef = useRef(null);
+
+  const showNotice = useCallback((message, duration = 6000) => {
+    setNotice(message);
+    if (noticeTimeoutRef.current) {
+      clearTimeout(noticeTimeoutRef.current);
+    }
+    noticeTimeoutRef.current = setTimeout(() => {
+      setNotice(null);
+      noticeTimeoutRef.current = null;
+    }, duration);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimeoutRef.current) {
+        clearTimeout(noticeTimeoutRef.current);
+        noticeTimeoutRef.current = null;
+      }
+    };
+  }, []);
 
   // UI state from context (prevents Game re-renders when UI toggles)
   const {
@@ -928,7 +950,7 @@ export default function Apartment() {
             setRoom(null);
             setShowSelectionScreen(true);
             setShowCreateFlow(false);
-            setError(
+            showNotice(
               "This private room expired after 5 minutes of inactivity. Create or join a new room.",
             );
           }
@@ -1630,7 +1652,7 @@ export default function Apartment() {
           setRoom(null);
           setRoomJoined(false);
           setRoomPresence([]);
-          setError(
+          showNotice(
             "This private room expired after 5 minutes of inactivity. Create or join a new room.",
           );
         }
@@ -1724,6 +1746,7 @@ export default function Apartment() {
       setIncomingSharedPdf(null);
       setPartner(null);
       setError(null);
+      setNotice(null);
       setShowSelectionScreen(true);
       setShowCreateFlow(false);
       setJoinCodeInput("");
@@ -1822,6 +1845,7 @@ export default function Apartment() {
     setCouple(null);
     setRoom(null);
     setError(null);
+    setNotice(null);
     setJoinCodeInput("");
 
     logout();
@@ -1863,31 +1887,29 @@ export default function Apartment() {
         <PixelNavBar />
         <FloatingHearts count={12} />
 
+        {(roomType || (room && showCreateFlow)) && (
+          <div className="absolute left-4 sm:left-8 top-14 sm:top-16 z-20">
+            <PixelButton
+              onClick={() => {
+                if (roomType) {
+                  setRoomType(null);
+                } else if (room && showCreateFlow) {
+                  setShowCreateFlow(false);
+                }
+              }}
+              variant="secondary"
+              className="!px-3 !py-1.5 text-[8px] sm:text-[9px]">
+              BACK
+            </PixelButton>
+          </div>
+        )}
+
         <motion.div
           initial={{ opacity: 0, y: 40 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
           className="w-full max-w-lg z-10">
           <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center relative">
-            {roomType ? (
-              <div className="absolute top-4 left-4 z-10">
-                <PixelButton
-                  onClick={() => setRoomType(null)}
-                  variant="secondary"
-                  className="!px-3 !py-1.5 text-[8px] sm:text-[9px]">
-                  BACK
-                </PixelButton>
-              </div>
-            ) : room && showCreateFlow ? (
-              <div className="absolute top-4 left-4 z-10">
-                <PixelButton
-                  onClick={() => setShowCreateFlow(false)}
-                  variant="secondary"
-                  className="!px-3 !py-1.5 text-[8px] sm:text-[9px]">
-                  BACK
-                </PixelButton>
-              </div>
-            ) : null}
             <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
             <h2 className="font-pixel text-base text-ink mb-4 leading-relaxed my-3">
               {!roomType
@@ -1901,6 +1923,11 @@ export default function Apartment() {
                 Create a new shared world, or enter your partner's Room Code to
                 join theirs.
               </p>
+            )}
+            {notice && (
+              <div className="bg-sunny/40 border-4 border-ink text-ink px-4 py-3 text-sm mb-4 font-sans text-left">
+                {notice}
+              </div>
             )}
             {error && (
               <div className="bg-alert/15 border-4 border-alert text-alert px-4 py-3 text-sm mb-4 font-sans text-left">
@@ -1923,7 +1950,7 @@ export default function Apartment() {
                       }}
                       variant="action"
                       className="w-full py-4 text-[10px] sm:text-[11px] uppercase tracking-wider mb-2">
-                      Join Existing Room
+                      Join Existing Private Room
                     </PixelButton>
                   )}
                   <div className="flex flex-col sm:flex-row gap-3">

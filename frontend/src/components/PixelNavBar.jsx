@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
+import { getMyPublicProfile } from "../api/client";
+import {
+  DEFAULT_AVATAR_SRC,
+  resolvePublicProfileAvatarSrc,
+} from "../constants/publicProfileAvatars";
 import { detectTabletLikeDevice } from "../lib/deviceLayout";
 import { PixelButton } from "./PixelUIComponents";
 import ExitFeedbackModal from "./ExitFeedbackModal";
@@ -268,6 +273,10 @@ export default function PixelNavBar() {
   const [isCompactNav, setIsCompactNav] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
+  const [hasPublicProfile, setHasPublicProfile] = useState(
+    Boolean(user?.hasProfile),
+  );
+  const [profileAvatarSrc, setProfileAvatarSrc] = useState("");
 
   useEffect(() => {
     const handleResize = () => {
@@ -307,6 +316,55 @@ export default function PixelNavBar() {
     setIsMenuOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProfileAvatar() {
+      if (!user?.id) {
+        setHasPublicProfile(false);
+        setProfileAvatarSrc("");
+        return;
+      }
+
+      if (user?.hasProfile === false) {
+        setHasPublicProfile(false);
+        setProfileAvatarSrc("");
+        return;
+      }
+
+      try {
+        const response = await getMyPublicProfile();
+        if (cancelled) return;
+
+        const profile = response?.profile ?? null;
+        const isComplete = Boolean(profile?.is_complete);
+        setHasPublicProfile(isComplete);
+
+        if (!isComplete) {
+          setProfileAvatarSrc("");
+          return;
+        }
+
+        const resolvedAvatar = resolvePublicProfileAvatarSrc({
+          customAvatarUrl: profile?.custom_avatar_url,
+          avatarSelection: profile?.avatar_selection,
+          gender: profile?.gender,
+        });
+        setProfileAvatarSrc(resolvedAvatar || DEFAULT_AVATAR_SRC);
+      } catch {
+        if (cancelled) return;
+        const fallbackHasProfile = Boolean(user?.hasProfile);
+        setHasPublicProfile(fallbackHasProfile);
+        setProfileAvatarSrc(fallbackHasProfile ? DEFAULT_AVATAR_SRC : "");
+      }
+    }
+
+    loadProfileAvatar();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.hasProfile, user?.id]);
+
   let characterName = "";
   try {
     const stored = JSON.parse(
@@ -319,6 +377,7 @@ export default function PixelNavBar() {
   const rawName =
     characterName || user?.name || user?.email?.split("@")[0] || "";
   const displayName = rawName.split(" ")[0];
+  const showProfileAvatar = Boolean(hasPublicProfile && profileAvatarSrc);
   const forceTabletLandingMode =
     Boolean(user) && isHome && viewportWidth >= 768 && viewportWidth <= 1366;
   const responsiveProfile = getNavResponsiveProfile({
@@ -386,24 +445,31 @@ export default function PixelNavBar() {
 
             {isMenuOpen ? (
               <div className={isSkyDescentRoute ? glassDropdownClass : "absolute right-0 top-[calc(100%+8px)] z-[80] w-[min(92vw,260px)] bg-cloud border-4 border-ink shadow-neo p-2.5 flex flex-col gap-2"}>
-                {displayName ? (
+                {displayName || showProfileAvatar ? (
                   <Link
                     to="/profile"
                     onClick={() => setIsMenuOpen(false)}
-                    className={isSkyDescentRoute ? "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md truncate no-underline hover:bg-white/20 transition-colors" : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-ink bg-sky/25 text-ink truncate no-underline hover:bg-[#FFD12B] transition-colors"}
-                    title={displayName}
+                    className={isSkyDescentRoute
+                      ? showProfileAvatar
+                        ? "inline-flex items-center justify-center px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md no-underline hover:bg-white/20 transition-colors"
+                        : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md truncate no-underline hover:bg-white/20 transition-colors"
+                      : showProfileAvatar
+                        ? "inline-flex items-center justify-center px-2 py-1.5 border-2 border-ink bg-sky/25 text-ink no-underline hover:bg-[#FFD12B] transition-colors"
+                        : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-ink bg-sky/25 text-ink truncate no-underline hover:bg-[#FFD12B] transition-colors"}
+                    title={displayName || "Profile"}
                   >
-                    {displayName}
-                  </Link>
-                ) : null}
-
-                {location.pathname !== "/home" ? (
-                  <Link
-                    to="/home"
-                    onClick={() => setIsMenuOpen(false)}
-                    className={isSkyDescentRoute ? glassLinkClass : "font-pixel no-underline text-[8px] uppercase border-2 border-ink bg-cloud text-ink px-2.5 py-2 inline-flex items-center justify-center"}
-                  >
-                    {responsiveProfile.spaceLabel}
+                    {showProfileAvatar ? (
+                      <img
+                        src={profileAvatarSrc}
+                        alt="Your profile avatar"
+                        className="h-7 w-7 pixelated object-contain"
+                        onError={(event) => {
+                          event.currentTarget.src = DEFAULT_AVATAR_SRC;
+                        }}
+                      />
+                    ) : (
+                      displayName
+                    )}
                   </Link>
                 ) : null}
 
@@ -434,22 +500,29 @@ export default function PixelNavBar() {
           <nav
             className={`flex items-center justify-end ${responsiveProfile.navClass}`}>
             <div className={responsiveProfile.actionsClass}>
-              {displayName && !isTabletLikeDevice && (
+              {(displayName || showProfileAvatar) && !isTabletLikeDevice && (
                 <Link
                   to="/profile"
                   className={isSkyDescentRoute
-                    ? "hidden sm:inline-flex font-pixel text-[8px] md:text-[10px] uppercase px-3 md:px-4 py-1.5 md:py-2 border-2 border-white/35 bg-white/10 text-cloud rounded-md backdrop-blur-md max-w-[120px] sm:max-w-[150px] truncate no-underline hover:bg-white/20 transition-colors"
-                    : "hidden sm:inline-flex font-pixel text-[9px] md:text-[11px] px-3 md:px-4 py-2 md:py-2.5 border-2 md:border-4 border-ink uppercase bg-cloud text-ink shadow-neo-sm max-w-[120px] sm:max-w-[150px] truncate no-underline hover:bg-[#FFD12B] transition-colors"}
-                  title={displayName}>
-                  {displayName}
-                </Link>
-              )}
-              {location.pathname !== "/home" && (
-                <Link
-                  to="/home"
-                  className={isSkyDescentRoute ? desktopGlassActionClass : responsiveProfile.linkClass}
-                  style={isSkyDescentRoute ? undefined : responsiveProfile.linkStyle}>
-                  {responsiveProfile.spaceLabel}
+                    ? showProfileAvatar
+                      ? "hidden sm:inline-flex items-center justify-center px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md backdrop-blur-md no-underline hover:bg-white/20 transition-colors"
+                      : "hidden sm:inline-flex font-pixel text-[8px] md:text-[10px] uppercase px-3 md:px-4 py-1.5 md:py-2 border-2 border-white/35 bg-white/10 text-cloud rounded-md backdrop-blur-md max-w-[120px] sm:max-w-[150px] truncate no-underline hover:bg-white/20 transition-colors"
+                    : showProfileAvatar
+                      ? "hidden sm:inline-flex items-center justify-center px-2 py-1.5 border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm no-underline hover:bg-[#FFD12B] transition-colors"
+                      : "hidden sm:inline-flex font-pixel text-[9px] md:text-[11px] px-3 md:px-4 py-2 md:py-2.5 border-2 md:border-4 border-ink uppercase bg-cloud text-ink shadow-neo-sm max-w-[120px] sm:max-w-[150px] truncate no-underline hover:bg-[#FFD12B] transition-colors"}
+                  title={displayName || "Profile"}>
+                  {showProfileAvatar ? (
+                    <img
+                      src={profileAvatarSrc}
+                      alt="Your profile avatar"
+                      className="h-7 w-7 pixelated object-contain"
+                      onError={(event) => {
+                        event.currentTarget.src = DEFAULT_AVATAR_SRC;
+                      }}
+                    />
+                  ) : (
+                    displayName
+                  )}
                 </Link>
               )}
               {!location.pathname.startsWith("/public-space") && (

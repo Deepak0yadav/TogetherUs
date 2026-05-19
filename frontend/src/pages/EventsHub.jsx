@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { PixelButton } from '../components/PixelUIComponents';
+import PixelNavBar from '../components/PixelNavBar';
 import FloatingHearts from '../components/FloatingHearts';
 
 export default function EventsHub() {
@@ -10,9 +11,16 @@ export default function EventsHub() {
 
   return (
     <div className="min-h-[100dvh] bg-sky relative overflow-x-hidden">
+      <PixelNavBar />
       <FloatingHearts count={6} />
 
-      <div className="relative z-10 flex min-h-[100dvh] flex-col items-center justify-center px-4 sm:px-8">
+      <div className="absolute left-4 sm:left-8 top-14 sm:top-16 z-20">
+        <PixelButton variant="secondary" onClick={() => navigate('/home')}>
+          Back
+        </PixelButton>
+      </div>
+
+      <div className="relative z-10 flex min-h-[100dvh] flex-col items-center justify-center px-4 sm:px-8 pt-8 sm:pt-10">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}

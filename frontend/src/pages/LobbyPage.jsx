@@ -9,10 +9,10 @@ import LobbyInvitePopup from '../components/LobbyInvitePopup';
 import { useAuthStore } from '../store/authStore';
 import { getLobbyEligibility, getMyPublicProfile, createLobbyInvite, startTrialRoom } from '../api/client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { LogOut, X, Home, CalendarDays } from 'lucide-react';
-import { PixelButton } from '../components/PixelUIComponents';
+import { LogOut, X, Menu, Volume2, VolumeX } from 'lucide-react';
 import ExitFeedbackModal from '../components/ExitFeedbackModal';
-import { Users, Copy, Check, Share2, Loader2 } from 'lucide-react';
+import { Users, Copy, Share2, Loader2 } from 'lucide-react';
+import { resolvePublicProfileAvatarSrc } from '../constants/publicProfileAvatars';
 
 // Fixed logical canvas size matching the private room (Game.jsx).
 // FIT mode letterboxes this to the available container while preserving the aspect ratio.
@@ -64,9 +64,20 @@ export default function LobbyPage() {
   );
   const [startingRoom, setStartingRoom] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
+  const [audioEnabled, setAudioEnabled] = useState(() => {
+    try {
+      const raw = localStorage.getItem('togetherus-lobby-audio-enabled');
+      return raw === null ? true : raw === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   // Link invite: { inviteCode, expiresIn } | null
   const [linkInvite, setLinkInvite] = useState(null);
   const [linkInviteLoading, setLinkInviteLoading] = useState(false);
+  const copyNoticeTimeoutRef = useRef(null);
+  const profileMenuRef = useRef(null);
 
   const [mapReady, setMapReady] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
@@ -76,6 +87,46 @@ export default function LobbyPage() {
     setExitIntent(intent);
     setExitModalOpen(true);
   }, []);
+
+  useEffect(() => () => {
+    if (copyNoticeTimeoutRef.current) {
+      clearTimeout(copyNoticeTimeoutRef.current);
+      copyNoticeTimeoutRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('togetherus-lobby-audio-enabled', audioEnabled ? 'true' : 'false');
+    } catch {}
+  }, [audioEnabled]);
+
+  useEffect(() => {
+    const mediaNodes = document.querySelectorAll('audio');
+    mediaNodes.forEach((node) => {
+      node.muted = !audioEnabled;
+    });
+  }, [audioEnabled, cardProfile, profileMenuOpen]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+
+    const handlePointerDown = (event) => {
+      if (!profileMenuRef.current?.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') setProfileMenuOpen(false);
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [profileMenuOpen]);
 
   // Lobby users snapshot (userId -> data)
   const usersRef = useRef(new Map());
@@ -432,6 +483,64 @@ export default function LobbyPage() {
     setIncomingInvite(null);
   }, [incomingInvite, respondToInvite]);
 
+  const ensureLobbyInviteUrl = useCallback(async () => {
+    if (linkInvite?.inviteCode) {
+      return `${window.location.origin}/lobby/invite/${linkInvite.inviteCode}`;
+    }
+
+    setLinkInviteLoading(true);
+    try {
+      const data = await createLobbyInvite();
+      const nextInvite = {
+        inviteCode: data.inviteCode,
+        expiresIn: data.expiresIn,
+      };
+      setLinkInvite(nextInvite);
+      return `${window.location.origin}/lobby/invite/${nextInvite.inviteCode}`;
+    } finally {
+      setLinkInviteLoading(false);
+    }
+  }, [linkInvite?.inviteCode]);
+
+  const markInviteCopied = useCallback(() => {
+    setCodeCopied(true);
+    if (copyNoticeTimeoutRef.current) {
+      clearTimeout(copyNoticeTimeoutRef.current);
+    }
+    copyNoticeTimeoutRef.current = setTimeout(() => {
+      setCodeCopied(false);
+      copyNoticeTimeoutRef.current = null;
+    }, 2000);
+  }, []);
+
+  const handleCopyLobbyInvite = useCallback(async () => {
+    try {
+      const inviteUrl = await ensureLobbyInviteUrl();
+      if (!inviteUrl) return;
+      await navigator.clipboard.writeText(inviteUrl);
+      markInviteCopied();
+    } catch {}
+  }, [ensureLobbyInviteUrl, markInviteCopied]);
+
+  const handleShareLobbyInvite = useCallback(async () => {
+    try {
+      const inviteUrl = await ensureLobbyInviteUrl();
+      if (!inviteUrl) return;
+
+      if (navigator.share) {
+        await navigator.share({
+          title: 'Join my TogetherUs lobby',
+          text: 'Join me in TogetherUs lobby using this invite link.',
+          url: inviteUrl,
+        });
+        return;
+      }
+
+      await navigator.clipboard.writeText(inviteUrl);
+      markInviteCopied();
+    } catch {}
+  }, [ensureLobbyInviteUrl, markInviteCopied]);
+
   if (profileLoading) {
     return (
       <div className="w-screen h-screen bg-[rgb(92,185,255)] flex items-center justify-center">
@@ -446,12 +555,24 @@ export default function LobbyPage() {
     user?.email?.split('@')[0] ||
     'Explorer'
   ).split(' ')[0];
+  const profileAvatarSrc = resolvePublicProfileAvatarSrc({
+    customAvatarUrl: myProfile?.custom_avatar_url,
+    avatarSelection: myProfile?.avatar_selection,
+    gender: myProfile?.gender,
+  });
+  const navButtonClass =
+    'h-8 px-2 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[8px] uppercase inline-flex items-center gap-1 whitespace-nowrap transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+  const navInviteButtonClass =
+    'h-8 px-2 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[8px] uppercase inline-flex items-center gap-1 whitespace-nowrap transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+  const navAudioButtonClass =
+    'h-8 px-2 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[8px] uppercase inline-flex items-center gap-1 whitespace-nowrap transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+  const navLeaveButtonClass =
+    'h-8 px-2 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[8px] uppercase inline-flex items-center gap-1 whitespace-nowrap transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
 
   return (
     <div className="w-screen h-screen bg-[rgb(92,185,255)] overflow-hidden flex flex-col relative">
-  {/* ── Pixel-art top bar (merged version) ── */}
-  <div className="flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 box-border relative z-50 gap-3">
-    
+  {/* Pixel-art top bar */}
+  <div className="flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 box-border relative z-50 gap-2 overflow-visible">
     {/* Left: Lobby + Online */}
     <div className="flex items-center gap-2 flex-shrink-0 min-w-0">
       <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
@@ -472,102 +593,108 @@ export default function LobbyPage() {
       </div>
     </div>
 
-    {/* Center: Invite Link */}
-    <div className="flex-1 flex items-center justify-center gap-2 min-w-0">
-      {linkInvite ? (
-        <>
-          <span className="hidden md:block font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-[#e8f4ff] text-ink shadow-neo-sm truncate max-w-[260px]">
-            {`${window.location.origin}/lobby/invite/${linkInvite.inviteCode}`}
-          </span>
-
-          <button
-            onClick={async () => {
-              await navigator.clipboard.writeText(
-                `${window.location.origin}/lobby/invite/${linkInvite.inviteCode}`
-              );
-              setCodeCopied(true);
-              setTimeout(() => setCodeCopied(false), 2000);
-            }}
-            className="flex items-center gap-1 font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-cloud text-ink shadow-neo-sm"
-          >
-            {codeCopied ? <Check size={10} /> : <Copy size={10} />}
-            {codeCopied ? 'Copied' : 'Copy'}
-          </button>
-
-          <button
-            onClick={async () => {
-              const url = `${window.location.origin}/lobby/invite/${linkInvite.inviteCode}`;
-              if (navigator.share) {
-                try {
-                  await navigator.share({
-                    title: 'Join me in the TogetherUs Lobby',
-                    url,
-                  });
-                  return;
-                } catch {}
-              }
-
-              await navigator.clipboard.writeText(url);
-              setCodeCopied(true);
-              setTimeout(() => setCodeCopied(false), 2000);
-            }}
-            className="flex items-center gap-1 font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-ink text-cloud shadow-neo-sm"
-          >
-            <Share2 size={10} />
-            Share
-          </button>
-        </>
-      ) : (
+    {/* Center: Invite actions */}
+    <div className="flex-1 min-w-0 flex items-center justify-center">
+      <div className="flex items-center gap-1.5">
         <button
+          type="button"
+          onClick={handleCopyLobbyInvite}
           disabled={linkInviteLoading}
-          onClick={async () => {
-            setLinkInviteLoading(true);
-            try {
-              const data = await createLobbyInvite();
-              setLinkInvite({
-                inviteCode: data.inviteCode,
-                expiresIn: data.expiresIn,
-              });
-            } finally {
-              setLinkInviteLoading(false);
-            }
-          }}
-          className="flex items-center gap-1 font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-ink text-cloud shadow-neo-sm disabled:opacity-50"
+          className={navButtonClass}
+          title="Copy invite link"
         >
-          {linkInviteLoading ? (
-            <Loader2 size={10} className="animate-spin" />
-          ) : (
-            <Share2 size={10} />
-          )}
+          {linkInviteLoading ? <Loader2 size={10} className="animate-spin" /> : <Copy size={10} />}
+          {codeCopied ? 'Copied' : 'Copy'}
+        </button>
+
+        <button
+          type="button"
+          onClick={handleShareLobbyInvite}
+          disabled={linkInviteLoading}
+          className={navInviteButtonClass}
+          title="Share invite link"
+        >
+          {linkInviteLoading ? <Loader2 size={10} className="animate-spin" /> : <Share2 size={10} />}
           Invite
         </button>
-      )}
+      </div>
     </div>
 
-    {/* Right: Name + Navigation */}
-    <div className="flex items-center gap-2 flex-shrink-0">
-      <span className="hidden md:block font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-cloud text-ink shadow-neo-sm truncate max-w-[120px]">
-        {myProfile?.display_name || user?.name || ''}
-      </span>
-
-      <PixelButton
-        onClick={() => navigate('/home')}
-        variant="action"
-        className="text-[8px] py-1 px-2"
+    {/* Right: Controls */}
+    <div className="flex-shrink-0 flex items-center gap-1.5 relative overflow-visible">
+      <button
+        type="button"
+        onClick={() => setAudioEnabled((prev) => !prev)}
+        className={navAudioButtonClass}
+        title={audioEnabled ? 'Mute lobby audio' : 'Enable lobby audio'}
       >
-        Home
-      </PixelButton>
+        {audioEnabled ? <Volume2 size={11} /> : <VolumeX size={11} />}
+        <span className="hidden sm:inline">Audio</span>
+      </button>
 
       <button
-        onClick={() => {
-          leaveLobby();
-          navigate(-1);
-        }}
-        className="font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-cloud text-ink shadow-neo-sm flex items-center gap-1"
+        type="button"
+        onClick={() => {}}
+        className={navButtonClass}
+        title="Info (coming soon)"
+      >
+        ? INFO
+      </button>
+
+      <button
+        type="button"
+        onClick={() => interceptExit('leave')}
+        className={navLeaveButtonClass}
+        title="Leave lobby"
       >
         <LogOut size={10} />
         Leave
       </button>
+
+      <div className="relative" ref={profileMenuRef}>
+        <button
+          type="button"
+          className={navButtonClass}
+          onClick={() => setProfileMenuOpen((prev) => !prev)}
+          title={`${displayName} profile menu`}
+          aria-haspopup="menu"
+          aria-expanded={profileMenuOpen}
+        >
+          <img
+            src={profileAvatarSrc}
+            alt={`${displayName} avatar`}
+            className="h-6 w-6 pixelated object-contain border border-ink bg-cloud"
+          />
+          <Menu size={10} />
+        </button>
+
+        {profileMenuOpen && (
+          <div className="absolute right-0 top-[calc(100%+8px)] w-40 border-4 border-ink bg-cloud shadow-neo p-1.5 z-[90]">
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                if (!myProfile) return;
+                setCardProfile({ ...myProfile, user_id: user?.id || myProfile?.id });
+                setInviteError('');
+              }}
+              className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors"
+            >
+              View My Card
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                navigate('/profile');
+              }}
+              className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5"
+            >
+              Edit Profile
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   </div>
 

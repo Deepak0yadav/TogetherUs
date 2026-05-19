@@ -329,10 +329,6 @@ export async function upsertProfile(userId, payload = {}) {
        phone_verified,
        selfie_verified,
        community_rules_accepted,
-       timezone,
-       usual_free_window,
-       vibe_tags,
-       connection_intent,
        updated_at
      )
      VALUES (
@@ -379,10 +375,6 @@ export async function upsertProfile(userId, payload = {}) {
        phone_verified = EXCLUDED.phone_verified,
        selfie_verified = EXCLUDED.selfie_verified,
        community_rules_accepted = EXCLUDED.community_rules_accepted,
-       timezone = EXCLUDED.timezone,
-       usual_free_window = EXCLUDED.usual_free_window,
-       vibe_tags = EXCLUDED.vibe_tags,
-       connection_intent = EXCLUDED.connection_intent,
        updated_at = NOW()
      RETURNING ${PROFILE_COLS}`,
     [
