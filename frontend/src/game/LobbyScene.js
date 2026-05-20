@@ -241,8 +241,12 @@ export class LobbyScene extends Phaser.Scene {
 
     // Tilesets that are purely decorative and must never block movement on any layer.
     // terrain_atlas = cobblestone path tiles (walkable surface drawn on Object layer).
-    // Lamp = lamp posts are thin decorations; players walk freely past them.
-    const ALWAYS_WALKABLE = new Set(['terrain_atlas', 'Lamp']);
+    const ALWAYS_WALKABLE = new Set(['terrain_atlas']);
+
+    // Lamp: top and middle tiles are decorative (walkable); only the base tile blocks.
+    // The lamp tileset is 3 tiles tall — base is the last GID in the tileset.
+    const lampTs = allTilesets.find((ts) => ts.name === 'Lamp');
+    const LAMP_BASE_GID = lampTs?.lastgid ?? null;
 
     // Layers that contribute solid collision tiles.
     // For each, every non-zero GID is blocked UNLESS its tileset is in ALWAYS_WALKABLE.
@@ -254,7 +258,12 @@ export class LobbyScene extends Phaser.Scene {
           const gid = data.rows[y]?.[x] ?? 0;
           if (!gid) continue;
           const name = gidToName(gid);
-          if (name && ALWAYS_WALKABLE.has(name)) continue;
+          // Hidden layer is an explicit collision mask: never allow walkable exceptions.
+          if (layerName !== 'hidden') {
+            if (name && ALWAYS_WALKABLE.has(name)) continue;
+            // Lamp top/middle tiles are walkable; only the base tile (lastgid) blocks.
+            if (name === 'Lamp' && gid !== LAMP_BASE_GID) continue;
+          }
           blocked[y][x] = true;
         }
       }
