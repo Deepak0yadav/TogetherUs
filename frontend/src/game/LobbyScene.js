@@ -186,6 +186,19 @@ export class LobbyScene extends Phaser.Scene {
 
     const warnedMissing = new Set();
 
+    const allTilesets = getLobbyMapData().tilesets;
+    const gidToName = (gid) => {
+      for (const ts of allTilesets) {
+        if (gid >= ts.firstgid && gid <= ts.lastgid) return ts.name;
+      }
+      return null;
+    };
+    const lampTs = allTilesets.find((ts) => ts.name === 'Lamp');
+    const lampOverlay = lampTs
+      ? map.createBlankLayer('LampOverlay', phaserTilesets, 0, 0, this._mapWidth, this._mapHeight)
+      : null;
+    if (lampOverlay) lampOverlay.setDepth(55);
+
     const allLayers = [
       ...BOTTOM_LAYERS.map((name, i) => ({ name, depth: i })),
       ...TOP_LAYERS.map((name, i) => ({ name, depth: 50 + i })),
@@ -214,6 +227,18 @@ export class LobbyScene extends Phaser.Scene {
                 console.warn(`[LobbyScene] Skipping GID ${gid} in layer "${name}" — no loaded tileset covers this GID (tileset PNG may be missing)`);
               }
               continue;
+            }
+            if (name === 'Object' && lampOverlay) {
+              const tileName = gidToName(gid);
+              if (tileName === 'Lamp') {
+                const belowGid = layerData.rows[y + 1]?.[x] ?? 0;
+                const belowName = belowGid ? gidToName(belowGid) : null;
+                const isBase = belowName !== 'Lamp';
+                if (!isBase) {
+                  lampOverlay.putTileAt(gid, x, y, false);
+                  continue;
+                }
+              }
             }
             // recalculate=false: skip CalculateFacesAt per-tile (we use _blocked for collision)
             layer.putTileAt(gid, x, y, false);
@@ -244,9 +269,7 @@ export class LobbyScene extends Phaser.Scene {
     const ALWAYS_WALKABLE = new Set(['terrain_atlas']);
 
     // Lamp: top and middle tiles are decorative (walkable); only the base tile blocks.
-    // The lamp tileset is 3 tiles tall — base is the last GID in the tileset.
     const lampTs = allTilesets.find((ts) => ts.name === 'Lamp');
-    const LAMP_BASE_GID = lampTs?.lastgid ?? null;
 
     // Layers that contribute solid collision tiles.
     // For each, every non-zero GID is blocked UNLESS its tileset is in ALWAYS_WALKABLE.
@@ -261,10 +284,17 @@ export class LobbyScene extends Phaser.Scene {
           // Hidden layer is an explicit collision mask: never allow walkable exceptions.
           if (layerName !== 'hidden') {
             if (name && ALWAYS_WALKABLE.has(name)) continue;
-            // Lamp top/middle tiles are walkable; only the base tile (lastgid) blocks.
-            if (name === 'Lamp' && gid !== LAMP_BASE_GID) continue;
+            // Lamp top/middle tiles are walkable; only the base tile (bottom-most) blocks.
+            if (name === 'Lamp' && layerName === 'Object') {
+              const belowGid = data.rows[y + 1]?.[x] ?? 0;
+              const belowName = belowGid ? gidToName(belowGid) : null;
+              if (belowName === 'Lamp') continue;
+            }
           }
           blocked[y][x] = true;
+          if (name === 'Lamp' && layerName === 'Object' && y + 1 < this._mapHeight) {
+            blocked[y + 1][x] = true;
+          }
         }
       }
     });
@@ -283,6 +313,15 @@ export class LobbyScene extends Phaser.Scene {
           if (!gid) continue;
           const name = gidToName(gid);
           if (!name) continue;
+          if (name === 'Lamp') {
+            const belowGid = topData.rows[y + 1]?.[x] ?? 0;
+            const belowName = belowGid ? gidToName(belowGid) : null;
+            if (belowName !== 'Lamp') {
+              blocked[y][x] = true;
+              if (y + 1 < this._mapHeight) blocked[y + 1][x] = true;
+            }
+            continue;
+          }
           if (SOLID_IN_OBJECT_TOP.has(name)) blocked[y][x] = true;
           if (EXTEND_BELOW_OBJECT_TOP.has(name) && y + 1 < this._mapHeight) {
             blocked[y + 1][x] = true;
@@ -721,13 +760,15 @@ export class LobbyScene extends Phaser.Scene {
         const nx = cx + vx * dt;
         const ex = nx + Math.sign(vx) * HW;
         if (!this._canMoveTo(Math.floor(ex / ts), Math.floor(cy / ts)) ||
-            !this._canMoveTo(Math.floor(ex / ts), Math.floor((cy - VR) / ts))) vx = 0;
+          !this._canMoveTo(Math.floor(ex / ts), Math.floor((cy - VR) / ts)) ||
+          !this._canMoveTo(Math.floor(ex / ts), Math.floor((cy + VR) / ts))) vx = 0;
       }
       if (vy !== 0) {
         const ny = cy + vy * dt;
         const ey = ny + Math.sign(vy) * VR;
         if (!this._canMoveTo(Math.floor((cx - HW) / ts), Math.floor(ey / ts)) ||
-            !this._canMoveTo(Math.floor((cx + HW) / ts), Math.floor(ey / ts))) vy = 0;
+          !this._canMoveTo(Math.floor(cx / ts), Math.floor(ey / ts)) ||
+          !this._canMoveTo(Math.floor((cx + HW) / ts), Math.floor(ey / ts))) vy = 0;
       }
     }
 
