@@ -18,7 +18,7 @@ import crypto from 'crypto';
 const LOBBY_MAX_USERS = 20;
 const LOBBY_TARGET_MALE = 10;
 const LOBBY_TARGET_FEMALE = 10;
-const POSITION_TTL = 45;
+const POSITION_TTL = 300;
 const INVITE_TTL = 45;
 const INVITE_COOLDOWN_TTL = 120;
 const MOVE_RATE_LIMIT = 20;      // max moves per 1-second window per socket
@@ -126,6 +126,34 @@ async function getLobbyUsers(redis, lobbyId) {
     await redis.srem(lobbyInstanceActiveKey(lobbyId), ...staleUserIds);
   }
   return users;
+}
+
+async function broadcastLobbySnapshot(io, redis, lobbyId, lobbyRoomName) {
+  if (!lobbyId || !lobbyRoomName) return;
+  const users = await getLobbyUsers(redis, lobbyId);
+  io.to(lobbyRoomName).emit('lobby:snapshot', { users });
+}
+
+async function touchLobbyPresence(redis, lobbyId, userId) {
+  if (!lobbyId || !userId) return null;
+  const key = lobbyInstancePositionKey(lobbyId, userId);
+  const raw = await redis.get(key);
+  if (!raw) return null;
+
+  try {
+    const current = JSON.parse(raw);
+    if (current?.__reserved) return null;
+
+    const updated = {
+      ...current,
+      updatedAt: Date.now(),
+    };
+
+    await redis.setex(key, POSITION_TTL, JSON.stringify(updated));
+    return updated;
+  } catch {
+    return null;
+  }
 }
 
 async function findSafePosition(redis, lobbyId, userId, x, y) {
@@ -646,6 +674,8 @@ export function registerLobbyHandlers(io, socket) {
         // other clients removes the ghost avatar once it expires.
       }
 
+      await broadcastLobbySnapshot(io, redis, lobbyId, lobbyRoomName);
+
       profileCache.clear();
       socket.leave(lobbyRoomName);
       socket.roomId = null;
@@ -661,8 +691,20 @@ export function registerLobbyHandlers(io, socket) {
     try {
       if (!socket.lobbyUserId || !socket.lobbyId) return cb?.({ error: 'Not in lobby' });
       const redis = getRedis();
+      await touchLobbyPresence(redis, socket.lobbyId, userId);
       const users = await getLobbyUsers(redis, socket.lobbyId);
       cb?.({ ok: true, users });
+    } catch (err) {
+      cb?.({ error: err.message });
+    }
+  });
+
+  socket.on('lobby:heartbeat', async (_payload, cb) => {
+    try {
+      if (!socket.lobbyUserId || !socket.lobbyId) return cb?.({ error: 'Not in lobby' });
+      const redis = getRedis();
+      const self = await touchLobbyPresence(redis, socket.lobbyId, userId);
+      cb?.({ ok: true, self });
     } catch (err) {
       cb?.({ error: err.message });
     }

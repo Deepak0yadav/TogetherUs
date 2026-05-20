@@ -4,8 +4,10 @@ import Phaser from "phaser";
 import { LobbyScene } from "../game/LobbyScene";
 import { pickLobbySpawnPoint } from "../game/lobbyMapData";
 import { useLobbySocket } from "../hooks/useLobbySocket";
+import { useMusicSync } from "../hooks/useMusicSync";
 import LobbyProfileCard from "../components/LobbyProfileCard";
 import LobbyInvitePopup from "../components/LobbyInvitePopup";
+import LobbyMusicWidget from "../components/LobbyMusicWidget";
 import { useAuthStore } from "../store/authStore";
 import {
   getLobbyEligibility,
@@ -132,6 +134,7 @@ export default function LobbyPage() {
 
   const [mapReady, setMapReady] = useState(false);
   const [musicZoneActive, setMusicZoneActive] = useState(false);
+  const [localMusicState, setLocalMusicState] = useState(null);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [exitIntent, setExitIntent] = useState(null);
 
@@ -309,6 +312,7 @@ export default function LobbyPage() {
     joinLobby,
     leaveLobby,
     sendMove,
+    sendHeartbeat,
     getProfile,
     sendInvite,
     respondToInvite,
@@ -325,6 +329,8 @@ export default function LobbyPage() {
     onInviteExpired: handleInviteExpired,
     onTrialRoomStarted: handleTrialRoomStarted,
   });
+
+  const { roomState: lobbyMusicState } = useMusicSync(socket);
 
   const handleExitConfirm = useCallback(() => {
     const intent = exitIntent;
@@ -535,6 +541,20 @@ export default function LobbyPage() {
     navigate,
   ]);
 
+  // Keep lobby presence alive even while the user is idle or the browser is backgrounded.
+  useEffect(() => {
+    if (!connected || !myProfile) return;
+
+    const heartbeatInterval = setInterval(() => {
+      if (!lobbyJoinedRef.current) return;
+      sendHeartbeat();
+    }, 15000);
+
+    return () => {
+      clearInterval(heartbeatInterval);
+    };
+  }, [connected, myProfile, sendHeartbeat]);
+
   // Periodic snapshot recovery — re-hydrates avatars that were missed while offline/joining
   useEffect(() => {
     if (!mapReady || !connected) return;
@@ -639,16 +659,15 @@ export default function LobbyPage() {
     "Explorer"
   ).split(" ")[0];
 
+  const activeMusicState = lobbyMusicState?.trackUri
+    ? lobbyMusicState
+    : localMusicState;
+  const musicPlayerMounted =
+    musicZoneActive || Boolean(activeMusicState?.trackUri);
+  const musicPlayerHidden = !musicZoneActive && Boolean(activeMusicState?.trackUri);
+
   return (
     <div className="w-screen h-screen bg-[rgb(92,185,255)] overflow-hidden flex flex-col relative">
-      {musicZoneActive && socket && (
-        <div className="absolute right-3 bottom-3 z-40 w-[360px] max-w-[calc(100vw-24px)]">
-          <MusicPlayer
-            socket={socket}
-            onClose={() => setMusicZoneActive(false)}
-          />
-        </div>
-      )}
       {/* ── Pixel-art top bar (merged version) ── */}
       <div className="flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 box-border relative z-50 gap-3">
         {/* Left: Lobby + Online */}
@@ -771,15 +790,65 @@ export default function LobbyPage() {
         </div>
       </div>
 
-      {/* Phaser canvas */}
-      <div
-        ref={canvasRef}
-        className="flex-1 relative overflow-hidden"
-      />
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row relative">
+        {/* Phaser canvas */}
+        <div
+          ref={canvasRef}
+          className="flex-1 min-h-0 relative overflow-hidden"
+        />
+
+        <aside className="w-full lg:w-[360px] xl:w-[390px] shrink-0 border-t-4 lg:border-t-0 lg:border-l-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-y-auto">
+          <div className="border-4 border-ink bg-cloud shadow-neo-sm px-3 py-2">
+            <div className="font-pixel text-[10px] uppercase text-ink leading-none">
+              Map Sidebar
+            </div>
+            <div className="mt-1 text-[11px] text-ink/70">
+              Current lobby music appears here when someone loads a track in the
+              music zone.
+            </div>
+          </div>
+
+          <div className="pointer-events-auto grid gap-3">
+            {lobbyMusicState?.trackUri ? (
+              <LobbyMusicWidget
+                roomState={activeMusicState}
+                visible={true}
+              />
+            ) : (
+              <div className="border-4 border-ink bg-cloud shadow-neo-sm px-3 py-4">
+                <div className="font-pixel text-[11px] uppercase text-ink leading-none">
+                  No music playing
+                </div>
+                <div className="mt-2 text-[12px] text-ink/70">
+                  Step into the music zone to start a track and show it here.
+                </div>
+              </div>
+            )}
+
+            {musicPlayerMounted && socket && (
+              <div
+                className={
+                  musicPlayerHidden
+                    ? "pointer-events-none opacity-0"
+                    : "pointer-events-auto"
+                }
+                aria-hidden={musicPlayerHidden}
+              >
+                <MusicPlayer
+                  socket={socket}
+                  onClose={() => setMusicZoneActive(false)}
+                  embedded
+                  onRoomStateChange={setLocalMusicState}
+                />
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
 
       {/* Loading overlay */}
       {!mapReady && (
-        <div className="absolute inset-0 top-[48px] bg-[rgb(92,185,255)] flex flex-col items-center justify-center z-20 pointer-events-none">
+        <div className="absolute inset-x-0 top-[48px] bottom-0 bg-[rgb(92,185,255)] flex flex-col items-center justify-center z-20 pointer-events-none">
           <div className="text-white/70 text-sm font-mono mb-2">
             Building lobby map...
           </div>

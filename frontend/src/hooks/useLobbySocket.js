@@ -94,6 +94,10 @@ export function useLobbySocket({
     socketRef.current?.emit('lobby:move', { x, y, direction });
   }, []);
 
+  const sendHeartbeat = useCallback(() => {
+    socketRef.current?.emit('lobby:heartbeat');
+  }, []);
+
   const getProfile = useCallback((targetUserId) => {
     return new Promise((resolve, reject) => {
       socketRef.current?.emit('lobby:get_profile', { targetUserId }, (res) => {
@@ -136,6 +140,7 @@ export function useLobbySocket({
     joinLobby,
     leaveLobby,
     sendMove,
+    sendHeartbeat,
     getProfile,
     sendInvite,
     respondToInvite,

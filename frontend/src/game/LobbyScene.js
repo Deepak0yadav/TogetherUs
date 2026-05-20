@@ -89,7 +89,10 @@ export class LobbyScene extends Phaser.Scene {
     mapData.tilesets
       .filter((ts) => ts.imageUrl)
       .forEach((ts) => {
-        if (!this.textures.exists(ts.key)) {
+        const alreadyQueued = Array.isArray(this.load._fileList)
+          ? this.load._fileList.some((f) => f.key === ts.key)
+          : false;
+        if (!this.textures.exists(ts.key) && !alreadyQueued) {
           this.load.spritesheet(ts.key, ts.imageUrl, {
             frameWidth: ts.tileWidth,
             frameHeight: ts.tileHeight,
@@ -151,10 +154,10 @@ export class LobbyScene extends Phaser.Scene {
     }
 
     this._syncFeatureZone = () => {
-      if (!this.myAvatar || !this._onZoneChange) return;
+      if (!this._myContainer || !this._onZoneChange) return;
       const zones = getLobbyMapData().featureZones || [];
-      const tx = Math.floor(this.myAvatar.x / this._tileSize);
-      const ty = Math.floor(this.myAvatar.y / this._tileSize);
+      const tx = Math.floor(this._myContainer.x / this._tileSize);
+      const ty = Math.floor(this._myContainer.y / this._tileSize);
       const active = zones.find((zone) => {
         const bounds = zone?.tileBounds;
         if (!bounds) return false;
@@ -462,6 +465,7 @@ export class LobbyScene extends Phaser.Scene {
     // This is a best-effort fire — if the socket join hasn't completed yet the move handler
     // will silently drop it; the position will self-correct on first keyboard movement.
     this._onMove?.({ x: Math.round(wx), y: Math.round(wy), direction: 'down' });
+    this._syncFeatureZone?.();
 
     return { x: wx, y: wy };
   }
@@ -598,6 +602,7 @@ export class LobbyScene extends Phaser.Scene {
   correctMyAvatarPosition(x, y) {
     if (!this._myContainer) return;
     this._myContainer.setPosition(x, y);
+    this._syncFeatureZone?.();
   }
 
   // Lerp all remote avatars toward their targets and animate walk frames.

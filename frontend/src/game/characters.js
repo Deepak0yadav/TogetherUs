@@ -57,25 +57,26 @@ export function getCharacterFrame(direction = 'down', emote = null, isWalking = 
 }
 
 export function preloadCharacterSprites(scene) {
-  if (!scene.textures.exists(SHEET_KEYS.male)) {
+  const queued = Array.isArray(scene.load._fileList) ? scene.load._fileList.map(f => f.key) : [];
+  if (!scene.textures.exists(SHEET_KEYS.male) && !queued.includes(SHEET_KEYS.male)) {
     scene.load.spritesheet(SHEET_KEYS.male, boySpriteSheetUrl, {
       frameWidth: FRAME_SIZE,
       frameHeight: FRAME_SIZE,
     });
   }
-  if (!scene.textures.exists(SHEET_KEYS.female)) {
+  if (!scene.textures.exists(SHEET_KEYS.female) && !queued.includes(SHEET_KEYS.female)) {
     scene.load.spritesheet(SHEET_KEYS.female, girlSpriteSheetUrl, {
       frameWidth: FRAME_SIZE,
       frameHeight: FRAME_SIZE,
     });
   }
-  if (!scene.textures.exists(SHEET_KEYS.boy2)) {
+  if (!scene.textures.exists(SHEET_KEYS.boy2) && !queued.includes(SHEET_KEYS.boy2)) {
     scene.load.spritesheet(SHEET_KEYS.boy2, boy2SpriteSheetUrl, {
       frameWidth: FRAME_SIZE,
       frameHeight: FRAME_SIZE,
     });
   }
-  if (!scene.textures.exists(SHEET_KEYS.girl2)) {
+  if (!scene.textures.exists(SHEET_KEYS.girl2) && !queued.includes(SHEET_KEYS.girl2)) {
     scene.load.spritesheet(SHEET_KEYS.girl2, girl2SpriteSheetUrl, {
       frameWidth: FRAME_SIZE,
       frameHeight: FRAME_SIZE,
