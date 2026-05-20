@@ -370,3 +370,23 @@ export async function verifySelfie(req, res, next) {
     next(err);
   }
 }
+
+export async function toggleLikeUser(req, res, next) {
+  try {
+    const { userId } = req.params;
+    const { forceLike } = req.body ?? {};
+    
+    if (!userId) {
+      return res.status(400).json({ error: 'Target userId is required' });
+    }
+    
+    if (userId === req.user.id) {
+      return res.status(400).json({ error: 'Cannot like your own profile' });
+    }
+
+    const result = await profileService.toggleLikeUser(req.user.id, userId, { forceLike });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}

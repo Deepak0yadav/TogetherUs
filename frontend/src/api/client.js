@@ -341,6 +341,25 @@ export async function verifySelfieForProfile(selfieDescriptor, referenceDescript
   return api.post('/public-room/verify-selfie', { selfieDescriptor, referenceDescriptors });
 }
 
+export async function toggleFollowUser(userId) {
+  const key = 'togetherus-follow-state';
+  const raw = typeof window !== 'undefined' ? localStorage.getItem(key) : null;
+  const state = raw ? JSON.parse(raw) : {};
+  const entry = state[userId] || { followersCount: 0, isFollowing: false };
+  const nextIsFollowing = !entry.isFollowing;
+  const nextCount = Math.max(0, (entry.followersCount || 0) + (nextIsFollowing ? 1 : -1));
+  const nextEntry = { followersCount: nextCount, isFollowing: nextIsFollowing };
+  state[userId] = nextEntry;
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(key, JSON.stringify(state));
+  }
+  return Promise.resolve(nextEntry);
+}
+
+export async function toggleLikeUser(userId, { forceLike = false } = {}) {
+  return api.post(`/profile/${encodeURIComponent(userId)}/like`, { forceLike });
+}
+
 export async function listPublicEvents(params = {}) {
   const qs = new URLSearchParams(
     Object.fromEntries(Object.entries(params).filter(([, v]) => v != null))

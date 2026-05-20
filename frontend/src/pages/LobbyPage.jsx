@@ -5,9 +5,10 @@ import { LobbyScene } from '../game/LobbyScene';
 import { pickLobbySpawnPoint } from '../game/lobbyMapData';
 import { useLobbySocket } from '../hooks/useLobbySocket';
 import LobbyProfileCard from '../components/LobbyProfileCard';
+import FullProfileModal from '../components/FullProfileModal';
 import LobbyInvitePopup from '../components/LobbyInvitePopup';
 import { useAuthStore } from '../store/authStore';
-import { getLobbyEligibility, getMyPublicProfile, createLobbyInvite, startTrialRoom } from '../api/client';
+import { getLobbyEligibility, getMyPublicProfile, createLobbyInvite, startTrialRoom, toggleFollowUser, toggleLikeUser } from '../api/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { LogOut, X, Menu, Volume2, VolumeX } from 'lucide-react';
 import ExitFeedbackModal from '../components/ExitFeedbackModal';
@@ -45,6 +46,8 @@ export default function LobbyPage() {
   const [cardLoading, setCardLoading] = useState(false);
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState('');
+  const [selectedFullProfileId, setSelectedFullProfileId] = useState(null);
+  const [selectedFullProfile, setSelectedFullProfile] = useState(null);
 
   // Incoming invite state
   const [incomingInvite, setIncomingInvite] = useState(null);
@@ -445,6 +448,73 @@ export default function LobbyPage() {
     }
   }, [getProfile, myProfile, user?.id]);
 
+  const handleToggleFollow = useCallback(async () => {
+    if (!cardProfile?.user_id) return;
+    const prev = cardProfile;
+    const wasFollowing = Boolean(prev.isFollowing);
+    const nextCount = Math.max(0, (Number(prev.followersCount) || 0) + (wasFollowing ? -1 : 1));
+    setCardProfile({
+      ...prev,
+      followersCount: nextCount,
+      isFollowing: !wasFollowing,
+    });
+    try {
+      const result = await toggleFollowUser(cardProfile.user_id);
+      setCardProfile((current) => current
+        ? { ...current, followersCount: result.followersCount, isFollowing: result.isFollowing }
+        : current
+      );
+    } catch {
+      setCardProfile(prev);
+    }
+  }, [cardProfile]);
+
+  const applyLikeState = useCallback((next) => {
+    setCardProfile((current) => current
+      ? { ...current, likesCount: next.likesCount, isLiked: next.isLiked }
+      : current
+    );
+  }, []);
+
+  const handleToggleLike = useCallback(async () => {
+    if (!cardProfile?.user_id) return;
+    const prev = cardProfile;
+    const wasLiked = Boolean(prev.isLiked);
+    const nextCount = Math.max(0, (Number(prev.likesCount) || 0) + (wasLiked ? -1 : 1));
+    applyLikeState({ likesCount: nextCount, isLiked: !wasLiked });
+    try {
+      const result = await toggleLikeUser(cardProfile.user_id);
+      applyLikeState(result);
+    } catch {
+      applyLikeState({ likesCount: prev.likesCount || 0, isLiked: wasLiked });
+    }
+  }, [cardProfile, applyLikeState]);
+
+  const handleEnsureLike = useCallback(async () => {
+    if (!cardProfile?.user_id) return;
+    if (cardProfile.isLiked) return;
+    const prev = cardProfile;
+    const nextCount = Math.max(0, (Number(prev.likesCount) || 0) + 1);
+    applyLikeState({ likesCount: nextCount, isLiked: true });
+    try {
+      const result = await toggleLikeUser(cardProfile.user_id, { forceLike: true });
+      applyLikeState(result);
+    } catch {
+      applyLikeState({ likesCount: prev.likesCount || 0, isLiked: false });
+    }
+  }, [cardProfile, applyLikeState]);
+
+  const handleViewFullProfile = useCallback((profile) => {
+    if (!profile) return;
+    setSelectedFullProfileId(profile.user_id || profile.id || null);
+    setSelectedFullProfile(profile);
+  }, []);
+
+  const handleCloseFullProfile = useCallback(() => {
+    setSelectedFullProfileId(null);
+    setSelectedFullProfile(null);
+  }, []);
+
   // Stable ref so Phaser scene always calls the latest callback without re-init
   const handleAvatarClickRef = useRef(handleAvatarClick);
   useEffect(() => { handleAvatarClickRef.current = handleAvatarClick; }, [handleAvatarClick]);
@@ -796,10 +866,22 @@ export default function LobbyPage() {
             myProfile={myProfile}
             loading={inviteLoading}
             onInvite={handleSendInvite}
+            onToggleLike={handleToggleLike}
+            onDoubleTapLike={handleEnsureLike}
+            isCurrentUser={Boolean(cardProfile?.user_id && (cardProfile.user_id === user?.id))}
             onClose={() => {
               setCardProfile(null);
               setInviteError('');
             }}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {selectedFullProfileId && selectedFullProfile && (
+          <FullProfileModal
+            profile={selectedFullProfile}
+            onClose={handleCloseFullProfile}
           />
         )}
       </AnimatePresence>
