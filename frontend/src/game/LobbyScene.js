@@ -13,6 +13,7 @@ const WALK_FRAME_MS = 180;
 const ZOOM_MIN = 0.75;
 const ZOOM_MAX = 2.0;
 const ZOOM_STEP = 0.003;  // zoom units per ms while key held
+const ZOOM_WHEEL_STEP = 0.12;
 const REMOTE_LERP_TIME_MS = 90;   // exponential smoothing window for remote avatars
 const SNAPSHOT_COOLDOWN_MS = 1500; // ignore snapshot updates when live events are fresher
 
@@ -132,6 +133,7 @@ export class LobbyScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, worldW, worldH);
     this.cameras.main.setBounds(0, 0, worldW, worldH);
     this.cameras.main.setZoom(1.5);
+    this._targetZoom = this.cameras.main.zoom;
     this.cameras.main.setBackgroundColor('#0a0f1e');
   }
 
@@ -662,6 +664,7 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   update(time, delta) {
+    this._updateZoom(delta);
     this._updateMyMovement(delta);
     this.updateRemoteAvatarSmoothing(delta);
     this._syncNametags();
@@ -670,34 +673,17 @@ export class LobbyScene extends Phaser.Scene {
   // Called by the non-passive DOM wheel listener in LobbyPage.jsx.
   // deltaMode: 0 = pixel (Chrome/Safari, touchpad/mouse), 1 = line (Firefox mouse), 2 = page.
   adjustZoomFromWheel(deltaY, deltaMode = 0) {
-    if (!deltaY) return;
-    const sign = deltaY > 0 ? -1 : 1;
-    let step;
-
-    if (deltaMode === 1 || deltaMode === 2) {
-      // Firefox line/page mode — each event is one discrete mouse-wheel click.
-      // Use full ZOOM_WHEEL_STEP regardless of deltaY magnitude.
-      step = sign * ZOOM_WHEEL_STEP;
-      this._zoomDiscrete = true;
-    } else {
-      // Pixel mode (Chrome, Safari, Edge) — covers both touchpad and mouse wheel.
-      // Chrome Windows mouse: deltaY ≈ 100 per click → capped to ZOOM_WHEEL_STEP.
-      // Touchpad / Mac magic mouse: deltaY ≈ 3–40, many events per gesture.
-      // preventDefault() in LobbyPage cancels Mac momentum so large inertia deltaY
-      // values can't accumulate after the finger lifts.
-      const abs = Math.abs(deltaY);
-      if (abs >= 80) {
-        // Large discrete jump → full step (physical mouse wheel in Chrome/Edge)
-        step = sign * ZOOM_WHEEL_STEP;
-        this._zoomDiscrete = true;
-      } else {
-        // Proportional touchpad / magic mouse (abs < 80)
-        step = sign * Phaser.Math.Clamp(abs * 0.005, 0.008, ZOOM_WHEEL_STEP * 0.85);
-        this._zoomDiscrete = false;
-      }
+    const camera = this.cameras.main;
+    if (!camera || !Number.isFinite(deltaY) || deltaY === 0) return;
+    const nextZoom = Phaser.Math.Clamp(
+      camera.zoom + (deltaY > 0 ? -ZOOM_WHEEL_STEP : ZOOM_WHEEL_STEP),
+      ZOOM_MIN,
+      ZOOM_MAX
+    );
+    if (nextZoom !== camera.zoom) {
+      camera.setZoom(nextZoom);
+      this._targetZoom = nextZoom;
     }
-
-    this._targetZoom = Phaser.Math.Clamp(this._targetZoom + step, ZOOM_MIN, ZOOM_MAX);
   }
 
   _updateZoom(delta) {
