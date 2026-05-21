@@ -114,16 +114,18 @@ export default function ProfileAnthemMiniPlayer({
       <div className="flex min-w-0 items-center gap-3">
         {artwork ? (
           <div
-            className={`relative h-16 w-16 shrink-0 rounded-full border-4 border-black bg-[#FFE8A3] ${
+            className={`relative h-16 w-16 shrink-0 rounded-full border-4 border-black bg-black p-1 ${
               isPlaying && canPlay ? 'animate-spin' : ''
             }`}
             style={{ animationDuration: `${VINYL_ANIMATION_SECONDS}s` }}
           >
-            <img
-              src={artwork}
-              alt=""
-              className="h-full w-full rounded-full object-cover"
-            />
+            <div className="h-full w-full overflow-hidden rounded-full border-4 border-black bg-[#FFE8A3]">
+              <img
+                src={artwork}
+                alt=""
+                className="h-full w-full object-cover"
+              />
+            </div>
             <div className="pointer-events-none absolute inset-[22px] rounded-full border-4 border-black bg-[#FFF9E6]" />
           </div>
         ) : (

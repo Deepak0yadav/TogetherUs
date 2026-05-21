@@ -20,7 +20,6 @@ router.patch(
   '/profile/form-data',
   upload.fields([
     { name: 'photos', maxCount: 3 },
-    { name: 'voiceIntro', maxCount: 1 },
     { name: 'customAvatar', maxCount: 1 },
   ]),
   profileCtrl.upsertMyProfileFormData

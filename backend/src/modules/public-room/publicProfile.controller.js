@@ -66,6 +66,48 @@ function normalizeString(value) {
   return typeof value === 'string' ? value : null;
 }
 
+function parseCityCountry(value) {
+  const raw = normalizeString(value);
+  if (!raw) {
+    return { cityRegion: null, city: null, country: null };
+  }
+
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { cityRegion: null, city: null, country: null };
+  }
+
+  const parts = trimmed
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  if (!parts.length) {
+    return { cityRegion: null, city: null, country: null };
+  }
+
+  const city = parts[0] || null;
+  const country = parts.length > 1 ? parts[parts.length - 1] : null;
+  return {
+    cityRegion: city && country ? `${city}, ${country}` : city,
+    city,
+    country,
+  };
+}
+
+function resolveLocationPayload({ cityRegion, city, country }) {
+  const normalizedRegion = parseCityCountry(cityRegion);
+  const normalizedCity = normalizeString(city)?.trim() || null;
+  const normalizedCountry = normalizeString(country)?.trim() || null;
+  const finalCity = normalizedCity || normalizedRegion.city;
+  const finalCountry = normalizedCountry || normalizedRegion.country;
+  return {
+    city_region: finalCity && finalCountry ? `${finalCity}, ${finalCountry}` : (normalizedRegion.cityRegion || finalCity),
+    city: finalCity,
+    country: finalCountry,
+  };
+}
+
 export async function upsertMyProfile(req, res, next) {
   try {
     const {
@@ -75,9 +117,8 @@ export async function upsertMyProfile(req, res, next) {
       date_of_birth,
       interested_in,
       city_region,
-      timezone,
-      pronouns,
-      zodiac_sign,
+      city,
+      country,
       languages,
       interests,
       interest_genres,
@@ -126,6 +167,12 @@ export async function upsertMyProfile(req, res, next) {
     }
     if (city_region !== undefined && city_region !== null && typeof city_region !== 'string') {
       return res.status(400).json({ error: 'city_region must be a string' });
+    }
+    if (city !== undefined && city !== null && typeof city !== 'string') {
+      return res.status(400).json({ error: 'city must be a string' });
+    }
+    if (country !== undefined && country !== null && typeof country !== 'string') {
+      return res.status(400).json({ error: 'country must be a string' });
     }
     if (avatar_url !== undefined && avatar_url !== null && typeof avatar_url !== 'string') {
       return res.status(400).json({ error: 'avatar_url must be a string' });
@@ -180,6 +227,7 @@ export async function upsertMyProfile(req, res, next) {
     if (interest_genres !== undefined && !isInterestGenresObject(interest_genres)) {
       return res.status(400).json({ error: 'interest_genres must be an object with string-array values' });
     }
+    const normalizedLocation = resolveLocationPayload({ cityRegion: city_region, city, country });
 
     const profile = await profileService.upsertProfile(req.user.id, {
       display_name,
@@ -187,7 +235,9 @@ export async function upsertMyProfile(req, res, next) {
       gender,
       date_of_birth,
       interested_in,
-      city_region,
+      city_region: normalizedLocation.city_region,
+      city: normalizedLocation.city,
+      country: normalizedLocation.country,
       languages,
       interests,
       interest_genres,
@@ -203,9 +253,6 @@ export async function upsertMyProfile(req, res, next) {
       avatar_selection,
       age,
       personality,
-      timezone,
-      pronouns,
-      zodiac_sign,
       conversation_styles,
       relationship_intent,
       smoking,
@@ -233,7 +280,6 @@ export async function upsertMyProfileFormData(req, res, next) {
   try {
     const body = req.body ?? {};
     const photoFiles = Array.isArray(req.files?.photos) ? req.files.photos.slice(0, 3) : [];
-    const voiceIntroFile = Array.isArray(req.files?.voiceIntro) ? req.files.voiceIntro[0] : null;
     const customAvatarFile = Array.isArray(req.files?.customAvatar) ? req.files.customAvatar[0] : null;
 
     const interestedIn = parseJsonArray(body.interestedIn);
@@ -253,17 +299,6 @@ export async function upsertMyProfileFormData(req, res, next) {
       });
       uploadedAssets.push(uploadedAsset);
       uploadedPhotoUrls.push(uploadedAsset.url);
-    }
-
-    let introAudioUrl = normalizeString(body.existingIntroAudioUrl);
-    if (voiceIntroFile) {
-      const uploadedAsset = await uploadPublicProfileMedia({
-        file: voiceIntroFile,
-        userId: req.user?.id,
-        type: 'audio',
-      });
-      uploadedAssets.push(uploadedAsset);
-      introAudioUrl = uploadedAsset.url;
     }
 
     let customAvatarUrl = normalizeString(body.existingCustomAvatarUrl);
@@ -305,23 +340,26 @@ export async function upsertMyProfileFormData(req, res, next) {
       .filter((caption) => caption !== null);
 
     const anthemUrl = normalizeString(body.anthemUrl);
+    const normalizedLocation = resolveLocationPayload({
+      cityRegion: body.cityRegion ?? body.city,
+      city: body.cityName ?? body.city,
+      country: body.countryName ?? body.country,
+    });
     const profile = await profileService.upsertProfile(req.user.id, {
       display_name: body.displayName,
       bio: body.bio,
       gender: body.gender,
       date_of_birth: body.dateOfBirth,
       interested_in: interestedIn,
-      city_region: body.city,
-      timezone: body.timezone,
-      pronouns: body.pronouns,
-      zodiac_sign: body.zodiac,
+      city_region: normalizedLocation.city_region,
+      city: normalizedLocation.city,
+      country: normalizedLocation.country,
       interests: vibeTags,
       interest_genres: {},
       avatar_url: finalPhotoUrls[0] || null,
       custom_avatar_url: customAvatarUrl,
       additional_photo_urls: finalPhotoUrls.slice(1),
       photo_captions: finalPhotoCaptions,
-      intro_audio_url: introAudioUrl,
       profile_anthem: body.anthem,
       profile_anthem_url: anthemUrl,
       profile_anthem_video_id: normalizeString(body.anthemVideoId),
@@ -330,7 +368,10 @@ export async function upsertMyProfileFormData(req, res, next) {
       personality: body.personality || 'Ambivert',
       relationship_intent: body.relationshipIntent,
       work_study_status: body.quest,
-      preferred_event_times: body.freeTime ? [body.freeTime] : [],
+      timezone: null,
+      pronouns: null,
+      zodiac_sign: null,
+      preferred_event_times: [],
       selfie_verified: parseBoolean(body.selfieVerified),
       community_rules_accepted:
         body.communityRulesAccepted === undefined

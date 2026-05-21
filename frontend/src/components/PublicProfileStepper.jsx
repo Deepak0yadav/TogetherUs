@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as faceapi from '@vladmandic/face-api';
-import { Camera, Check, Crop, ImagePlus, Mic, Music2, Plus, Search, X } from 'lucide-react';
+import { Camera, Check, Crop, ImagePlus, Music2, Plus, Search, X } from 'lucide-react';
 import {
   PixelButton,
   PixelInput,
@@ -48,7 +48,6 @@ const RELATIONSHIP_INTENT_OPTIONS = [
   { value: 'New friends first', label: 'Friends' },
   { value: 'Open to see where it goes', label: 'Open' },
 ];
-const FREE_TIME_OPTIONS = ['Morning', 'Evening', 'Late Night'];
 const AVATAR_PAGE_SIZE = 10;
 const VIBE_TAG_OPTIONS = [
   'Night Owl',
@@ -117,34 +116,6 @@ const VIBE_TAG_OPTIONS = [
   'Work Mode',
   'Chill Mode',
 ];
-const TIMEZONE_OPTIONS = [
-  'UTC',
-  'Asia/Kolkata',
-  'Asia/Dubai',
-  'Asia/Singapore',
-  'Europe/London',
-  'Europe/Berlin',
-  'America/New_York',
-  'America/Chicago',
-  'America/Denver',
-  'America/Los_Angeles',
-  'Australia/Sydney',
-];
-const PRONOUN_OPTIONS = ['He/Him', 'She/Her', 'They/Them', 'Ask me'];
-const ZODIAC_OPTIONS = [
-  { value: 'Aries', label: 'Aries', emoji: '\u2648' },
-  { value: 'Taurus', label: 'Taurus', emoji: '\u2649' },
-  { value: 'Gemini', label: 'Gemini', emoji: '\u264A' },
-  { value: 'Cancer', label: 'Cancer', emoji: '\u264B' },
-  { value: 'Leo', label: 'Leo', emoji: '\u264C' },
-  { value: 'Virgo', label: 'Virgo', emoji: '\u264D' },
-  { value: 'Libra', label: 'Libra', emoji: '\u264E' },
-  { value: 'Scorpio', label: 'Scorpio', emoji: '\u264F' },
-  { value: 'Sagittarius', label: 'Sagittarius', emoji: '\u2650' },
-  { value: 'Capricorn', label: 'Capricorn', emoji: '\u2651' },
-  { value: 'Aquarius', label: 'Aquarius', emoji: '\u2652' },
-  { value: 'Pisces', label: 'Pisces', emoji: '\u2653' },
-];
 const FACE_API_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
 const HEAD_TURN_THRESHOLD = 0.34;
 const HEAD_CENTER_MIN = 0.4;
@@ -158,6 +129,64 @@ const STEPS = ['The Basics & Background', 'Your Look & Verification', 'Your Vibe
 const CARD_PHOTO_RATIO = 6 / 5;
 const CROP_OUTPUT_WIDTH = 900;
 const RETRO_FIELD_CLASS = 'h-11 w-full rounded-none border-4 border-black bg-white px-3 font-sans text-sm text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] focus:outline-none';
+const CITY_SEARCH_MIN_LENGTH = 2;
+const CITY_SEARCH_LIMIT = 12;
+let globalCityOptionsPromise = null;
+
+async function loadGlobalCityOptions() {
+  if (!globalCityOptionsPromise) {
+    globalCityOptionsPromise = import('country-state-city')
+      .then(({ City, Country }) => {
+        const countryNameByCode = new Map(
+          Country.getAllCountries().map((country) => [country.isoCode, country.name]),
+        );
+        const uniqueOptions = new Map();
+        for (const city of City.getAllCities()) {
+          const cityName = String(city?.name || '').trim();
+          const countryName = String(countryNameByCode.get(city?.countryCode) || city?.countryCode || '').trim();
+          if (!cityName || !countryName) continue;
+          const label = `${cityName}, ${countryName}`;
+          const key = label.toLowerCase();
+          if (uniqueOptions.has(key)) continue;
+          uniqueOptions.set(key, {
+            city: cityName,
+            country: countryName,
+            label,
+            cityLower: cityName.toLowerCase(),
+            countryLower: countryName.toLowerCase(),
+            searchLower: `${cityName} ${countryName}`.toLowerCase(),
+          });
+        }
+        return Array.from(uniqueOptions.values());
+      })
+      .catch((error) => {
+        globalCityOptionsPromise = null;
+        throw error;
+      });
+  }
+  return globalCityOptionsPromise;
+}
+
+function findMatchingCities(cityOptions, rawQuery) {
+  const query = String(rawQuery || '').trim().toLowerCase();
+  if (query.length < CITY_SEARCH_MIN_LENGTH) return [];
+
+  const tokens = query.split(/\s+/).filter(Boolean);
+  const matches = [];
+  for (const option of cityOptions) {
+    if (!tokens.every((token) => option.searchLower.includes(token))) continue;
+
+    let score = 0;
+    if (option.cityLower.startsWith(query)) score += 4;
+    if (option.countryLower.startsWith(query)) score += 2;
+    if (option.searchLower === query) score += 8;
+    if (option.cityLower.includes(query)) score += 1;
+    matches.push({ option, score });
+  }
+
+  matches.sort((a, b) => b.score - a.score || a.option.city.localeCompare(b.option.city) || a.option.country.localeCompare(b.option.country));
+  return matches.slice(0, CITY_SEARCH_LIMIT).map((entry) => entry.option);
+}
 
 function PixelSelectField({
   value,
@@ -446,15 +475,11 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const [interestedIn, setInterestedIn] = useState(initialProfile?.interested_in ?? []);
   const [interestedInCustom, setInterestedInCustom] = useState('');
   const [cityRegion, setCityRegion] = useState(initialProfile?.city_region ?? '');
-  const [timezone, setTimezone] = useState(() => {
-    const defaultTimezone = typeof Intl !== 'undefined'
-      ? Intl.DateTimeFormat().resolvedOptions().timeZone || ''
-      : '';
-    return initialProfile?.timezone || defaultTimezone;
-  });
-  const [freeTimeWindow, setFreeTimeWindow] = useState(initialProfile?.preferred_event_times?.[0] ?? '');
-  const [pronouns, setPronouns] = useState(initialProfile?.pronouns ?? '');
-  const [zodiacSign, setZodiacSign] = useState(initialProfile?.zodiac_sign ?? '');
+  const [citySearchInput, setCitySearchInput] = useState(initialProfile?.city_region ?? '');
+  const [citySearchResults, setCitySearchResults] = useState([]);
+  const [citySearchOpen, setCitySearchOpen] = useState(false);
+  const [citySearchLoading, setCitySearchLoading] = useState(false);
+  const [citySearchError, setCitySearchError] = useState('');
   const [currentQuest, setCurrentQuest] = useState(initialProfile?.work_study_status ?? '');
   const [photos, setPhotos] = useState(() => {
     return normalizePhotoList(
@@ -508,10 +533,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const [anthemSearchError, setAnthemSearchError] = useState('');
   const [showAnthemResults, setShowAnthemResults] = useState(false);
   const [anthemAutoPlaySeed, setAnthemAutoPlaySeed] = useState(0);
-  const [isRecording, setIsRecording] = useState(false);
-  const [audioBlob, setAudioBlob] = useState(null);
-  const [audioUrl, setAudioUrl] = useState(initialProfile?.intro_audio_url ?? '');
-  const [audioError, setAudioError] = useState('');
   const [selfieVerified, setSelfieVerified] = useState(Boolean(initialProfile?.selfie_verified));
   const [verificationPhoto, setVerificationPhoto] = useState('');
   const [verificationStatus, setVerificationStatus] = useState('');
@@ -531,16 +552,14 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const faceModelsPromiseRef = useRef(null);
   const alignmentStableCountRef = useRef(0);
   const autoCaptureLockRef = useRef(false);
-  const audioObjectUrlRef = useRef('');
-  const audioChunksRef = useRef([]);
-  const mediaRecorderRef = useRef(null);
-  const audioStreamRef = useRef(null);
   const challengeIndexRef = useRef(0);
   const challengeStableCountRef = useRef(0);
   const lastTurnDirectionRef = useRef(null);
   const anthemSearchAbortRef = useRef(null);
   const anthemBlurTimeoutRef = useRef(null);
   const vibeTagBlurTimeoutRef = useRef(null);
+  const citySearchBlurTimeoutRef = useRef(null);
+  const citySearchRequestRef = useRef(0);
   const replacedAllPrevRef = useRef(false);
   const cropBoxRef = useRef(null);
   const cropDragRef = useRef({ dragging: false, startX: 0, startY: 0, baseX: 0, baseY: 0 });
@@ -660,17 +679,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
       }
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        mediaRecorderRef.current.stop();
-      }
-      if (audioStreamRef.current) {
-        audioStreamRef.current.getTracks().forEach((track) => track.stop());
-        audioStreamRef.current = null;
-      }
-      if (audioObjectUrlRef.current) {
-        URL.revokeObjectURL(audioObjectUrlRef.current);
-        audioObjectUrlRef.current = '';
-      }
       if (anthemSearchAbortRef.current) {
         anthemSearchAbortRef.current.abort();
         anthemSearchAbortRef.current = null;
@@ -682,6 +690,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       if (vibeTagBlurTimeoutRef.current) {
         window.clearTimeout(vibeTagBlurTimeoutRef.current);
         vibeTagBlurTimeoutRef.current = null;
+      }
+      if (citySearchBlurTimeoutRef.current) {
+        window.clearTimeout(citySearchBlurTimeoutRef.current);
+        citySearchBlurTimeoutRef.current = null;
       }
     };
   }, []);
@@ -734,6 +746,42 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anthemPickerOpen, anthemSearchQuery]);
 
+  useEffect(() => {
+    if (!citySearchOpen) return undefined;
+    const query = citySearchInput.trim();
+    if (query.length < CITY_SEARCH_MIN_LENGTH) {
+      setCitySearchResults([]);
+      setCitySearchLoading(false);
+      setCitySearchError('');
+      return undefined;
+    }
+
+    let cancelled = false;
+    const requestId = ++citySearchRequestRef.current;
+    setCitySearchLoading(true);
+    setCitySearchError('');
+
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const cityOptions = await loadGlobalCityOptions();
+        if (cancelled || citySearchRequestRef.current !== requestId) return;
+        setCitySearchResults(findMatchingCities(cityOptions, query));
+      } catch {
+        if (cancelled || citySearchRequestRef.current !== requestId) return;
+        setCitySearchResults([]);
+        setCitySearchError('Could not load city suggestions right now. Please try again.');
+      } finally {
+        if (cancelled || citySearchRequestRef.current !== requestId) return;
+        setCitySearchLoading(false);
+      }
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [citySearchInput, citySearchOpen]);
+
   function handleInterestedInSelectionChange(value) {
     const nextValue = String(value || '');
     if (!nextValue) {
@@ -778,6 +826,40 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     setVibeTagMenuOpen(true);
   }
 
+  function handleCitySearchInputFocus() {
+    setCitySearchOpen(true);
+    if (citySearchBlurTimeoutRef.current) {
+      window.clearTimeout(citySearchBlurTimeoutRef.current);
+      citySearchBlurTimeoutRef.current = null;
+    }
+  }
+
+  function handleCitySearchInputBlur() {
+    citySearchBlurTimeoutRef.current = window.setTimeout(() => {
+      setCitySearchOpen(false);
+      citySearchBlurTimeoutRef.current = null;
+    }, 120);
+  }
+
+  function handleCitySearchInputChange(value) {
+    const nextValue = String(value || '').slice(0, 120);
+    setCitySearchInput(nextValue);
+    setCitySearchOpen(true);
+    setCitySearchError('');
+    if (nextValue.trim().toLowerCase() !== cityRegion.trim().toLowerCase()) {
+      setCityRegion('');
+    }
+  }
+
+  function handleCityOptionSelect(option) {
+    const nextLabel = String(option?.label || '').trim();
+    if (!nextLabel) return;
+    setCitySearchInput(nextLabel);
+    setCityRegion(nextLabel);
+    setCitySearchOpen(false);
+    setCitySearchError('');
+  }
+
   function handleCancel() {
     if (onClose) {
       onClose();
@@ -788,82 +870,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       return;
     }
     if (typeof window !== 'undefined') window.location.assign('/');
-  }
-
-  function cleanupAudioStream() {
-    if (audioStreamRef.current) {
-      audioStreamRef.current.getTracks().forEach((track) => track.stop());
-      audioStreamRef.current = null;
-    }
-  }
-
-  async function startVoiceRecording() {
-    setAudioError('');
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioStreamRef.current = stream;
-      const recorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-      audioChunksRef.current = [];
-      setIsRecording(true);
-
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
-      };
-
-      recorder.onstop = () => {
-        const blob = new Blob(audioChunksRef.current, {
-          type: recorder.mimeType || 'audio/webm',
-        });
-        setAudioBlob(blob);
-        if (audioObjectUrlRef.current) {
-          URL.revokeObjectURL(audioObjectUrlRef.current);
-          audioObjectUrlRef.current = '';
-        }
-        const nextUrl = URL.createObjectURL(blob);
-        audioObjectUrlRef.current = nextUrl;
-        setAudioUrl(nextUrl);
-        setIsRecording(false);
-        cleanupAudioStream();
-      };
-
-      recorder.onerror = () => {
-        setAudioError('Could not record audio. Please try again.');
-        setIsRecording(false);
-        cleanupAudioStream();
-      };
-
-      recorder.start();
-    } catch {
-      setAudioError('Microphone access is blocked. Please allow mic permission and try again.');
-      setIsRecording(false);
-      cleanupAudioStream();
-    }
-  }
-
-  function stopVoiceRecording() {
-    const recorder = mediaRecorderRef.current;
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
-  }
-
-  function handleVoiceIntroToggle() {
-    if (isRecording) {
-      stopVoiceRecording();
-      return;
-    }
-    startVoiceRecording();
-  }
-
-  function handleRetakeVoiceIntro() {
-    setAudioBlob(null);
-    setAudioError('');
-    if (audioObjectUrlRef.current) {
-      URL.revokeObjectURL(audioObjectUrlRef.current);
-      audioObjectUrlRef.current = '';
-    }
-    setAudioUrl('');
   }
 
   function getInterestedInValues() {
@@ -963,7 +969,8 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       if (!age || Number(age) < 18) return 'You must be 18 or older.';
       if (!gender) return 'Please select your gender.';
       if (getInterestedInValues().length === 0) return 'Choose who you are interested in.';
-      if (!cityRegion.trim()) return 'City / region is required.';
+      if (!cityRegion.trim()) return 'Please pick your city from suggestions (City, Country).';
+      if (!bio.trim()) return 'Short bio is required.';
     }
     if (currentStep === 1) {
       if (photos.length < 1) return 'Please upload at least 1 photo.';
@@ -975,7 +982,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     }
     if (currentStep === 2) {
       if (!selectedAvatar) return 'Please choose an avatar.';
-      if (!bio.trim()) return 'Short bio is required.';
       if (!relationshipIntent) return 'Choose your relationship intent.';
       if (interests.length < 3) return 'Select at least 3 vibe tags.';
     }
@@ -1002,10 +1008,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       formData.append('gender', gender);
       formData.append('interestedIn', JSON.stringify(getInterestedInValues()));
       formData.append('city', cityRegion.trim());
-      formData.append('timezone', timezone || '');
-      formData.append('freeTime', freeTimeWindow || '');
-      formData.append('pronouns', pronouns || '');
-      formData.append('zodiac', zodiacSign || '');
       formData.append('quest', currentQuest.trim());
       formData.append('avatarSelection', selectedAvatar || '');
       formData.append('bio', bio.trim());
@@ -1043,15 +1045,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
 
       formData.append('existingPhotoMap', JSON.stringify(existingPhotoMap));
       formData.append('photoFileSlots', JSON.stringify(photoFileSlots));
-
-      if (audioBlob) {
-        const audioMime = audioBlob.type || 'audio/webm';
-        const extension = audioMime.includes('ogg') ? 'ogg' : audioMime.includes('mp4') ? 'm4a' : 'webm';
-        const voiceFile = new File([audioBlob], `voice-intro-${Date.now()}.${extension}`, { type: audioMime });
-        formData.append('voiceIntro', voiceFile);
-      } else if (audioUrl && !audioObjectUrlRef.current) {
-        formData.append('existingIntroAudioUrl', audioUrl);
-      }
 
       const result = await upsertMyPublicProfileFormData(formData);
       onComplete?.(result.profile ?? result);
@@ -1824,68 +1817,79 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <PixelLabel>City / Region *</PixelLabel>
-                      <PixelInput
-                        value={cityRegion}
-                        onChange={(e) => setCityRegion(e.target.value)}
-                        placeholder="Mumbai, India"
-                        maxLength={120}
-                        className={`${RETRO_FIELD_CLASS} rounded-none`}
-                      />
-                    </div>
-                    <div>
-                      <PixelLabel>Timezone</PixelLabel>
-                      <PixelSelectField
-                        value={timezone}
-                        onChange={setTimezone}
-                        options={TIMEZONE_OPTIONS}
-                        placeholder="Select timezone"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <PixelLabel>Free-Time Window</PixelLabel>
-                      <PixelSelectField
-                        value={freeTimeWindow}
-                        onChange={setFreeTimeWindow}
-                        options={FREE_TIME_OPTIONS}
-                        placeholder="Select time window"
-                      />
-                    </div>
-
-                    <div>
-                      <PixelLabel>Pronouns</PixelLabel>
-                      <PixelSelectField
-                        value={pronouns}
-                        onChange={setPronouns}
-                        options={PRONOUN_OPTIONS}
-                        placeholder="Select pronouns"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <PixelLabel>Zodiac Sign</PixelLabel>
-                      <PixelSelectField
-                        value={zodiacSign}
-                        onChange={setZodiacSign}
-                        options={ZODIAC_OPTIONS.map(({ value, emoji, label }) => ({ value, label: `${emoji} ${label}` }))}
-                        placeholder="Select zodiac sign"
-                      />
+                      <div className="relative">
+                        <PixelInput
+                          value={citySearchInput}
+                          onChange={(e) => handleCitySearchInputChange(e.target.value)}
+                          onFocus={handleCitySearchInputFocus}
+                          onBlur={handleCitySearchInputBlur}
+                          placeholder="Type your city (e.g., Delhi, India)"
+                          maxLength={120}
+                          className={`${RETRO_FIELD_CLASS} rounded-none`}
+                        />
+                        {citySearchOpen && citySearchInput.trim().length >= CITY_SEARCH_MIN_LENGTH && (
+                          <div className="absolute z-10 mt-2 max-h-56 w-full overflow-y-auto border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+                            {citySearchLoading && (
+                              <p className="px-3 py-2 font-sans text-xs text-ink/60">Searching cities...</p>
+                            )}
+                            {!citySearchLoading && citySearchError && (
+                              <p className="px-3 py-2 font-sans text-xs text-alert">{citySearchError}</p>
+                            )}
+                            {!citySearchLoading && !citySearchError && citySearchResults.length === 0 && (
+                              <p className="px-3 py-2 font-sans text-xs text-ink/60">
+                                No matches found. Try a nearby major city.
+                              </p>
+                            )}
+                            {!citySearchLoading && !citySearchError && citySearchResults.map((option) => (
+                              <button
+                                key={option.label}
+                                type="button"
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => handleCityOptionSelect(option)}
+                                className="flex w-full items-center justify-between border-b-2 border-black/10 px-3 py-2 text-left transition-colors hover:bg-[#fff3c4] last:border-b-0"
+                              >
+                                <span className="font-sans text-xs text-black">{option.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <p className="mt-1 font-sans text-[11px] text-ink/55">
+                        Select a city and country to avoid duplicate city names.
+                      </p>
                     </div>
 
                     <div>
-                      <PixelLabel>Current Quest</PixelLabel>
+                      <PixelLabel>What are you looking for?</PixelLabel>
                       <PixelInput
                         value={currentQuest}
                         onChange={(e) => setCurrentQuest(e.target.value)}
-                        placeholder="e.g., Studying Computer Science and Engineering..."
+                        placeholder="e.g., Long-term relationship, new friends, casual dating, networking"
                         maxLength={120}
                         className={`${RETRO_FIELD_CLASS} rounded-none`}
                       />
+                      <p className="mt-1 font-sans text-[11px] text-ink/55">
+                        Share your current focus so people know your intent.
+                      </p>
                     </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <div>
+                        <PixelLabel className="mb-1">Short Bio *</PixelLabel>
+                        <p className="font-sans text-[11px] text-ink/55">Max 3 lines. Keep it real.</p>
+                      </div>
+                      <span className="font-sans text-[10px] text-ink/35">{bio.length}/120</span>
+                    </div>
+                    <PixelTextarea
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value.slice(0, 120))}
+                      placeholder="Tell people your vibe in 3 lines."
+                      maxLength={120}
+                      rows={3}
+                      className="rounded-none border-4 border-black bg-white text-xs shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] sm:text-sm"
+                    />
                   </div>
                 </div>
               </motion.div>
@@ -1895,7 +1899,97 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
             {step === 1 && (
               <motion.div key="step1" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
                 <div className="grid gap-4">
-                  {/* Live Face Check (pinned first) */}
+                  {/* 3-photo grid with captions */}
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <PixelLabel>
+                        Profile Photos *{' '}
+                        <span className="font-sans text-[10px] font-normal normal-case text-ink/40">({photos.length}/3)</span>
+                      </PixelLabel>
+                      {photos.length < 3 && (
+                        <label className="flex cursor-pointer items-center gap-1.5 border-4 border-black bg-white px-2.5 py-1 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]">
+                          <ImagePlus size={11} />
+                          <span className="font-pixel text-[7px] uppercase">Add photo</span>
+                          <input type="file" accept="image/*" multiple className="hidden" onChange={handlePrimaryPhotoChange} />
+                        </label>
+                      )}
+                    </div>
+                    <p className="mb-2 font-sans text-[11px] text-ink/70">
+                      These photos are used for face verification. Please make sure your face is clearly visible.
+                    </p>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      {[0, 1, 2].map((slot) => {
+                        const photo = photos[slot];
+                        return (
+                          <div key={`photo-slot-${slot}`} className="grid gap-2">
+                            {photo ? (
+                              <div
+                                className="group relative overflow-hidden border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
+                                style={{ aspectRatio: CARD_PHOTO_RATIO }}
+                              >
+                                <img src={photo} alt={`Photo ${slot + 1}`} className="h-full w-full object-cover" />
+                                {slot === 0 && (
+                                  <div className="absolute left-0 top-0 bg-black px-2 py-0.5">
+                                    <span className="font-pixel text-[7px] uppercase text-white">Main</span>
+                                  </div>
+                                )}
+                                <div className="absolute inset-0 flex items-center justify-center gap-2 bg-ink/0 opacity-0 transition-all duration-150 group-hover:bg-ink/50 group-hover:opacity-100">
+                                  <button
+                                    type="button"
+                                    onClick={() => openCropForSlot(slot)}
+                                    className="flex items-center gap-1 border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
+                                  >
+                                    <Crop size={11} />
+                                    Crop
+                                  </button>
+                                  {slot !== 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => movePhotoToFront(slot)}
+                                      className="border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
+                                    >
+                                      Make Main
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => removePhoto(slot)}
+                                    className="flex h-8 w-8 items-center justify-center border-2 border-black bg-alert"
+                                  >
+                                    <X size={13} strokeWidth={3} className="text-white" />
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <label
+                                className="relative flex cursor-pointer flex-col items-center justify-center gap-2 border-4 border-dashed border-black/30 bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all hover:bg-[#f3f7ff]"
+                                style={{ aspectRatio: CARD_PHOTO_RATIO }}
+                              >
+                                <span className="font-pixel text-3xl text-ink/20">{slot + 1}</span>
+                                <ImagePlus size={20} className="text-ink/30" />
+                                <span className="font-pixel text-[7px] uppercase text-ink/40">Upload</span>
+                                <input type="file" accept="image/*" multiple className="hidden" onChange={handlePrimaryPhotoChange} />
+                              </label>
+                            )}
+
+                            <PixelInput
+                              value={photoCaptions[slot] || ''}
+                              onChange={(e) => setPhotoCaptions((prev) => {
+                                const next = [...prev];
+                                next[slot] = e.target.value.slice(0, 80);
+                                return next;
+                              })}
+                              placeholder="Add a caption, e.g., Me in my element..."
+                              className="border-2 border-black bg-white px-2 py-1 text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] rounded-none"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Live Face Check (moved below photos, logic unchanged) */}
                   <div className={`border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors rounded-none ${selfieVerified ? 'bg-[#eafff5]' : 'bg-white'}`}>
                     <div className="flex items-center justify-between gap-3 px-3.5 py-3">
                       <div className="flex items-center gap-3">
@@ -2011,125 +2105,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                     )}
                   </div>
 
-                  {/* 3-photo grid with captions */}
-                  <div>
-                    <div className="mb-2 flex items-center justify-between">
-                      <PixelLabel>
-                        Profile Photos *{' '}
-                        <span className="font-sans text-[10px] font-normal normal-case text-ink/40">({photos.length}/3)</span>
-                      </PixelLabel>
-                      {photos.length < 3 && (
-                        <label className="flex cursor-pointer items-center gap-1.5 border-4 border-black bg-white px-2.5 py-1 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]">
-                          <ImagePlus size={11} />
-                          <span className="font-pixel text-[7px] uppercase">Add photo</span>
-                          <input type="file" accept="image/*" multiple className="hidden" onChange={handlePrimaryPhotoChange} />
-                        </label>
-                      )}
-                    </div>
-                    <p className="mb-2 font-sans text-[11px] text-ink/70">
-                      These photos are used for face verification. Please make sure your face is clearly visible.
-                    </p>
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      {[0, 1, 2].map((slot) => {
-                        const photo = photos[slot];
-                        return (
-                          <div key={`photo-slot-${slot}`} className="grid gap-2">
-                            {photo ? (
-                              <div
-                                className="group relative overflow-hidden border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
-                                style={{ aspectRatio: CARD_PHOTO_RATIO }}
-                              >
-                                <img src={photo} alt={`Photo ${slot + 1}`} className="h-full w-full object-cover" />
-                                {slot === 0 && (
-                                  <div className="absolute left-0 top-0 bg-black px-2 py-0.5">
-                                    <span className="font-pixel text-[7px] uppercase text-white">Main</span>
-                                  </div>
-                                )}
-                                <div className="absolute inset-0 flex items-center justify-center gap-2 bg-ink/0 opacity-0 transition-all duration-150 group-hover:bg-ink/50 group-hover:opacity-100">
-                                  <button
-                                    type="button"
-                                    onClick={() => openCropForSlot(slot)}
-                                    className="flex items-center gap-1 border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
-                                  >
-                                    <Crop size={11} />
-                                    Crop
-                                  </button>
-                                  {slot !== 0 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => movePhotoToFront(slot)}
-                                      className="border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
-                                    >
-                                      Make Main
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => removePhoto(slot)}
-                                    className="flex h-8 w-8 items-center justify-center border-2 border-black bg-alert"
-                                  >
-                                    <X size={13} strokeWidth={3} className="text-white" />
-                                  </button>
-                                </div>
-                              </div>
-                            ) : (
-                              <label
-                                className="relative flex cursor-pointer flex-col items-center justify-center gap-2 border-4 border-dashed border-black/30 bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all hover:bg-[#f3f7ff]"
-                                style={{ aspectRatio: CARD_PHOTO_RATIO }}
-                              >
-                                <span className="font-pixel text-3xl text-ink/20">{slot + 1}</span>
-                                <ImagePlus size={20} className="text-ink/30" />
-                                <span className="font-pixel text-[7px] uppercase text-ink/40">Upload</span>
-                                <input type="file" accept="image/*" multiple className="hidden" onChange={handlePrimaryPhotoChange} />
-                              </label>
-                            )}
-
-                            <PixelInput
-                              value={photoCaptions[slot] || ''}
-                              onChange={(e) => setPhotoCaptions((prev) => {
-                                const next = [...prev];
-                                next[slot] = e.target.value.slice(0, 80);
-                                return next;
-                              })}
-                              placeholder="Add a caption, e.g., Me in my element..."
-                              className="border-2 border-black bg-white px-2 py-1 text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] rounded-none"
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="grid gap-2">
-                    <button
-                      type="button"
-                      onClick={handleVoiceIntroToggle}
-                      className={`flex w-full items-center justify-center gap-2 border-4 border-black px-4 py-3 font-pixel text-[9px] uppercase text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all ${
-                        isRecording
-                          ? 'animate-pulse bg-red-500 text-white hover:bg-red-600'
-                          : 'bg-[#FFD12B] hover:bg-[#ffe070]'
-                      }`}
-                    >
-                      <Mic size={14} />
-                      {isRecording ? '⏹️ Stop Recording' : '🎙️ Record Voice Intro'}
-                    </button>
-
-                    {audioUrl && (
-                      <div className="grid gap-2 border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-                        <audio controls src={audioUrl} className="w-full" />
-                        <button
-                          type="button"
-                          onClick={handleRetakeVoiceIntro}
-                          className="w-fit border-4 border-black bg-white px-3 py-1.5 font-pixel text-[8px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]"
-                        >
-                          🗑️ Retake
-                        </button>
-                      </div>
-                    )}
-
-                    {audioError && <p className="font-sans text-[11px] text-alert">{audioError}</p>}
-                  </div>
                 </div>
               </motion.div>
             )}
@@ -2176,24 +2151,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         </button>
                       </div>
                     )}
-                  </div>
-
-                  <div>
-                    <div className="mb-1 flex items-center justify-between">
-                      <div>
-                        <PixelLabel className="mb-1">Short Bio *</PixelLabel>
-                        <p className="font-sans text-[11px] text-ink/55">Max 3 lines. Keep it real.</p>
-                      </div>
-                      <span className="font-sans text-[10px] text-ink/35">{bio.length}/120</span>
-                    </div>
-                    <PixelTextarea
-                      value={bio}
-                      onChange={(e) => setBio(e.target.value.slice(0, 120))}
-                      placeholder="Tell people your vibe in 3 lines."
-                      maxLength={120}
-                      rows={3}
-                      className="rounded-none border-4 border-black bg-white text-xs shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] sm:text-sm"
-                    />
                   </div>
 
                   <div>

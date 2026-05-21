@@ -15,6 +15,8 @@ async function ensurePublicProfileSchema() {
         date_of_birth DATE,
         interested_in TEXT[] DEFAULT '{}',
         city_region TEXT,
+        city TEXT,
+        country TEXT,
         languages TEXT[] DEFAULT '{}',
         interests TEXT[] DEFAULT '{}',
         interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -60,6 +62,8 @@ async function ensurePublicProfileSchema() {
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS date_of_birth DATE;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interested_in TEXT[] DEFAULT '{}';
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS city_region TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS city TEXT;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS country TEXT;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS languages TEXT[] DEFAULT '{}';
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interests TEXT[] DEFAULT '{}';
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb;
@@ -168,6 +172,41 @@ function parseInteger(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function parseCityRegion(value) {
+  const cleanedRegion = cleanText(value, 120);
+  if (!cleanedRegion) {
+    return { cityRegion: null, city: null, country: null };
+  }
+
+  const parts = cleanedRegion
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  if (!parts.length) {
+    return { cityRegion: null, city: null, country: null };
+  }
+
+  const city = cleanText(parts[0], 80);
+  const country = parts.length > 1 ? cleanText(parts[parts.length - 1], 80) : null;
+  return {
+    cityRegion: city && country ? `${city}, ${country}` : city,
+    city,
+    country,
+  };
+}
+
+function normalizeLocationFields(cityRegionValue, cityValue, countryValue) {
+  const parsedRegion = parseCityRegion(cityRegionValue);
+  const city = cleanText(cityValue, 80) || parsedRegion.city;
+  const country = cleanText(countryValue, 80) || parsedRegion.country;
+  return {
+    cityRegion: city && country ? `${city}, ${country}` : (parsedRegion.cityRegion || city),
+    city,
+    country,
+  };
+}
+
 function computeAgeFromDateOfBirth(dateOfBirth) {
   if (!dateOfBirth) return null;
   const dob = new Date(dateOfBirth);
@@ -224,6 +263,8 @@ const PROFILE_COLS = `
   date_of_birth,
   interested_in,
   city_region,
+  city,
+  country,
   timezone,
   pronouns,
   zodiac_sign,
@@ -287,6 +328,11 @@ export async function upsertProfile(userId, payload = {}) {
   const cleanGender = VALID_GENDERS.includes(rawGender) ? rawGender : null;
   const cleanInterests = cleanStringArray(valueFor('interests'), 5, 40);
   const cleanInterestGenresValue = cleanInterestGenres(valueFor('interest_genres'), cleanInterests);
+  const normalizedLocation = normalizeLocationFields(
+    valueFor('city_region'),
+    valueFor('city'),
+    valueFor('country')
+  );
 
   const { rows } = await query(
     `INSERT INTO public_profiles (
@@ -297,6 +343,8 @@ export async function upsertProfile(userId, payload = {}) {
        date_of_birth,
        interested_in,
        city_region,
+       city,
+       country,
        timezone,
        pronouns,
        zodiac_sign,
@@ -332,9 +380,9 @@ export async function upsertProfile(userId, payload = {}) {
        updated_at
      )
      VALUES (
-       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15,
+       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb,
        $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
-       $31, $32, $33, $34, $35, $36, $37, $38, $39, NOW()
+       $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, NOW()
      )
      ON CONFLICT (user_id) DO UPDATE SET
        display_name = EXCLUDED.display_name,
@@ -343,6 +391,8 @@ export async function upsertProfile(userId, payload = {}) {
        date_of_birth = EXCLUDED.date_of_birth,
        interested_in = EXCLUDED.interested_in,
        city_region = EXCLUDED.city_region,
+       city = EXCLUDED.city,
+       country = EXCLUDED.country,
        timezone = EXCLUDED.timezone,
        pronouns = EXCLUDED.pronouns,
        zodiac_sign = EXCLUDED.zodiac_sign,
@@ -384,7 +434,9 @@ export async function upsertProfile(userId, payload = {}) {
       cleanGender,
       cleanDateOfBirth,
       cleanStringArray(valueFor('interested_in'), 4, 50),
-      cleanText(valueFor('city_region'), 120),
+      normalizedLocation.cityRegion,
+      normalizedLocation.city,
+      normalizedLocation.country,
       cleanText(valueFor('timezone'), 80),
       cleanText(valueFor('pronouns'), 40),
       cleanText(valueFor('zodiac_sign'), 20),

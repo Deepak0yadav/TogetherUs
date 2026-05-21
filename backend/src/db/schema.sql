@@ -322,6 +322,8 @@ CREATE TABLE IF NOT EXISTS public_profiles (
   date_of_birth DATE,
   interested_in TEXT[] DEFAULT '{}',
   city_region TEXT,
+  city TEXT,
+  country TEXT,
   languages TEXT[] DEFAULT '{}',
   interests TEXT[] DEFAULT '{}',
   interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -366,6 +368,8 @@ ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS gender TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS date_of_birth DATE;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interested_in TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS city_region TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS city TEXT;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS country TEXT;
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS languages TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interests TEXT[] DEFAULT '{}';
 ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS interest_genres JSONB NOT NULL DEFAULT '{}'::jsonb;
