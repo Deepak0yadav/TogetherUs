@@ -52,13 +52,44 @@ async function getPublicProfile(userId, requesterId = null) {
             p.sleep_schedule, p.work_study_status, p.is_complete,
             EXTRACT(YEAR FROM AGE(NOW(), p.date_of_birth))::int AS age,
             (SELECT COUNT(*) FROM profile_likes WHERE liked_id = p.user_id)::int AS likes_count,
+            FLOOR(EXTRACT(EPOCH FROM (
+              COALESCE(us.total_duration, INTERVAL '0 seconds') +
+              CASE
+                WHEN us.join_time IS NOT NULL
+                  THEN GREATEST(INTERVAL '0 seconds', NOW() - us.join_time)
+                ELSE INTERVAL '0 seconds'
+              END
+            )))::int AS overall_time_seconds,
             EXISTS(SELECT 1 FROM profile_likes WHERE liker_id = $2 AND liked_id = p.user_id) AS is_liked
      FROM public_profiles p
+     LEFT JOIN user_sessions us ON us.user_id = p.user_id
      WHERE p.user_id = $1 AND p.is_complete = TRUE`,
     [userId, requesterId || userId]
   );
   if (rows[0] && !requesterId) rows[0].is_liked = false;
   return rows[0] || null;
+}
+
+async function getOverallTimeByUserId(userIds = []) {
+  const ids = [...new Set(userIds.filter(Boolean))];
+  if (!ids.length) return new Map();
+
+  const { rows } = await query(
+    `SELECT user_id,
+            FLOOR(EXTRACT(EPOCH FROM (
+              COALESCE(total_duration, INTERVAL '0 seconds') +
+              CASE
+                WHEN join_time IS NOT NULL
+                  THEN GREATEST(INTERVAL '0 seconds', NOW() - join_time)
+                ELSE INTERVAL '0 seconds'
+              END
+            )))::int AS overall_time_seconds
+       FROM user_sessions
+      WHERE user_id = ANY($1::uuid[])`,
+    [ids]
+  );
+
+  return new Map(rows.map((row) => [row.user_id, Number(row.overall_time_seconds) || 0]));
 }
 
 async function createNewLobbyId(redis) {
@@ -129,7 +160,16 @@ async function getLobbyUsers(redis, lobbyId) {
     }
     await redis.srem(lobbyInstanceActiveKey(lobbyId), ...staleUserIds);
   }
-  return users;
+  const overallTimeByUserId = await getOverallTimeByUserId(users.map((u) => u.userId));
+  return users.map((u) => {
+    const seconds = overallTimeByUserId.get(u.userId);
+    if (!Number.isFinite(seconds)) return u;
+    return {
+      ...u,
+      overallTimeSeconds: seconds,
+      overall_time_seconds: seconds,
+    };
+  });
 }
 
 async function broadcastLobbySnapshot(io, redis, lobbyId, lobbyRoomName) {
@@ -294,8 +334,6 @@ export function registerLobbyHandlers(io, socket) {
   const userId = getUserId(socket);
   if (!userId) return;
 
-  const profileCache = new Map();
-
   let moveCount = 0;
   let moveWindowStart = 0;
 
@@ -331,7 +369,7 @@ export function registerLobbyHandlers(io, socket) {
             try {
               const stored = JSON.parse(rawPos);
               if (!stored.__reserved && stored.x != null && stored.y != null) {
-                restoredPos = { x: stored.x, y: stored.y };
+                restoredPos = { x: stored.x, y: stored.y, joinedAt: stored.joinedAt };
               }
             } catch { /* ignore */ }
           }
@@ -371,9 +409,14 @@ export function registerLobbyHandlers(io, socket) {
         y: safe.y,
         displayName: profile.display_name || 'Wanderer',
         vibeTag: Array.isArray(profile.interests) ? (profile.interests[0] || '') : '',
+        likesCount: Number(profile.likes_count) || 0,
+        likes_count: Number(profile.likes_count) || 0,
+        overallTimeSeconds: Number(profile.overall_time_seconds) || 0,
+        overall_time_seconds: Number(profile.overall_time_seconds) || 0,
         direction: 'down',
         gender,
         lobbyId,
+        joinedAt: restoredPos?.joinedAt || Date.now(),
         updatedAt: Date.now(),
       };
 
@@ -468,14 +511,9 @@ export function registerLobbyHandlers(io, socket) {
     try {
       if (!targetUserId) return cb?.({ error: 'Missing targetUserId' });
 
-      if (profileCache.has(targetUserId)) {
-        return cb?.({ ok: true, profile: profileCache.get(targetUserId) });
-      }
-
       const profile = await getPublicProfile(targetUserId, userId);
       if (!profile) return cb?.({ error: 'Profile not found' });
 
-      profileCache.set(targetUserId, profile);
       cb?.({ ok: true, profile });
     } catch (err) {
       cb?.({ error: err.message });
@@ -680,7 +718,6 @@ export function registerLobbyHandlers(io, socket) {
 
       await broadcastLobbySnapshot(io, redis, lobbyId, lobbyRoomName);
 
-      profileCache.clear();
       socket.leave(lobbyRoomName);
       socket.roomId = null;
       socket.lobbyUserId = null;

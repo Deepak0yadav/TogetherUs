@@ -8,20 +8,23 @@ import { useMusicSync } from "../hooks/useMusicSync";
 import LobbyProfileCard from "../components/LobbyProfileCard";
 import LobbyInvitePopup from "../components/LobbyInvitePopup";
 import LobbyMusicWidget from "../components/LobbyMusicWidget";
+import FullProfileModal from "../components/FullProfileModal";
 import { useAuthStore } from "../store/authStore";
 import {
   getLobbyEligibility,
   getMyPublicProfile,
   createLobbyInvite,
   startTrialRoom,
+  toggleFollowUser,
+  toggleLikeUser,
 } from "../api/client";
 import { AnimatePresence, motion } from "framer-motion";
-import { LogOut, X, Volume2, VolumeX, Menu } from "lucide-react";
+import { Heart, LogOut, Medal, Trophy, X, Volume2, VolumeX, Menu } from "lucide-react";
 import { PixelButton } from "../components/PixelUIComponents";
 import { resolvePublicProfileAvatarSrc } from "../constants/publicProfileAvatars";
 import ExitFeedbackModal from "../components/ExitFeedbackModal";
 import MusicPlayer from "../components/MusicPlayer";
-import { Users, Copy, Check, Share2, Loader2 } from "lucide-react";
+import { Users, Copy, Share2, Loader2 } from "lucide-react";
 
 
 // Fixed logical canvas size matching the private room (Game.jsx).
@@ -90,6 +93,18 @@ function saveLobbyPosition(lobbyId, position) {
   }
 }
 
+function getLikeCount(source) {
+  if (Number.isFinite(Number(source?.likesCount))) return Number(source.likesCount);
+  if (Number.isFinite(Number(source?.likes_count))) return Number(source.likes_count);
+  return 0;
+}
+
+function getOverallTimeSeconds(source) {
+  if (Number.isFinite(Number(source?.overallTimeSeconds))) return Number(source.overallTimeSeconds);
+  if (Number.isFinite(Number(source?.overall_time_seconds))) return Number(source.overall_time_seconds);
+  return 0;
+}
+
 export default function LobbyPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -116,6 +131,8 @@ export default function LobbyPage() {
 
   // Online count
   const [onlineCount, setOnlineCount] = useState(0);
+  const [lobbyRoster, setLobbyRoster] = useState([]);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
   // Pending outgoing invite: { roomId, displayName }
   const [pendingInvite, setPendingInvite] = useState(null);
@@ -172,6 +189,22 @@ export default function LobbyPage() {
   }, [audioEnabled]);
 
   useEffect(() => {
+    sceneRef.current?.setMovementLocked?.(leaderboardOpen);
+    return () => sceneRef.current?.setMovementLocked?.(false);
+  }, [leaderboardOpen]);
+
+  useEffect(() => {
+    if (!leaderboardOpen) return undefined;
+    const handleEscape = (event) => {
+      if (event.key === "Escape") setLeaderboardOpen(false);
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [leaderboardOpen]);
+
+  useEffect(() => {
     const mediaNodes = document.querySelectorAll('audio');
     mediaNodes.forEach((node) => {
       node.muted = !audioEnabled;
@@ -216,6 +249,24 @@ export default function LobbyPage() {
     [user?.id],
   );
 
+  const syncLobbyRoster = useCallback((usersMap = usersRef.current) => {
+    const rows = [...usersMap.values()];
+    if (lobbyJoinedRef.current && user?.id && !usersMap.has(user.id)) {
+      rows.push({
+        ...(selfPositionRef.current || {}),
+        userId: user.id,
+        displayName: myProfile?.display_name || user?.name || "You",
+        vibeTag: Array.isArray(myProfile?.interests) ? (myProfile.interests[0] || "") : "",
+        likesCount: getLikeCount(myProfile),
+        likes_count: getLikeCount(myProfile),
+        overallTimeSeconds: getOverallTimeSeconds(selfPositionRef.current) || getOverallTimeSeconds(myProfile),
+        overall_time_seconds: getOverallTimeSeconds(selfPositionRef.current) || getOverallTimeSeconds(myProfile),
+        joinedAt: selfPositionRef.current?.joinedAt || Date.now(),
+      });
+    }
+    setLobbyRoster(rows);
+  }, [myProfile, user?.id, user?.name]);
+
   const applyLobbySnapshot = useCallback(
     (users = []) => {
       try {
@@ -231,6 +282,7 @@ export default function LobbyPage() {
       const nextUsers = new Map(normalizedUsers.map((u) => [u.userId, u]));
       usersRef.current = nextUsers;
       setOnlineCount(getOnlineCountFromUsers(nextUsers));
+      syncLobbyRoster(nextUsers);
 
       const scene = sceneRef.current;
       if (!scene) return;
@@ -254,7 +306,7 @@ export default function LobbyPage() {
         );
       });
     },
-    [getOnlineCountFromUsers, user?.id],
+    [getOnlineCountFromUsers, syncLobbyRoster, user?.id],
   );
 
   const handleSnapshot = useCallback(
@@ -272,6 +324,7 @@ export default function LobbyPage() {
       } catch {}
       usersRef.current.set(data.userId, data);
       setOnlineCount(getOnlineCountFromUsers());
+      syncLobbyRoster();
       sceneRef.current?.spawnRemoteAvatar(
         data.userId,
         data.avatarId,
@@ -282,7 +335,7 @@ export default function LobbyPage() {
         data.direction || "down",
       );
     },
-    [getOnlineCountFromUsers, user?.id],
+    [getOnlineCountFromUsers, syncLobbyRoster, user?.id],
   );
 
   const handleUserMoved = useCallback(
@@ -293,6 +346,7 @@ export default function LobbyPage() {
         ...data,
       });
       setOnlineCount(getOnlineCountFromUsers());
+      syncLobbyRoster();
       sceneRef.current?.updateRemoteAvatar(
         data.userId,
         data.x,
@@ -301,7 +355,7 @@ export default function LobbyPage() {
         data,
       );
     },
-    [getOnlineCountFromUsers, user?.id],
+    [getOnlineCountFromUsers, syncLobbyRoster, user?.id],
   );
 
   const handleUserLeft = useCallback(
@@ -309,9 +363,10 @@ export default function LobbyPage() {
       if (userId === user?.id) return;
       usersRef.current.delete(userId);
       setOnlineCount(getOnlineCountFromUsers());
+      syncLobbyRoster();
       sceneRef.current?.removeRemoteAvatar(userId);
     },
-    [getOnlineCountFromUsers, user?.id],
+    [getOnlineCountFromUsers, syncLobbyRoster, user?.id],
   );
 
   const handleInviteReceived = useCallback((data) => {
@@ -358,8 +413,57 @@ export default function LobbyPage() {
     [navigate],
   );
 
+  const handleProfileLikeUpdated = useCallback((data = {}) => {
+    const likedUserId = data.userId || data.likedUserId;
+    if (!likedUserId) return;
+    const nextCount = Number.isFinite(Number(data.likesCount))
+      ? Number(data.likesCount)
+      : Number.isFinite(Number(data.likes_count))
+        ? Number(data.likes_count)
+        : null;
+
+    const applyUpdate = (profile) => {
+      if (!profile) return profile;
+      const profileUserId = profile.user_id || profile.userId || profile.id;
+      if (profileUserId !== likedUserId) return profile;
+      const next = {
+        ...profile,
+        ...(nextCount !== null ? { likesCount: nextCount, likes_count: nextCount } : {}),
+      };
+      if (data.likerId === user?.id) {
+        const nextIsLiked = Boolean(data.isLiked ?? data.is_liked);
+        next.isLiked = nextIsLiked;
+        next.is_liked = nextIsLiked;
+      }
+      return next;
+    };
+
+    setCardProfile(applyUpdate);
+    setSelectedFullProfile(applyUpdate);
+    const lobbyUser = usersRef.current.get(likedUserId);
+    if (lobbyUser && nextCount !== null) {
+      usersRef.current.set(likedUserId, {
+        ...lobbyUser,
+        likesCount: nextCount,
+        likes_count: nextCount,
+      });
+      syncLobbyRoster();
+    }
+    setMyProfile((current) => {
+      const currentUserId = current?.user_id || current?.userId || current?.id || user?.id;
+      if (currentUserId !== likedUserId) return current;
+      return applyUpdate({ ...current, user_id: currentUserId });
+    });
+  }, [syncLobbyRoster, user?.id]);
+
   const handleZoneChange = useCallback((zoneId) => {
     setMusicZoneActive(zoneId === "music");
+  }, []);
+
+  const handleFeatureInteract = useCallback((zone) => {
+    if (zone?.feature === "leaderboard") {
+      setLeaderboardOpen(true);
+    }
   }, []);
 
   const {
@@ -383,6 +487,7 @@ export default function LobbyPage() {
     onInviteDeclined: handleInviteDeclined,
     onInviteExpired: handleInviteExpired,
     onTrialRoomStarted: handleTrialRoomStarted,
+    onProfileLikeUpdated: handleProfileLikeUpdated,
   });
 
   const { roomState: lobbyMusicState } = useMusicSync(socket);
@@ -475,6 +580,7 @@ export default function LobbyPage() {
         userId: user.id,
         onAvatarClick: (uid) => handleAvatarClickRef.current(uid),
         onZoneChange: handleZoneChange,
+        onFeatureInteract: handleFeatureInteract,
         // Gate moves: don't emit to socket until lobby:join ACK has returned
         onMove: (pos) => {
           if (!lobbyJoinedRef.current) return;
@@ -525,7 +631,7 @@ export default function LobbyPage() {
       gameRef.current = null;
       sceneRef.current = null;
     };
-  }, [profileLoading, myProfile, sendMove, user?.id, handleZoneChange]);
+  }, [profileLoading, myProfile, sendMove, user?.id, handleZoneChange, handleFeatureInteract]);
 
   // Join lobby socket once connected + profile ready
   useEffect(() => {
@@ -677,40 +783,52 @@ export default function LobbyPage() {
     }
   }, [cardProfile]);
 
+  const getProfileLikeCount = useCallback((profile) => {
+    if (Number.isFinite(Number(profile?.likesCount))) return Number(profile.likesCount);
+    if (Number.isFinite(Number(profile?.likes_count))) return Number(profile.likes_count);
+    return 0;
+  }, []);
+
   const applyLikeState = useCallback((next) => {
     setCardProfile((current) => current
-      ? { ...current, likesCount: next.likesCount, isLiked: next.isLiked }
+      ? {
+          ...current,
+          likesCount: getProfileLikeCount(next),
+          likes_count: getProfileLikeCount(next),
+          isLiked: Boolean(next.isLiked ?? next.is_liked),
+          is_liked: Boolean(next.isLiked ?? next.is_liked),
+        }
       : current
     );
-  }, []);
+  }, [getProfileLikeCount]);
 
   const handleToggleLike = useCallback(async () => {
     if (!cardProfile?.user_id) return;
     const prev = cardProfile;
-    const wasLiked = Boolean(prev.isLiked);
-    const nextCount = Math.max(0, (Number(prev.likesCount) || 0) + (wasLiked ? -1 : 1));
+    const wasLiked = Boolean(prev.isLiked ?? prev.is_liked);
+    const nextCount = Math.max(0, getProfileLikeCount(prev) + (wasLiked ? -1 : 1));
     applyLikeState({ likesCount: nextCount, isLiked: !wasLiked });
     try {
       const result = await toggleLikeUser(cardProfile.user_id);
       applyLikeState(result);
     } catch {
-      applyLikeState({ likesCount: prev.likesCount || 0, isLiked: wasLiked });
+      applyLikeState({ likesCount: getProfileLikeCount(prev), isLiked: wasLiked });
     }
-  }, [cardProfile, applyLikeState]);
+  }, [cardProfile, applyLikeState, getProfileLikeCount]);
 
   const handleEnsureLike = useCallback(async () => {
     if (!cardProfile?.user_id) return;
-    if (cardProfile.isLiked) return;
+    if (cardProfile.isLiked ?? cardProfile.is_liked) return;
     const prev = cardProfile;
-    const nextCount = Math.max(0, (Number(prev.likesCount) || 0) + 1);
+    const nextCount = Math.max(0, getProfileLikeCount(prev) + 1);
     applyLikeState({ likesCount: nextCount, isLiked: true });
     try {
       const result = await toggleLikeUser(cardProfile.user_id, { forceLike: true });
       applyLikeState(result);
     } catch {
-      applyLikeState({ likesCount: prev.likesCount || 0, isLiked: false });
+      applyLikeState({ likesCount: getProfileLikeCount(prev), isLiked: false });
     }
-  }, [cardProfile, applyLikeState]);
+  }, [cardProfile, applyLikeState, getProfileLikeCount]);
 
   const handleViewFullProfile = useCallback((profile) => {
     if (!profile) return;
@@ -850,6 +968,30 @@ export default function LobbyPage() {
     : localMusicState;
   const musicPlayerMounted = musicZoneActive || Boolean(activeMusicState?.trackUri);
   const musicPlayerHidden = !musicZoneActive && Boolean(activeMusicState?.trackUri);
+  const leaderboardRows = (() => {
+    const seen = new Set();
+    return lobbyRoster
+      .filter((entry) => {
+        const id = entry?.userId || entry?.user_id || entry?.id;
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      })
+      .map((entry) => {
+        const overallTimeSeconds = getOverallTimeSeconds(entry);
+        const likes = getLikeCount(entry);
+        return {
+          id: entry.userId || entry.user_id || entry.id,
+          name: entry.displayName || entry.display_name || (entry.userId === user?.id ? displayName : "Wanderer"),
+          vibe: entry.vibeTag || entry.vibe_tag || "",
+          likes,
+          overallTimeSeconds,
+          score: Math.floor(overallTimeSeconds / 180) + likes * 10,
+          isSelf: (entry.userId || entry.user_id || entry.id) === user?.id,
+        };
+      })
+      .sort((a, b) => b.score - a.score || b.overallTimeSeconds - a.overallTimeSeconds || b.likes - a.likes || a.name.localeCompare(b.name));
+  })();
 
   const navButtonClass =
     'h-8 px-2 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[8px] uppercase inline-flex items-center gap-1 whitespace-nowrap transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
@@ -1116,6 +1258,97 @@ export default function LobbyPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <AnimatePresence>
+        {leaderboardOpen && (
+          <motion.div
+            className="absolute inset-0 z-[95] bg-ink/45 backdrop-blur-md flex items-center justify-center px-3 py-6"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setLeaderboardOpen(false);
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 14, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 14, scale: 0.98 }}
+              className="w-full max-w-3xl max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden"
+            >
+              <div className="border-b-4 border-ink bg-sunny px-3 sm:px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="h-9 w-9 border-4 border-ink bg-cloud shadow-neo-sm grid place-items-center flex-shrink-0">
+                    <Trophy size={18} className="text-ink" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-pixel text-[12px] sm:text-[14px] uppercase text-ink leading-tight">
+                      Lobby Leaderboard
+                    </div>
+                    <div className="mt-1 text-[11px] text-ink/70">
+                      Ranked by overall time and profile likes.
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLeaderboardOpen(false)}
+                  className="h-8 w-8 border-2 border-ink bg-cloud text-ink shadow-neo-sm grid place-items-center hover:-translate-y-[1px] active:translate-y-[1px]"
+                  title="Close leaderboard"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="bg-[rgb(78,164,235)] border-b-4 border-ink px-3 sm:px-4 py-2 grid grid-cols-[44px_1fr_82px_72px] gap-2 items-center font-pixel text-[8px] uppercase text-cloud">
+                <span>Rank</span>
+                <span>Player</span>
+                <span className="text-center">Likes</span>
+                <span className="text-right">Score</span>
+              </div>
+
+              <div className="max-h-[58vh] overflow-y-auto bg-cloud">
+                {leaderboardRows.length > 0 ? (
+                  leaderboardRows.map((row, index) => (
+                    <div
+                      key={row.id}
+                      className={`grid grid-cols-[44px_1fr_82px_72px] gap-2 items-center px-3 sm:px-4 py-3 border-b-2 border-ink/20 ${
+                        row.isSelf ? "bg-[#FFE28A]" : index % 2 === 0 ? "bg-white" : "bg-[#EAF6FF]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-1 font-pixel text-[9px] text-ink">
+                        {index < 3 ? <Medal size={13} /> : null}
+                        #{index + 1}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-pixel text-[9px] sm:text-[10px] uppercase text-ink truncate">
+                          {row.name}{row.isSelf ? " (You)" : ""}
+                        </div>
+                        <div className="mt-1 text-[11px] text-ink/60 truncate">
+                          {row.vibe || "Exploring the lobby"}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-center gap-1 text-ink">
+                        <Heart size={13} className={row.likes > 0 ? "fill-alert text-alert" : ""} />
+                        <span className="font-pixel text-[8px]">{row.likes}</span>
+                      </div>
+                      <div className="font-pixel text-[9px] text-ink text-right">
+                        {row.score}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="px-4 py-10 text-center">
+                    <div className="font-pixel text-[10px] uppercase text-ink">No lobby players yet</div>
+                    <div className="mt-2 text-[12px] text-ink/60">The board fills as people enter this lobby.</div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <AnimatePresence>
         {cardProfile && (
           <LobbyProfileCard

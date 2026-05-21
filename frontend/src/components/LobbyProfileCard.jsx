@@ -96,6 +96,25 @@ function formatFollowersCount(value) {
   return String(count);
 }
 
+function normalizePhotoList(...values) {
+  const photos = [];
+  const pushPhoto = (value) => {
+    if (typeof value !== 'string') return;
+    const text = value.trim();
+    if (text) photos.push(text);
+  };
+
+  values.forEach((value) => {
+    if (Array.isArray(value)) {
+      value.forEach(pushPhoto);
+      return;
+    }
+    pushPhoto(value);
+  });
+
+  return [...new Set(photos)];
+}
+
 function isLikelyPlayableAudioUrl(value) {
   const url = String(value || '').trim();
   if (!url) return false;
@@ -206,13 +225,12 @@ export default function LobbyProfileCard({
   const [showLikeAnimation, setShowLikeAnimation] = useState(false);
   const sourceProfile = profile || {};
 
-  const avatarUrl = pickFirstString(sourceProfile.avatarUrl, sourceProfile.avatar_url);
-  const additionalPhotoUrls = Array.isArray(sourceProfile.additionalPhotoUrls)
-    ? sourceProfile.additionalPhotoUrls
-    : Array.isArray(sourceProfile.additional_photo_urls)
-      ? sourceProfile.additional_photo_urls
-      : [];
-  const allPhotos = [avatarUrl, ...additionalPhotoUrls].filter(Boolean);
+  const allPhotos = normalizePhotoList(
+    sourceProfile.avatarUrl,
+    sourceProfile.avatar_url,
+    sourceProfile.additionalPhotoUrls,
+    sourceProfile.additional_photo_urls,
+  );
 
   const vibeTags = mergeTagSources(
     sourceProfile.vibeTags,
@@ -250,31 +268,30 @@ export default function LobbyProfileCard({
       ? Number(sourceProfile.likes_count)
       : 0;
   const isLiked = Boolean(sourceProfile.isLiked ?? sourceProfile.is_liked);
+  const [visualLikeState, setVisualLikeState] = useState({ likesCount, isLiked });
+  const visualLikesCount = visualLikeState.likesCount;
+  const visualIsLiked = visualLikeState.isLiked;
   const isLikedRef = useRef(isLiked);
-  isLikedRef.current = isLiked;
+  isLikedRef.current = visualIsLiked;
 
   const dotLottieRef = useRef(null);
   const dotLottieTopRef = useRef(null);
   const prevIsLikedRef = useRef(isLiked);
+  const lottieFrameAnimationsRef = useRef(new Map());
 
   const LIKE_FRAME = 100; // frame 100 = filled pink heart (liked state)
 
   // Shared init logic for any Lottie heart instance
   const initLottieHeart = (dotLottie) => {
+    if (!dotLottie) return;
     dotLottie.addEventListener('complete', () => {
       dotLottie.pause();
-      if (isLikedRef.current) {
-        dotLottie.setFrame(LIKE_FRAME);
-      }
+      dotLottie.setFrame(isLikedRef.current ? LIKE_FRAME : 0);
     });
 
     const setupLottie = () => {
       dotLottie.pause();
-      if (isLikedRef.current) {
-        dotLottie.setFrame(LIKE_FRAME);
-      } else {
-        dotLottie.setFrame(0);
-      }
+      dotLottie.setFrame(isLikedRef.current ? LIKE_FRAME : 0);
     };
 
     if (dotLottie.totalFrames > 0) {
@@ -286,26 +303,48 @@ export default function LobbyProfileCard({
 
   const handleLottieInit = (dotLottie) => {
     dotLottieRef.current = dotLottie;
-    initLottieHeart(dotLottie);
+    if (dotLottie) initLottieHeart(dotLottie);
   };
 
   const handleTopLottieInit = (dotLottie) => {
     dotLottieTopRef.current = dotLottie;
-    initLottieHeart(dotLottie);
+    if (dotLottie) initLottieHeart(dotLottie);
   };
 
-  // Helper to play a like/unlike segment on a player
+  // Helper to play the heart through the intended like/unlike frame ranges.
   const playLikeSegment = (player, liked) => {
     if (!player) return;
-    if (liked) {
-      player.setFrame(0);
-      player.setSegment(0, LIKE_FRAME);
-      player.play();
+
+    const previousAnimation = lottieFrameAnimationsRef.current.get(player);
+    if (previousAnimation) cancelAnimationFrame(previousAnimation);
+
+    player.pause();
+    const startFrame = liked ? 0 : LIKE_FRAME;
+    const lastFrame = player.totalFrames > 0 ? player.totalFrames - 1 : LIKE_FRAME;
+    const endFrame = liked ? LIKE_FRAME : lastFrame;
+    const durationMs = 520;
+    const startTime = performance.now();
+
+    const tick = (now) => {
+      const progress = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const frame = Math.round(startFrame + (endFrame - startFrame) * eased);
+      player.setFrame(frame);
+
+      if (progress < 1) {
+        lottieFrameAnimationsRef.current.set(player, requestAnimationFrame(tick));
+        return;
+      }
+
+      player.setFrame(endFrame);
+      lottieFrameAnimationsRef.current.delete(player);
+    };
+
+    player.setFrame(startFrame);
+    if (typeof requestAnimationFrame === 'function') {
+      lottieFrameAnimationsRef.current.set(player, requestAnimationFrame(tick));
     } else {
-      const total = player.totalFrames;
-      player.setFrame(LIKE_FRAME);
-      player.setSegment(LIKE_FRAME, total > 0 ? total - 1 : 9999);
-      player.play();
+      player.setFrame(endFrame);
     }
   };
 
@@ -317,18 +356,34 @@ export default function LobbyProfileCard({
   };
 
   useEffect(() => {
-    if (isLiked !== prevIsLikedRef.current) {
-      playLikeSegment(dotLottieRef.current, isLiked);
-      playLikeSegment(dotLottieTopRef.current, isLiked);
-      prevIsLikedRef.current = isLiked;
+    if (visualIsLiked !== prevIsLikedRef.current) {
+      playLikeSegment(dotLottieRef.current, visualIsLiked);
+      playLikeSegment(dotLottieTopRef.current, visualIsLiked);
+      prevIsLikedRef.current = visualIsLiked;
     }
-  }, [isLiked]);
+  }, [visualIsLiked]);
 
   useEffect(() => {
+    setVisualLikeState({ likesCount, isLiked });
     prevIsLikedRef.current = isLiked;
     snapLottieFrame(dotLottieRef.current, isLiked);
     snapLottieFrame(dotLottieTopRef.current, isLiked);
   }, [sourceProfile.id, sourceProfile.user_id]);
+
+  useEffect(() => {
+    setVisualLikeState((current) => {
+      if (current.likesCount === likesCount && current.isLiked === isLiked) return current;
+      return { likesCount, isLiked };
+    });
+  }, [likesCount, isLiked]);
+
+  useEffect(
+    () => () => {
+      lottieFrameAnimationsRef.current.forEach((animationId) => cancelAnimationFrame(animationId));
+      lottieFrameAnimationsRef.current.clear();
+    },
+    []
+  );
 
   const city = pickFirstString(sourceProfile.city, sourceProfile.city_region);
   const pronouns = pickFirstString(sourceProfile.pronouns);
@@ -368,7 +423,11 @@ export default function LobbyProfileCard({
   );
 
   const handleToggleLike = () => {
-    if (!isLiked && canLike) {
+    if (!canLike) return;
+    const nextLiked = !visualIsLiked;
+    const nextCount = Math.max(0, visualLikesCount + (nextLiked ? 1 : -1));
+    setVisualLikeState({ likesCount: nextCount, isLiked: nextLiked });
+    if (!visualIsLiked) {
       setShowLikeAnimation(true);
       setTimeout(() => setShowLikeAnimation(false), 2000);
     }
@@ -376,10 +435,10 @@ export default function LobbyProfileCard({
   };
 
   const handleDoubleTapLike = () => {
-    if (!isLiked && canLike) {
-      setShowLikeAnimation(true);
-      setTimeout(() => setShowLikeAnimation(false), 2000);
-    }
+    if (!canLike || visualIsLiked) return;
+    setVisualLikeState({ likesCount: visualLikesCount + 1, isLiked: true });
+    setShowLikeAnimation(true);
+    setTimeout(() => setShowLikeAnimation(false), 2000);
     onDoubleTapLike?.();
   };
 
@@ -514,7 +573,10 @@ export default function LobbyProfileCard({
             )}
 
             <button
-              onClick={onClose}
+              onClick={(event) => {
+                event.stopPropagation();
+                onClose?.();
+              }}
               className="absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:text-white transition-colors"
               style={{ background: 'rgba(0,0,0,0.45)', zIndex: 10 }}
               aria-label="Close"
@@ -589,14 +651,18 @@ export default function LobbyProfileCard({
                         loop={false}
                         autoplay={false}
                         dotLottieRefCallback={(dotLottie) => {
-                          const goToLiked = () => { dotLottie.pause(); dotLottie.setFrame(LIKE_FRAME); };
+                          if (!dotLottie) return;
+                          const goToLiked = () => {
+                            dotLottie.pause?.();
+                            dotLottie.setFrame?.(LIKE_FRAME);
+                          };
                           if (dotLottie.totalFrames > 0) goToLiked();
                           else dotLottie.addEventListener('load', goToLiked);
                         }}
                       />
                     </div>
                     <span style={{ fontFamily: PIXEL, fontSize: '13px', color: '#e11d48', lineHeight: 1.1, fontWeight: 700 }}>
-                      {formatFollowersCount(likesCount)}
+                      {formatFollowersCount(visualLikesCount)}
                     </span>
                   </div>
                   <div
@@ -615,9 +681,9 @@ export default function LobbyProfileCard({
                   style={{
                     cursor: canLike ? 'pointer' : 'default',
                     opacity: canLike ? 1 : 0.6,
-                    background: isLiked ? 'rgba(190, 18, 60, 0.08)' : 'transparent',
+                    background: visualIsLiked ? 'rgba(190, 18, 60, 0.08)' : 'transparent',
                   }}
-                  title={isLiked ? 'Tap to unlike' : 'Tap to like this profile'}
+                  title={visualIsLiked ? 'Tap to unlike' : 'Tap to like this profile'}
                 >
                   <div className="flex items-center justify-center">
                     <div style={{ width: '38px', height: '38px', marginRight: '4px' }}>
@@ -628,8 +694,8 @@ export default function LobbyProfileCard({
                         dotLottieRefCallback={handleLottieInit}
                       />
                     </div>
-                    <span style={{ fontFamily: PIXEL, fontSize: '13px', lineHeight: 1.1, fontWeight: 700, color: isLiked ? '#be123c' : '#e11d48' }}>
-                      {formatFollowersCount(likesCount)}
+                    <span style={{ fontFamily: PIXEL, fontSize: '13px', lineHeight: 1.1, fontWeight: 700, color: visualIsLiked ? '#be123c' : '#e11d48' }}>
+                      {formatFollowersCount(visualLikesCount)}
                     </span>
                   </div>
                   <div
@@ -638,11 +704,11 @@ export default function LobbyProfileCard({
                       fontFamily: PIXEL,
                       fontSize: '6px',
                       letterSpacing: '0.05em',
-                      color: isLiked ? '#be123c' : '#9ca3af',
+                      color: visualIsLiked ? '#be123c' : '#9ca3af',
                       transition: 'color 0.2s',
                     }}
                   >
-                    {isLiked ? '♥ LIKED!' : 'TAP TO LIKE'}
+                    {visualIsLiked ? '♥ LIKED!' : 'TAP TO LIKE'}
                   </div>
                 </button>
               )}
