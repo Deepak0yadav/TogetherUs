@@ -301,17 +301,9 @@ export class LobbyScene extends Phaser.Scene {
       return null;
     };
 
-    // Tilesets that are purely decorative and must never block movement on any layer.
-    // terrain_atlas = cobblestone path tiles (walkable surface drawn on Object layer).
-    // garden = flower/bush planter tiles (decorative, character walks in front of them).
-    // blonde-wood = wooden planter box tiles (decorative bases of the garden planters).
-    const ALWAYS_WALKABLE = new Set(['terrain_atlas', 'garden', 'blonde-wood']);
-
-    // Lamp: top and middle tiles are decorative (walkable); only the base tile blocks.
-    const lampTs = allTilesets.find((ts) => ts.name === 'Lamp');
-
     // Layers that contribute solid collision tiles.
-    // For each, every non-zero GID is blocked UNLESS its tileset is in ALWAYS_WALKABLE.
+    // Object and wall layers are fully solid, except lamp upper tiles so players
+    // can pass behind the post while the base still blocks movement.
     ['wall', 'hidden', 'trunk', 'tree', 'Object'].forEach((layerName) => {
       const data = this._layerData.get(layerName);
       if (!data) return;
@@ -319,16 +311,9 @@ export class LobbyScene extends Phaser.Scene {
         for (let x = 0; x < data.width; x++) {
           const gid = data.rows[y]?.[x] ?? 0;
           if (!gid) continue;
-          const name = gidToName(gid);
-          // Hidden layer is an explicit collision mask: never allow walkable exceptions.
-          if (layerName !== 'hidden') {
-            if (name && ALWAYS_WALKABLE.has(name)) continue;
-            // Lamp top/middle tiles are walkable; only the base tile (bottom-most) blocks.
-            if (name === 'Lamp' && layerName === 'Object') {
-              const belowGid = data.rows[y + 1]?.[x] ?? 0;
-              const belowName = belowGid ? gidToName(belowGid) : null;
-              if (belowName === 'Lamp') continue;
-            }
+          if (layerName === 'Object' && gidToName(gid) === 'Lamp') {
+            const belowGid = data.rows[y + 1]?.[x] ?? 0;
+            if (belowGid && gidToName(belowGid) === 'Lamp') continue;
           }
           blocked[y][x] = true;
         }
