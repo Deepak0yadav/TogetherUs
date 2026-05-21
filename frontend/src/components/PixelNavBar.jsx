@@ -403,6 +403,123 @@ export default function PixelNavBar() {
     "font-pixel no-underline text-[8px] uppercase border-2 border-white/45 bg-white/12 text-cloud px-2.5 py-2 rounded-md inline-flex items-center justify-center hover:bg-white/20 transition-colors duration-150";
   const desktopGlassActionClass =
     "font-pixel text-[8px] sm:text-[9px] md:text-[10px] no-underline uppercase border-2 border-white/45 bg-white/12 text-cloud px-2.5 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-md inline-flex items-center justify-center backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.28)] hover:bg-white/20 transition-colors duration-150 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
+  const appMenuTriggerClass =
+    "h-11 px-1.5 pr-2 border-2 border-white/55 bg-white/16 text-cloud rounded-md backdrop-blur-md shadow-[0_10px_28px_rgba(15,23,42,0.28)] inline-flex items-center gap-1.5 transition-all hover:-translate-y-[1px] hover:bg-white/24 active:translate-y-[1px] active:translate-x-[1px]";
+  const appGlassActionClass =
+    "hidden sm:inline-flex h-11 items-center justify-center font-pixel text-[8px] sm:text-[9px] uppercase no-underline border-2 border-white/55 bg-white/16 text-cloud rounded-md px-4 sm:px-5 backdrop-blur-md shadow-[0_10px_28px_rgba(15,23,42,0.28)] transition-all hover:-translate-y-[1px] hover:bg-white/24 active:translate-y-[1px] active:translate-x-[1px]";
+  const appMenuDropdownClass =
+    "absolute right-0 top-[calc(100%+8px)] z-[80] w-44 bg-white/16 border-2 border-white/55 rounded-md backdrop-blur-lg shadow-[0_18px_40px_rgba(15,23,42,0.38)] p-2 flex flex-col gap-2";
+  const appMenuItemClass =
+    "w-full h-8 px-2 border-2 border-white/55 bg-white/18 text-cloud rounded-md backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.22)] font-pixel text-[8px] uppercase inline-flex items-center justify-between gap-2 no-underline transition-all hover:-translate-y-[1px] hover:bg-white/28 active:translate-y-[1px]";
+  const appMenuDangerItemClass =
+    "w-full h-8 px-2 border-2 border-white/55 bg-[#ef4444]/78 text-cloud rounded-md backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.28)] font-pixel text-[8px] uppercase inline-flex items-center justify-between gap-2 transition-all hover:-translate-y-[1px] hover:bg-[#ef4444]/90 active:translate-y-[1px]";
+
+  if (user && isSkyDescentRoute) {
+    return (
+      <header
+        className={`pixel-navbar fixed top-0 left-0 right-0 ${responsiveProfile.headerClass} flex items-center justify-between z-[60] box-border`}
+        style={Object.keys(headerStyle).length > 0 ? headerStyle : undefined}>
+        <Link
+          to="/"
+          className={`no-underline flex items-center ${responsiveProfile.brandClass}`}>
+          <img
+            src="/logo.png"
+            alt="TogetherUs Logo"
+            className={`pixelated flex-shrink-0 ${responsiveProfile.logoClass}`}
+          />
+          <span
+            className={`font-pixel leading-none ${responsiveProfile.brandTextClass} text-ink`}
+            style={{
+              ...(responsiveProfile.brandTextStyle || {}),
+            }}>
+            TogetherUs
+          </span>
+        </Link>
+
+        <div className="flex items-center justify-end gap-2 sm:gap-3 relative">
+          {!location.pathname.startsWith("/public-space") ? (
+            <Link
+              to="/public-space"
+              className={appGlassActionClass}
+            >
+              Events
+            </Link>
+          ) : null}
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsMenuOpen((prev) => !prev)}
+              aria-label="Toggle profile menu"
+              aria-expanded={isMenuOpen}
+              className={appMenuTriggerClass}
+              title={displayName || "Profile menu"}
+            >
+              {showProfileAvatar ? (
+                <img
+                  src={profileAvatarSrc}
+                  alt="Your profile avatar"
+                  className="h-7 w-7 pixelated object-contain border-2 border-white/70 bg-cloud"
+                  onError={(event) => {
+                    event.currentTarget.src = DEFAULT_AVATAR_SRC;
+                  }}
+                />
+              ) : (
+                <span className="h-7 min-w-7 px-1 border-2 border-white/70 bg-white/15 font-pixel text-[8px] uppercase inline-flex items-center justify-center">
+                  {displayName || "Me"}
+                </span>
+              )}
+              <span className="inline-flex flex-col gap-[3px]" aria-hidden="true">
+                <span className="w-3.5 h-[2px] bg-cloud" />
+                <span className="w-3.5 h-[2px] bg-cloud" />
+                <span className="w-3.5 h-[2px] bg-cloud" />
+              </span>
+            </button>
+
+            {isMenuOpen ? (
+              <div className={appMenuDropdownClass}>
+                <Link
+                  to="/profile"
+                  onClick={() => setIsMenuOpen(false)}
+                  className={appMenuItemClass}
+                >
+                  My Profile
+                </Link>
+                {!location.pathname.startsWith("/public-space") ? (
+                  <Link
+                    to="/public-space"
+                    onClick={() => setIsMenuOpen(false)}
+                    className={`${appMenuItemClass} sm:hidden`}
+                  >
+                    Events
+                  </Link>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    setExitModalOpen(true);
+                  }}
+                  className={appMenuDangerItemClass}
+                >
+                  Logout
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <ExitFeedbackModal
+          isOpen={exitModalOpen}
+          onConfirmExit={() => {
+            setExitModalOpen(false);
+            useAuthStore.getState().logout();
+          }}
+          onClose={() => setExitModalOpen(false)}
+        />
+      </header>
+    );
+  }
 
   return (
     <header
