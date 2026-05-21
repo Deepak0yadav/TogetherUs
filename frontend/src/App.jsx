@@ -90,20 +90,6 @@ function CreateProfileRoute() {
     return <Navigate to="/profile" replace />;
   }
 
-  const fromRaw = typeof location.state?.from === 'string' ? location.state.from : '';
-  const allowedOrigins = ['/profile', '/events', '/public-space', '/public-room', '/lobby'];
-  const hasAllowedOrigin = allowedOrigins.some(
-    (prefix) =>
-      fromRaw === prefix ||
-      fromRaw.startsWith(`${prefix}/`) ||
-      fromRaw.startsWith(`${prefix}?`) ||
-      fromRaw.startsWith(`${prefix}#`)
-  );
-
-  if (!hasAllowedOrigin) {
-    return <Navigate to="/public-space" replace />;
-  }
-
   return <CreateProfilePage />;
 }
 

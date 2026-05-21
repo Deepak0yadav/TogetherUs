@@ -465,3 +465,30 @@ export async function getLobbyEligibility(userId) {
   }
   return { eligible: true };
 }
+
+export async function toggleLikeUser(likerId, likedId, { forceLike = false } = {}) {
+  await ensurePublicProfileSchema();
+  
+  if (forceLike) {
+    await query("INSERT INTO profile_likes (liker_id, liked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [likerId, likedId]);
+  } else {
+    const { rowCount } = await query("DELETE FROM profile_likes WHERE liker_id = $1 AND liked_id = $2", [likerId, likedId]);
+    if (rowCount === 0) {
+      await query("INSERT INTO profile_likes (liker_id, liked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [likerId, likedId]);
+    }
+  }
+
+  const { rows } = await query(`
+    SELECT 
+      COUNT(*) AS likes_count,
+      EXISTS(SELECT 1 FROM profile_likes WHERE liker_id = $1 AND liked_id = $2) AS is_liked
+    FROM profile_likes 
+    WHERE liked_id = $2
+  `, [likerId, likedId]);
+
+  return {
+    likesCount: parseInt(rows[0].likes_count, 10),
+    isLiked: rows[0].is_liked,
+  };
+}
+

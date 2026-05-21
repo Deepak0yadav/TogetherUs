@@ -43,17 +43,21 @@ function normalizeGender(gender) {
   return 'other';
 }
 
-async function getPublicProfile(userId) {
+async function getPublicProfile(userId, requesterId = null) {
   const { rows } = await query(
-    `SELECT id, user_id, display_name, bio, gender, interested_in, city_region,
-            languages, interests, interest_genres, avatar_url, additional_photo_urls,
-            personality, conversation_styles, relationship_intent, preferred_event_times,
-            sleep_schedule, work_study_status, is_complete,
-            EXTRACT(YEAR FROM AGE(NOW(), date_of_birth))::int AS age
-     FROM public_profiles
-     WHERE user_id = $1 AND is_complete = TRUE`,
-    [userId]
+    `SELECT p.id, p.user_id, p.display_name, p.bio, p.gender, p.interested_in, p.city_region,
+            p.languages, p.interests, p.interest_genres, p.avatar_url, p.additional_photo_urls,
+            p.personality, p.conversation_styles, p.relationship_intent, p.preferred_event_times,
+            p.pronouns, p.profile_anthem, p.profile_anthem_url, p.usual_free_window, p.vibe_tags,
+            p.sleep_schedule, p.work_study_status, p.is_complete,
+            EXTRACT(YEAR FROM AGE(NOW(), p.date_of_birth))::int AS age,
+            (SELECT COUNT(*) FROM profile_likes WHERE liked_id = p.user_id)::int AS likes_count,
+            EXISTS(SELECT 1 FROM profile_likes WHERE liker_id = $2 AND liked_id = p.user_id) AS is_liked
+     FROM public_profiles p
+     WHERE p.user_id = $1 AND p.is_complete = TRUE`,
+    [userId, requesterId || userId]
   );
+  if (rows[0] && !requesterId) rows[0].is_liked = false;
   return rows[0] || null;
 }
 
@@ -305,7 +309,7 @@ export function registerLobbyHandlers(io, socket) {
         return cb?.({ error: 'Complete your public profile and community rules before entering the lobby.' });
       }
 
-      const profile = await getPublicProfile(userId);
+      const profile = await getPublicProfile(userId, userId);
       if (!profile) return cb?.({ error: 'Complete your public profile first.' });
 
       const gender = normalizeGender(profile.gender);
@@ -468,7 +472,7 @@ export function registerLobbyHandlers(io, socket) {
         return cb?.({ ok: true, profile: profileCache.get(targetUserId) });
       }
 
-      const profile = await getPublicProfile(targetUserId);
+      const profile = await getPublicProfile(targetUserId, userId);
       if (!profile) return cb?.({ error: 'Profile not found' });
 
       profileCache.set(targetUserId, profile);
@@ -502,8 +506,8 @@ export function registerLobbyHandlers(io, socket) {
       }
 
       const [myProfile, theirProfile, myBlockList, theirBlockList] = await Promise.all([
-        getPublicProfile(userId),
-        getPublicProfile(toUserId),
+        getPublicProfile(userId, userId),
+        getPublicProfile(toUserId, userId),
         getBlockList(userId),
         getBlockList(toUserId),
       ]);

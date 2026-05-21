@@ -435,6 +435,15 @@ BEGIN
   END IF;
 END $$;
 
+-- Profile Likes (lobby functionality)
+CREATE TABLE IF NOT EXISTS profile_likes (
+  liker_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  liked_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (liker_id, liked_id)
+);
+CREATE INDEX IF NOT EXISTS idx_profile_likes_liked_id ON profile_likes(liked_id);
+
 -- Live events (scheduled group sessions in Public Room)
 -- Valid status values: scheduled | live | ended | cancelled
 CREATE TABLE IF NOT EXISTS live_events (

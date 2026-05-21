@@ -236,7 +236,10 @@ export default function PublicProfile() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {photos.map((photo, index) => (
               <div key={`profile-photo-${index}`} className="space-y-2">
-                <div className="aspect-[3/4] overflow-hidden border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+                <div
+                  className="overflow-hidden border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
+                  style={{ aspectRatio: '6 / 5' }}
+                >
                   <img src={photo} alt={`Profile ${index + 1}`} className="h-full w-full object-cover" />
                 </div>
                 <p className="border-4 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
