@@ -416,6 +416,25 @@ function VerificationResultCard({ photo, matched, loading, result, status }) {
   );
 }
 
+function normalizePhotoList(...values) {
+  const photos = [];
+  const pushPhoto = (value) => {
+    if (typeof value !== 'string') return;
+    const text = value.trim();
+    if (text) photos.push(text);
+  };
+
+  values.forEach((value) => {
+    if (Array.isArray(value)) {
+      value.forEach(pushPhoto);
+      return;
+    }
+    pushPhoto(value);
+  });
+
+  return [...new Set(photos)].slice(0, 3);
+}
+
 export default function PublicProfileStepper({ onComplete, onClose, initialProfile = null }) {
   const isEditMode = Boolean(initialProfile?.id);
   const [step, setStep] = useState(0);
@@ -438,11 +457,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const [zodiacSign, setZodiacSign] = useState(initialProfile?.zodiac_sign ?? '');
   const [currentQuest, setCurrentQuest] = useState(initialProfile?.work_study_status ?? '');
   const [photos, setPhotos] = useState(() => {
-    const initialPhotos = [
+    return normalizePhotoList(
       initialProfile?.avatar_url,
-      ...(initialProfile?.additional_photo_urls ?? []),
-    ].filter(Boolean);
-    return initialPhotos.slice(0, 3);
+      initialProfile?.additional_photo_urls,
+    );
   });
   const [photoFiles, setPhotoFiles] = useState(() => [null, null, null]);
   const [cropQueue, setCropQueue] = useState([]);
@@ -533,7 +551,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
 
   const age = useMemo(() => Number(ageInput) || '', [ageInput]);
   const initialVerificationPhotos = useMemo(
-    () => [initialProfile?.avatar_url, ...(initialProfile?.additional_photo_urls ?? [])].filter(Boolean).slice(0, 3),
+    () => normalizePhotoList(initialProfile?.avatar_url, initialProfile?.additional_photo_urls),
     [initialProfile?.additional_photo_urls, initialProfile?.avatar_url],
   );
   const photoSetSignature = useMemo(() => [...photos].sort().join('||'), [photos]);

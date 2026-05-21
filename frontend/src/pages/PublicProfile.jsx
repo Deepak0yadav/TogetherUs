@@ -33,6 +33,25 @@ function parseProfileAnthemLabel(value) {
   };
 }
 
+function normalizePhotoList(...values) {
+  const photos = [];
+  const pushPhoto = (value) => {
+    if (typeof value !== 'string') return;
+    const text = value.trim();
+    if (text) photos.push(text);
+  };
+
+  values.forEach((value) => {
+    if (Array.isArray(value)) {
+      value.forEach(pushPhoto);
+      return;
+    }
+    pushPhoto(value);
+  });
+
+  return [...new Set(photos)].slice(0, 3);
+}
+
 export default function PublicProfile() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -48,7 +67,7 @@ export default function PublicProfile() {
   }, []);
 
   const photos = useMemo(
-    () => [profile?.avatar_url, ...(profile?.additional_photo_urls || [])].filter(Boolean).slice(0, 3),
+    () => normalizePhotoList(profile?.avatar_url, profile?.additional_photo_urls),
     [profile],
   );
   const captions = Array.isArray(profile?.photo_captions) ? profile.photo_captions : [];
@@ -240,7 +259,14 @@ export default function PublicProfile() {
                   className="overflow-hidden border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
                   style={{ aspectRatio: '6 / 5' }}
                 >
-                  <img src={photo} alt={`Profile ${index + 1}`} className="h-full w-full object-cover" />
+                  <img
+                    src={photo}
+                    alt={`Profile ${index + 1}`}
+                    className="h-full w-full object-cover"
+                    onError={(event) => {
+                      event.currentTarget.style.display = 'none';
+                    }}
+                  />
                 </div>
                 <p className="border-4 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
                   {captions[index] || `Photo ${index + 1}`}

@@ -52,6 +52,25 @@ function formatFollowersCount(value) {
   return String(count);
 }
 
+function normalizePhotoList(...values) {
+  const photos = [];
+  const pushPhoto = (value) => {
+    if (typeof value !== 'string') return;
+    const text = value.trim();
+    if (text) photos.push(text);
+  };
+
+  values.forEach((value) => {
+    if (Array.isArray(value)) {
+      value.forEach(pushPhoto);
+      return;
+    }
+    pushPhoto(value);
+  });
+
+  return [...new Set(photos)].slice(0, 3);
+}
+
 export default function FullProfileModal({ profile, onClose }) {
   if (!profile) return null;
 
@@ -68,17 +87,28 @@ export default function FullProfileModal({ profile, onClose }) {
       ? Number(profile.followers_count)
       : 0;
 
-  const photos = [profile.avatar_url, ...(profile.additional_photo_urls || [])]
-    .filter(Boolean)
-    .slice(0, 3);
+  const photos = normalizePhotoList(
+    profile.avatar_url,
+    profile.avatarUrl,
+    profile.additional_photo_urls,
+    profile.additionalPhotoUrls,
+  );
 
   const vibeTags = normalizeTagList(
     profile.vibeTags || profile.vibe_tags || profile.interests || profile.tags || profile.interest_genres
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-3xl border-[4px] border-black bg-[#fff4de] shadow-[10px_10px_0px_0px_rgba(0,0,0,1)]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose?.();
+      }}
+    >
+      <div
+        className="w-full max-w-3xl border-[4px] border-black bg-[#fff4de] shadow-[10px_10px_0px_0px_rgba(0,0,0,1)]"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
         <div className="flex items-center justify-between border-b-[4px] border-black bg-[#f7d28a] px-4 py-3">
           <div style={{ fontFamily: PIXEL, fontSize: '10px', color: '#111' }}>
             FULL PROFILE
@@ -97,7 +127,14 @@ export default function FullProfileModal({ profile, onClose }) {
           <div className="space-y-4">
             <div className="overflow-hidden border-[4px] border-black bg-white" style={{ aspectRatio: '6 / 5' }}>
               {photos[0] ? (
-                <img src={photos[0]} alt="Profile" className="h-full w-full object-cover" />
+                <img
+                  src={photos[0]}
+                  alt="Profile"
+                  className="h-full w-full object-cover"
+                  onError={(event) => {
+                    event.currentTarget.style.display = 'none';
+                  }}
+                />
               ) : (
                 <div className="flex h-full w-full items-center justify-center text-4xl">🧑</div>
               )}
@@ -110,7 +147,14 @@ export default function FullProfileModal({ profile, onClose }) {
                   className="overflow-hidden border-[3px] border-black bg-white"
                   style={{ aspectRatio: '6 / 5' }}
                 >
-                  <img src={photo} alt={`Photo ${index + 2}`} className="h-full w-full object-cover" />
+                  <img
+                    src={photo}
+                    alt={`Photo ${index + 2}`}
+                    className="h-full w-full object-cover"
+                    onError={(event) => {
+                      event.currentTarget.style.display = 'none';
+                    }}
+                  />
                 </div>
               ))}
             </div>

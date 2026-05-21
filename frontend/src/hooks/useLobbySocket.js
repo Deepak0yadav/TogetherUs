@@ -13,6 +13,7 @@ export function useLobbySocket({
   onInviteDeclined,
   onInviteExpired,
   onTrialRoomStarted,
+  onProfileLikeUpdated,
 }) {
   const token = useAuthStore((s) => s.token);
   const socketRef = useRef(null);
@@ -31,6 +32,7 @@ export function useLobbySocket({
       onInviteDeclined,
       onInviteExpired,
       onTrialRoomStarted,
+      onProfileLikeUpdated,
     };
   });
 
@@ -69,6 +71,7 @@ export function useLobbySocket({
     socket.on('lobby:invite_declined', ({ roomId }) => cbRef.current.onInviteDeclined?.(roomId));
     socket.on('lobby:invite_expired', ({ roomId }) => cbRef.current.onInviteExpired?.(roomId));
     socket.on('lobby:trial_room_started', ({ roomId }) => cbRef.current.onTrialRoomStarted?.(roomId));
+    socket.on('lobby:profile_like_updated', (data) => cbRef.current.onProfileLikeUpdated?.(data));
 
     return () => {
       socket.disconnect();

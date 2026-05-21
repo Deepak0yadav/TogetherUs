@@ -27,6 +27,7 @@ import TermsOfService from './pages/TermsOfService';
 import AdminLogin from './pages/AdminLogin';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminRoute from './components/AdminRoute';
+import AppErrorBoundary from './components/AppErrorBoundary';
 import RequireProfile from './components/RequireProfile';
 import { OverlayProvider } from './context/OverlayContext';
 import { initializeAnalytics, trackPageView } from './lib/analytics';
@@ -122,7 +123,7 @@ export default function App() {
   }, [location.pathname, location.search, location.hash]);
 
   return (
-    <>
+    <AppErrorBoundary>
       <Routes location={backgroundLocation || location}>
         <Route path="/" element={<Layout />}>
           <Route index element={<LandingPage />} />
@@ -172,6 +173,6 @@ export default function App() {
             />
           </Routes>
         ) : null}
-      </>
+    </AppErrorBoundary>
   );
 }

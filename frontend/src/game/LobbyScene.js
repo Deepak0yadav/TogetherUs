@@ -50,17 +50,24 @@ export class LobbyScene extends Phaser.Scene {
     this._lastRemoteMoveAt = 0;           // used by LobbyPage snapshot cooldown check
     this._activeZone = null;
     this._onZoneChange = null;
+    this._onFeatureInteract = null;
+    this._zonePrompt = null;
+    this._interactKey = null;
+    this._movementLocked = false;
   }
 
-  init({ userId, onAvatarClick, onMove, onZoneChange } = {}) {
+  init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract } = {}) {
     this._myUserId = userId;
     this._onAvatarClick = onAvatarClick;
     this._onMove = onMove;
     this._onZoneChange = onZoneChange;
+    this._onFeatureInteract = onFeatureInteract;
     // Reset readiness flag on every restart so pre-create calls are queued
     this._mapReady = false;
     this._pendingAvatars = [];
     this._activeZone = null;
+    this._zonePrompt = null;
+    this._movementLocked = false;
   }
 
   preload() {
@@ -134,6 +141,7 @@ export class LobbyScene extends Phaser.Scene {
     this._keyZoomOut = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.MINUS);
     this._keyZoomInNum = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NUMPAD_ADD);
     this._keyZoomOutNum = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NUMPAD_SUBTRACT);
+    this._interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
 
     // Wheel zoom is handled by the DOM-level non-passive listener in LobbyPage.jsx
     // (via adjustZoomFromWheel). Do NOT register input.on('wheel') here — Phaser's
@@ -159,17 +167,112 @@ export class LobbyScene extends Phaser.Scene {
       const zones = getLobbyMapData().featureZones || [];
       const tx = Math.floor(this._myContainer.x / this._tileSize);
       const ty = Math.floor(this._myContainer.y / this._tileSize);
-      const active = zones.find((zone) => {
-        const bounds = zone?.tileBounds;
-        if (!bounds) return false;
-        return tx >= bounds.x1 && tx <= bounds.x2 && ty >= bounds.y1 && ty <= bounds.y2;
-      }) || null;
+      const active = zones.find((zone) => this._isInsideFeatureActivationTile(zone, tx, ty)) || null;
       const nextZoneId = active?.id || null;
       if (nextZoneId !== this._activeZone) {
         this._activeZone = nextZoneId;
         this._onZoneChange(nextZoneId, active);
       }
+      this._syncZonePrompt(active);
+      if (
+        active?.feature === 'leaderboard' &&
+        this._interactKey &&
+        Phaser.Input.Keyboard.JustDown(this._interactKey)
+      ) {
+        this._onFeatureInteract?.(active);
+      }
     };
+  }
+
+  setMovementLocked(locked) {
+    this._movementLocked = Boolean(locked);
+    if (this._movementLocked && this._myContainer?.body) {
+      this._myContainer.body.setVelocity(0, 0);
+    }
+  }
+
+  _isInsideFeatureActivationTile(zone, tx, ty) {
+    const bounds = zone?.tileBounds;
+    if (!bounds) return false;
+
+    if (zone.feature === 'leaderboard') {
+      return tx >= bounds.x1 && tx <= bounds.x2 && ty >= bounds.y1 && ty <= bounds.y2;
+    }
+
+    return tx >= bounds.x1 && tx <= bounds.x2 && ty >= bounds.y1 && ty <= bounds.y2;
+  }
+
+  _syncZonePrompt(activeZone) {
+    if (activeZone?.feature === 'leaderboard') {
+      this._showZonePrompt('Press X to Access');
+    } else {
+      this._hideZonePrompt();
+    }
+  }
+
+  _showZonePrompt(text) {
+    if (!this._myContainer || this._zonePrompt?.text === text) return;
+    this._hideZonePrompt();
+
+    const ts = this._tileSize || 32;
+    const hintY = -ts * 1.85;
+    const cameraZoom = this.cameras?.main?.zoom || 1;
+    const uiScale = Phaser.Math.Clamp(1 / cameraZoom, 1, 1.7);
+    const promptMatch = String(text).trim().match(/^press\s+([a-z0-9])\s+to\s+(.+)$/i);
+    const keyText = (promptMatch?.[1] || 'X').trim().toUpperCase();
+    const actionText = (promptMatch?.[2] || text).trim().toUpperCase();
+    const actionFontSize = Math.max(7, Math.round(7 * uiScale));
+    const keyFontSize = Math.max(6, Math.round(6 * uiScale));
+    const textGap = Math.max(5, Math.round(5 * uiScale));
+    const padX = Math.max(6, Math.round(6 * uiScale));
+
+    const action = this.add.text(0, hintY, actionText, {
+      fontSize: actionFontSize,
+      fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
+      color: '#000000',
+      resolution: 2,
+    }).setOrigin(0, 0.5);
+    action.setPadding(0, 1, 0, 0);
+
+    const key = this.add.text(0, hintY, keyText, {
+      fontSize: keyFontSize,
+      fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
+      color: '#000000',
+      resolution: 2,
+    }).setOrigin(0.5, 0.5);
+
+    const keyBoxW = Math.max(Math.round(12 * uiScale), key.width + Math.round(6 * uiScale));
+    const keyBoxH = Math.max(Math.round(10 * uiScale), key.height + Math.round(2 * uiScale));
+    const contentH = Math.max(action.height || 10, key.height || 10);
+    const h = Math.max(Math.round(18 * uiScale), contentH + Math.round(8 * uiScale));
+    const w = action.width + padX * 2 + keyBoxW + textGap;
+    const leftX = -w / 2;
+    const keyBoxX = leftX + padX;
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 1);
+    bg.fillRect(leftX + 2, hintY - h / 2 + 2, w, h);
+    bg.fillStyle(0xffffff, 0.98);
+    bg.fillRect(leftX, hintY - h / 2, w, h);
+    bg.lineStyle(2, 0x000000, 1);
+    bg.strokeRect(leftX, hintY - h / 2, w, h);
+    bg.fillStyle(0xffd12b, 1);
+    bg.fillRect(keyBoxX, hintY - keyBoxH / 2, keyBoxW, keyBoxH);
+    bg.lineStyle(2, 0x000000, 1);
+    bg.strokeRect(keyBoxX, hintY - keyBoxH / 2, keyBoxW, keyBoxH);
+
+    key.setPosition(keyBoxX + keyBoxW / 2, hintY - 0.5);
+    action.setPosition(keyBoxX + keyBoxW + textGap, hintY);
+    this._myContainer.add([bg, key, action]);
+    this._zonePrompt = { text, bg, key, action };
+  }
+
+  _hideZonePrompt() {
+    if (!this._zonePrompt) return;
+    this._zonePrompt.bg?.destroy();
+    this._zonePrompt.key?.destroy();
+    this._zonePrompt.action?.destroy();
+    this._zonePrompt = null;
   }
 
   // Returns the loaded Tileset object for a given GID, or null if the GID belongs
@@ -750,6 +853,10 @@ export class LobbyScene extends Phaser.Scene {
     if (!this._myContainer?.body) return;
 
     const body = this._myContainer.body;
+    if (this._movementLocked) {
+      body.setVelocity(0, 0);
+      return;
+    }
     const keys = this._keys;
     const wasd = this._wasd;
     let vx = 0, vy = 0;
@@ -831,6 +938,7 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   shutdown() {
+    this._hideZonePrompt();
     this._avatars.forEach(({ container, idleTween }) => {
       if (container._nameTxt) container._nameTxt.destroy();
       if (container._vibeTxt) container._vibeTxt.destroy();

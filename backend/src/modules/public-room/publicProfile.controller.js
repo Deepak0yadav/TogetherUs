@@ -1,4 +1,6 @@
 import * as profileService from './publicProfile.service.js';
+import { getIO } from '../../socket.js';
+import { getRedis, lobbyInstancePositionKey, lobbyUserRoomKey } from '../../db/redis.js';
 import { verifyDescriptors } from './selfie-verify.service.js';
 import {
   cleanupPublicProfileMedia,
@@ -385,6 +387,47 @@ export async function toggleLikeUser(req, res, next) {
     }
 
     const result = await profileService.toggleLikeUser(req.user.id, userId, { forceLike });
+    try {
+      const redis = getRedis();
+      const io = getIO();
+      const lobbyIds = new Set(
+        (await Promise.all([
+          redis.get(lobbyUserRoomKey(req.user.id)),
+          redis.get(lobbyUserRoomKey(userId)),
+        ])).filter(Boolean)
+      );
+      const payload = {
+        userId,
+        likedUserId: userId,
+        likerId: req.user.id,
+        likesCount: result.likesCount,
+        likes_count: result.likesCount,
+        isLiked: result.isLiked,
+        is_liked: result.isLiked,
+      };
+      await Promise.all([...lobbyIds].map(async (lobbyId) => {
+        const positionKey = lobbyInstancePositionKey(lobbyId, userId);
+        const raw = await redis.get(positionKey);
+        if (!raw) return;
+        try {
+          const current = JSON.parse(raw);
+          if (current?.__reserved) return;
+          await redis.setex(positionKey, 300, JSON.stringify({
+            ...current,
+            likesCount: result.likesCount,
+            likes_count: result.likesCount,
+          }));
+        } catch {
+          // Ignore stale or malformed lobby cache entries.
+        }
+      }));
+      lobbyIds.forEach((lobbyId) => {
+        io?.to(`lobby:${lobbyId}`).emit('lobby:profile_like_updated', payload);
+      });
+      io?.to(`user:${userId}`).emit('lobby:profile_like_updated', payload);
+    } catch {
+      // The DB update is authoritative; realtime fanout is best effort.
+    }
     res.json(result);
   } catch (err) {
     next(err);

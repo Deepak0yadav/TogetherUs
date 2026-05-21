@@ -193,7 +193,7 @@ function SlotRow({ label, used = 0, max = 0 }) {
   );
 }
 
-function EventCard({ event, participationStatus, onAction, acting, isGuest }) {
+function EventCard({ event, participationStatus, onAction, acting, isGuest, nowMs }) {
   const isLive = event.status === 'live';
   const isEnded = event.status === 'ended' || event.status === 'cancelled';
   const used = event.registered_slots ?? event.used_slots ?? {};
@@ -520,6 +520,7 @@ export default function PublicRoom() {
                   onAction={handleAction}
                   acting={acting}
                   isGuest={!user}
+                  nowMs={nowMs}
                 />
               ))}
             </div>
