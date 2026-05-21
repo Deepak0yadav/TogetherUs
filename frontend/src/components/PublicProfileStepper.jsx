@@ -49,6 +49,7 @@ const RELATIONSHIP_INTENT_OPTIONS = [
   { value: 'Open to see where it goes', label: 'Open' },
 ];
 const FREE_TIME_OPTIONS = ['Morning', 'Evening', 'Late Night'];
+const AVATAR_PAGE_SIZE = 10;
 const VIBE_TAG_OPTIONS = [
   'Night Owl',
   'Study Dates',
@@ -567,9 +568,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     if (avatarGenderFilter === 'all') return PUBLIC_PROFILE_AVATAR_OPTIONS;
     return PUBLIC_PROFILE_AVATAR_OPTIONS.filter((avatar) => avatar.gender === avatarGenderFilter);
   }, [avatarGenderFilter]);
+  const avatarPageCount = Math.max(1, Math.ceil(avatarGridOptions.length / AVATAR_PAGE_SIZE));
   const avatarVisibleOptions = useMemo(() => {
-    const start = avatarPage * 10;
-    return avatarGridOptions.slice(start, start + 10);
+    const start = avatarPage * AVATAR_PAGE_SIZE;
+    return avatarGridOptions.slice(start, start + AVATAR_PAGE_SIZE);
   }, [avatarGridOptions, avatarPage]);
 
   useEffect(() => {
@@ -2149,10 +2151,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                       <div className="mt-3 flex justify-center">
                         <button
                           type="button"
-                          onClick={() => setAvatarPage((prev) => (prev === 0 ? 1 : 0))}
+                          onClick={() => setAvatarPage((prev) => (prev + 1) % avatarPageCount)}
                           className="border-4 border-black bg-white px-3 py-1.5 font-pixel text-[8px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]"
                         >
-                          {avatarPage === 0 ? 'Show more' : 'Show less'}
+                          Next {avatarPage + 1}/{avatarPageCount}
                         </button>
                       </div>
                     )}
