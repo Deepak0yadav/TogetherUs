@@ -90,20 +90,6 @@ function CreateProfileRoute() {
     return <Navigate to="/profile" replace />;
   }
 
-  const fromRaw = typeof location.state?.from === 'string' ? location.state.from : '';
-  const allowedOrigins = ['/profile', '/events', '/public-space', '/public-room', '/lobby'];
-  const hasAllowedOrigin = allowedOrigins.some(
-    (prefix) =>
-      fromRaw === prefix ||
-      fromRaw.startsWith(`${prefix}/`) ||
-      fromRaw.startsWith(`${prefix}?`) ||
-      fromRaw.startsWith(`${prefix}#`)
-  );
-
-  if (!hasAllowedOrigin) {
-    return <Navigate to="/public-space" replace />;
-  }
-
   return <CreateProfilePage />;
 }
 
@@ -161,6 +147,7 @@ export default function App() {
           <Route path="find-match" element={<Navigate to="/public-space" replace />} />
           <Route path="lobby/invite/:inviteCode" element={<ProtectedRoute><LobbyInviteRedirect /></ProtectedRoute>} />
           <Route path="lobby" element={<ProtectedRoute><RequireProfile><LobbyPage /></RequireProfile></ProtectedRoute>} />
+          <Route path="lobby/:lobbyId" element={<ProtectedRoute><RequireProfile><LobbyPage /></RequireProfile></ProtectedRoute>} />
           <Route path="trial-room/:roomId" element={<ProtectedRoute><TrialRoom /></ProtectedRoute>} />
           <Route path="public-space/:eventId/join" element={<JoinEvent />} />
           <Route path="public-room" element={<Navigate to="/public-space" replace />} />

@@ -61,7 +61,13 @@ function enablePhaser() {
 }
 
 // ─── MusicPlayer ─────────────────────────────────────────────────────────────
-export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
+export default function MusicPlayer({
+  socket,
+  onClose,
+  isFullscreen = false,
+  embedded = false,
+  onRoomStateChange,
+}) {
   const [videoId, setVideoId] = useState(null);
   const [nowPlaying, setNowPlaying] = useState(null); // { videoId, title, channel, thumbnail }
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -81,6 +87,7 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
   const nowPlayingRef = useRef(null);
   const autoNextInFlightRef = useRef(false);
   const pendingPlayRef = useRef(null);
+  const pendingRemoteQueueRef = useRef([]);
 
   const {
     roomState,
@@ -91,6 +98,10 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
     emitPause,
     emitSeek,
   } = useMusicSync(socket);
+
+  useEffect(() => {
+    onRoomStateChange?.(roomState || null);
+  }, [roomState, onRoomStateChange]);
 
   useEffect(() => {
     return () => {
@@ -229,77 +240,133 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
     if (!remoteEvent) return;
     const { type, payload } = remoteEvent;
 
+    // short suppress to avoid echoing state back to server
     suppressRef.current = true;
     setTimeout(() => {
       suppressRef.current = false;
     }, 500);
 
-    if (type === "load") {
-      setVideoId(payload.trackUri);
-      setNowPlaying(payload.trackMeta || null);
-      autoNextInFlightRef.current = false;
-    } else if (type === "sync") {
-      if (!payload.trackUri) {
-        clearRemoteEvent();
+    // Debug
+    try {
+      console.debug && console.debug("music:remoteEvent", type, payload);
+    } catch {}
+
+    const enqueueOrHandle = (evt) => {
+      // if player not ready, store for later drain
+      if (!playerReady) {
+        pendingRemoteQueueRef.current.push(evt);
         return;
       }
-      setNowPlaying(payload.trackMeta || null);
-      autoNextInFlightRef.current = false;
-      const elapsed = payload.isPlaying
-        ? Date.now() - (payload.updatedAt || Date.now())
-        : 0;
-      const seekSec = (payload.position + elapsed) / 1000;
-      if (payload.trackUri !== videoIdRef.current) {
-        pendingPlayRef.current = payload.isPlaying
-          ? { position: payload.position, updatedAt: payload.updatedAt }
-          : null;
-        setVideoId(payload.trackUri);
-      } else if (playerReady) {
+      // handle immediately
+      const { t, p } = evt;
+      if (t === "load") {
+        setVideoId(p.trackUri);
+        setNowPlaying(p.trackMeta || null);
+        autoNextInFlightRef.current = false;
+      } else if (t === "sync") {
+        if (!p.trackUri) return;
+        setNowPlaying(p.trackMeta || null);
+        autoNextInFlightRef.current = false;
+        const elapsed = p.isPlaying
+          ? Date.now() - (p.updatedAt || Date.now())
+          : 0;
+        const seekSec = (p.position + elapsed) / 1000;
+        if (p.trackUri !== videoIdRef.current) {
+          pendingPlayRef.current = p.isPlaying
+            ? { position: p.position, updatedAt: p.updatedAt }
+            : null;
+          setVideoId(p.trackUri);
+        } else {
+          try {
+            playerRef.current?.seekTo(seekSec, true);
+            p.isPlaying
+              ? playerRef.current?.playVideo()
+              : playerRef.current?.pauseVideo();
+          } catch (err) {}
+        }
+      } else if (t === "play") {
         try {
-          playerRef.current?.seekTo(seekSec, true);
-          payload.isPlaying
-            ? playerRef.current?.playVideo()
-            : playerRef.current?.pauseVideo();
+          const elapsed = Date.now() - (p.updatedAt || Date.now());
+          playerRef.current?.seekTo(
+            Math.max(0, p.position + elapsed) / 1000,
+            true,
+          );
+          playerRef.current?.playVideo();
+          setIsPlaying(true);
+        } catch (err) {}
+      } else if (t === "pause") {
+        try {
+          playerRef.current?.pauseVideo();
+          playerRef.current?.seekTo(p.position / 1000, true);
+          setIsPlaying(false);
+          setPosition(p.position);
+        } catch (err) {}
+      } else if (t === "seek") {
+        try {
+          playerRef.current?.seekTo(p.position / 1000, true);
+          setPosition(p.position);
         } catch (err) {}
       }
-    } else if (type === "play" && !playerReady) {
-      pendingPlayRef.current = {
-        position: payload.position,
-        updatedAt: payload.updatedAt,
-      };
-    } else if (type === "play" && playerReady) {
-      try {
-        const elapsed = Date.now() - (payload.updatedAt || Date.now());
-        playerRef.current?.seekTo(
-          Math.max(0, payload.position + elapsed) / 1000,
-          true,
-        );
-        playerRef.current?.playVideo();
-        setIsPlaying(true);
-      } catch (err) {}
-    } else if (type === "pause" && playerReady) {
-      try {
-        playerRef.current?.pauseVideo();
-        playerRef.current?.seekTo(payload.position / 1000, true);
-        setIsPlaying(false);
-        setPosition(payload.position);
-      } catch (err) {}
-    } else if (type === "seek" && playerReady) {
-      try {
-        playerRef.current?.seekTo(payload.position / 1000, true);
-        setPosition(payload.position);
-      } catch (err) {}
-    }
+    };
+
+    // enqueue or handle the incoming event
+    enqueueOrHandle({ t: type, p: payload });
+
+    // clear remote event — MusicPlayer no longer needs to explicitly clear on each
     clearRemoteEvent();
   }, [remoteEvent, playerReady, clearRemoteEvent]);
+
+  // Drain pending remote queue when player becomes ready
+  useEffect(() => {
+    if (!playerReady) return;
+    if (!pendingRemoteQueueRef.current.length) return;
+    try {
+      console.debug && console.debug("draining music remote queue", pendingRemoteQueueRef.current.length);
+    } catch {}
+    const q = pendingRemoteQueueRef.current.splice(0, pendingRemoteQueueRef.current.length);
+    q.forEach((evt) => {
+      const { t, p } = evt;
+      try {
+        if (t === "load") {
+          setVideoId(p.trackUri);
+          setNowPlaying(p.trackMeta || null);
+        } else if (t === "sync") {
+          const elapsed = p.isPlaying ? Date.now() - (p.updatedAt || Date.now()) : 0;
+          const seekSec = (p.position + elapsed) / 1000;
+          if (p.trackUri !== videoIdRef.current) {
+            pendingPlayRef.current = p.isPlaying ? { position: p.position, updatedAt: p.updatedAt } : null;
+            setVideoId(p.trackUri);
+          } else {
+            playerRef.current?.seekTo(seekSec, true);
+            p.isPlaying ? playerRef.current?.playVideo() : playerRef.current?.pauseVideo();
+          }
+        } else if (t === "play") {
+          const elapsed = Date.now() - (p.updatedAt || Date.now());
+          playerRef.current?.seekTo(Math.max(0, p.position + elapsed) / 1000, true);
+          playerRef.current?.playVideo();
+          setIsPlaying(true);
+        } else if (t === "pause") {
+          playerRef.current?.pauseVideo();
+          playerRef.current?.seekTo(p.position / 1000, true);
+          setIsPlaying(false);
+          setPosition(p.position);
+        } else if (t === "seek") {
+          playerRef.current?.seekTo(p.position / 1000, true);
+          setPosition(p.position);
+        }
+      } catch (err) {}
+    });
+  }, [playerReady]);
 
   // ── Auto-load room track on open ──────────────────────────────────────────
   useEffect(() => {
     if (!roomState?.trackUri) return;
+    try {
+      console.debug && console.debug("music:roomState changed", roomState);
+    } catch {}
     if (!videoId) setVideoId(roomState.trackUri);
     if (roomState.trackMeta) setNowPlaying(roomState.trackMeta);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [roomState, videoId]);
 
   // ── Search ────────────────────────────────────────────────────────────────
   const handleSearch = useCallback(async () => {
@@ -427,26 +494,41 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/80"
-      style={{ top: isFullscreen ? 0 : 48 }}
-      onClick={(e) => e.target === e.currentTarget && onClose?.()}>
+      className={
+        embedded
+          ? "relative w-full"
+          : "fixed inset-0 z-50 flex items-center justify-center bg-ink/80"
+      }
+      style={embedded ? undefined : { top: isFullscreen ? 0 : 48 }}
+      onClick={
+        embedded
+          ? undefined
+          : (e) => e.target === e.currentTarget && onClose?.()
+      }>
       {/* Off-screen YouTube player — needs real dimensions to load audio */}
       <div
         id="music-yt-hidden"
         style={{
-          position: "fixed",
-          left: "-9999px",
+          position: "absolute",
+          left: 0,
           top: 0,
           width: 480,
           height: 270,
           pointerEvents: "none",
+          opacity: 0,
+          overflow: 'hidden',
+          zIndex: -1,
         }}
       />
 
       <div
-        className="feature-mobile-compact mobile-modal-panel max-w-[620px] bg-cloud border-4 border-ink rounded-sm shadow-neo-lg flex flex-col overflow-hidden md:max-h-[90vh]"
+        className={
+          embedded
+            ? "feature-mobile-compact mobile-modal-panel w-full bg-cloud border-4 border-ink rounded-sm shadow-neo-lg flex flex-col overflow-hidden"
+            : "feature-mobile-compact mobile-modal-panel max-w-[620px] bg-cloud border-4 border-ink rounded-sm shadow-neo-lg flex flex-col overflow-hidden md:max-h-[90vh]"
+        }
         style={{
-          width: "96%",
+          width: embedded ? "100%" : "96%",
         }}>
         {/* ── Header ────────────────────────────────────────────────────── */}
         <div className="flex items-center justify-between px-5 py-3 bg-sunny border-b-4 border-ink flex-shrink-0">
@@ -477,6 +559,7 @@ export default function MusicPlayer({ socket, onClose, isFullscreen = false }) {
             </button>
             <button
               onClick={onClose}
+              disabled={embedded}
               className="w-9 h-9 bg-cloud border-4 border-ink rounded-sm shadow-neo-sm font-pixel text-ink text-xs flex items-center justify-center cursor-pointer hover:-translate-y-1 hover:shadow-neo active:translate-y-1 active:translate-x-1 active:shadow-none transition-all">
               <X
                 className="w-4 h-4"

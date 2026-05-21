@@ -20,6 +20,9 @@ export function useMusicSync(socket) {
 
     // Hydrate on mount — catch up if a track is already playing
     socket.emit('music:sync', null, (state) => {
+      try {
+        console.debug && console.debug('music:sync:hydration', state);
+      } catch {}
       if (state) {
         setRoomState(state);
         setRemoteEvent({ type: 'sync', payload: state });
@@ -27,21 +30,25 @@ export function useMusicSync(socket) {
     });
 
     const onLoad = ({ trackUri, trackMeta }) => {
+      try { console.debug && console.debug('music:load', trackUri); } catch {}
       setRoomState((prev) => ({ ...(prev || {}), trackUri, trackMeta: trackMeta || null, isPlaying: false, position: 0 }));
       setRemoteEvent({ type: 'load', payload: { trackUri, trackMeta: trackMeta || null } });
     };
 
     const onPlay = ({ position, updatedAt }) => {
+      try { console.debug && console.debug('music:play', position, updatedAt); } catch {}
       setRoomState((prev) => prev ? { ...prev, isPlaying: true, position, updatedAt } : null);
       setRemoteEvent({ type: 'play', payload: { position, updatedAt } });
     };
 
     const onPause = ({ position }) => {
+      try { console.debug && console.debug('music:pause', position); } catch {}
       setRoomState((prev) => prev ? { ...prev, isPlaying: false, position } : null);
       setRemoteEvent({ type: 'pause', payload: { position } });
     };
 
     const onSeek = ({ position }) => {
+      try { console.debug && console.debug('music:seek', position); } catch {}
       setRoomState((prev) => prev ? { ...prev, position } : null);
       setRemoteEvent({ type: 'seek', payload: { position } });
     };

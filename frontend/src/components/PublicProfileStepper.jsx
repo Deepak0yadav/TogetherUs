@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as faceapi from '@vladmandic/face-api';
-import { Camera, Check, ImagePlus, Mic, Music2, Plus, Search, X } from 'lucide-react';
+import { Camera, Check, Crop, ImagePlus, Mic, Music2, Plus, Search, X } from 'lucide-react';
 import {
   PixelButton,
   PixelInput,
@@ -49,13 +49,14 @@ const RELATIONSHIP_INTENT_OPTIONS = [
   { value: 'Open to see where it goes', label: 'Open' },
 ];
 const FREE_TIME_OPTIONS = ['Morning', 'Evening', 'Late Night'];
+const AVATAR_PAGE_SIZE = 10;
 const VIBE_TAG_OPTIONS = [
   'Night Owl',
   'Study Dates',
   'Music Nerd',
   'Movie Marathons',
   'Bookworm',
-  'Gamer',
+  'Gaming',
   'Gym Rat',
   'Cafe Hopping',
   'Deep Talks',
@@ -154,6 +155,8 @@ const LIVENESS_CHALLENGES = [
   { id: 'turn_right', label: 'Turn Right', hint: 'Now turn your head to the right' },
 ];
 const STEPS = ['The Basics & Background', 'Your Look & Verification', 'Your Vibe & Lobby Presence'];
+const CARD_PHOTO_RATIO = 6 / 5;
+const CROP_OUTPUT_WIDTH = 900;
 const RETRO_FIELD_CLASS = 'h-11 w-full rounded-none border-4 border-black bg-white px-3 font-sans text-sm text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] focus:outline-none';
 
 function PixelSelectField({
@@ -222,6 +225,63 @@ async function fileToOptimizedDataUrl(file, { maxWidth = 1280, maxHeight = 1280,
   if (!context) throw new Error('Could not prepare your photo.');
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/jpeg', quality);
+}
+
+function dataUrlToFile(dataUrl, filename) {
+  const [meta, data] = String(dataUrl).split(',');
+  const match = /data:(.*?);/i.exec(meta || '');
+  const mime = match?.[1] || 'image/jpeg';
+  const binary = atob(data || '');
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new File([bytes], filename, { type: mime });
+}
+
+function clampValue(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function getBaseScale(cropBox, imageSize) {
+  if (!cropBox?.width || !cropBox?.height || !imageSize?.width || !imageSize?.height) return 1;
+  return Math.max(cropBox.width / imageSize.width, cropBox.height / imageSize.height);
+}
+
+function clampCropOffset(offset, cropBox, imageSize, zoom) {
+  if (!cropBox?.width || !cropBox?.height || !imageSize?.width || !imageSize?.height) return offset;
+  const baseScale = getBaseScale(cropBox, imageSize);
+  const scaledWidth = imageSize.width * baseScale * zoom;
+  const scaledHeight = imageSize.height * baseScale * zoom;
+  const maxX = (scaledWidth - cropBox.width) / 2;
+  const maxY = (scaledHeight - cropBox.height) / 2;
+  return {
+    x: clampValue(offset.x, -maxX, maxX),
+    y: clampValue(offset.y, -maxY, maxY),
+  };
+}
+
+function buildCroppedDataUrl(image, cropBox, offset, zoom) {
+  const baseScale = getBaseScale(cropBox, { width: image.width, height: image.height });
+  const scale = baseScale * zoom;
+  const scaledWidth = image.width * scale;
+  const scaledHeight = image.height * scale;
+  const startX = (cropBox.width - scaledWidth) / 2 + offset.x;
+  const startY = (cropBox.height - scaledHeight) / 2 + offset.y;
+  const sourceX = clampValue((0 - startX) / scale, 0, image.width);
+  const sourceY = clampValue((0 - startY) / scale, 0, image.height);
+  const sourceWidth = clampValue(cropBox.width / scale, 1, image.width - sourceX);
+  const sourceHeight = clampValue(cropBox.height / scale, 1, image.height - sourceY);
+
+  const outputWidth = CROP_OUTPUT_WIDTH;
+  const outputHeight = Math.round(outputWidth / CARD_PHOTO_RATIO);
+  const canvas = document.createElement('canvas');
+  canvas.width = outputWidth;
+  canvas.height = outputHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Could not crop that photo.');
+  ctx.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, outputWidth, outputHeight);
+  return canvas.toDataURL('image/jpeg', 0.88);
 }
 
 function loadImageElement(src) {
@@ -385,6 +445,16 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     return initialPhotos.slice(0, 3);
   });
   const [photoFiles, setPhotoFiles] = useState(() => [null, null, null]);
+  const [cropQueue, setCropQueue] = useState([]);
+  const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [cropTargetIndex, setCropTargetIndex] = useState(null);
+  const [cropSourceUrl, setCropSourceUrl] = useState('');
+  const [cropSourceFile, setCropSourceFile] = useState(null);
+  const [cropIsNew, setCropIsNew] = useState(false);
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
+  const [cropImageSize, setCropImageSize] = useState({ width: 0, height: 0 });
+  const [cropBoxSize, setCropBoxSize] = useState({ width: 0, height: 0 });
   const [photoCaptions, setPhotoCaptions] = useState(() => {
     const caps = Array.isArray(initialProfile?.photo_captions) ? initialProfile.photo_captions : [];
     return [0, 1, 2].map((idx) => String(caps[idx] || ''));
@@ -454,6 +524,8 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const anthemBlurTimeoutRef = useRef(null);
   const vibeTagBlurTimeoutRef = useRef(null);
   const replacedAllPrevRef = useRef(false);
+  const cropBoxRef = useRef(null);
+  const cropDragRef = useRef({ dragging: false, startX: 0, startY: 0, baseX: 0, baseY: 0 });
   // Track last-rendered values so the detection loop only calls setState when something
   // actually changed — avoids cascading re-renders at 200ms intervals.
   const guideTextRef = useRef('');
@@ -496,9 +568,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     if (avatarGenderFilter === 'all') return PUBLIC_PROFILE_AVATAR_OPTIONS;
     return PUBLIC_PROFILE_AVATAR_OPTIONS.filter((avatar) => avatar.gender === avatarGenderFilter);
   }, [avatarGenderFilter]);
+  const avatarPageCount = Math.max(1, Math.ceil(avatarGridOptions.length / AVATAR_PAGE_SIZE));
   const avatarVisibleOptions = useMemo(() => {
-    const start = avatarPage * 10;
-    return avatarGridOptions.slice(start, start + 10);
+    const start = avatarPage * AVATAR_PAGE_SIZE;
+    return avatarGridOptions.slice(start, start + AVATAR_PAGE_SIZE);
   }, [avatarGridOptions, avatarPage]);
 
   useEffect(() => {
@@ -516,6 +589,52 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       setSelectedAvatar(avatarVisibleOptions[0].id);
     }
   }, [avatarVisibleOptions, selectedAvatar]);
+
+  useEffect(() => {
+    if (!cropModalOpen) return;
+    const box = cropBoxRef.current;
+    if (!box) return;
+
+    const updateSize = () => {
+      const rect = box.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setCropBoxSize({ width: rect.width, height: rect.height });
+      }
+    };
+
+    updateSize();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => updateSize());
+      observer.observe(box);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener('resize', updateSize);
+    return () => window.removeEventListener('resize', updateSize);
+  }, [cropModalOpen, cropSourceUrl]);
+
+  useEffect(() => {
+    if (!cropSourceUrl) return;
+    let isActive = true;
+    loadImageElement(cropSourceUrl)
+      .then((img) => {
+        if (!isActive) return;
+        setCropImageSize({ width: img.naturalWidth || img.width, height: img.naturalHeight || img.height });
+      })
+      .catch(() => {
+        if (!isActive) return;
+        setCropImageSize({ width: 0, height: 0 });
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [cropSourceUrl]);
+
+  useEffect(() => {
+    if (!cropModalOpen) return;
+    setCropOffset((prev) => clampCropOffset(prev, cropBoxSize, cropImageSize, cropZoom));
+  }, [cropBoxSize, cropImageSize, cropZoom, cropModalOpen]);
 
   useEffect(() => {
     return () => {
@@ -930,6 +1049,159 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     }
   }
 
+  function openCropModal(entry) {
+    setCropTargetIndex(entry.slotIndex);
+    setCropSourceUrl(entry.url);
+    setCropSourceFile(entry.file || null);
+    setCropIsNew(Boolean(entry.isNew));
+    setCropZoom(1);
+    setCropOffset({ x: 0, y: 0 });
+    setCropModalOpen(true);
+  }
+
+  function continueCropQueue() {
+    setCropQueue((prev) => {
+      if (!prev.length) return [];
+      const [nextEntry, ...rest] = prev;
+      if (nextEntry) openCropModal(nextEntry);
+      return rest;
+    });
+  }
+
+  function closeCropModal() {
+    setCropModalOpen(false);
+    setCropTargetIndex(null);
+    setCropSourceUrl('');
+    setCropSourceFile(null);
+    setCropIsNew(false);
+    setCropZoom(1);
+    setCropOffset({ x: 0, y: 0 });
+    continueCropQueue();
+  }
+
+  function enqueueCropEntries(entries) {
+    setCropQueue((prev) => {
+      const next = [...prev, ...entries];
+      if (!cropModalOpen && !cropSourceUrl && next.length) {
+        const [first, ...rest] = next;
+        if (first) openCropModal(first);
+        return rest;
+      }
+      return next;
+    });
+  }
+
+  function handleCropPointerDown(event) {
+    if (!cropModalOpen) return;
+    cropDragRef.current = {
+      dragging: true,
+      startX: event.clientX,
+      startY: event.clientY,
+      baseX: cropOffset.x,
+      baseY: cropOffset.y,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handleCropPointerMove(event) {
+    if (!cropDragRef.current.dragging) return;
+    const deltaX = event.clientX - cropDragRef.current.startX;
+    const deltaY = event.clientY - cropDragRef.current.startY;
+    const nextOffset = {
+      x: cropDragRef.current.baseX + deltaX,
+      y: cropDragRef.current.baseY + deltaY,
+    };
+    setCropOffset(clampCropOffset(nextOffset, cropBoxSize, cropImageSize, cropZoom));
+  }
+
+  function handleCropPointerUp(event) {
+    cropDragRef.current.dragging = false;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function handleCropZoomChange(value) {
+    const nextZoom = clampValue(Number(value), 1, 3);
+    setCropZoom(nextZoom);
+    setCropOffset((prev) => clampCropOffset(prev, cropBoxSize, cropImageSize, nextZoom));
+  }
+
+  async function handleCropApply() {
+    if (!cropSourceUrl || cropTargetIndex === null) {
+      closeCropModal();
+      return;
+    }
+    try {
+      const image = await loadImageElement(cropSourceUrl);
+      const dataUrl = buildCroppedDataUrl(image, cropBoxSize, cropOffset, cropZoom);
+      const fileName = cropSourceFile?.name || `profile-photo-${Date.now()}.jpg`;
+      const croppedFile = dataUrlToFile(dataUrl, fileName);
+      setPhotos((prev) => {
+        const next = [...prev];
+        if (cropTargetIndex >= next.length) next.push(dataUrl);
+        else next[cropTargetIndex] = dataUrl;
+        return next.slice(0, 3);
+      });
+      setPhotoFiles((prev) => {
+        const next = [...prev];
+        if (cropTargetIndex >= next.length) next.push(croppedFile);
+        else next[cropTargetIndex] = croppedFile;
+        return next.slice(0, 3);
+      });
+      setPhotoCaptions((prev) => {
+        const next = [...prev];
+        if (typeof next[cropTargetIndex] !== 'string') next[cropTargetIndex] = '';
+        return next.slice(0, 3);
+      });
+      setError('');
+    } catch (err) {
+      setError(err?.message || 'Could not crop that photo.');
+    } finally {
+      closeCropModal();
+    }
+  }
+
+  function handleCropSkip() {
+    if (cropIsNew && cropSourceUrl && cropTargetIndex !== null) {
+      setPhotos((prev) => {
+        const next = [...prev];
+        if (cropTargetIndex >= next.length) next.push(cropSourceUrl);
+        else next[cropTargetIndex] = cropSourceUrl;
+        return next.slice(0, 3);
+      });
+      setPhotoFiles((prev) => {
+        const next = [...prev];
+        if (cropTargetIndex >= next.length) next.push(cropSourceFile);
+        else next[cropTargetIndex] = cropSourceFile;
+        return next.slice(0, 3);
+      });
+      setPhotoCaptions((prev) => {
+        const next = [...prev];
+        if (typeof next[cropTargetIndex] !== 'string') next[cropTargetIndex] = '';
+        return next.slice(0, 3);
+      });
+    }
+    closeCropModal();
+  }
+
+  function openCropForSlot(slot) {
+    const url = photos[slot];
+    if (!url) return;
+    openCropModal({
+      slotIndex: slot,
+      url,
+      file: photoFiles[slot] || null,
+      isNew: false,
+    });
+  }
+
+  const cropReady = cropBoxSize.width > 0 && cropImageSize.width > 0;
+  const cropBaseScale = cropReady ? getBaseScale(cropBoxSize, cropImageSize) : 1;
+  const cropTransform = cropReady
+    ? `translate(-50%, -50%) translate(${cropOffset.x}px, ${cropOffset.y}px) scale(${cropBaseScale * cropZoom})`
+    : 'translate(-50%, -50%)';
+
   async function handlePrimaryPhotoChange(event) {
     const files = Array.from(event.target.files ?? []).slice(0, 3 - photos.length);
     if (!files.length) return;
@@ -938,24 +1210,13 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         files.map((file) => fileToOptimizedDataUrl(file, { maxWidth: 1280, maxHeight: 1280, quality: 0.82 })),
       );
       const startIndex = photos.length;
-      setPhotos((prev) => [...prev, ...urls].slice(0, 3));
-      setPhotoFiles((prev) => {
-        const next = [...prev];
-        let cursor = startIndex;
-        for (const file of files) {
-          if (cursor >= 3) break;
-          next[cursor] = file;
-          cursor += 1;
-        }
-        return next.slice(0, 3);
-      });
-      setPhotoCaptions((prev) => {
-        const next = [...prev];
-        for (let i = startIndex; i < Math.min(3, startIndex + urls.length); i += 1) {
-          if (typeof next[i] !== 'string') next[i] = '';
-        }
-        return next.slice(0, 3);
-      });
+      const entries = files.map((file, index) => ({
+        file,
+        url: urls[index],
+        slotIndex: startIndex + index,
+        isNew: true,
+      }));
+      enqueueCropEntries(entries);
       setError('');
     } catch (err) {
       setError(err.message || 'Could not load those photos.');
@@ -1757,7 +2018,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         return (
                           <div key={`photo-slot-${slot}`} className="grid gap-2">
                             {photo ? (
-                              <div className="group relative aspect-[3/4] overflow-hidden border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+                              <div
+                                className="group relative overflow-hidden border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
+                                style={{ aspectRatio: CARD_PHOTO_RATIO }}
+                              >
                                 <img src={photo} alt={`Photo ${slot + 1}`} className="h-full w-full object-cover" />
                                 {slot === 0 && (
                                   <div className="absolute left-0 top-0 bg-black px-2 py-0.5">
@@ -1765,6 +2029,14 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                                   </div>
                                 )}
                                 <div className="absolute inset-0 flex items-center justify-center gap-2 bg-ink/0 opacity-0 transition-all duration-150 group-hover:bg-ink/50 group-hover:opacity-100">
+                                  <button
+                                    type="button"
+                                    onClick={() => openCropForSlot(slot)}
+                                    className="flex items-center gap-1 border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
+                                  >
+                                    <Crop size={11} />
+                                    Crop
+                                  </button>
                                   {slot !== 0 && (
                                     <button
                                       type="button"
@@ -1784,7 +2056,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                                 </div>
                               </div>
                             ) : (
-                              <label className="relative flex aspect-[3/4] cursor-pointer flex-col items-center justify-center gap-2 border-4 border-dashed border-black/30 bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all hover:bg-[#f3f7ff]">
+                              <label
+                                className="relative flex cursor-pointer flex-col items-center justify-center gap-2 border-4 border-dashed border-black/30 bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all hover:bg-[#f3f7ff]"
+                                style={{ aspectRatio: CARD_PHOTO_RATIO }}
+                              >
                                 <span className="font-pixel text-3xl text-ink/20">{slot + 1}</span>
                                 <ImagePlus size={20} className="text-ink/30" />
                                 <span className="font-pixel text-[7px] uppercase text-ink/40">Upload</span>
@@ -1876,10 +2151,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                       <div className="mt-3 flex justify-center">
                         <button
                           type="button"
-                          onClick={() => setAvatarPage((prev) => (prev === 0 ? 1 : 0))}
+                          onClick={() => setAvatarPage((prev) => (prev + 1) % avatarPageCount)}
                           className="border-4 border-black bg-white px-3 py-1.5 font-pixel text-[8px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]"
                         >
-                          {avatarPage === 0 ? 'Show more' : 'Show less'}
+                          Next {avatarPage + 1}/{avatarPageCount}
                         </button>
                       </div>
                     )}
@@ -2095,6 +2370,123 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
               </motion.div>
             )}
 
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {cropModalOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="absolute inset-0 z-30 flex items-start justify-center bg-ink/70 p-4"
+                style={{ paddingTop: '24px' }}
+              >
+                <motion.div
+                  initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 14, scale: 0.98 }}
+                  className="w-full max-w-xl border-4 border-black bg-white shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]"
+                  style={{ display: 'flex', flexDirection: 'column' }}
+                >
+                  <div className="flex items-center justify-between border-b-4 border-black bg-[#111] px-4 py-3">
+                    <p className="font-pixel text-[9px] uppercase text-white">Adjust Photo Crop</p>
+                    <button
+                      type="button"
+                      onClick={handleCropSkip}
+                      className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+                      aria-label="Close crop"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                  <div className="p-4">
+                    <div
+                      ref={cropBoxRef}
+                      className="relative mx-auto w-full max-w-md overflow-hidden border-4 border-black bg-black"
+                      style={{ aspectRatio: CARD_PHOTO_RATIO, touchAction: 'none', cursor: cropDragRef.current.dragging ? 'grabbing' : 'grab' }}
+                      onPointerDown={handleCropPointerDown}
+                      onPointerMove={handleCropPointerMove}
+                      onPointerUp={handleCropPointerUp}
+                      onPointerLeave={handleCropPointerUp}
+                    >
+                      {cropSourceUrl ? (
+                        <img
+                          src={cropSourceUrl}
+                          alt="Crop preview"
+                          className="absolute select-none"
+                          draggable={false}
+                          style={{
+                            top: '50%',
+                            left: '50%',
+                            width: cropReady ? cropImageSize.width : '100%',
+                            height: cropReady ? cropImageSize.height : '100%',
+                            transform: cropTransform,
+                            transformOrigin: 'center',
+                            transition: cropDragRef.current.dragging ? 'none' : 'transform 120ms ease-out',
+                            opacity: cropReady ? 1 : 0,
+                          }}
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-white">Loading...</div>
+                      )}
+                      {!cropReady && cropSourceUrl && (
+                        <div className="absolute inset-0 flex items-center justify-center text-white/80">
+                          Loading...
+                        </div>
+                      )}
+                      <div
+                        className="absolute inset-0"
+                        style={{
+                          border: '2px solid rgba(255,255,255,0.75)',
+                          boxShadow: 'inset 0 0 0 999px rgba(0,0,0,0.25)',
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    </div>
+
+                    <div className="mt-4">
+                      <div className="mb-2 flex items-center justify-between">
+                        <label className="font-pixel text-[7px] uppercase text-black">Zoom</label>
+                        <span className="font-pixel text-[7px] uppercase text-ink/60">{Math.round(cropZoom * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="1"
+                        max="3"
+                        step="0.01"
+                        value={cropZoom}
+                        onChange={(event) => handleCropZoomChange(event.target.value)}
+                        className="w-full"
+                        aria-label="Zoom photo"
+                      />
+                    </div>
+
+                    <p className="mt-3 font-sans text-[11px] text-ink/70">
+                      Drag to reposition your photo. This crop matches the lobby profile card ratio.
+                    </p>
+
+                    <div className="mt-4 flex items-center justify-end gap-2">
+                      {cropIsNew && (
+                        <button
+                          type="button"
+                          onClick={handleCropSkip}
+                          className="border-2 border-black bg-white px-3 py-2 font-pixel text-[8px] uppercase text-black"
+                        >
+                          Skip
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleCropApply}
+                        className="border-2 border-black bg-[#FFD12B] px-4 py-2 font-pixel text-[8px] uppercase text-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]"
+                      >
+                        Apply Crop
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
           </AnimatePresence>
 
           {error && (

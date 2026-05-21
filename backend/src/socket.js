@@ -75,6 +75,12 @@ export function initSocket(server) {
   io.on('connection', (socket) => {
     const isMobile = /mobile|android|iphone/i.test(socket.handshake.headers['user-agent'] || '');
     socket.user = { ...socket.user, isMobile };
+
+    // Per-user notification room — used for invite and trial-room events
+    if (socket.user?.id) {
+      socket.join(`user:${socket.user.id}`);
+    }
+
     registerRoomHandlers(io, socket);
     registerMovementHandlers(io, socket);
     registerZoneHandlers(io, socket);
