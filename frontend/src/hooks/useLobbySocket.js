@@ -48,10 +48,22 @@ export function useLobbySocket({
     socket.on('connect', () => setConnected(true));
     socket.on('disconnect', () => setConnected(false));
 
-    socket.on('lobby:snapshot', ({ users }) => cbRef.current.onSnapshot?.(users));
-    socket.on('lobby:user_joined', (data) => cbRef.current.onUserJoined?.(data));
-    socket.on('lobby:user_moved', (data) => cbRef.current.onUserMoved?.(data));
-    socket.on('lobby:user_left', ({ userId }) => cbRef.current.onUserLeft?.(userId));
+    socket.on('lobby:snapshot', ({ users }) => {
+      try { console.debug && console.debug('socket:lobby:snapshot', (users || []).map(u => u.userId)); } catch { }
+      cbRef.current.onSnapshot?.(users);
+    });
+    socket.on('lobby:user_joined', (data) => {
+      try { console.debug && console.debug('socket:lobby:user_joined', data?.userId); } catch { }
+      cbRef.current.onUserJoined?.(data);
+    });
+    socket.on('lobby:user_moved', (data) => {
+      try { console.debug && console.debug('socket:lobby:user_moved', data?.userId); } catch { }
+      cbRef.current.onUserMoved?.(data);
+    });
+    socket.on('lobby:user_left', ({ userId }) => {
+      try { console.debug && console.debug('socket:lobby:user_left', userId); } catch { }
+      cbRef.current.onUserLeft?.(userId);
+    });
     socket.on('lobby:invite_received', (data) => cbRef.current.onInviteReceived?.(data));
     socket.on('lobby:invite_accepted', ({ roomId }) => cbRef.current.onInviteAccepted?.(roomId));
     socket.on('lobby:invite_declined', ({ roomId }) => cbRef.current.onInviteDeclined?.(roomId));
@@ -65,9 +77,9 @@ export function useLobbySocket({
     };
   }, [token]);
 
-  const joinLobby = useCallback(({ avatarId, x, y } = {}) => {
+  const joinLobby = useCallback(({ avatarId, x, y, lobbyId } = {}) => {
     return new Promise((resolve, reject) => {
-      socketRef.current?.emit('lobby:join', { avatarId, x, y }, (res) => {
+      socketRef.current?.emit('lobby:join', { avatarId, x, y, lobbyId }, (res) => {
         if (res?.error) reject(new Error(res.error));
         else resolve(res);
       });
@@ -80,6 +92,10 @@ export function useLobbySocket({
 
   const sendMove = useCallback(({ x, y, direction }) => {
     socketRef.current?.emit('lobby:move', { x, y, direction });
+  }, []);
+
+  const sendHeartbeat = useCallback(() => {
+    socketRef.current?.emit('lobby:heartbeat');
   }, []);
 
   const getProfile = useCallback((targetUserId) => {
@@ -124,9 +140,11 @@ export function useLobbySocket({
     joinLobby,
     leaveLobby,
     sendMove,
+    sendHeartbeat,
     getProfile,
     sendInvite,
     respondToInvite,
     getLobbyPositions,
+    socket: socketRef.current,
   };
 }

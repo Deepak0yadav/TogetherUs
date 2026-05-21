@@ -14,7 +14,6 @@ import { query } from '../../db/client.js';
 import { getIO } from '../../socket.js';
 import crypto from 'crypto';
 
-const LOBBY_ROOM = 'lobby:main';
 const LINK_INVITE_TTL = 10 * 60; // 10 minutes
 const ACCEPTED_TTL = 15 * 60;    // 15 minutes — window for both to meet and start the room
 const TRIAL_TTL = 32 * 60;       // 32 minutes
@@ -186,10 +185,7 @@ router.post('/invite/create', async (req, res, next) => {
         ]);
 
         const io = getIO();
-        const sockets = await io.in(LOBBY_ROOM).fetchSockets();
-        sockets
-          .filter((s) => (s?.user?.id || s?.data?.userId) === userId)
-          .forEach((s) => s.emit('lobby:invite_expired', { roomId }));
+        io.to(`user:${userId}`).emit('lobby:invite_expired', { roomId });
       } catch {
         // best effort
       }
@@ -286,10 +282,7 @@ router.post('/invite/:inviteCode/accept', async (req, res, next) => {
     // Notify inviter via socket so they can offer to start the private room
     try {
       const io = getIO();
-      const sockets = await io.in(LOBBY_ROOM).fetchSockets();
-      sockets
-        .filter((s) => (s?.user?.id || s?.data?.userId) === inviteData.fromUserId)
-        .forEach((s) => s.emit('lobby:invite_accepted', { roomId }));
+      io.to(`user:${inviteData.fromUserId}`).emit('lobby:invite_accepted', { roomId });
     } catch {
       // Inviter not connected — they'll find the accepted state when they reconnect
     }
@@ -335,11 +328,8 @@ router.post('/trial-room/:roomId/start', async (req, res, next) => {
     // Notify both participants so either can navigate to the trial room
     try {
       const io = getIO();
-      const sockets = await io.in(LOBBY_ROOM).fetchSockets();
-      const participantIds = new Set([roomData.fromUserId, roomData.toUserId]);
-      sockets
-        .filter((s) => participantIds.has(s?.user?.id || s?.data?.userId))
-        .forEach((s) => s.emit('lobby:trial_room_started', { roomId }));
+      io.to(`user:${roomData.fromUserId}`).emit('lobby:trial_room_started', { roomId });
+      io.to(`user:${roomData.toUserId}`).emit('lobby:trial_room_started', { roomId });
     } catch {
       // best effort
     }
