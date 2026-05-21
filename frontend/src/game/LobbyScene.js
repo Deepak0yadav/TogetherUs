@@ -268,7 +268,9 @@ export class LobbyScene extends Phaser.Scene {
 
     // Tilesets that are purely decorative and must never block movement on any layer.
     // terrain_atlas = cobblestone path tiles (walkable surface drawn on Object layer).
-    const ALWAYS_WALKABLE = new Set(['terrain_atlas']);
+    // garden = flower/bush planter tiles (decorative, character walks in front of them).
+    // blonde-wood = wooden planter box tiles (decorative bases of the garden planters).
+    const ALWAYS_WALKABLE = new Set(['terrain_atlas', 'garden', 'blonde-wood']);
 
     // Lamp: top and middle tiles are decorative (walkable); only the base tile blocks.
     const lampTs = allTilesets.find((ts) => ts.name === 'Lamp');
@@ -294,9 +296,6 @@ export class LobbyScene extends Phaser.Scene {
             }
           }
           blocked[y][x] = true;
-          if (name === 'Lamp' && layerName === 'Object' && y + 1 < this._mapHeight) {
-            blocked[y + 1][x] = true;
-          }
         }
       }
     });
@@ -320,7 +319,6 @@ export class LobbyScene extends Phaser.Scene {
             const belowName = belowGid ? gidToName(belowGid) : null;
             if (belowName !== 'Lamp') {
               blocked[y][x] = true;
-              if (y + 1 < this._mapHeight) blocked[y + 1][x] = true;
             }
             continue;
           }
