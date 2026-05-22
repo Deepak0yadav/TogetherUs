@@ -11,6 +11,7 @@ import {
   Plus,
   ListMusic,
   AlertCircle,
+  X,
 } from "lucide-react";
 import { API_ORIGIN } from "../lib/runtimeConfig";
 
@@ -265,12 +266,22 @@ function QueueList({ queue, myUserId, onUpvote }) {
 
 // ── Now-playing strip ─────────────────────────────────────────────────────────
 
-function NowPlayingStrip({ roomState }) {
+function NowPlayingStrip({ roomState, onClose }) {
   if (!roomState?.trackUri) {
     return (
       <div className="flex items-center gap-2 px-3 py-2.5 bg-gradient-to-r from-[#18284d] to-[#1d3566] text-cloud/60">
         <Music2 className="w-4 h-4 flex-shrink-0" strokeWidth={2} />
-        <span className="font-pixel text-[9px] uppercase">No music playing</span>
+        <span className="font-pixel text-[9px] uppercase flex-1">No music playing</span>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-7 w-7 border-2 border-cloud/40 bg-cloud/10 text-cloud/70 grid place-items-center hover:bg-cloud/20 flex-shrink-0"
+            title="Close"
+          >
+            <X size={13} />
+          </button>
+        )}
       </div>
     );
   }
@@ -296,6 +307,16 @@ function NowPlayingStrip({ roomState }) {
         <div className="truncate font-pixel text-[10px] text-cloud leading-none">{title}</div>
         <div className="truncate font-sans text-[10px] text-cloud/60 mt-px">{artist}</div>
       </div>
+      {onClose && (
+        <button
+          type="button"
+          onClick={onClose}
+          className="h-7 w-7 border-2 border-cloud/40 bg-cloud/10 text-cloud/70 grid place-items-center hover:bg-cloud/20 flex-shrink-0 ml-1"
+          title="Close"
+        >
+          <X size={13} />
+        </button>
+      )}
     </div>
   );
 }
@@ -328,6 +349,7 @@ export default function LobbyJukeboxPanel({
   onClearQueueError,
   onDisablePhaser,
   onEnablePhaser,
+  onClose,
 }) {
   const [tab, setTab] = useState("queue"); // 'queue' | 'search'
   const queueFull = queue.length >= QUEUE_MAX;
@@ -337,9 +359,9 @@ export default function LobbyJukeboxPanel({
   const visibleTab = (!musicZoneActive && tab === "search") ? "queue" : tab;
 
   return (
-    <div className="border-4 border-ink bg-cloud shadow-neo overflow-hidden w-full">
+    <div className="bg-cloud overflow-hidden w-full">
       {/* Now-playing header */}
-      <NowPlayingStrip roomState={roomState} />
+      <NowPlayingStrip roomState={roomState} onClose={onClose} />
 
       {/* Tab bar */}
       <div className="flex border-b-4 border-ink">

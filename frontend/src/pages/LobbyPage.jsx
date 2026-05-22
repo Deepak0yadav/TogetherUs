@@ -136,6 +136,7 @@ export default function LobbyPage() {
   const [onlineCount, setOnlineCount] = useState(0);
   const [lobbyRoster, setLobbyRoster] = useState([]);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [jukeboxOpen, setJukeboxOpen] = useState(false);
 
   // Pending outgoing invite: { roomId, displayName }
   const [pendingInvite, setPendingInvite] = useState(null);
@@ -195,6 +196,18 @@ export default function LobbyPage() {
     sceneRef.current?.setMovementLocked?.(leaderboardOpen);
     return () => sceneRef.current?.setMovementLocked?.(false);
   }, [leaderboardOpen]);
+
+  useEffect(() => {
+    sceneRef.current?.setMovementLocked?.(jukeboxOpen);
+    return () => sceneRef.current?.setMovementLocked?.(false);
+  }, [jukeboxOpen]);
+
+  useEffect(() => {
+    if (!jukeboxOpen) return;
+    const handleEscape = (e) => { if (e.key === 'Escape') setJukeboxOpen(false); };
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [jukeboxOpen]);
 
   useEffect(() => {
     if (!leaderboardOpen) return undefined;
@@ -466,6 +479,8 @@ export default function LobbyPage() {
   const handleFeatureInteract = useCallback((zone) => {
     if (zone?.feature === "leaderboard") {
       setLeaderboardOpen(true);
+    } else if (zone?.feature === "music") {
+      setJukeboxOpen(true);
     }
   }, []);
 
@@ -1387,6 +1402,46 @@ export default function LobbyPage() {
           setExitIntent(null);
         }}
       />
+
+      {/* ── Music zone modal ─────────────────────────────────────────────────
+           Centered modal matching leaderboard pattern.
+           Auto-opens on zone entry; closes via backdrop click, Escape, or X.
+      ──────────────────────────────────────────────────────────────────────── */}
+      <AnimatePresence>
+        {jukeboxOpen && (
+          <motion.div
+            key="lobby-jukebox-backdrop"
+            className="absolute inset-0 z-[95] bg-ink/45 backdrop-blur-md flex items-center justify-center px-3 py-6"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setJukeboxOpen(false);
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 14, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 14, scale: 0.98 }}
+              className="w-full max-w-md max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden"
+            >
+              <LobbyJukeboxPanel
+                roomState={activeMusicState}
+                queue={queue}
+                queueError={queueError}
+                musicZoneActive={musicZoneActive}
+                myUserId={user?.id}
+                onAddToQueue={addToQueue}
+                onUpvote={upvote}
+                onClearQueueError={clearQueueError}
+                onDisablePhaser={disableLobbyPhaser}
+                onEnablePhaser={enableLobbyPhaser}
+                onClose={() => setJukeboxOpen(false)}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* White bottom strip — matches private room GameHUD style */}
       <div

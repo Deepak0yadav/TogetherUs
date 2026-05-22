@@ -195,7 +195,7 @@ export class LobbyScene extends Phaser.Scene {
       }
       this._syncZonePrompt(active);
       if (
-        active?.feature === 'leaderboard' &&
+        (active?.feature === 'leaderboard' || active?.feature === 'music') &&
         this._interactKey &&
         Phaser.Input.Keyboard.JustDown(this._interactKey)
       ) {
@@ -375,6 +375,8 @@ export class LobbyScene extends Phaser.Scene {
   _syncZonePrompt(activeZone) {
     if (activeZone?.feature === 'leaderboard') {
       this._showZonePrompt('Press X to Access');
+    } else if (activeZone?.feature === 'music') {
+      this._showZonePrompt('Press X to Add Song');
     } else {
       this._hideZonePrompt();
     }
