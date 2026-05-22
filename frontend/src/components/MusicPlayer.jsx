@@ -469,7 +469,10 @@ export default function MusicPlayer({
   }, [seekByMs]);
 
   // ── Keyboard Shortcuts ────────────────────────────────────────────────────
+  // Disabled when embedded (lobby sidebar) so arrow keys never seek music
+  // while the player is walking around the lobby.
   useEffect(() => {
+    if (embedded) return;
     const handleKeyDown = (e) => {
       // Ignore if user is typing in an input or textarea
       const activeTag = document.activeElement?.tagName?.toLowerCase();
@@ -489,7 +492,7 @@ export default function MusicPlayer({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handlePlayPause, handleSeekForward, handleSeekBackward]);
+  }, [embedded, handlePlayPause, handleSeekForward, handleSeekBackward]);
 
   // ─────────────────────────────────────────────────────────────────────────
   return (

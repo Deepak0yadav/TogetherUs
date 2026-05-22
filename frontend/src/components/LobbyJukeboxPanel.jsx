@@ -1,0 +1,430 @@
+import { useCallback, useRef, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  ChevronUp,
+  Disc3,
+  Loader2,
+  Music2,
+  Play,
+  Radio,
+  Search,
+  Plus,
+  ListMusic,
+  AlertCircle,
+} from "lucide-react";
+import { API_ORIGIN } from "../lib/runtimeConfig";
+
+const API = API_ORIGIN;
+const QUEUE_MAX = 5;
+
+// ── Small helpers ─────────────────────────────────────────────────────────────
+
+function TrackLabel({ roomState }) {
+  const title =
+    roomState?.trackMeta?.title ||
+    roomState?.trackMeta?.videoId ||
+    roomState?.trackUri ||
+    "Unknown track";
+  const artist =
+    roomState?.trackMeta?.channel ||
+    roomState?.trackMeta?.artist ||
+    "TogetherUs Radio";
+  return { title, artist };
+}
+
+function fmtVotes(n) {
+  return n === 1 ? "1 vote" : `${n} votes`;
+}
+
+// ── Search sub-panel ──────────────────────────────────────────────────────────
+
+function SearchPanel({ onAdd, queueFull, queueError, onClearError, onDisablePhaser, onEnablePhaser }) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState(null);
+  const [addingId, setAddingId] = useState(null);
+  const inputRef = useRef(null);
+
+  const handleSearch = useCallback(async () => {
+    if (!query.trim()) return;
+    setSearching(true);
+    setSearchError(null);
+    try {
+      const res = await fetch(`${API}/api/music/search?q=${encodeURIComponent(query)}`);
+      if (!res.ok) throw new Error("Search failed");
+      const data = await res.json();
+      setResults(data);
+    } catch (e) {
+      setSearchError(e.message);
+    } finally {
+      setSearching(false);
+    }
+  }, [query]);
+
+  const handleAdd = useCallback(
+    (track) => {
+      if (queueFull) return;
+      setAddingId(track.videoId);
+      onAdd(track);
+      // Optimistically clear results so user sees feedback
+      setTimeout(() => {
+        setAddingId(null);
+        setResults([]);
+        setQuery("");
+      }, 800);
+    },
+    [onAdd, queueFull],
+  );
+
+  return (
+    <div className="grid gap-3">
+      {/* Search bar */}
+      <div className="flex gap-0">
+        <div className="flex-1 relative">
+          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink/40 pointer-events-none">
+            <Search className="w-3.5 h-3.5" strokeWidth={2.5} />
+          </span>
+          <input
+            ref={inputRef}
+            type="text"
+            placeholder="Search YouTube…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation(); // prevent arrow keys from moving avatar
+              if (e.key === "Enter") handleSearch();
+            }}
+            onFocus={() => onDisablePhaser?.()}
+            onBlur={() => onEnablePhaser?.()}
+            className="w-full box-border bg-cloud border-4 border-ink border-r-0 rounded-none py-2 pl-9 pr-3 text-ink font-sans text-xs outline-none focus:bg-sky/10"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={handleSearch}
+          disabled={searching}
+          className="bg-sunny border-4 border-ink border-l-0 px-3 py-2 text-ink font-pixel text-[9px] uppercase flex items-center gap-1 hover:-translate-y-0.5 active:translate-y-0.5 transition-all disabled:opacity-60"
+        >
+          {searching ? (
+            <Loader2 className="w-3 h-3 animate-spin" strokeWidth={2.5} />
+          ) : (
+            <Search className="w-3 h-3" strokeWidth={2.5} />
+          )}
+        </button>
+      </div>
+
+      {/* Queue full / errors */}
+      {(queueFull || queueError) && (
+        <div className="flex items-start gap-2 bg-alert/10 border-2 border-alert px-2 py-1.5 text-alert font-sans text-[11px]">
+          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-px" strokeWidth={2.5} />
+          <span>{queueFull ? `Queue is full (max ${QUEUE_MAX} songs).` : queueError}</span>
+          {queueError && (
+            <button type="button" onClick={onClearError} className="ml-auto text-alert/60 hover:text-alert text-[10px]">
+              ×
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Search error */}
+      {searchError && (
+        <div className="text-alert font-sans text-xs text-center py-1">{searchError}</div>
+      )}
+
+      {/* Results */}
+      {results.length > 0 && (
+        <div className="grid gap-2 max-h-[280px] overflow-y-auto pr-0.5">
+          {results.map((r) => (
+            <button
+              key={r.videoId}
+              type="button"
+              disabled={queueFull || addingId === r.videoId}
+              onClick={() => handleAdd(r)}
+              className="flex gap-2 bg-cloud border-4 border-ink p-2 cursor-pointer text-left w-full shadow-neo-sm hover:-translate-y-0.5 hover:shadow-neo active:translate-y-0.5 active:shadow-none transition-all disabled:opacity-50 disabled:pointer-events-none items-start"
+            >
+              <div className="relative flex-shrink-0">
+                <img
+                  src={r.thumbnail}
+                  alt=""
+                  className="block object-cover border-2 border-ink"
+                  style={{ width: 80, height: 45 }}
+                />
+                {r.duration && (
+                  <span className="absolute bottom-0.5 right-0.5 bg-ink text-cloud font-pixel text-[7px] px-1 py-px">
+                    {r.duration}
+                  </span>
+                )}
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <div
+                  className="text-ink font-sans text-[11px] font-semibold leading-tight"
+                  style={{
+                    display: "-webkit-box",
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: "vertical",
+                    overflow: "hidden",
+                  }}
+                >
+                  {r.title}
+                </div>
+                <div className="text-ink/50 font-sans text-[10px] mt-0.5 truncate">{r.channel}</div>
+                <div className="mt-1">
+                  {addingId === r.videoId ? (
+                    <span className="inline-flex items-center gap-1 bg-action/20 border-2 border-action text-action font-pixel text-[7px] px-1.5 py-0.5">
+                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                      Adding…
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 bg-sunny border-2 border-ink text-ink font-pixel text-[7px] px-1.5 py-0.5 uppercase">
+                      <Plus className="w-2.5 h-2.5" strokeWidth={2.5} />
+                      Queue
+                    </span>
+                  )}
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Empty state */}
+      {!searching && results.length === 0 && !searchError && (
+        <div className="text-center py-4">
+          <div className="text-ink/40 font-sans text-xs">Type a song name and press Enter</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Queue list ────────────────────────────────────────────────────────────────
+
+function QueueList({ queue, myUserId, onUpvote }) {
+  if (!queue.length) {
+    return (
+      <div className="text-center py-4">
+        <div className="text-ink/40 font-sans text-xs">Queue is empty — add a song!</div>
+      </div>
+    );
+  }
+
+  // Sort for display: highest votes first, ties broken by addedAt
+  const sorted = [...queue].sort((a, b) => b.votes - a.votes || a.addedAt - b.addedAt);
+
+  return (
+    <div className="grid gap-2">
+      {sorted.map((item, idx) => {
+        const hasVoted = Array.isArray(item.voters) && item.voters.includes(myUserId);
+        return (
+          <div
+            key={item.id}
+            className="flex gap-2 items-center bg-cloud border-4 border-ink p-2 shadow-neo-sm"
+          >
+            <span className="font-pixel text-[8px] text-ink/50 w-4 flex-shrink-0">#{idx + 1}</span>
+            {item.thumbnail ? (
+              <img
+                src={item.thumbnail}
+                alt=""
+                className="block object-cover border-2 border-ink flex-shrink-0"
+                style={{ width: 48, height: 27 }}
+              />
+            ) : (
+              <div className="w-12 h-7 bg-ink/10 border-2 border-ink flex-shrink-0 flex items-center justify-center">
+                <Music2 className="w-3 h-3 text-ink/30" strokeWidth={2} />
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <div className="text-ink font-sans text-[10px] font-semibold truncate">{item.title}</div>
+              <div className="text-ink/50 font-sans text-[9px] truncate">{item.channel}</div>
+            </div>
+            <div className="flex flex-col items-center gap-0.5 flex-shrink-0">
+              <button
+                type="button"
+                disabled={hasVoted}
+                onClick={() => onUpvote(item.id)}
+                title={hasVoted ? "Already voted" : "Upvote"}
+                className={`w-7 h-7 border-2 border-ink flex items-center justify-center transition-all ${
+                  hasVoted
+                    ? "bg-action/20 text-action cursor-default"
+                    : "bg-cloud text-ink hover:-translate-y-0.5 hover:bg-sunny active:translate-y-0.5 cursor-pointer"
+                }`}
+              >
+                <ChevronUp className="w-3.5 h-3.5" strokeWidth={2.5} />
+              </button>
+              <span className="font-pixel text-[7px] text-ink/60 text-center leading-none">
+                {item.votes}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Now-playing strip ─────────────────────────────────────────────────────────
+
+function NowPlayingStrip({ roomState }) {
+  if (!roomState?.trackUri) {
+    return (
+      <div className="flex items-center gap-2 px-3 py-2.5 bg-gradient-to-r from-[#18284d] to-[#1d3566] text-cloud/60">
+        <Music2 className="w-4 h-4 flex-shrink-0" strokeWidth={2} />
+        <span className="font-pixel text-[9px] uppercase">No music playing</span>
+      </div>
+    );
+  }
+
+  const { title, artist } = TrackLabel({ roomState });
+  const isPlaying = Boolean(roomState?.isPlaying);
+
+  return (
+    <div className="flex items-center gap-2.5 px-3 py-2.5 bg-gradient-to-r from-[#18284d] to-[#1d3566] text-cloud overflow-hidden">
+      <motion.div
+        className="w-8 h-8 rounded-full border-2 border-cloud/60 bg-[radial-gradient(circle_at_center,#fff7c2_0%,#ffe07a_18%,#2a3159_20%,#12182f_47%,#0c1020_66%,#060914_100%)] flex-shrink-0"
+        animate={{ rotate: 360 }}
+        transition={{ duration: isPlaying ? 4 : 18, repeat: Infinity, ease: "linear" }}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 mb-0.5">
+          <div className={`w-1.5 h-1.5 rounded-full ${isPlaying ? "bg-green-400" : "bg-cloud/40"}`} />
+          <span className="font-pixel text-[8px] uppercase text-cloud/70">
+            {isPlaying ? "Playing" : "Paused"}
+          </span>
+          <Radio className="w-3 h-3 text-cloud/50 ml-auto" strokeWidth={2} />
+        </div>
+        <div className="truncate font-pixel text-[10px] text-cloud leading-none">{title}</div>
+        <div className="truncate font-sans text-[10px] text-cloud/60 mt-px">{artist}</div>
+      </div>
+    </div>
+  );
+}
+
+// ── Main panel ────────────────────────────────────────────────────────────────
+
+/**
+ * LobbyJukeboxPanel
+ *
+ * Props:
+ *   roomState       – current music state from useMusicSync (trackUri, trackMeta, isPlaying, …)
+ *   queue           – queue array from useLobbyMusicQueue
+ *   queueError      – string | null
+ *   musicZoneActive – boolean: whether local user is inside the music zone
+ *   myUserId        – current user id (for upvote tracking)
+ *   onAddToQueue    – (song) => void
+ *   onUpvote        – (itemId) => void
+ *   onClearQueueError – () => void
+ *   onDisablePhaser – () => void  (called when search input is focused)
+ *   onEnablePhaser  – () => void  (called when search input is blurred)
+ */
+export default function LobbyJukeboxPanel({
+  roomState,
+  queue = [],
+  queueError = null,
+  musicZoneActive = false,
+  myUserId,
+  onAddToQueue,
+  onUpvote,
+  onClearQueueError,
+  onDisablePhaser,
+  onEnablePhaser,
+}) {
+  const [tab, setTab] = useState("queue"); // 'queue' | 'search'
+  const queueFull = queue.length >= QUEUE_MAX;
+
+  // Auto-switch to queue tab when user leaves the zone
+  // (the search tab is only relevant when inside the zone)
+  const visibleTab = (!musicZoneActive && tab === "search") ? "queue" : tab;
+
+  return (
+    <div className="border-4 border-ink bg-cloud shadow-neo overflow-hidden w-full">
+      {/* Now-playing header */}
+      <NowPlayingStrip roomState={roomState} />
+
+      {/* Tab bar */}
+      <div className="flex border-b-4 border-ink">
+        <button
+          type="button"
+          onClick={() => setTab("queue")}
+          className={`flex-1 py-2 font-pixel text-[9px] uppercase flex items-center justify-center gap-1.5 border-none transition-colors ${
+            visibleTab === "queue" ? "bg-action text-cloud" : "bg-cloud text-ink/60 hover:bg-sky/10"
+          }`}
+        >
+          <ListMusic className="w-3 h-3" strokeWidth={2.5} />
+          Queue {queue.length > 0 && `(${queue.length}/${QUEUE_MAX})`}
+        </button>
+
+        {musicZoneActive && (
+          <button
+            type="button"
+            onClick={() => setTab("search")}
+            className={`flex-1 py-2 font-pixel text-[9px] uppercase flex items-center justify-center gap-1.5 border-none transition-colors ${
+              visibleTab === "search" ? "bg-action text-cloud" : "bg-cloud text-ink/60 hover:bg-sky/10"
+            }`}
+          >
+            <Search className="w-3 h-3" strokeWidth={2.5} />
+            Add Song
+          </button>
+        )}
+      </div>
+
+      {/* Zone-entry hint (when not in zone and queue is empty) */}
+      {!musicZoneActive && !roomState?.trackUri && queue.length === 0 && (
+        <div className="px-3 py-3 border-b-4 border-ink bg-sunny/30">
+          <div className="flex items-center gap-2">
+            <Disc3 className="w-4 h-4 text-ink/60 flex-shrink-0" strokeWidth={2} />
+            <span className="font-sans text-[11px] text-ink/70">
+              Step into the <strong>music zone</strong> to add songs to the shared jukebox.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Zone-entry hint when in zone but queue full */}
+      {musicZoneActive && queueFull && visibleTab === "search" && (
+        <div className="px-3 py-2 border-b-4 border-ink bg-alert/10">
+          <div className="flex items-center gap-2 text-alert">
+            <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" strokeWidth={2.5} />
+            <span className="font-sans text-[11px]">Queue is full — wait for a song to play first.</span>
+          </div>
+        </div>
+      )}
+
+      {/* Content */}
+      <div className="p-3 bg-[#FFFDF7]">
+        <AnimatePresence mode="wait">
+          {visibleTab === "queue" && (
+            <motion.div
+              key="queue"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15 }}
+            >
+              <QueueList queue={queue} myUserId={myUserId} onUpvote={onUpvote} />
+            </motion.div>
+          )}
+
+          {visibleTab === "search" && musicZoneActive && (
+            <motion.div
+              key="search"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15 }}
+            >
+              <SearchPanel
+                onAdd={onAddToQueue}
+                queueFull={queueFull}
+                queueError={queueError}
+                onClearError={onClearQueueError}
+                onDisablePhaser={onDisablePhaser}
+                onEnablePhaser={onEnablePhaser}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}

@@ -5,9 +5,10 @@ import { LobbyScene } from "../game/LobbyScene";
 import { pickLobbySpawnPoint } from "../game/lobbyMapData";
 import { useLobbySocket } from "../hooks/useLobbySocket";
 import { useMusicSync } from "../hooks/useMusicSync";
+import { useLobbyMusicQueue } from "../hooks/useLobbyMusicQueue";
 import LobbyProfileCard from "../components/LobbyProfileCard";
 import LobbyInvitePopup from "../components/LobbyInvitePopup";
-import LobbyMusicWidget from "../components/LobbyMusicWidget";
+import LobbyJukeboxPanel from "../components/LobbyJukeboxPanel";
 import FullProfileModal from "../components/FullProfileModal";
 import { useAuthStore } from "../store/authStore";
 import {
@@ -495,6 +496,18 @@ export default function LobbyPage() {
     ? lobbyMusicState
     : localMusicState;
 
+  const { queue, queueError, addToQueue, upvote, clearQueueError } = useLobbyMusicQueue(socket);
+
+  // Disable/enable the Phaser LobbyScene keyboard while the jukebox search input is focused
+  const disableLobbyPhaser = useCallback(() => {
+    const scene = sceneRef.current;
+    if (scene?.input?.keyboard) scene.input.keyboard.enabled = false;
+  }, []);
+  const enableLobbyPhaser = useCallback(() => {
+    const scene = sceneRef.current;
+    if (scene?.input?.keyboard) scene.input.keyboard.enabled = true;
+  }, []);
+
   useEffect(() => {
     const musicIsPlaying = Boolean(activeMusicState?.trackUri && activeMusicState?.isPlaying);
     sceneRef.current?.setMusicDanceFloorActive?.(musicIsPlaying);
@@ -972,8 +985,9 @@ export default function LobbyPage() {
     gender: myProfile?.gender,
   });
 
-  const musicPlayerMounted = musicZoneActive || Boolean(activeMusicState?.trackUri);
-  const musicPlayerHidden = !musicZoneActive && Boolean(activeMusicState?.trackUri);
+  // Keep the audio engine mounted whenever there is (or was) a track so audio never cuts out.
+  // The UI is provided entirely by LobbyJukeboxPanel; MusicPlayer is fully hidden in lobby mode.
+  const musicPlayerMounted = Boolean(activeMusicState?.trackUri) || musicZoneActive;
   const leaderboardRows = (() => {
     const seen = new Set();
     return lobbyRoster
@@ -1141,42 +1155,20 @@ export default function LobbyPage() {
         <div ref={canvasRef} className="flex-1 min-h-0 relative overflow-hidden" />
 
         <aside className="w-full lg:w-[360px] xl:w-[390px] shrink-0 border-t-4 lg:border-t-0 lg:border-l-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-y-auto">
-          <div className="border-4 border-ink bg-cloud shadow-neo-sm px-3 py-2">
-            <div className="font-pixel text-[10px] uppercase text-ink leading-none">
-              Map Sidebar
-            </div>
-            <div className="mt-1 text-[11px] text-ink/70">
-              Current lobby music appears here when someone loads a track in the music zone.
-            </div>
-          </div>
-
           <div className="pointer-events-auto grid gap-3">
-            {lobbyMusicState?.trackUri ? (
-              <LobbyMusicWidget roomState={activeMusicState} visible={true} />
-            ) : (
-              <div className="border-4 border-ink bg-cloud shadow-neo-sm px-3 py-4">
-                <div className="font-pixel text-[11px] uppercase text-ink leading-none">
-                  No music playing
-                </div>
-                <div className="mt-2 text-[12px] text-ink/70">
-                  Step into the music zone to start a track and show it here.
-                </div>
-              </div>
-            )}
-
-            {musicPlayerMounted && socket && (
-              <div
-                className={musicPlayerHidden ? "pointer-events-none opacity-0" : "pointer-events-auto"}
-                aria-hidden={musicPlayerHidden}
-              >
-                <MusicPlayer
-                  socket={socket}
-                  onClose={() => setMusicZoneActive(false)}
-                  embedded
-                  onRoomStateChange={setLocalMusicState}
-                />
-              </div>
-            )}
+            {/* Jukebox panel — always visible; search/add only shown when in the music zone */}
+            <LobbyJukeboxPanel
+              roomState={activeMusicState}
+              queue={queue}
+              queueError={queueError}
+              musicZoneActive={musicZoneActive}
+              myUserId={user?.id}
+              onAddToQueue={addToQueue}
+              onUpvote={upvote}
+              onClearQueueError={clearQueueError}
+              onDisablePhaser={disableLobbyPhaser}
+              onEnablePhaser={enableLobbyPhaser}
+            />
           </div>
         </aside>
       </div>
@@ -1400,6 +1392,32 @@ export default function LobbyPage() {
           setExitIntent(null);
         }}
       />
+
+      {/* Audio engine — absolutely positioned with real dimensions so the YouTube
+          IFrame loads correctly. opacity:0 + pointerEvents:none hides it visually
+          without clipping the iframe or preventing audio playback. */}
+      {musicPlayerMounted && socket && (
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: 480,
+            height: 270,
+            opacity: 0,
+            pointerEvents: "none",
+            zIndex: -1,
+          }}
+          aria-hidden
+        >
+          <MusicPlayer
+            socket={socket}
+            onClose={() => {}}
+            embedded
+            onRoomStateChange={setLocalMusicState}
+          />
+        </div>
+      )}
     </div>
   );
 }

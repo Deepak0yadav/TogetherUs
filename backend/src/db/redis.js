@@ -48,3 +48,6 @@ export const lobbyInviteCooldownKey = (uid1, uid2) => {
 };
 // Short invite code → roomId index (used by shareable link invites)
 export const lobbyInviteCodeKey = (inviteCode) => `lobby:invite:code:${inviteCode}`;
+
+// Lobby jukebox queue (shared song queue per lobby shard)
+export const lobbyMusicQueueKey = (lobbyId) => `lobby:${lobbyId}:music:queue`;

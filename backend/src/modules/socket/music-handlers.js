@@ -1,4 +1,4 @@
-import { getRedis, musicStateKey } from '../../db/redis.js';
+import { getRedis, musicStateKey, lobbyMusicQueueKey } from '../../db/redis.js';
 import ytsr from 'ytsr';
 
 const AUTO_NEXT_LOCK_MS = 5000;
@@ -276,6 +276,57 @@ export function registerMusicHandlers(io, socket) {
     }
 
     try {
+      // For lobby rooms, check the shared queue first before falling back to recommendation.
+      const lobbyMatch = String(socket.roomId).match(/^lobby:(.+)$/);
+      if (lobbyMatch) {
+        const qKey = lobbyMusicQueueKey(lobbyMatch[1]);
+        const qRaw = await redis.get(qKey);
+        if (qRaw) {
+          const queue = JSON.parse(qRaw);
+          if (queue.length > 0) {
+            // Pick highest-voted item; break ties by earliest addedAt
+            queue.sort((a, b) => b.votes - a.votes || a.addedAt - b.addedAt);
+            const next = queue.shift();
+            await redis.set(qKey, JSON.stringify(queue), 'EX', 3600);
+
+            const key = musicStateKey(socket.roomId);
+            const state = {
+              trackUri: next.videoId,
+              trackMeta: {
+                videoId: next.videoId,
+                title: next.title,
+                channel: next.channel,
+                thumbnail: next.thumbnail,
+                duration: next.duration || '',
+              },
+              isPlaying: true,
+              position: 0,
+              updatedAt: Date.now(),
+            };
+            await redis.set(key, JSON.stringify(state), 'EX', 3600);
+
+            io.to(socket.roomId).emit('music:load', {
+              trackUri: state.trackUri,
+              trackMeta: state.trackMeta,
+              userId: socket.user.id,
+              auto: true,
+            });
+            io.to(socket.roomId).emit('lobby:music:queue:updated', { queue });
+
+            setTimeout(() => {
+              io.to(socket.roomId).emit('music:play', {
+                position: 0,
+                updatedAt: Date.now(),
+                userId: socket.user.id,
+                auto: true,
+              });
+            }, AUTO_NEXT_PLAY_DELAY_MS);
+
+            return cb?.({ ok: true, next: state.trackMeta });
+          }
+        }
+      }
+
       const nextTrack = await fetchNextTrack(current || {});
       if (!nextTrack?.videoId) {
         return cb?.({ ok: false, error: 'No recommendation found' });
