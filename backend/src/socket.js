@@ -20,6 +20,7 @@ import { registerEventRoomHandlers } from './modules/public-room/event-socket-ha
 import { registerLobbyHandlers } from './modules/lobby/lobby-handlers.js';
 import { registerTrialRoomHandlers } from './modules/lobby/trial-room-handlers.js';
 import { registerLobbyMusicHandlers } from './modules/lobby/lobby-music-handlers.js';
+import { registerLobbyChatHandlers } from './modules/lobby/lobby-chat-handlers.js';
 import { startRoomLifecycleWorker } from './modules/room/lifecycle.service.js';
 
 let io;
@@ -99,6 +100,7 @@ export function initSocket(server) {
     registerLobbyHandlers(io, socket);
     registerTrialRoomHandlers(io, socket);
     registerLobbyMusicHandlers(io, socket);
+    registerLobbyChatHandlers(io, socket);
 
     socket.on('disconnect', (reason) => {
     });

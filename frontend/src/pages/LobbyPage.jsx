@@ -9,6 +9,7 @@ import { useLobbyMusicQueue } from "../hooks/useLobbyMusicQueue";
 import LobbyProfileCard from "../components/LobbyProfileCard";
 import LobbyInvitePopup from "../components/LobbyInvitePopup";
 import LobbyJukeboxPanel from "../components/LobbyJukeboxPanel";
+import LobbyChatPanel from "../components/LobbyChatPanel";
 import FullProfileModal from "../components/FullProfileModal";
 import { useAuthStore } from "../store/authStore";
 import {
@@ -168,6 +169,8 @@ export default function LobbyPage() {
   const profileMenuRef = useRef(null);
 
   const [mapReady, setMapReady] = useState(false);
+  // The server-assigned lobby shard ID — set after lobby:join resolves
+  const [activeLobbyId, setActiveLobbyId] = useState(null);
   const [musicZoneActive, setMusicZoneActive] = useState(false);
   const [localMusicState, setLocalMusicState] = useState(null);
   const [exitModalOpen, setExitModalOpen] = useState(false);
@@ -675,6 +678,7 @@ export default function LobbyPage() {
         lobbyJoinedRef.current = true;
         if (result?.self) selfPositionRef.current = result.self;
         if (result?.self?.lobbyId) {
+          setActiveLobbyId(result.self.lobbyId);
           saveLobbyPosition(result.self.lobbyId, result.self);
         }
         if (Array.isArray(result?.users)) {
@@ -711,6 +715,7 @@ export default function LobbyPage() {
         leaveLobby();
       }
       lobbyJoinedRef.current = false;
+      setActiveLobbyId(null);
     };
   }, [
     connected,
@@ -1148,24 +1153,35 @@ export default function LobbyPage() {
         </div>
       </div>
 
-      {/* Main area: water strips + canvas */}
+      {/* Main area: canvas + right panel */}
       <div className="flex-1 min-h-0 flex pb-[76px]">
-        {/* Left water strip */}
-        <div className="shrink-0 w-[320px] h-full" style={{
-          backgroundColor: '#52b0e0',
-          backgroundImage: 'radial-gradient(circle, #7acde8 1.2px, transparent 1.2px)',
-          backgroundSize: '16px 16px',
-        }} />
+        {/* Game canvas — takes all remaining horizontal space */}
+        <div ref={canvasRef} className="flex-1 min-w-0 min-h-0 h-full relative" />
 
-        {/* Phaser canvas — explicit calc width so Phaser sizes correctly */}
-        <div ref={canvasRef} className="h-full" style={{ width: 'calc(100% - 640px)', flexShrink: 0 }} />
+        <aside className="w-full lg:w-[360px] xl:w-[390px] shrink-0 border-t-4 lg:border-t-0 lg:border-l-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-y-auto">
+          <div className="pointer-events-auto grid gap-3">
+            {/* Jukebox panel — always visible; search/add only shown when in the music zone */}
+            <LobbyJukeboxPanel
+              roomState={activeMusicState}
+              queue={queue}
+              queueError={queueError}
+              musicZoneActive={musicZoneActive}
+              myUserId={user?.id}
+              onAddToQueue={addToQueue}
+              onUpvote={upvote}
+              onClearQueueError={clearQueueError}
+              onDisablePhaser={disableLobbyPhaser}
+              onEnablePhaser={enableLobbyPhaser}
+            />
 
-        {/* Right water strip */}
-        <div className="shrink-0 w-[320px] h-full" style={{
-          backgroundColor: '#52b0e0',
-          backgroundImage: 'radial-gradient(circle, #7acde8 1.2px, transparent 1.2px)',
-          backgroundSize: '16px 16px',
-        }} />
+            {/* Ephemeral public lobby chat — messages auto-delete after 6 s */}
+            <LobbyChatPanel
+              socket={socket}
+              lobbyId={activeLobbyId}
+              connected={connected}
+            />
+          </div>
+        </aside>
       </div>
 
       {/* Loading overlay */}
