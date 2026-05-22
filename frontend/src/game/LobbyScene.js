@@ -54,6 +54,9 @@ export class LobbyScene extends Phaser.Scene {
     this._zonePrompt = null;
     this._interactKey = null;
     this._movementLocked = false;
+    this._musicDanceFloorGlow = null;
+    this._musicDanceFloorActive = false;
+    this._musicDanceFloorBounds = null;
   }
 
   init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract } = {}) {
@@ -68,6 +71,7 @@ export class LobbyScene extends Phaser.Scene {
     this._activeZone = null;
     this._zonePrompt = null;
     this._movementLocked = false;
+    this._musicDanceFloorActive = false;
   }
 
   preload() {
@@ -161,6 +165,7 @@ export class LobbyScene extends Phaser.Scene {
       this._pendingAvatars = [];
       pending.forEach((args) => this.spawnRemoteAvatar(...args));
     }
+    this._setupMusicDanceFloorGlow();
 
     this._syncFeatureZone = () => {
       if (!this._myContainer || !this._onZoneChange) return;
@@ -182,6 +187,87 @@ export class LobbyScene extends Phaser.Scene {
         this._onFeatureInteract?.(active);
       }
     };
+  }
+
+  setMusicDanceFloorActive(active) {
+    this._musicDanceFloorActive = Boolean(active);
+    if (!this._musicDanceFloorActive) {
+      this._musicDanceFloorGlow?.clear();
+      this._musicDanceFloorGlow?.setVisible(false);
+      return;
+    }
+    this._setupMusicDanceFloorGlow();
+    this._musicDanceFloorGlow?.setVisible(true);
+  }
+
+  _setupMusicDanceFloorGlow() {
+    if (!this._musicDanceFloorBounds) {
+      const musicZone = getLobbyMapData().featureZones?.find((zone) => zone.feature === 'music');
+      const bounds = musicZone?.tileBounds;
+      if (bounds) {
+        this._musicDanceFloorBounds = {
+          x1: bounds.x1 + 3,
+          y1: bounds.y1 + 4,
+          x2: bounds.x2 - 3,
+          y2: bounds.y2 - 2,
+        };
+      }
+    }
+    if (!this._musicDanceFloorGlow) {
+      this._musicDanceFloorGlow = this.add.graphics();
+      this._musicDanceFloorGlow
+        .setDepth(1.5)
+        .setBlendMode(Phaser.BlendModes.NORMAL)
+        .setVisible(this._musicDanceFloorActive);
+    }
+  }
+
+  _updateMusicDanceFloorGlow(time = 0) {
+    if (!this._musicDanceFloorActive || !this._musicDanceFloorGlow || !this._musicDanceFloorBounds) return;
+
+    const glow = this._musicDanceFloorGlow;
+    const { x1, y1, x2, y2 } = this._musicDanceFloorBounds;
+    const ts = this._tileSize || 32;
+    glow.clear();
+
+    const beat = Math.floor(time / 180);
+    const palette = [
+      0x2fb35a, // emerald grass
+      0x5a9bd8, // diamond blue
+      0x9b5de5, // enchanted purple
+      0xd6a33a, // torch gold
+      0xc84f4f, // redstone
+      0x5f8f3a, // moss green
+    ];
+    const shadowPalette = [
+      0x1d6f38,
+      0x2f5f90,
+      0x5b348f,
+      0x8a6121,
+      0x7f2f2f,
+      0x3e6428,
+    ];
+    for (let ty = y1; ty <= y2; ty++) {
+      for (let tx = x1; tx <= x2; tx++) {
+        const wave = Math.sin(time * 0.0045 + tx * 0.9 + ty * 0.65);
+        const paletteIndex = Math.abs((tx * 3 + ty * 5 + beat) % palette.length);
+        const color = palette[paletteIndex];
+        const tilePad = 1;
+        glow.fillStyle(color, 1);
+        glow.fillRect(tx * ts + tilePad, ty * ts + tilePad, ts - tilePad * 2, ts - tilePad * 2);
+
+        glow.fillStyle(0xf6e6b8, wave > 0.35 ? 0.18 : 0.08);
+        glow.fillRect(tx * ts + 4, ty * ts + 4, ts - 10, 4);
+
+        glow.fillStyle(shadowPalette[paletteIndex], 0.55);
+        glow.fillRect(tx * ts + 1, ty * ts + ts - 7, ts - 2, 6);
+        glow.fillRect(tx * ts + ts - 7, ty * ts + 1, 6, ts - 2);
+
+        glow.fillStyle(0x1b1f18, 0.45);
+        glow.fillRect(tx * ts, ty * ts, ts, 2);
+        glow.fillRect(tx * ts, ty * ts, 2, ts);
+      }
+    }
   }
 
   setMovementLocked(locked) {
@@ -815,6 +901,7 @@ export class LobbyScene extends Phaser.Scene {
   update(time, delta) {
     this._updateZoom(delta);
     this._syncFeatureZone?.();
+    this._updateMusicDanceFloorGlow(time);
     this._updateMyMovement(delta);
     this.updateRemoteAvatarSmoothing(delta);
     this._syncNametags();
@@ -956,6 +1043,9 @@ export class LobbyScene extends Phaser.Scene {
 
   shutdown() {
     this._hideZonePrompt();
+    this._musicDanceFloorGlow?.destroy();
+    this._musicDanceFloorGlow = null;
+    this._musicDanceFloorBounds = null;
     this._avatars.forEach(({ container, idleTween }) => {
       if (container._nameTxt) container._nameTxt.destroy();
       if (container._vibeTxt) container._vibeTxt.destroy();

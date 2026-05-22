@@ -491,6 +491,15 @@ export default function LobbyPage() {
   });
 
   const { roomState: lobbyMusicState } = useMusicSync(socket);
+  const activeMusicState = lobbyMusicState?.trackUri
+    ? lobbyMusicState
+    : localMusicState;
+
+  useEffect(() => {
+    const musicIsPlaying = Boolean(activeMusicState?.trackUri && activeMusicState?.isPlaying);
+    sceneRef.current?.setMusicDanceFloorActive?.(musicIsPlaying);
+    return () => sceneRef.current?.setMusicDanceFloorActive?.(false);
+  }, [activeMusicState?.trackUri, activeMusicState?.isPlaying, mapReady]);
 
   const handleExitConfirm = useCallback(() => {
     const intent = exitIntent;
@@ -963,9 +972,6 @@ export default function LobbyPage() {
     gender: myProfile?.gender,
   });
 
-  const activeMusicState = lobbyMusicState?.trackUri
-    ? lobbyMusicState
-    : localMusicState;
   const musicPlayerMounted = musicZoneActive || Boolean(activeMusicState?.trackUri);
   const musicPlayerHidden = !musicZoneActive && Boolean(activeMusicState?.trackUri);
   const leaderboardRows = (() => {
