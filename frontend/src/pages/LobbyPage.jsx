@@ -24,6 +24,8 @@ import { Heart, LogOut, Medal, Trophy, X, Volume2, VolumeX, Menu } from "lucide-
 import { PixelButton } from "../components/PixelUIComponents";
 import { resolvePublicProfileAvatarSrc } from "../constants/publicProfileAvatars";
 import ExitFeedbackModal from "../components/ExitFeedbackModal";
+import FeedbackWidget from "../components/FeedbackWidget";
+import SupportPayment from "../components/SupportPayment";
 import MusicPlayer from "../components/MusicPlayer";
 import { Users, Copy, Share2, Loader2 } from "lucide-react";
 
@@ -1147,7 +1149,7 @@ export default function LobbyPage() {
       </div>
 
       {/* Main area: water strips + canvas */}
-      <div className="flex-1 min-h-0 flex">
+      <div className="flex-1 min-h-0 flex pb-[76px]">
         {/* Left water strip */}
         <div className="shrink-0 w-[320px] h-full" style={{
           backgroundColor: '#52b0e0',
@@ -1385,6 +1387,16 @@ export default function LobbyPage() {
           setExitIntent(null);
         }}
       />
+
+      {/* White bottom strip — matches private room GameHUD style */}
+      <div
+        className="fixed left-0 right-0 bottom-0 h-[76px] border-t-4 border-black z-[40] pointer-events-none"
+        style={{ background: "#ffffff" }}
+      />
+
+      {/* Support + Feedback — float over the white strip, same as private room */}
+      <SupportPayment chatOpen={false} />
+      <FeedbackWidget />
 
       {/* Audio engine — absolutely positioned with real dimensions so the YouTube
           IFrame loads correctly. opacity:0 + pointerEvents:none hides it visually
