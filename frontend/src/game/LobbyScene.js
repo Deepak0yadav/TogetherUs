@@ -17,6 +17,9 @@ const ZOOM_WHEEL_STEP = 0.12;
 const REMOTE_LERP_TIME_MS = 90;   // exponential smoothing window for remote avatars
 const SNAPSHOT_COOLDOWN_MS = 1500; // ignore snapshot updates when live events are fresher
 
+// Water framing strips rendered outside the playable area on both sides
+const WATER_STRIP_TILES = 0; // CSS panels in LobbyPage handle the water framing
+
 // Layer render order: BOTTOM_LAYERS depth 0–3 (below avatars), TOP_LAYERS depth 50+ (above)
 const BOTTOM_LAYERS = ['Ground', 'Floor', 'wall', 'Object', 'trunk', 'tree'];
 const TOP_LAYERS = ['OBJECT TOP'];
@@ -57,6 +60,10 @@ export class LobbyScene extends Phaser.Scene {
     this._musicDanceFloorGlow = null;
     this._musicDanceFloorActive = false;
     this._musicDanceFloorBounds = null;
+    this._waterGfx = null;
+    this._waterShimmer = null;
+    this._waterShimmerState = null;
+    this._waterStripW = 0;
   }
 
   init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract } = {}) {
@@ -132,6 +139,10 @@ export class LobbyScene extends Phaser.Scene {
     // Stricter blocked map used only for spawn validation (also excludes object layers)
     this._spawnBlocked = this._buildSpawnBlockedMap();
 
+    // Water framing strips — outside [0, worldW], no effect on collision/zones
+    this._waterStripW = WATER_STRIP_TILES * this._tileSize;
+    this._renderWaterStrips(worldW, worldH, this._waterStripW);
+
     this._keys = this.input.keyboard.createCursorKeys();
     this._wasd = this.input.keyboard.addKeys({
       up: Phaser.Input.Keyboard.KeyCodes.W,
@@ -152,10 +163,14 @@ export class LobbyScene extends Phaser.Scene {
     // internal handler cannot call preventDefault(), which causes Mac momentum scroll
     // to compete with the zoom interpolation and produce jitter.
 
+    // Clip the empty border rows/cols of the TMX so no background bleed shows
+    const TOP_CLIP    = 18 * this._tileSize;
+    const BOTTOM_CLIP = 5  * this._tileSize;
     this.physics.world.setBounds(0, 0, worldW, worldH);
-    this.cameras.main.setBounds(0, 0, worldW, worldH);
+    this.cameras.main.setBounds(0, TOP_CLIP, worldW, worldH - TOP_CLIP - BOTTOM_CLIP);
     this.cameras.main.setZoom(1.5);
     this._targetZoom = this.cameras.main.zoom;
+    // Dark background — blends with map edges; water is handled by CSS panels
     this.cameras.main.setBackgroundColor('#0a0f1e');
 
     // Textures are now loaded — mark ready and flush any avatars that arrived early
@@ -266,6 +281,75 @@ export class LobbyScene extends Phaser.Scene {
         glow.fillStyle(0x1b1f18, 0.45);
         glow.fillRect(tx * ts, ty * ts, ts, 2);
         glow.fillRect(tx * ts, ty * ts, 2, ts);
+      }
+    }
+  }
+
+  // ── Water framing strips ─────────────────────────────────────────────────
+
+  _renderWaterStrips(worldW, worldH, stripW) {
+    // Static base layer — drawn once
+    const gfx = this.add.graphics();
+    gfx.setDepth(-10);
+
+    // Match the terrain_atlas water tile palette from the private room
+    const BASE  = 0x52b0e0; // bright sky blue
+    const DARK  = 0x3a9cc8; // tile-grid lines (slightly deeper)
+    const LIGHT = 0x6ec8f0; // tile highlights
+
+    const TS = this._tileSize; // 32 — draw water as fake tiles matching the map grid
+
+    for (const [startX] of [[-stripW], [worldW]]) {
+      // Solid base
+      gfx.fillStyle(BASE, 1);
+      gfx.fillRect(startX, 0, stripW, worldH);
+
+      // Simulate the tiled water texture by drawing a grid of 32×32 cells
+      for (let row = 0; row < worldH; row += TS) {
+        for (let col = startX; col < startX + stripW; col += TS) {
+          // Subtle cell top-left highlight
+          gfx.fillStyle(LIGHT, 0.22);
+          gfx.fillRect(col + 1, row + 1, TS - 2, 5);
+          gfx.fillRect(col + 1, row + 1, 5, TS - 2);
+
+          // Subtle cell bottom-right shadow
+          gfx.fillStyle(DARK, 0.25);
+          gfx.fillRect(col + 1, row + TS - 5, TS - 2, 4);
+          gfx.fillRect(col + TS - 5, row + 1, 4, TS - 2);
+        }
+      }
+
+      // Thin dark seam where water meets the map edge
+      const seamX = startX > 0 ? startX : startX + stripW - 2;
+      gfx.fillStyle(0x1e5a78, 0.85);
+      gfx.fillRect(seamX, 0, 2, worldH);
+    }
+
+    this._waterGfx = gfx;
+
+    // Animated shimmer layer (redrawn each frame)
+    this._waterShimmer = this.add.graphics();
+    this._waterShimmer.setDepth(-9);
+    this._waterShimmerState = { worldW, worldH, stripW };
+  }
+
+  _updateWaterStrips(time) {
+    const sh = this._waterShimmer;
+    const st = this._waterShimmerState;
+    if (!sh || !st) return;
+    sh.clear();
+
+    const { worldW, worldH, stripW } = st;
+    const SHIMMER_GAP = 80;
+    const SCROLL = 0.025; // px per ms
+    const offset = (time * SCROLL) % SHIMMER_GAP;
+
+    sh.fillStyle(0xaee6ff, 0.14);
+    for (const [baseX] of [[-stripW], [worldW]]) {
+      for (let row = -offset; row < worldH; row += SHIMMER_GAP) {
+        const wave = Math.sin(row * 0.03 + time * 0.001) * (stripW * 0.12);
+        sh.fillRect(baseX + stripW * 0.15 + wave, row,      stripW * 0.55, 3);
+        sh.fillRect(baseX + stripW * 0.4  - wave, row + 40, stripW * 0.35, 2);
       }
     }
   }
@@ -885,6 +969,7 @@ export class LobbyScene extends Phaser.Scene {
     this._updateZoom(delta);
     this._syncFeatureZone?.();
     this._updateMusicDanceFloorGlow(time);
+    this._updateWaterStrips(time);
     this._updateMyMovement(delta);
     this.updateRemoteAvatarSmoothing(delta);
     this._syncNametags();
@@ -1029,6 +1114,11 @@ export class LobbyScene extends Phaser.Scene {
     this._musicDanceFloorGlow?.destroy();
     this._musicDanceFloorGlow = null;
     this._musicDanceFloorBounds = null;
+    this._waterGfx?.destroy();
+    this._waterGfx = null;
+    this._waterShimmer?.destroy();
+    this._waterShimmer = null;
+    this._waterShimmerState = null;
     this._avatars.forEach(({ container, idleTween }) => {
       if (container._nameTxt) container._nameTxt.destroy();
       if (container._vibeTxt) container._vibeTxt.destroy();

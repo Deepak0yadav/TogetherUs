@@ -569,12 +569,9 @@ export default function LobbyPage() {
       physics: { default: "arcade", arcade: { debug: false } },
       scene: LobbyScene,
       scale: {
-        mode: Phaser.Scale.FIT,
-        autoCenter: Phaser.Scale.CENTER_BOTH,
-        autoRound: true,
-        width: LOBBY_W,
-        height: LOBBY_H,
-        zoom: getPixelPerfectZoom(),
+        mode: Phaser.Scale.RESIZE,
+        autoCenter: Phaser.Scale.NO_CENTER,
+        autoRound: false,
       },
     };
 
@@ -1149,28 +1146,24 @@ export default function LobbyPage() {
         </div>
       </div>
 
-      {/* Main area: canvas + music sidebar */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row relative">
-        {/* Phaser canvas */}
-        <div ref={canvasRef} className="flex-1 min-h-0 relative overflow-hidden" />
+      {/* Main area: water strips + canvas */}
+      <div className="flex-1 min-h-0 flex">
+        {/* Left water strip */}
+        <div className="shrink-0 w-[320px] h-full" style={{
+          backgroundColor: '#52b0e0',
+          backgroundImage: 'radial-gradient(circle, #7acde8 1.2px, transparent 1.2px)',
+          backgroundSize: '16px 16px',
+        }} />
 
-        <aside className="w-full lg:w-[360px] xl:w-[390px] shrink-0 border-t-4 lg:border-t-0 lg:border-l-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-y-auto">
-          <div className="pointer-events-auto grid gap-3">
-            {/* Jukebox panel — always visible; search/add only shown when in the music zone */}
-            <LobbyJukeboxPanel
-              roomState={activeMusicState}
-              queue={queue}
-              queueError={queueError}
-              musicZoneActive={musicZoneActive}
-              myUserId={user?.id}
-              onAddToQueue={addToQueue}
-              onUpvote={upvote}
-              onClearQueueError={clearQueueError}
-              onDisablePhaser={disableLobbyPhaser}
-              onEnablePhaser={enableLobbyPhaser}
-            />
-          </div>
-        </aside>
+        {/* Phaser canvas — explicit calc width so Phaser sizes correctly */}
+        <div ref={canvasRef} className="h-full" style={{ width: 'calc(100% - 640px)', flexShrink: 0 }} />
+
+        {/* Right water strip */}
+        <div className="shrink-0 w-[320px] h-full" style={{
+          backgroundColor: '#52b0e0',
+          backgroundImage: 'radial-gradient(circle, #7acde8 1.2px, transparent 1.2px)',
+          backgroundSize: '16px 16px',
+        }} />
       </div>
 
       {/* Loading overlay */}
