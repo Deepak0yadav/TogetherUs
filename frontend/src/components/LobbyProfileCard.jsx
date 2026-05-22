@@ -220,10 +220,73 @@ export default function LobbyProfileCard({
   isCurrentUser,
   loading,
 }) {
-  const anthemAudioRef = useRef(null);
-  const [isAnthemPlaying, setIsAnthemPlaying] = useState(false);
+  const audioRef = useRef(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [audioReady, setAudioReady] = useState(false);
   const [showLikeAnimation, setShowLikeAnimation] = useState(false);
   const sourceProfile = profile || {};
+
+  const isMe = Boolean(
+    myProfile?.id &&
+      (sourceProfile.id === myProfile.id ||
+        sourceProfile.user_id === myProfile.id ||
+        sourceProfile.id === myProfile.user_id ||
+        sourceProfile.user_id === myProfile.user_id)
+  );
+  const isOwnProfile = Boolean(isCurrentUser ?? isMe);
+  const canLike = !isOwnProfile;
+
+  const [inviteSent, setInviteSent] = useState(
+    Boolean(sourceProfile.hasReceivedInviteFromMe ?? sourceProfile.has_received_invite_from_me ?? false)
+  );
+
+  const handleInvite = async () => {
+    if (inviteSent || loading) return;
+    try {
+      if (onInvite) {
+        await onInvite();
+      }
+      setInviteSent(true);
+    } catch (e) {}
+  };
+
+  useEffect(() => {
+    // Reset when profile changes
+    setIsPlaying(false);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.load(); // force reload src
+    }
+    setInviteSent(Boolean(sourceProfile.hasReceivedInviteFromMe ?? sourceProfile.has_received_invite_from_me ?? false));
+  }, [profile?.profile_anthem_url, profile?.profileAnthemUrl, sourceProfile.id, sourceProfile.user_id, sourceProfile.hasReceivedInviteFromMe, sourceProfile.has_received_invite_from_me]);
+
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+    };
+  }, []);
+
+  const toggleAnthem = async () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const anthemUrl = profile?.profile_anthem_url || profile?.profileAnthemUrl;
+    if (!anthemUrl) return;
+
+    try {
+      if (isPlaying) {
+        audio.pause();
+        setIsPlaying(false);
+      } else {
+        audio.load(); // ensure src is loaded
+        await audio.play();
+        setIsPlaying(true);
+      }
+    } catch (err) {
+      console.warn('Anthem play failed:', err);
+      setIsPlaying(false);
+    }
+  };
+
 
   const allPhotos = normalizePhotoList(
     sourceProfile.avatarUrl,
@@ -262,6 +325,21 @@ export default function LobbyProfileCard({
     sourceProfile.relationship_intent,
     sourceProfile.connection_intent
   );
+
+  // Anthem label parsing
+  const anthemStr = sourceProfile.profileAnthem || sourceProfile.profile_anthem || '';
+  const separatorMatch = anthemStr.match(/\s[–\-]\s/);
+  const songName = separatorMatch
+    ? anthemStr.slice(0, anthemStr.search(/\s[–\-]\s/))
+    : anthemStr;
+  const artistName = separatorMatch
+    ? anthemStr.slice(anthemStr.search(/\s[–\-]\s/) + 3)
+    : '';
+
+  // Detail fields
+  const workStudyStatus = pickFirstString(sourceProfile.workStudyStatus, sourceProfile.work_study_status);
+  const interestedInRaw = sourceProfile.interested_in || sourceProfile.interestedIn;
+  const interestedIn = Array.isArray(interestedInRaw) ? interestedInRaw.join(', ') : pickFirstString(interestedInRaw);
   const likesCount = Number.isFinite(Number(sourceProfile.likesCount))
     ? Number(sourceProfile.likesCount)
     : Number.isFinite(Number(sourceProfile.likes_count))
@@ -395,33 +473,6 @@ export default function LobbyProfileCard({
   const anthemUrlRaw = pickFirstString(sourceProfile.profileAnthemUrl, sourceProfile.profile_anthem_url);
   const anthemUrl = isLikelyPlayableAudioUrl(anthemUrlRaw) ? anthemUrlRaw : '';
 
-  const isMe = Boolean(
-    myProfile?.id &&
-      (sourceProfile.id === myProfile.id ||
-        sourceProfile.user_id === myProfile.id ||
-        sourceProfile.id === myProfile.user_id ||
-        sourceProfile.user_id === myProfile.user_id)
-  );
-  const canLike = !Boolean(isCurrentUser ?? isMe);
-
-  useEffect(() => {
-    const audio = anthemAudioRef.current;
-    if (!audio) return;
-    audio.pause();
-    audio.currentTime = 0;
-    setIsAnthemPlaying(false);
-  }, [anthemUrl, sourceProfile.id, sourceProfile.user_id]);
-
-  useEffect(
-    () => () => {
-      const audio = anthemAudioRef.current;
-      if (!audio) return;
-      audio.pause();
-      audio.currentTime = 0;
-    },
-    []
-  );
-
   const handleToggleLike = () => {
     if (!canLike) return;
     const nextLiked = !visualIsLiked;
@@ -442,26 +493,6 @@ export default function LobbyProfileCard({
     onDoubleTapLike?.();
   };
 
-  async function handleToggleAnthem() {
-    if (!anthemUrl) return;
-    const audio = anthemAudioRef.current;
-    if (!audio) return;
-
-    if (isAnthemPlaying) {
-      audio.pause();
-      setIsAnthemPlaying(false);
-      return;
-    }
-
-    try {
-      audio.currentTime = 0;
-      await audio.play();
-      setIsAnthemPlaying(true);
-    } catch {
-      setIsAnthemPlaying(false);
-    }
-  }
-
   if (!profile) return null;
 
   return (
@@ -480,7 +511,7 @@ export default function LobbyProfileCard({
           exit={{ opacity: 0, y: 60 }}
           transition={{ type: 'spring', damping: 22, stiffness: 280 }}
           className="relative w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl"
-          style={{ background: '#111', border: '3px solid #000', boxShadow: '0 0 0 3px #000, 0 25px 50px rgba(0,0,0,0.6)' }}
+          style={{ background: '#111', border: '3px solid #000', boxShadow: '0 0 0 3px #000, 0 25px 50px rgba(0,0,0,0.6)', minHeight: 'fit-content' }}
           onClick={(event) => event.stopPropagation()}
         >
           <div className="relative h-80 sm:h-96">
@@ -515,62 +546,6 @@ export default function LobbyProfileCard({
               </div>
             )}
 
-            {anthemUrl && (
-              <>
-                <audio
-                  ref={anthemAudioRef}
-                  src={anthemUrl}
-                  preload="none"
-                  onEnded={() => setIsAnthemPlaying(false)}
-                  onPause={() => setIsAnthemPlaying(false)}
-                  onPlay={() => setIsAnthemPlaying(true)}
-                />
-                <button
-                  type="button"
-                  onClick={handleToggleAnthem}
-                  className="absolute top-3 left-1/2 -translate-x-1/2 h-8 px-2 rounded-full flex items-center gap-1.5 text-white hover:text-white transition-colors"
-                  style={{
-                    background: 'rgba(0,0,0,0.5)',
-                    border: '1px solid rgba(255,255,255,0.28)',
-                    animation: isAnthemPlaying ? 'lobby-anthem-pulse 1.9s ease-in-out infinite' : 'none',
-                  }}
-                  title={isAnthemPlaying ? 'Pause profile anthem' : 'Play profile anthem'}
-                  aria-label={isAnthemPlaying ? 'Pause profile anthem' : 'Play profile anthem'}
-                >
-                  <span style={{ fontSize: '12px', lineHeight: 1 }}>🎵</span>
-                  {isAnthemPlaying ? (
-                    <span className="inline-flex items-end gap-[2px] h-3" aria-hidden>
-                      <span
-                        style={{
-                          width: '2px',
-                          height: '6px',
-                          background: '#fff',
-                          animation: 'lobby-anthem-eq 0.9s ease-in-out infinite',
-                        }}
-                      />
-                      <span
-                        style={{
-                          width: '2px',
-                          height: '9px',
-                          background: '#fff',
-                          animation: 'lobby-anthem-eq 0.9s ease-in-out 0.12s infinite',
-                        }}
-                      />
-                      <span
-                        style={{
-                          width: '2px',
-                          height: '7px',
-                          background: '#fff',
-                          animation: 'lobby-anthem-eq 0.9s ease-in-out 0.24s infinite',
-                        }}
-                      />
-                    </span>
-                  ) : (
-                    <span style={{ fontFamily: PIXEL, fontSize: '7px', lineHeight: 1 }}>▶</span>
-                  )}
-                </button>
-              </>
-            )}
 
             <button
               onClick={(event) => {
@@ -638,14 +613,68 @@ export default function LobbyProfileCard({
             </div>
           </div>
 
-          <div className="flex" style={{ background: '#fff', border: '2px solid #000', borderTop: 'none' }}>
-            <div className="flex-1 py-3 text-center overflow-hidden">
-              {isMe ? (
-                <div
-                  className="flex flex-col items-center justify-center px-1"
-                >
-                  <div className="flex items-center justify-center">
-                    <div style={{ width: '38px', height: '38px', marginRight: '4px' }}>
+          {/* ═══ Bottom Info Panel Wrapper (Uniform White Background) ═══ */}
+          <div
+            style={{
+              background: '#ffffff',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'visible',
+            }}
+          >
+            {/* ═══ ROW A — Full-width Bio ═══ */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: '44px',
+                background: 'transparent',
+                borderLeft: '2px solid #000',
+                borderRight: '2px solid #000',
+                borderBottom: '1px solid rgba(0,0,0,0.08)',
+                padding: '0 12px',
+              }}
+            >
+              <div
+                style={{
+                  fontFamily: PIXEL,
+                  fontSize: '8px',
+                  color: '#111',
+                  lineHeight: 1.4,
+                  textAlign: 'center',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  maxWidth: '100%',
+                }}
+              >
+                {shortBio ? shortBio.replace(/\s+/g, ' ') : '-'}
+              </div>
+              <div
+                style={{ fontFamily: PIXEL, fontSize: '6px', color: '#9ca3af', letterSpacing: '0.05em', marginTop: '3px' }}
+              >
+                BIO
+              </div>
+            </div>
+
+            {/* ═══ ROW B — 2-col Likes + Vibe ═══ */}
+            <div
+              style={{
+                display: 'flex',
+                height: '44px',
+                background: 'transparent',
+                borderLeft: '2px solid #000',
+                borderRight: '2px solid #000',
+                borderBottom: '1px solid rgba(0,0,0,0.08)',
+              }}
+            >
+              {/* Left: Likes */}
+              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                {isMe ? (
+                  <div className="flex items-center gap-1">
+                    <div style={{ width: '28px', height: '28px' }}>
                       <DotLottieReact
                         src="https://lottie.host/e8730c51-9d32-4c2e-a38a-24bf3b00718b/OymOLmbe4Z.lottie"
                         loop={false}
@@ -661,32 +690,27 @@ export default function LobbyProfileCard({
                         }}
                       />
                     </div>
-                    <span style={{ fontFamily: PIXEL, fontSize: '13px', color: '#e11d48', lineHeight: 1.1, fontWeight: 700 }}>
+                    <span style={{ fontFamily: PIXEL, fontSize: '11px', color: '#e11d48', fontWeight: 700, lineHeight: 1 }}>
                       {formatFollowersCount(visualLikesCount)}
                     </span>
+                    <span style={{ fontFamily: PIXEL, fontSize: '6px', color: '#9ca3af', letterSpacing: '0.05em', marginLeft: '2px' }}>LIKES</span>
                   </div>
-                  <div
-                    className="mt-1.5"
-                    style={{ fontFamily: PIXEL, fontSize: '6px', color: '#9ca3af', letterSpacing: '0.05em' }}
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleToggleLike}
+                    disabled={!canLike}
+                    className="lobby-like-btn flex items-center gap-1 px-2 h-full w-full justify-center transition-all"
+                    style={{
+                      cursor: canLike ? 'pointer' : 'default',
+                      opacity: canLike ? 1 : 0.6,
+                      background: visualIsLiked ? 'rgba(190, 18, 60, 0.08)' : 'transparent',
+                      borderRadius: 0,
+                      border: 'none',
+                    }}
+                    title={visualIsLiked ? 'Tap to unlike' : 'Tap to like this profile'}
                   >
-                    LIKES
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleToggleLike}
-                  disabled={!canLike}
-                  className="lobby-like-btn w-full flex flex-col items-center justify-center px-2 py-1 rounded-xl transition-all"
-                  style={{
-                    cursor: canLike ? 'pointer' : 'default',
-                    opacity: canLike ? 1 : 0.6,
-                    background: visualIsLiked ? 'rgba(190, 18, 60, 0.08)' : 'transparent',
-                  }}
-                  title={visualIsLiked ? 'Tap to unlike' : 'Tap to like this profile'}
-                >
-                  <div className="flex items-center justify-center">
-                    <div style={{ width: '38px', height: '38px', marginRight: '4px' }}>
+                    <div style={{ width: '28px', height: '28px' }}>
                       <DotLottieReact
                         src="https://lottie.host/e8730c51-9d32-4c2e-a38a-24bf3b00718b/OymOLmbe4Z.lottie"
                         loop={false}
@@ -694,87 +718,142 @@ export default function LobbyProfileCard({
                         dotLottieRefCallback={handleLottieInit}
                       />
                     </div>
-                    <span style={{ fontFamily: PIXEL, fontSize: '13px', lineHeight: 1.1, fontWeight: 700, color: visualIsLiked ? '#be123c' : '#e11d48' }}>
+                    <span style={{ fontFamily: PIXEL, fontSize: '11px', fontWeight: 700, lineHeight: 1, color: visualIsLiked ? '#be123c' : '#e11d48' }}>
                       {formatFollowersCount(visualLikesCount)}
                     </span>
-                  </div>
-                  <div
-                    className="mt-1"
-                    style={{
-                      fontFamily: PIXEL,
-                      fontSize: '6px',
-                      letterSpacing: '0.05em',
-                      color: visualIsLiked ? '#be123c' : '#9ca3af',
-                      transition: 'color 0.2s',
-                    }}
-                  >
-                    {visualIsLiked ? '♥ LIKED!' : 'TAP TO LIKE'}
-                  </div>
-                </button>
-              )}
-            </div>
-            <div className="flex-1 py-3 text-center overflow-hidden" style={{ borderLeft: '2px solid #000' }}>
+                    <span
+                      style={{
+                        fontFamily: PIXEL,
+                        fontSize: '6px',
+                        letterSpacing: '0.05em',
+                        color: visualIsLiked ? '#be123c' : '#9ca3af',
+                        transition: 'color 0.2s',
+                        marginLeft: '2px',
+                      }}
+                    >
+                      {visualIsLiked ? 'LIKED!' : 'LIKES'}
+                    </span>
+                  </button>
+                )}
+              </div>
+              {/* Divider */}
+              <div style={{ width: '1px', background: 'rgba(0,0,0,0.08)', alignSelf: 'stretch' }} />
+              {/* Right: Vibe */}
               <div
-                className="px-1"
                 style={{
-                  fontFamily: PIXEL,
-                  fontSize: '8px',
-                  color: '#111',
-                  lineHeight: 1.4,
-                  display: '-webkit-box',
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: 'vertical',
+                  flex: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                   overflow: 'hidden',
+                  padding: '0 8px',
                 }}
               >
-                {shortBio ? shortBio.replace(/\s+/g, ' ') : '-'}
-              </div>
-              <div
-                className="mt-1.5"
-                style={{ fontFamily: PIXEL, fontSize: '6px', color: '#9ca3af', letterSpacing: '0.05em' }}
-              >
-                BIO
-              </div>
-            </div>
-            <div className="flex-1 py-3 text-center overflow-hidden" style={{ borderLeft: '2px solid #000' }}>
-              <div
-                className="px-1"
-                style={{
-                  fontFamily: PIXEL,
-                  fontSize: '10px',
-                  color: '#111',
-                  lineHeight: 1.3,
-                  display: '-webkit-box',
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: 'vertical',
-                  overflow: 'hidden',
-                }}
-              >
-                {relationshipIntent || '-'}
-              </div>
-              <div
-                className="mt-1.5"
-                style={{ fontFamily: PIXEL, fontSize: '6px', color: '#9ca3af', letterSpacing: '0.05em' }}
-              >
-                VIBE
+                <div
+                  style={{
+                    fontFamily: PIXEL,
+                    fontSize: '8px',
+                    color: '#111',
+                    lineHeight: 1.3,
+                    textAlign: 'center',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    maxWidth: '100%',
+                  }}
+                >
+                  {relationshipIntent || '-'}
+                </div>
+                <div
+                  style={{ fontFamily: PIXEL, fontSize: '6px', color: '#9ca3af', letterSpacing: '0.05em', marginTop: '2px' }}
+                >
+                  VIBE
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="p-4 space-y-3" style={{ background: '#fff' }}>
+            {/* ═══ ROW C — Anthem Strip (~50px) ═══ */}
+            {Boolean(profile?.profile_anthem_url || profile?.profileAnthemUrl) && songName && (
+              <>
+                <audio
+                  ref={audioRef}
+                  src={profile?.profile_anthem_url || profile?.profileAnthemUrl}
+                  onEnded={() => setIsPlaying(false)}
+                  onError={() => setIsPlaying(false)}
+                  preload="none"
+                />
+                <div
+                  className={`anthem-strip ${isPlaying ? 'playing' : ''}`}
+                  onClick={toggleAnthem}
+                  style={{
+                    position: 'relative',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'center',
+                    height: '50px',
+                    padding: '12px 10px 4px 10px',
+                    background: 'transparent',
+                    borderLeft: isPlaying ? '3px solid #f5c518' : '2px solid #000',
+                    borderRight: '2px solid #000',
+                    borderBottom: '1px solid rgba(0,0,0,0.08)',
+                    cursor: 'pointer',
+                    overflow: 'hidden',
+                    transition: 'border-left 0.2s, background 0.2s',
+                  }}
+                >
+                  <span className="anthem-label">ANTHEM</span>
+                  <div className="anthem-row">
+                    <span className="anthem-play-btn">{isPlaying ? '⏸' : '▶'}</span>
+                    <div className="anthem-text">
+                      <span className="anthem-song">{songName}</span>
+                      <span className="anthem-artist">{artistName}</span>
+                    </div>
+                    <div className={`anthem-eq ${isPlaying ? 'playing' : ''}`}>
+                      <div className="bar" />
+                      <div className="bar" />
+                      <div className="bar" />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* ═══ ROW D — Vibe Tags (single horizontal scroll, ~34px) ═══ */}
             {vibeTags.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {vibeTags.slice(0, 5).map((tag) => (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  height: '34px',
+                  padding: '0 8px',
+                  overflowX: 'auto',
+                  overflowY: 'hidden',
+                  scrollbarWidth: 'none',
+                  msOverflowStyle: 'none',
+                  background: 'transparent',
+                  borderLeft: '2px solid #000',
+                  borderRight: '2px solid #000',
+                  borderBottom: '1px solid rgba(0,0,0,0.08)',
+                  flexWrap: 'nowrap',
+                }}
+                className="lobby-tags-scroll"
+              >
+                {vibeTags.map((tag) => (
                   <span
                     key={tag}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-full"
                     style={{
                       fontFamily: PIXEL,
                       fontSize: '7px',
                       color: '#111',
-                      background: '#f5c518',
-                      border: '2px solid #000',
+                      background: 'transparent',
+                      border: '2px solid #f5c518',
+                      borderRadius: 0,
+                      padding: '4px 8px',
                       lineHeight: 1,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
                     }}
                   >
                     ★ {tag}
@@ -783,46 +862,181 @@ export default function LobbyProfileCard({
               </div>
             )}
 
-            {!isMe && sharedTags.length > 0 && (
-              <div
-                className="flex items-center gap-2 rounded-full px-4 py-3 w-full"
-                style={{ background: 'linear-gradient(90deg, #ff6b9d 0%, #ff8fab 100%)' }}
-              >
-                <Sparkles size={12} className="text-white shrink-0" />
-                <p
-                  className="truncate whitespace-nowrap overflow-hidden text-ellipsis"
-                  style={{ fontFamily: PIXEL, fontSize: '6px', color: '#fff', lineHeight: 1.8 }}
-                >
-                  YOU BOTH LIKE {sharedTags.slice(0, 2).join(' & ').toUpperCase()}
-                  {sharedTags.length > 2 ? ` +${sharedTags.length - 2}` : ''}
-                </p>
-              </div>
-            )}
-
-
-            {!isMe && (
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  onClick={onClose}
-                  className="py-3 rounded-xl hover:bg-gray-200 transition-colors"
-                  style={{ fontFamily: PIXEL, fontSize: '7px', color: '#6b7280', background: '#f3f4f6' }}
-                >
-                  Walk away
-                </button>
-                <button
-                  onClick={onInvite}
-                  disabled={loading}
-                  className="py-3 rounded-xl transition-all active:scale-95 disabled:opacity-60"
+            {/* ═══ ROW E — Details Section (~56px) ═══ */}
+            {(() => {
+              const detailCells = [
+                workStudyStatus && { icon: '🎯', label: 'Looking For:', value: workStudyStatus },
+                interestedIn && { icon: '💘', label: 'Interested In:', value: interestedIn },
+              ].filter(Boolean);
+              if (!detailCells.length) return null;
+              return (
+                <div
                   style={{
-                    fontFamily: PIXEL,
-                    fontSize: '7px',
-                    color: '#fff',
-                    background: 'linear-gradient(135deg, #ff6b9d, #9b59b6)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    background: 'transparent',
+                    borderLeft: '2px solid #000',
+                    borderRight: '2px solid #000',
+                    borderBottom: isOwnProfile ? '2px solid #000' : '1px solid rgba(0,0,0,0.08)',
+                    padding: '0 8px',
+                    overflow: 'visible',
                   }}
                 >
-                  {loading ? 'Sending...' : 'Invite →'}
-                </button>
-              </div>
+                  {detailCells.map((cell) => (
+                    <div
+                      key={cell.label}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        height: '28px',
+                        minWidth: 0,
+                      }}
+                    >
+                      <span style={{ fontSize: '10px', flexShrink: 0, lineHeight: 1 }}>{cell.icon}</span>
+                      <span
+                        style={{
+                          fontFamily: PIXEL,
+                          fontSize: '8px',
+                          color: '#888',
+                          letterSpacing: '0.05em',
+                          lineHeight: 1,
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {cell.label}
+                      </span>
+                      <span
+                        style={{
+                          fontFamily: PIXEL,
+                          fontSize: '10px',
+                          color: '#111',
+                          lineHeight: 1,
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          flex: 1,
+                          minWidth: 0,
+                        }}
+                      >
+                        {cell.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+
+            {/* ═══ Other Profile Sections ═══ */}
+            {!isOwnProfile && (
+              <>
+                {/* ═══ Common Interests (strictly 40px) ═══ */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    height: '40px',
+                    background: 'transparent',
+                    borderLeft: '2px solid #000',
+                    borderRight: '2px solid #000',
+                    borderBottom: '1px solid rgba(0,0,0,0.08)',
+                    padding: '2px 8px',
+                    justifyContent: 'center',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div style={{ fontFamily: PIXEL, fontSize: '8px', color: '#888', letterSpacing: '0.05em', marginBottom: '2px' }}>
+                    ★ COMMON INTERESTS
+                  </div>
+                  {sharedTags.length > 0 ? (
+                    <div
+                      className="lobby-tags-scroll"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        overflowX: 'auto',
+                        overflowY: 'hidden',
+                        scrollbarWidth: 'none',
+                        msOverflowStyle: 'none',
+                        flexWrap: 'nowrap',
+                      }}
+                    >
+                      {sharedTags.map((tag) => (
+                        <span
+                          key={tag}
+                          style={{
+                            fontFamily: PIXEL,
+                            fontSize: '7px',
+                            color: '#111',
+                            background: 'transparent',
+                            border: '2px solid #f5c518',
+                            borderRadius: 0,
+                            padding: '2px 6px',
+                            lineHeight: 1,
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
+                          }}
+                        >
+                          ★ {tag}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{ fontFamily: PIXEL, fontSize: '8px', color: '#888' }}>
+                      No common vibes yet
+                    </div>
+                  )}
+                </div>
+
+                {/* ═══ Invite Button (strictly 44px) ═══ */}
+                <div
+                  style={{
+                    background: 'transparent',
+                    borderLeft: '2px solid #000',
+                    borderRight: '2px solid #000',
+                    borderBottom: '2px solid #000',
+                    padding: '0 10px',
+                    overflow: 'visible',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={handleInvite}
+                    disabled={inviteSent || loading}
+                    className={`lobby-invite-btn ${inviteSent ? 'sent' : ''}`}
+                    style={{
+                      width: '100%',
+                      height: '44px',
+                      fontFamily: PIXEL,
+                      fontSize: '9px',
+                      textTransform: 'uppercase',
+                      borderRadius: 0,
+                      border: '2px solid #000',
+                      margin: '8px 0',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      transition: 'all 0.1s ease',
+                      cursor: inviteSent ? 'default' : 'pointer',
+                    }}
+                  >
+                    {inviteSent ? (
+                      <>
+                        <span>✓</span>
+                        <span>INVITE SENT</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>★</span>
+                        <span>{loading ? 'SENDING...' : 'SEND INVITE'}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </>
             )}
           </div>
           <style>{`
@@ -833,13 +1047,86 @@ export default function LobbyProfileCard({
             .lobby-like-btn:active:not(:disabled) {
               transform: scale(0.95);
             }
-            @keyframes lobby-anthem-pulse {
-              0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0.22); }
-              50% { box-shadow: 0 0 0 6px rgba(255,255,255,0); }
+            .anthem-strip {
+              background: rgba(0, 0, 0, 0.03);
+              border-top: 1px solid rgba(0,0,0,0.08);
+              border-bottom: 1px solid rgba(0,0,0,0.08);
+              padding: 6px 10px;
+              cursor: pointer;
+              transition: background 0.2s;
             }
-            @keyframes lobby-anthem-eq {
-              0%, 100% { transform: scaleY(0.6); opacity: 0.7; }
-              50% { transform: scaleY(1.3); opacity: 1; }
+            .anthem-strip:hover {
+              background: rgba(0,0,0,0.06);
+            }
+            .anthem-strip.playing {
+              border-left: 3px solid var(--accent-gold, #f5c518) !important;
+              animation: anthemGlow 1.5s ease-in-out infinite alternate;
+            }
+            @keyframes anthemGlow {
+              from { box-shadow: inset 0 0 0px transparent; }
+              to   { box-shadow: inset 0 0 12px rgba(245,197,24,0.2); }
+            }
+            .anthem-label {
+              font-family: ${PIXEL};
+              font-size: 8px;
+              color: #888;
+              letter-spacing: 1px;
+            }
+            .anthem-row {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              width: 100%;
+              margin-top: 2px;
+            }
+            .anthem-text {
+              display: flex;
+              flex-direction: column;
+              flex: 1;
+              min-width: 0;
+            }
+            .anthem-song {
+              font-family: ${PIXEL};
+              font-size: 8px;
+              color: #111;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            }
+            .anthem-artist {
+              font-family: ${PIXEL};
+              font-size: 6px;
+              color: #666;
+            }
+            .anthem-play-btn {
+              font-size: 12px;
+              color: #333;
+              margin-right: 8px;
+              flex-shrink: 0;
+            }
+            .anthem-eq {
+              display: flex;
+              align-items: flex-end;
+              gap: 2px;
+              height: 14px;
+              flex-shrink: 0;
+            }
+            .anthem-eq .bar {
+              width: 3px;
+              background: var(--accent-gold, #f5c518);
+              height: 4px;
+              animation: eqPulse 0.5s ease-in-out infinite alternate;
+              animation-play-state: paused;
+            }
+            .anthem-strip.playing .anthem-eq .bar,
+            .anthem-eq.playing .bar {
+              animation-play-state: running;
+            }
+            .anthem-eq .bar:nth-child(2) { animation-delay: 0.15s; }
+            .anthem-eq .bar:nth-child(3) { animation-delay: 0.30s; }
+            @keyframes eqPulse {
+              from { height: 4px; }
+              to   { height: 14px; }
             }
             @keyframes lobby-like-pop {
               0% { transform: scale(0.7); opacity: 0.6; }
@@ -868,6 +1155,29 @@ export default function LobbyProfileCard({
               }
               70% { transform: scale(1.1); opacity: 0.6; }
               100% { transform: scale(1.4); opacity: 0; }
+            }
+            .lobby-tags-scroll::-webkit-scrollbar {
+              display: none;
+            }
+            .lobby-invite-btn {
+              background: var(--accent-gold, #f5c518);
+              color: #111;
+              box-shadow: 0 4px 0 #000;
+            }
+            .lobby-invite-btn:hover:not(:disabled) {
+              background: #f6d333;
+            }
+            .lobby-invite-btn:active:not(:disabled) {
+              transform: translateY(2px);
+              box-shadow: none;
+            }
+            .lobby-invite-btn.sent {
+              background: #e5e7eb !important;
+              color: #9ca3af !important;
+              opacity: 0.6;
+              box-shadow: none !important;
+              transform: none !important;
+              border-color: #d1d5db !important;
             }
           `}</style>
         </motion.div>
