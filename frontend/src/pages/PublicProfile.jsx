@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Mic2, Music2, Sparkles } from 'lucide-react';
+import { MapPin, Music2, Sparkles } from 'lucide-react';
 import { getMyPublicProfile } from '../api/client';
 import ProfileAnthemMiniPlayer from '../components/ProfileAnthemMiniPlayer';
 import { PixelButton } from '../components/PixelUIComponents';
@@ -208,20 +208,6 @@ export default function PublicProfile() {
           </div>
 
           <div className="grid gap-4">
-            <div className="border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-              <div className="mb-2 flex items-center gap-2">
-                <Mic2 size={14} />
-                <p className="font-pixel text-[8px] uppercase">Voice Intro</p>
-              </div>
-              {profile.intro_audio_url ? (
-                <div className="border-2 border-black bg-[#FFF9E6] p-2">
-                  <audio controls src={profile.intro_audio_url} className="w-full" />
-                </div>
-              ) : (
-                <p className="text-xs text-black/60">No voice intro yet.</p>
-              )}
-            </div>
-
             <div className="border-4 border-black bg-white p-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
               <p className="mb-2 font-pixel text-[8px] uppercase">Relationship Intent</p>
               <p className="text-sm text-black/80">{profile.relationship_intent || 'Not set'}</p>

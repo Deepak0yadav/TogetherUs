@@ -225,6 +225,7 @@ export default function FullProfileModal({ profile, onClose }) {
                 </p>
               </div>
             )}
+
           </div>
         </div>
       </div>

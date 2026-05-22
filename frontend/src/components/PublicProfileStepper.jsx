@@ -1747,7 +1747,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         {/* willChange:transform promotes this div to its own GPU compositing layer so the
             browser's compositor thread can process scroll events independently of the JS
             main thread — which is busy running faceapi ML inference every 200ms. */}
-        <div className="px-4 sm:px-6 py-4 flex-1 min-h-0 overflow-y-auto" style={{ willChange: 'transform' }}>
+        <div
+          className={`px-4 sm:px-6 py-4 flex-1 min-h-0 ${cropModalOpen || cameraOpen ? 'overflow-hidden' : 'overflow-y-auto'}`}
+          style={{ willChange: 'transform' }}
+        >
           <AnimatePresence mode="wait">
 
             {/* Step 0 - The Basics */}
@@ -2041,53 +2044,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                       </div>
                     )}
 
-                    {cameraOpen && (
-                      <div className="mx-3.5 mb-3 grid gap-3 border-t-2 border-ink/15 pt-3">
-                        <div className="flex justify-center gap-6">
-                          {LIVENESS_CHALLENGES.map((ch, i) => (
-                            <div key={ch.id} className="flex flex-col items-center gap-1">
-                              <div className={`flex h-8 w-8 items-center justify-center border-2 border-ink font-pixel text-[9px] transition-all duration-200                                 ${challengeIndex > i ? 'bg-grass border-grass text-cloud' : challengeIndex === i ? 'bg-sunny text-ink animate-pulse' : 'bg-cloud text-ink/30'}`}>
-                                {challengeIndex > i ? <Check size={12} strokeWidth={3} /> : i + 1}
-                              </div>
-                              <span className={`text-center font-pixel text-[6px] uppercase leading-tight ${challengeIndex === i ? 'text-ink' : challengeIndex > i ? 'text-grass' : 'text-ink/30'}`}>
-                                {ch.label}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-
-                        <div className="relative aspect-video overflow-hidden border-4 border-black bg-ink">
-                          <video ref={videoRef} autoPlay playsInline muted className="h-full w-full scale-x-[-1] object-cover" />
-                          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                            <div
-                              className={`rounded-[50%] border-[3px] transition-colors duration-150                                 ${challengeIndex >= LIVENESS_CHALLENGES.length
-                                  ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.45),0_0_14px_rgba(74,222,128,0.5)]'
-                                  : cameraFaceAligned
-                                    ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.52)]'
-                                    : 'border-white/50 shadow-[0_0_0_9999px_rgba(15,23,42,0.52)]'}`}
-                              style={{ width: '68%', height: '78%' }}
-                            />
-                          </div>
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pb-2">
-                            <div className={`border-2 border-ink/60 px-3 py-1 font-pixel text-[8px] uppercase tracking-wide transition-colors duration-200                               ${challengeIndex >= LIVENESS_CHALLENGES.length ? 'bg-grass/90 text-cloud border-grass' : cameraFaceAligned && challengeIndex < LIVENESS_CHALLENGES.length ? 'bg-sunny/90 text-ink' : 'bg-ink/80 text-cloud'}`}>
-                              {cameraGuideText}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="font-sans text-[10px] text-ink/50">
-                            {challengeIndex < LIVENESS_CHALLENGES.length
-                              ? `${challengeIndex + 1}/${LIVENESS_CHALLENGES.length}: ${LIVENESS_CHALLENGES[challengeIndex].hint}`
-                              : 'All checks passed. Hold straight once more.'}
-                          </p>
-                          <PixelButton variant="secondary" className="shrink-0 px-2.5 py-1 text-[8px]" onClick={closeCamera}>
-                            Cancel
-                          </PixelButton>
-                        </div>
-                      </div>
-                    )}
-
                     {!cameraOpen && !verificationLoading && verificationPhoto && (
                       <div className="mx-3.5 mb-3 border-t-2 border-ink/15 pt-3">
                         <VerificationResultCard
@@ -2347,123 +2303,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
 
           </AnimatePresence>
 
-          <AnimatePresence>
-            {cropModalOpen && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="absolute inset-0 z-30 flex items-start justify-center bg-ink/70 p-4"
-                style={{ paddingTop: '24px' }}
-              >
-                <motion.div
-                  initial={{ opacity: 0, y: 14, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 14, scale: 0.98 }}
-                  className="w-full max-w-xl border-4 border-black bg-white shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]"
-                  style={{ display: 'flex', flexDirection: 'column' }}
-                >
-                  <div className="flex items-center justify-between border-b-4 border-black bg-[#111] px-4 py-3">
-                    <p className="font-pixel text-[9px] uppercase text-white">Adjust Photo Crop</p>
-                    <button
-                      type="button"
-                      onClick={handleCropSkip}
-                      className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
-                      aria-label="Close crop"
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                  <div className="p-4">
-                    <div
-                      ref={cropBoxRef}
-                      className="relative mx-auto w-full max-w-md overflow-hidden border-4 border-black bg-black"
-                      style={{ aspectRatio: CARD_PHOTO_RATIO, touchAction: 'none', cursor: cropDragRef.current.dragging ? 'grabbing' : 'grab' }}
-                      onPointerDown={handleCropPointerDown}
-                      onPointerMove={handleCropPointerMove}
-                      onPointerUp={handleCropPointerUp}
-                      onPointerLeave={handleCropPointerUp}
-                    >
-                      {cropSourceUrl ? (
-                        <img
-                          src={cropSourceUrl}
-                          alt="Crop preview"
-                          className="absolute select-none"
-                          draggable={false}
-                          style={{
-                            top: '50%',
-                            left: '50%',
-                            width: cropReady ? cropImageSize.width : '100%',
-                            height: cropReady ? cropImageSize.height : '100%',
-                            transform: cropTransform,
-                            transformOrigin: 'center',
-                            transition: cropDragRef.current.dragging ? 'none' : 'transform 120ms ease-out',
-                            opacity: cropReady ? 1 : 0,
-                          }}
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-white">Loading...</div>
-                      )}
-                      {!cropReady && cropSourceUrl && (
-                        <div className="absolute inset-0 flex items-center justify-center text-white/80">
-                          Loading...
-                        </div>
-                      )}
-                      <div
-                        className="absolute inset-0"
-                        style={{
-                          border: '2px solid rgba(255,255,255,0.75)',
-                          boxShadow: 'inset 0 0 0 999px rgba(0,0,0,0.25)',
-                          pointerEvents: 'none',
-                        }}
-                      />
-                    </div>
-
-                    <div className="mt-4">
-                      <div className="mb-2 flex items-center justify-between">
-                        <label className="font-pixel text-[7px] uppercase text-black">Zoom</label>
-                        <span className="font-pixel text-[7px] uppercase text-ink/60">{Math.round(cropZoom * 100)}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min="1"
-                        max="3"
-                        step="0.01"
-                        value={cropZoom}
-                        onChange={(event) => handleCropZoomChange(event.target.value)}
-                        className="w-full"
-                        aria-label="Zoom photo"
-                      />
-                    </div>
-
-                    <p className="mt-3 font-sans text-[11px] text-ink/70">
-                      Drag to reposition your photo. This crop matches the lobby profile card ratio.
-                    </p>
-
-                    <div className="mt-4 flex items-center justify-end gap-2">
-                      {cropIsNew && (
-                        <button
-                          type="button"
-                          onClick={handleCropSkip}
-                          className="border-2 border-black bg-white px-3 py-2 font-pixel text-[8px] uppercase text-black"
-                        >
-                          Skip
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleCropApply}
-                        className="border-2 border-black bg-[#FFD12B] px-4 py-2 font-pixel text-[8px] uppercase text-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]"
-                      >
-                        Apply Crop
-                      </button>
-                    </div>
-                  </div>
-                </motion.div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
           {error && (
             <div className="mt-4 bg-alert/10 border-4 border-alert text-alert px-3 py-2.5 font-sans text-[11px] sm:text-sm leading-snug">
               {error}
@@ -2500,6 +2339,186 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
             </PixelButton>
           )}
         </div>
+
+        <AnimatePresence>
+          {cameraOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-40 flex items-center justify-center bg-ink/70 p-4"
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 14, scale: 0.98 }}
+                className="w-full max-w-2xl border-4 border-black bg-white p-4 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]"
+              >
+                <div className="grid gap-3">
+                  <div className="flex justify-center gap-6">
+                    {LIVENESS_CHALLENGES.map((ch, i) => (
+                      <div key={ch.id} className="flex flex-col items-center gap-1">
+                        <div className={`flex h-8 w-8 items-center justify-center border-2 border-ink font-pixel text-[9px] transition-all duration-200 ${challengeIndex > i ? 'bg-grass border-grass text-cloud' : challengeIndex === i ? 'bg-sunny text-ink animate-pulse' : 'bg-cloud text-ink/30'}`}>
+                          {challengeIndex > i ? <Check size={12} strokeWidth={3} /> : i + 1}
+                        </div>
+                        <span className={`text-center font-pixel text-[6px] uppercase leading-tight ${challengeIndex === i ? 'text-ink' : challengeIndex > i ? 'text-grass' : 'text-ink/30'}`}>
+                          {ch.label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="relative aspect-video overflow-hidden border-4 border-black bg-ink">
+                    <video ref={videoRef} autoPlay playsInline muted className="h-full w-full scale-x-[-1] object-cover" />
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div
+                        className={`rounded-[50%] border-[3px] transition-colors duration-150 ${challengeIndex >= LIVENESS_CHALLENGES.length
+                          ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.45),0_0_14px_rgba(74,222,128,0.5)]'
+                          : cameraFaceAligned
+                            ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.52)]'
+                            : 'border-white/50 shadow-[0_0_0_9999px_rgba(15,23,42,0.52)]'}`}
+                        style={{ width: '68%', height: '78%' }}
+                      />
+                    </div>
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pb-2">
+                      <div className={`border-2 border-ink/60 px-3 py-1 font-pixel text-[8px] uppercase tracking-wide transition-colors duration-200 ${challengeIndex >= LIVENESS_CHALLENGES.length ? 'bg-grass/90 text-cloud border-grass' : cameraFaceAligned && challengeIndex < LIVENESS_CHALLENGES.length ? 'bg-sunny/90 text-ink' : 'bg-ink/80 text-cloud'}`}>
+                        {cameraGuideText}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-sans text-[10px] text-ink/50">
+                      {challengeIndex < LIVENESS_CHALLENGES.length
+                        ? `${challengeIndex + 1}/${LIVENESS_CHALLENGES.length}: ${LIVENESS_CHALLENGES[challengeIndex].hint}`
+                        : 'All checks passed. Hold straight once more.'}
+                    </p>
+                    <PixelButton variant="secondary" className="shrink-0 px-2.5 py-1 text-[8px]" onClick={closeCamera}>
+                      Cancel
+                    </PixelButton>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {cropModalOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-50 flex items-start justify-center bg-ink/70 p-4"
+              style={{ paddingTop: '24px' }}
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 14, scale: 0.98 }}
+                className="w-full max-w-xl border-4 border-black bg-white shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]"
+                style={{ display: 'flex', flexDirection: 'column' }}
+              >
+                <div className="flex items-center justify-between border-b-4 border-black bg-[#111] px-4 py-3">
+                  <p className="font-pixel text-[9px] uppercase text-white">Adjust Photo Crop</p>
+                  <button
+                    type="button"
+                    onClick={handleCropSkip}
+                    className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+                    aria-label="Close crop"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+                <div className="p-4">
+                  <div
+                    ref={cropBoxRef}
+                    className="relative mx-auto w-full max-w-md overflow-hidden border-4 border-black bg-black"
+                    style={{ aspectRatio: CARD_PHOTO_RATIO, touchAction: 'none', cursor: cropDragRef.current.dragging ? 'grabbing' : 'grab' }}
+                    onPointerDown={handleCropPointerDown}
+                    onPointerMove={handleCropPointerMove}
+                    onPointerUp={handleCropPointerUp}
+                    onPointerLeave={handleCropPointerUp}
+                  >
+                    {cropSourceUrl ? (
+                      <img
+                        src={cropSourceUrl}
+                        alt="Crop preview"
+                        className="absolute select-none"
+                        draggable={false}
+                        style={{
+                          top: '50%',
+                          left: '50%',
+                          width: cropReady ? cropImageSize.width : '100%',
+                          height: cropReady ? cropImageSize.height : '100%',
+                          transform: cropTransform,
+                          transformOrigin: 'center',
+                          transition: cropDragRef.current.dragging ? 'none' : 'transform 120ms ease-out',
+                          opacity: cropReady ? 1 : 0,
+                        }}
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-white">Loading...</div>
+                    )}
+                    {!cropReady && cropSourceUrl && (
+                      <div className="absolute inset-0 flex items-center justify-center text-white/80">
+                        Loading...
+                      </div>
+                    )}
+                    <div
+                      className="absolute inset-0"
+                      style={{
+                        border: '2px solid rgba(255,255,255,0.75)',
+                        boxShadow: 'inset 0 0 0 999px rgba(0,0,0,0.25)',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                  </div>
+
+                  <div className="mt-4">
+                    <div className="mb-2 flex items-center justify-between">
+                      <label className="font-pixel text-[7px] uppercase text-black">Zoom</label>
+                      <span className="font-pixel text-[7px] uppercase text-ink/60">{Math.round(cropZoom * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="1"
+                      max="3"
+                      step="0.01"
+                      value={cropZoom}
+                      onChange={(event) => handleCropZoomChange(event.target.value)}
+                      className="w-full"
+                      aria-label="Zoom photo"
+                    />
+                  </div>
+
+                  <p className="mt-3 font-sans text-[11px] text-ink/70">
+                    Drag to reposition your photo. This crop matches the lobby profile card ratio.
+                  </p>
+
+                  <div className="mt-4 flex items-center justify-end gap-2">
+                    {cropIsNew && (
+                      <button
+                        type="button"
+                        onClick={handleCropSkip}
+                        className="border-2 border-black bg-white px-3 py-2 font-pixel text-[8px] uppercase text-black"
+                      >
+                        Skip
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleCropApply}
+                      className="border-2 border-black bg-[#FFD12B] px-4 py-2 font-pixel text-[8px] uppercase text-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]"
+                    >
+                      Apply Crop
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Verification result popup */}
         <AnimatePresence>
