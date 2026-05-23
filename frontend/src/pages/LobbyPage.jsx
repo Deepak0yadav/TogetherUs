@@ -420,13 +420,14 @@ export default function LobbyPage() {
   }, [blockedInviteSenderIds]);
 
   const handleInviteAccepted = useCallback((roomId) => {
-    // Grab name before clearing pendingInvite
-    setPendingInvite((prev) => {
-      const displayName = prev?.displayName || "them";
-      setPendingTrialRoom({ roomId, displayName });
-      return null;
+    if (!roomId) return;
+    setPendingInvite(null);
+    setPendingTrialRoom(null);
+    setIncomingInvite(null);
+    navigate(`/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(roomId))}`, {
+      state: { autoJoin: true, lobbyInviteRoom: true },
     });
-  }, []);
+  }, [navigate]);
 
   const handleInviteDeclined = useCallback(() => {
     setPendingInvite(null);
@@ -438,6 +439,31 @@ export default function LobbyPage() {
     setPendingInvite(null);
     setInviteStatus("expired");
     setTimeout(() => setInviteStatus(null), 3500);
+  }, []);
+
+  const handleInviteFailed = useCallback((payload = {}) => {
+    const reason = String(payload?.reason || '').trim();
+    setPendingInvite(null);
+    if (reason === 'user_offline') {
+      setInviteError('Invite could not be delivered - user is offline');
+      return;
+    }
+    if (reason === 'not_delivered') {
+      setInviteError('Invite could not be delivered - user may be away');
+      return;
+    }
+    setInviteError('Invite failed');
+  }, []);
+
+  const handlePrivateRoomJoinFailed = useCallback((payload = {}) => {
+    const reason = String(payload?.reason || '').trim();
+    setIncomingInvite(null);
+    setPendingInvite(null);
+    if (reason === 'sender_left') {
+      setInviteError('User left before you could join');
+      return;
+    }
+    setInviteError('Could not join private room');
   }, []);
 
   const handleInviteBlocked = useCallback((payload = {}) => {
@@ -477,19 +503,40 @@ export default function LobbyPage() {
     setStartingRoom(true);
     try {
       await startTrialRoom(pendingTrialRoom.roomId);
-      navigate(`/trial-room/${pendingTrialRoom.roomId}`);
+      navigate(
+        `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(pendingTrialRoom.roomId))}`,
+        { state: { autoJoin: true, lobbyInviteRoom: true } },
+      );
     } catch {
       setStartingRoom(false);
     }
   }, [navigate, pendingTrialRoom, startingRoom]);
 
   const handleTrialRoomStarted = useCallback(
-    (roomId) => {
+    (roomId, roomUrl) => {
+      const targetPath = roomUrl || (roomId
+        ? `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(roomId))}`
+        : null);
+      if (!targetPath) return;
       setPendingTrialRoom(null);
-      navigate(`/trial-room/${roomId}`);
+      setPendingInvite(null);
+      setIncomingInvite(null);
+      if (String(targetPath).startsWith('/home')) {
+        navigate(targetPath, { state: { autoJoin: true, lobbyInviteRoom: true } });
+        return;
+      }
+      navigate(targetPath);
     },
     [navigate],
   );
+
+  useEffect(() => {
+    if (!pendingTrialRoom?.roomId) return;
+    navigate(
+      `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(pendingTrialRoom.roomId))}`,
+      { state: { autoJoin: true, lobbyInviteRoom: true } },
+    );
+  }, [navigate, pendingTrialRoom?.roomId]);
 
   const handleProfileLikeUpdated = useCallback((data = {}) => {
     const likedUserId = data.userId || data.likedUserId;
@@ -567,7 +614,9 @@ export default function LobbyPage() {
     onInviteAccepted: handleInviteAccepted,
     onInviteDeclined: handleInviteDeclined,
     onInviteExpired: handleInviteExpired,
+    onInviteFailed: handleInviteFailed,
     onInviteBlocked: handleInviteBlocked,
+    onPrivateRoomJoinFailed: handlePrivateRoomJoinFailed,
     onTrialRoomStarted: handleTrialRoomStarted,
     onProfileLikeUpdated: handleProfileLikeUpdated,
   });
@@ -1040,9 +1089,20 @@ export default function LobbyPage() {
     try {
       const res = await respondToInvite(incomingInvite.roomId, true);
       setIncomingInvite(null);
-      if (res?.roomId) navigate(`/trial-room/${res.roomId}`);
-    } catch {
+      if (res?.roomUrl) {
+        if (String(res.roomUrl).startsWith('/home')) {
+          navigate(res.roomUrl, { state: { autoJoin: true, lobbyInviteRoom: true } });
+        } else {
+          navigate(res.roomUrl);
+        }
+      } else if (res?.roomId) {
+        navigate(`/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(res.roomId))}`, {
+          state: { autoJoin: true, lobbyInviteRoom: true },
+        });
+      }
+    } catch (err) {
       setIncomingInvite(null);
+      setInviteError(err?.message || "Could not accept invite");
     }
   }, [incomingInvite, respondToInvite, navigate]);
 

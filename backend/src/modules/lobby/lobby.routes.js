@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth } from '../auth/auth-middleware.js';
-import { getTrialRoom } from './trial-room.service.js';
+import { getTrialRoom, createCoupleFromTrial } from './trial-room.service.js';
 import * as blockService from './block.service.js';
 import { getLobbyEligibility } from '../public-room/publicProfile.service.js';
 import {
@@ -15,8 +15,32 @@ import { getIO } from '../../socket.js';
 import crypto from 'crypto';
 
 const LINK_INVITE_TTL = 10 * 60; // 10 minutes
-const ACCEPTED_TTL = 15 * 60;    // 15 minutes — window for both to meet and start the room
 const TRIAL_TTL = 32 * 60;       // 32 minutes
+
+function privateRoomUrl(roomId) {
+  const params = new URLSearchParams({
+    autoJoin: '1',
+    inviteSession: '1',
+    privateRoomId: String(roomId || ''),
+  });
+  return `/home?${params.toString()}`;
+}
+
+function privateRoomPayload(roomId) {
+  return {
+    roomId,
+    roomUrl: privateRoomUrl(roomId),
+    source: 'lobby_invite',
+  };
+}
+
+function emitPrivateRoomJoin(io, participantIds, roomId) {
+  const payload = privateRoomPayload(roomId);
+  for (const participantId of participantIds) {
+    io.to(`user:${participantId}`).emit('join_private_room', payload);
+    io.to(`user:${participantId}`).emit('lobby:trial_room_started', payload);
+  }
+}
 
 const router = Router();
 router.use(requireAuth);
@@ -263,31 +287,46 @@ router.post('/invite/:inviteCode/accept', async (req, res, next) => {
       return res.status(403).json({ error: 'Cannot accept this invite' });
     }
 
-    // Mark as accepted (not active yet); trial room activates when both explicitly start it
-    const acceptedData = {
-      ...inviteData,
-      toUserId: userId,
-      status: 'accepted',
-    };
+    const io = getIO();
+    const senderSockets = io
+      ? await io.in(`user:${inviteData.fromUserId}`).fetchSockets().catch(() => [])
+      : [];
+    if (!senderSockets?.length) {
+      const fromKey = lobbyInviteFromKey(inviteData.fromUserId);
+      await Promise.all([
+        redis.del(trialRoomKey(roomId)),
+        redis.del(fromKey),
+        redis.del(lobbyInviteCodeKey(inviteCode)),
+        redis.del(lobbyInviteToKey(userId)),
+        inviteData.toUserId ? redis.del(lobbyInviteToKey(inviteData.toUserId)) : Promise.resolve(),
+      ]);
+      return res.status(409).json({ error: 'User left before you could join', reason: 'sender_left' });
+    }
+
+    const { roomId: privateRoomId, coupleId } = await createCoupleFromTrial(
+      inviteData.fromUserId,
+      userId,
+      roomId
+    );
 
     const fromKey = lobbyInviteFromKey(inviteData.fromUserId);
     const ops = [
-      redis.setex(trialRoomKey(roomId), ACCEPTED_TTL, JSON.stringify(acceptedData)),
+      redis.del(trialRoomKey(roomId)),
       redis.del(fromKey),
       redis.del(lobbyInviteCodeKey(inviteCode)),
+      redis.del(lobbyInviteToKey(userId)),
     ];
     if (inviteData.toUserId) ops.push(redis.del(lobbyInviteToKey(inviteData.toUserId)));
     await Promise.all(ops);
 
-    // Notify inviter via socket so they can offer to start the private room
+    // Notify both participants to auto-join.
     try {
-      const io = getIO();
-      io.to(`user:${inviteData.fromUserId}`).emit('lobby:invite_accepted', { roomId });
+      emitPrivateRoomJoin(io, [inviteData.fromUserId, userId], privateRoomId);
     } catch {
       // Inviter not connected — they'll find the accepted state when they reconnect
     }
 
-    res.json({ roomId });
+    res.json({ roomId: privateRoomId, roomUrl: privateRoomUrl(privateRoomId), coupleId });
   } catch (err) {
     next(err);
   }
@@ -311,6 +350,13 @@ router.post('/trial-room/:roomId/start', async (req, res, next) => {
     if (roomData.fromUserId !== userId && roomData.toUserId !== userId) {
       return res.status(403).json({ error: 'Not a participant' });
     }
+    if (roomData.status === 'active') {
+      return res.json({
+        roomId,
+        roomUrl: privateRoomUrl(roomId),
+        alreadyActive: true,
+      });
+    }
     if (roomData.status !== 'accepted') {
       return res.status(409).json({ error: `Cannot start a room with status '${roomData.status}'` });
     }
@@ -328,13 +374,12 @@ router.post('/trial-room/:roomId/start', async (req, res, next) => {
     // Notify both participants so either can navigate to the trial room
     try {
       const io = getIO();
-      io.to(`user:${roomData.fromUserId}`).emit('lobby:trial_room_started', { roomId });
-      io.to(`user:${roomData.toUserId}`).emit('lobby:trial_room_started', { roomId });
+      emitPrivateRoomJoin(io, [roomData.fromUserId, roomData.toUserId], roomId);
     } catch {
       // best effort
     }
 
-    res.json({ roomId });
+    res.json({ roomId, roomUrl: privateRoomUrl(roomId) });
   } catch (err) {
     next(err);
   }
