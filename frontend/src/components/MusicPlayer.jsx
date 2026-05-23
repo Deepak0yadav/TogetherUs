@@ -71,6 +71,8 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   onRoomStateChange,
   onMuteChange,
   forceUnlocked = false,
+  syncReady = true,
+  externalRoomState = null,
 }, ref) {
   const [videoId, setVideoId] = useState(null);
   const [nowPlaying, setNowPlaying] = useState(null); // { videoId, title, channel, thumbnail }
@@ -94,15 +96,58 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   const pendingPlayRef = useRef(null);
   const pendingRemoteQueueRef = useRef([]);
   const isMutedRef = useRef(false);
+  const isPlayingRef = useRef(false);
+  const roomStateRef = useRef(null);
+
+  const ensureUnmuted = useCallback(() => {
+    if (!playerRef.current || isMutedRef.current) return;
+    try {
+      playerRef.current.setVolume(100);
+      playerRef.current.unMute();
+    } catch {}
+  }, []);
+
+  const resumeRoomPlayback = useCallback(() => {
+    if (!playerRef.current) return;
+    ensureUnmuted();
+    const shouldPlay = Boolean(roomStateRef.current?.isPlaying || isPlayingRef.current);
+    if (!shouldPlay) return;
+    try {
+      const YTState = window.YT?.PlayerState;
+      const playerState = playerRef.current.getPlayerState?.();
+      if (!YTState || playerState !== YTState.PLAYING) {
+        const state = roomStateRef.current;
+        if (state?.isPlaying && typeof state.position === "number") {
+          const elapsed = Date.now() - (state.updatedAt || Date.now());
+          playerRef.current.seekTo?.(
+            Math.max(0, state.position + elapsed) / 1000,
+            true,
+          );
+        }
+        playerRef.current.playVideo();
+      }
+      setIsPlaying(true);
+    } catch {}
+  }, [ensureUnmuted]);
+
+  const getActiveRoomState = useCallback(
+    () => roomStateRef.current || externalRoomState || null,
+    [externalRoomState],
+  );
 
   const applyUnlockedAudio = useCallback(() => {
     _audioUnlocked = true;
     if (isMutedRef.current) return;
-    try {
-      playerRef.current?.setVolume(100);
-      playerRef.current?.unMute();
-    } catch {}
-  }, []);
+    ensureUnmuted();
+    resumeRoomPlayback();
+    const activeState = getActiveRoomState();
+    if ((!playerRef.current || !playerReady) && activeState?.isPlaying) {
+      pendingPlayRef.current = {
+        position: activeState.position || 0,
+        updatedAt: activeState.updatedAt || Date.now(),
+      };
+    }
+  }, [ensureUnmuted, getActiveRoomState, playerReady, resumeRoomPlayback]);
 
   const {
     roomState,
@@ -112,11 +157,17 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     emitPlay,
     emitPause,
     emitSeek,
-  } = useMusicSync(socket);
+  } = useMusicSync(socket, syncReady);
+
+  const effectiveRoomState = roomState?.trackUri ? roomState : externalRoomState;
 
   useEffect(() => {
     onRoomStateChange?.(roomState || null);
   }, [roomState, onRoomStateChange]);
+
+  useEffect(() => {
+    roomStateRef.current = effectiveRoomState || null;
+  }, [effectiveRoomState]);
 
   useEffect(() => {
     return () => {
@@ -133,9 +184,20 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   }, [nowPlaying]);
 
   useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
+
+  useEffect(() => {
     if (!forceUnlocked) return;
     applyUnlockedAudio();
   }, [forceUnlocked, playerReady, videoId, applyUnlockedAudio]);
+
+  useEffect(() => {
+    if (!playerReady || !videoId || !effectiveRoomState?.isPlaying) return;
+    resumeRoomPlayback();
+    const id = setInterval(resumeRoomPlayback, 1200);
+    return () => clearInterval(id);
+  }, [playerReady, videoId, effectiveRoomState?.isPlaying, resumeRoomPlayback]);
 
   // ── Create / recreate YT player when videoId changes ─────────────────────
   useEffect(() => {
@@ -176,6 +238,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
               }
               // else: keep muted — unlock happens on first click via the effect below
               setPlayerReady(true);
+              setTimeout(resumeRoomPlayback, 0);
               const tryDuration = () => {
                 const d = e.target.getDuration();
                 if (d > 0) {
@@ -228,7 +291,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
       playerRef.current?.destroy();
       playerRef.current = null;
     };
-  }, [videoId]);
+  }, [videoId, resumeRoomPlayback, socket]);
 
   // ── Poll position ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -314,12 +377,6 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     } catch {}
 
     const enqueueOrHandle = (evt) => {
-      // if player not ready, store for later drain
-      if (!playerReady) {
-        pendingRemoteQueueRef.current.push(evt);
-        return;
-      }
-      // handle immediately
       const { t, p } = evt;
       if (t === "load") {
         setVideoId(p.trackUri);
@@ -338,6 +395,8 @@ const MusicPlayer = forwardRef(function MusicPlayer({
             ? { position: p.position, updatedAt: p.updatedAt }
             : null;
           setVideoId(p.trackUri);
+        } else if (!playerReady) {
+          pendingRemoteQueueRef.current.push(evt);
         } else {
           try {
             playerRef.current?.seekTo(seekSec, true);
@@ -347,6 +406,10 @@ const MusicPlayer = forwardRef(function MusicPlayer({
           } catch (err) {}
         }
       } else if (t === "play") {
+        if (!playerReady) {
+          pendingRemoteQueueRef.current.push(evt);
+          return;
+        }
         try {
           const elapsed = Date.now() - (p.updatedAt || Date.now());
           playerRef.current?.seekTo(
@@ -357,6 +420,10 @@ const MusicPlayer = forwardRef(function MusicPlayer({
           setIsPlaying(true);
         } catch (err) {}
       } else if (t === "pause") {
+        if (!playerReady) {
+          pendingRemoteQueueRef.current.push(evt);
+          return;
+        }
         try {
           playerRef.current?.pauseVideo();
           playerRef.current?.seekTo(p.position / 1000, true);
@@ -364,6 +431,10 @@ const MusicPlayer = forwardRef(function MusicPlayer({
           setPosition(p.position);
         } catch (err) {}
       } else if (t === "seek") {
+        if (!playerReady) {
+          pendingRemoteQueueRef.current.push(evt);
+          return;
+        }
         try {
           playerRef.current?.seekTo(p.position / 1000, true);
           setPosition(p.position);
@@ -422,20 +493,20 @@ const MusicPlayer = forwardRef(function MusicPlayer({
 
   // ── Auto-load room track on open ──────────────────────────────────────────
   useEffect(() => {
-    if (!roomState?.trackUri) return;
+    if (!effectiveRoomState?.trackUri) return;
     if (!videoId) {
       // If music is already playing when we join, queue a pending play so the
       // player starts audio immediately once the YouTube player is ready.
-      if (roomState.isPlaying) {
+      if (effectiveRoomState.isPlaying) {
         pendingPlayRef.current = {
-          position: roomState.position || 0,
-          updatedAt: roomState.updatedAt || Date.now(),
+          position: effectiveRoomState.position || 0,
+          updatedAt: effectiveRoomState.updatedAt || Date.now(),
         };
       }
-      setVideoId(roomState.trackUri);
+      setVideoId(effectiveRoomState.trackUri);
     }
-    if (roomState.trackMeta) setNowPlaying(roomState.trackMeta);
-  }, [roomState, videoId]);
+    if (effectiveRoomState.trackMeta) setNowPlaying(effectiveRoomState.trackMeta);
+  }, [effectiveRoomState, videoId]);
 
   // ── Search ────────────────────────────────────────────────────────────────
   const handleSearch = useCallback(async () => {
@@ -492,20 +563,38 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     }
   }, [playerReady, isPlaying, position, emitPlay, emitPause]);
 
+  const ensurePlay = useCallback(() => {
+    if (!videoId || isPlayingRef.current) return;
+    if (!playerReady) {
+      pendingPlayRef.current = {
+        position: roomStateRef.current?.position || 0,
+        updatedAt: Date.now(),
+        autoEmitPlay: true,
+      };
+      return;
+    }
+    try {
+      playerRef.current?.playVideo();
+      emitPlay(position || 0);
+      setIsPlaying(true);
+    } catch {}
+  }, [playerReady, videoId, emitPlay, position]);
+
   const toggleMute = useCallback(() => {
     const next = !isMuted;
     isMutedRef.current = next;
     if (next) {
       playerRef.current?.mute();
     } else {
-      playerRef.current?.unMute();
+      applyUnlockedAudio();
     }
     setIsMuted(next);
     onMuteChange?.(next);
-  }, [isMuted, onMuteChange]);
+  }, [isMuted, onMuteChange, applyUnlockedAudio]);
 
   useImperativeHandle(ref, () => ({
     handlePlayPause,
+    ensurePlay,
     toggleMute,
     isMuted,
     isPlaying,
@@ -522,7 +611,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
       setVideoId(trackUri);
       emitLoad(trackUri, meta);
     },
-  }), [handlePlayPause, toggleMute, isMuted, isPlaying, emitLoad, applyUnlockedAudio]);
+  }), [handlePlayPause, ensurePlay, toggleMute, isMuted, isPlaying, emitLoad, applyUnlockedAudio]);
 
   const handleSeek = useCallback(
     (e) => {

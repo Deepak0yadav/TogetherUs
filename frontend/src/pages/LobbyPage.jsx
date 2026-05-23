@@ -28,6 +28,7 @@ import ExitFeedbackModal from "../components/ExitFeedbackModal";
 import FeedbackWidget from "../components/FeedbackWidget";
 import SupportPayment from "../components/SupportPayment";
 import MusicPlayer from "../components/MusicPlayer";
+import { FaMars, FaVenus } from "react-icons/fa";
 import { Users, Copy, Share2, Loader2 } from "lucide-react";
 
 
@@ -595,16 +596,22 @@ export default function LobbyPage() {
   }, [activeMusicState?.trackUri, activeMusicState?.isPlaying, mapReady]);
 
   // Track whether the user has clicked since music started so we know audio is unlocked.
+  // Keep listening while a track exists: if the YT iframe misses the first
+  // gesture during load/reconnect/HMR, the next real gesture can recover audio.
   useEffect(() => {
-    if (!activeMusicState?.trackUri || audioUnlocked) return;
+    if (!activeMusicState?.trackUri) return;
     const onUnlock = () => {
-      setAudioUnlocked(true);
+      const wasUnlocked = audioUnlocked;
+      if (!wasUnlocked) setAudioUnlocked(true);
       // Also tell the MusicPlayer to unmute regardless of whether its own
       // playerReady-gated listener has registered yet (race condition fix).
       musicPlayerRef.current?.unlockAudio?.();
+      if (!wasUnlocked && !activeMusicState?.isPlaying) {
+        musicPlayerRef.current?.ensurePlay?.();
+      }
     };
-    document.addEventListener('click', onUnlock, { once: true, capture: true });
-    document.addEventListener('keydown', onUnlock, { once: true, capture: true });
+    document.addEventListener('click', onUnlock, { capture: true });
+    document.addEventListener('keydown', onUnlock, { capture: true });
     return () => {
       document.removeEventListener('click', onUnlock, true);
       document.removeEventListener('keydown', onUnlock, true);
@@ -1171,11 +1178,14 @@ export default function LobbyPage() {
                       const uid = entry?.userId || entry?.user_id || entry?.id;
                       const name = entry?.displayName || entry?.display_name || uid || 'Wanderer';
                       const isSelf = uid === user?.id;
+                      const gender = String(entry?.gender || entry?.profileGender || entry?.avatarId || '').toLowerCase();
+                      const isFemale = gender.includes('female') || gender.includes('girl');
                       const avatarSrc = isSelf
                         ? profileAvatarSrc
                         : resolvePublicProfileAvatarSrc({
-                            gender: entry.avatarId === 'girl2' ? 'female' : 'male',
+                            gender: isFemale ? 'female' : 'male',
                           });
+                      const GenderIcon = isFemale ? FaVenus : FaMars;
                       return (
                         <div
                           key={uid}
@@ -1189,6 +1199,11 @@ export default function LobbyPage() {
                           <span className="font-pixel text-[8px] text-ink truncate flex-1">
                             {name}{isSelf ? ' (You)' : ''}
                           </span>
+                          <GenderIcon
+                            className={`w-3.5 h-3.5 flex-shrink-0 ${isFemale ? 'text-pink-500' : 'text-blue-500'}`}
+                            title={isFemale ? 'Female' : 'Male'}
+                            aria-label={isFemale ? 'Female' : 'Male'}
+                          />
                         </div>
                       );
                     })
@@ -1670,6 +1685,8 @@ export default function LobbyPage() {
             onRoomStateChange={setLocalMusicState}
             onMuteChange={setMusicIsMuted}
             forceUnlocked={audioUnlocked}
+            syncReady={lobbyJoined}
+            externalRoomState={lobbyMusicState}
           />
         </div>
       )}
