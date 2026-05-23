@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MapPin, Sparkles, X } from 'lucide-react';
 import { DotLottieReact } from '@lottiefiles/dotlottie-react';
 
 const PIXEL = "'Press Start 2P', monospace";
@@ -115,23 +115,25 @@ function normalizePhotoList(...values) {
   return [...new Set(photos)];
 }
 
-function isLikelyPlayableAudioUrl(value) {
-  const url = String(value || '').trim();
-  if (!url) return false;
+function resolvePlayableAudioUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
   try {
-    const parsed = new URL(url);
-    if (!/^https?:$/i.test(parsed.protocol)) return false;
+    const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+    const parsed = new URL(raw, base);
+    if (!/^https?:$/i.test(parsed.protocol)) return '';
+    if (typeof window !== 'undefined' && window.location.protocol === 'https:' && parsed.protocol === 'http:') {
+      parsed.protocol = 'https:';
+    }
+    return parsed.toString();
   } catch {
-    return false;
+    return '';
   }
-  return (
-    /\.(mp3|m4a|aac|wav|oga|ogg)(\?|$)/i.test(url) ||
-    /(itunes\.apple\.com|mzstatic\.com)/i.test(url)
-  );
 }
 
 function PhotoSlider({ photos, onDoubleTapLike }) {
   const [idx, setIdx] = useState(0);
+  const [hoverSide, setHoverSide] = useState(null); // 'left' | 'right' | null
   const lastTapRef = useRef(0);
 
   useEffect(() => {
@@ -150,11 +152,15 @@ function PhotoSlider({ photos, onDoubleTapLike }) {
     );
   }
 
+  const stopAll = (e) => { e.stopPropagation(); e.preventDefault(); };
+  const hasMultiple = photos.length > 1;
+  const goPrev = () => setIdx((prev) => (prev - 1 + photos.length) % photos.length);
   const goNext = () => setIdx((prev) => (prev + 1) % photos.length);
-  const handleDoubleClick = () => onDoubleTapLike?.();
-  const handleTouchEnd = () => {
+  const handleDoubleClick = (e) => { stopAll(e); onDoubleTapLike?.(); };
+  const handleTouchEnd = (e) => {
     const now = Date.now();
     if (now - lastTapRef.current < 280) {
+      stopAll(e);
       onDoubleTapLike?.();
     }
     lastTapRef.current = now;
@@ -162,8 +168,10 @@ function PhotoSlider({ photos, onDoubleTapLike }) {
 
   return (
     <div
-      className="relative w-full h-full bg-black cursor-pointer"
-      onClick={photos.length > 1 ? goNext : undefined}
+      className="relative w-full h-full bg-black"
+      onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}
+      onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); }}
+      onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); }}
       onDoubleClick={handleDoubleClick}
       onTouchEnd={handleTouchEnd}
     >
@@ -171,7 +179,7 @@ function PhotoSlider({ photos, onDoubleTapLike }) {
         src={photos[idx]}
         alt="Profile"
         className="w-full h-full"
-        style={{ objectFit: 'cover', objectPosition: 'top center' }}
+        style={{ objectFit: 'cover', objectPosition: 'top center', pointerEvents: 'none' }}
         onError={(event) => {
           event.target.style.display = 'none';
         }}
@@ -183,7 +191,90 @@ function PhotoSlider({ photos, onDoubleTapLike }) {
           zIndex: 0,
         }}
       />
-      {photos.length > 1 && (
+
+      {/* Left/Right click zones for photo navigation */}
+      {hasMultiple && (
+        <>
+          {/* Left zone — previous photo */}
+          <div
+            className="photo-nav-zone photo-nav-left"
+            onClick={(e) => { stopAll(e); goPrev(); }}
+            onMouseDown={stopAll}
+            onPointerDown={stopAll}
+            onMouseEnter={() => setHoverSide('left')}
+            onMouseLeave={() => setHoverSide(null)}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: '50%',
+              height: '100%',
+              zIndex: 1,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'flex-start',
+              paddingLeft: '8px',
+            }}
+          >
+            <div
+              style={{
+                opacity: hoverSide === 'left' ? 0.8 : 0,
+                transition: 'opacity 0.2s',
+                background: 'rgba(0,0,0,0.35)',
+                borderRadius: '50%',
+                width: '28px',
+                height: '28px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <ChevronLeft size={16} color="#fff" />
+            </div>
+          </div>
+          {/* Right zone — next photo */}
+          <div
+            className="photo-nav-zone photo-nav-right"
+            onClick={(e) => { stopAll(e); goNext(); }}
+            onMouseDown={stopAll}
+            onPointerDown={stopAll}
+            onMouseEnter={() => setHoverSide('right')}
+            onMouseLeave={() => setHoverSide(null)}
+            style={{
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              width: '50%',
+              height: '100%',
+              zIndex: 1,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              paddingRight: '8px',
+            }}
+          >
+            <div
+              style={{
+                opacity: hoverSide === 'right' ? 0.8 : 0,
+                transition: 'opacity 0.2s',
+                background: 'rgba(0,0,0,0.35)',
+                borderRadius: '50%',
+                width: '28px',
+                height: '28px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <ChevronRight size={16} color="#fff" />
+            </div>
+          </div>
+        </>
+      )}
+
+      {hasMultiple && (
         <div
           className="absolute bottom-0 left-0 right-0 flex justify-center items-center pointer-events-none"
           style={{ zIndex: 2, paddingBottom: '10px' }}
@@ -219,12 +310,14 @@ export default function LobbyProfileCard({
   onDoubleTapLike,
   isCurrentUser,
   loading,
+  inviteDisabled,
 }) {
   const audioRef = useRef(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [audioReady, setAudioReady] = useState(false);
   const [showLikeAnimation, setShowLikeAnimation] = useState(false);
   const sourceProfile = profile || {};
+  const anthemUrlRaw = pickFirstString(sourceProfile.profileAnthemUrl, sourceProfile.profile_anthem_url);
+  const anthemUrl = resolvePlayableAudioUrl(anthemUrlRaw);
 
   const isMe = Boolean(
     myProfile?.id &&
@@ -241,7 +334,7 @@ export default function LobbyProfileCard({
   );
 
   const handleInvite = async () => {
-    if (inviteSent || loading) return;
+    if (inviteSent || loading || inviteDisabled) return;
     try {
       if (onInvite) {
         await onInvite();
@@ -255,10 +348,10 @@ export default function LobbyProfileCard({
     setIsPlaying(false);
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current.load(); // force reload src
+      audioRef.current.currentTime = 0;
     }
     setInviteSent(Boolean(sourceProfile.hasReceivedInviteFromMe ?? sourceProfile.has_received_invite_from_me ?? false));
-  }, [profile?.profile_anthem_url, profile?.profileAnthemUrl, sourceProfile.id, sourceProfile.user_id, sourceProfile.hasReceivedInviteFromMe, sourceProfile.has_received_invite_from_me]);
+  }, [anthemUrl, sourceProfile.id, sourceProfile.user_id, sourceProfile.hasReceivedInviteFromMe, sourceProfile.has_received_invite_from_me]);
 
   useEffect(() => {
     return () => {
@@ -269,7 +362,6 @@ export default function LobbyProfileCard({
   const toggleAnthem = async () => {
     const audio = audioRef.current;
     if (!audio) return;
-    const anthemUrl = profile?.profile_anthem_url || profile?.profileAnthemUrl;
     if (!anthemUrl) return;
 
     try {
@@ -277,8 +369,19 @@ export default function LobbyProfileCard({
         audio.pause();
         setIsPlaying(false);
       } else {
-        audio.load(); // ensure src is loaded
-        await audio.play();
+        // Reset playback position and ensure src is fresh before playing
+        audio.muted = false;
+        audio.volume = 1;
+        audio.currentTime = 0;
+        // Re-set src if it drifted or was cleared across profile switches
+        if (audio.src !== anthemUrl) {
+          audio.src = anthemUrl;
+          audio.load();
+        }
+        await audio.play().catch((err) => {
+          console.warn('Playback failed:', err);
+          setIsPlaying(false);
+        });
         setIsPlaying(true);
       }
     } catch (err) {
@@ -470,8 +573,6 @@ export default function LobbyProfileCard({
     (Array.isArray(sourceProfile.preferred_event_times)
       ? pickFirstString(sourceProfile.preferred_event_times[0])
       : '');
-  const anthemUrlRaw = pickFirstString(sourceProfile.profileAnthemUrl, sourceProfile.profile_anthem_url);
-  const anthemUrl = isLikelyPlayableAudioUrl(anthemUrlRaw) ? anthemUrlRaw : '';
 
   const handleToggleLike = () => {
     if (!canLike) return;
@@ -493,7 +594,19 @@ export default function LobbyProfileCard({
     onDoubleTapLike?.();
   };
 
+  // Dispatch custom events so Phaser's scene input is disabled while the card is open.
+  // This prevents clicks from bleeding through the React overlay to the game canvas.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('profileCardOpen'));
+    return () => {
+      window.dispatchEvent(new CustomEvent('profileCardClose'));
+    };
+  }, []);
+
   if (!profile) return null;
+
+  // Block ALL pointer/mouse events from reaching the Phaser canvas below
+  const blockEvent = (e) => { e.stopPropagation(); e.preventDefault(); };
 
   return (
     <AnimatePresence>
@@ -501,9 +614,11 @@ export default function LobbyProfileCard({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 sm:p-0"
-        style={{ background: 'rgba(0,0,0,0.75)' }}
-        onClick={onClose}
+        className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-4 sm:p-0"
+        style={{ background: 'rgba(0,0,0,0.75)', pointerEvents: 'all', isolation: 'isolate' }}
+        onClick={(e) => { e.stopPropagation(); e.preventDefault(); onClose?.(); }}
+        onMouseDown={blockEvent}
+        onPointerDown={blockEvent}
       >
         <motion.div
           initial={{ opacity: 0, y: 60 }}
@@ -511,8 +626,10 @@ export default function LobbyProfileCard({
           exit={{ opacity: 0, y: 60 }}
           transition={{ type: 'spring', damping: 22, stiffness: 280 }}
           className="relative w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl"
-          style={{ background: '#111', border: '3px solid #000', boxShadow: '0 0 0 3px #000, 0 25px 50px rgba(0,0,0,0.6)', minHeight: 'fit-content' }}
-          onClick={(event) => event.stopPropagation()}
+          style={{ background: '#111', border: '3px solid #000', boxShadow: '0 0 0 3px #000, 0 25px 50px rgba(0,0,0,0.6)', minHeight: 'fit-content', pointerEvents: 'all' }}
+          onClick={blockEvent}
+          onMouseDown={blockEvent}
+          onPointerDown={blockEvent}
         >
           <div className="relative h-80 sm:h-96">
             <PhotoSlider
@@ -540,9 +657,9 @@ export default function LobbyProfileCard({
             {isMe && (
               <div
                 className="absolute top-3 left-3 flex items-center gap-1.5 px-3 py-1.5 rounded-full"
-                style={{ background: '#9b59b6' }}
+                style={{ background: '#FFD700', boxShadow: '0 2px 8px rgba(255,215,0,0.35)' }}
               >
-                <span style={{ fontFamily: PIXEL, fontSize: '8px', color: '#fff' }}>▶ YOU</span>
+                <span style={{ fontFamily: PIXEL, fontSize: '8px', color: '#111', fontWeight: 700 }}>▶ YOU</span>
               </div>
             )}
 
@@ -616,7 +733,7 @@ export default function LobbyProfileCard({
           {/* ═══ Bottom Info Panel Wrapper (Uniform White Background) ═══ */}
           <div
             style={{
-              background: '#ffffff',
+              background: '#1a1a1a',
               display: 'flex',
               flexDirection: 'column',
               overflow: 'visible',
@@ -631,9 +748,9 @@ export default function LobbyProfileCard({
                 justifyContent: 'center',
                 height: '44px',
                 background: 'transparent',
-                borderLeft: '2px solid #000',
-                borderRight: '2px solid #000',
-                borderBottom: '1px solid rgba(0,0,0,0.08)',
+                borderLeft: '2px solid #333',
+                borderRight: '2px solid #333',
+                borderBottom: '1px solid rgba(255,215,0,0.12)',
                 padding: '0 12px',
               }}
             >
@@ -641,7 +758,7 @@ export default function LobbyProfileCard({
                 style={{
                   fontFamily: PIXEL,
                   fontSize: '8px',
-                  color: '#111',
+                  color: '#f0f0f0',
                   lineHeight: 1.4,
                   textAlign: 'center',
                   whiteSpace: 'nowrap',
@@ -653,7 +770,7 @@ export default function LobbyProfileCard({
                 {shortBio ? shortBio.replace(/\s+/g, ' ') : '-'}
               </div>
               <div
-                style={{ fontFamily: PIXEL, fontSize: '6px', color: '#9ca3af', letterSpacing: '0.05em', marginTop: '3px' }}
+                style={{ fontFamily: PIXEL, fontSize: '6px', color: '#FFD700', letterSpacing: '0.08em', marginTop: '3px', fontWeight: 700 }}
               >
                 BIO
               </div>
@@ -665,9 +782,9 @@ export default function LobbyProfileCard({
                 display: 'flex',
                 height: '44px',
                 background: 'transparent',
-                borderLeft: '2px solid #000',
-                borderRight: '2px solid #000',
-                borderBottom: '1px solid rgba(0,0,0,0.08)',
+                borderLeft: '2px solid #333',
+                borderRight: '2px solid #333',
+                borderBottom: '1px solid rgba(255,215,0,0.12)',
               }}
             >
               {/* Left: Likes */}
@@ -690,54 +807,68 @@ export default function LobbyProfileCard({
                         }}
                       />
                     </div>
-                    <span style={{ fontFamily: PIXEL, fontSize: '11px', color: '#e11d48', fontWeight: 700, lineHeight: 1 }}>
+                    <span style={{ fontFamily: PIXEL, fontSize: '11px', color: '#FFD700', fontWeight: 700, lineHeight: 1 }}>
                       {formatFollowersCount(visualLikesCount)}
                     </span>
-                    <span style={{ fontFamily: PIXEL, fontSize: '6px', color: '#9ca3af', letterSpacing: '0.05em', marginLeft: '2px' }}>LIKES</span>
+                    <span style={{ fontFamily: PIXEL, fontSize: '6px', color: '#888', letterSpacing: '0.05em', marginLeft: '2px' }}>LIKES</span>
                   </div>
                 ) : (
                   <button
                     type="button"
                     onClick={handleToggleLike}
                     disabled={!canLike}
-                    className="lobby-like-btn flex items-center gap-1 px-2 h-full w-full justify-center transition-all"
+                    className="lobby-like-btn flex flex-col items-center justify-center px-2 h-full w-full transition-all"
                     style={{
                       cursor: canLike ? 'pointer' : 'default',
                       opacity: canLike ? 1 : 0.6,
-                      background: visualIsLiked ? 'rgba(190, 18, 60, 0.08)' : 'transparent',
+                      background: visualIsLiked ? 'rgba(255, 215, 0, 0.08)' : 'transparent',
                       borderRadius: 0,
                       border: 'none',
                     }}
                     title={visualIsLiked ? 'Tap to unlike' : 'Tap to like this profile'}
                   >
-                    <div style={{ width: '28px', height: '28px' }}>
-                      <DotLottieReact
-                        src="https://lottie.host/e8730c51-9d32-4c2e-a38a-24bf3b00718b/OymOLmbe4Z.lottie"
-                        loop={false}
-                        autoplay={false}
-                        dotLottieRefCallback={handleLottieInit}
-                      />
+                    <div className="flex items-center gap-1">
+                      <div style={{ width: '28px', height: '28px' }}>
+                        <DotLottieReact
+                          src="https://lottie.host/e8730c51-9d32-4c2e-a38a-24bf3b00718b/OymOLmbe4Z.lottie"
+                          loop={false}
+                          autoplay={false}
+                          dotLottieRefCallback={handleLottieInit}
+                        />
+                      </div>
+                      <span style={{ fontFamily: PIXEL, fontSize: '11px', fontWeight: 700, lineHeight: 1, color: visualIsLiked ? '#FFD700' : '#FFD700' }}>
+                        {formatFollowersCount(visualLikesCount)}
+                      </span>
+                      <span
+                        style={{
+                          fontFamily: PIXEL,
+                          fontSize: '6px',
+                          letterSpacing: '0.05em',
+                          color: visualIsLiked ? '#FFD700' : '#888',
+                          transition: 'color 0.2s',
+                          marginLeft: '2px',
+                        }}
+                      >
+                        {visualIsLiked ? 'LIKED!' : 'LIKES'}
+                      </span>
                     </div>
-                    <span style={{ fontFamily: PIXEL, fontSize: '11px', fontWeight: 700, lineHeight: 1, color: visualIsLiked ? '#be123c' : '#e11d48' }}>
-                      {formatFollowersCount(visualLikesCount)}
-                    </span>
                     <span
                       style={{
                         fontFamily: PIXEL,
-                        fontSize: '6px',
-                        letterSpacing: '0.05em',
-                        color: visualIsLiked ? '#be123c' : '#9ca3af',
+                        fontSize: '5px',
+                        color: visualIsLiked ? '#FFD700' : '#666',
+                        letterSpacing: '0.08em',
+                        marginTop: '2px',
                         transition: 'color 0.2s',
-                        marginLeft: '2px',
                       }}
                     >
-                      {visualIsLiked ? 'LIKED!' : 'LIKES'}
+                      {visualIsLiked ? '♥ YOU LIKED THIS' : 'TAP TO LIKE'}
                     </span>
                   </button>
                 )}
               </div>
               {/* Divider */}
-              <div style={{ width: '1px', background: 'rgba(0,0,0,0.08)', alignSelf: 'stretch' }} />
+              <div style={{ width: '1px', background: 'rgba(255,215,0,0.2)', alignSelf: 'stretch' }} />
               {/* Right: Vibe */}
               <div
                 style={{
@@ -754,7 +885,7 @@ export default function LobbyProfileCard({
                   style={{
                     fontFamily: PIXEL,
                     fontSize: '8px',
-                    color: '#111',
+                    color: '#f0f0f0',
                     lineHeight: 1.3,
                     textAlign: 'center',
                     whiteSpace: 'nowrap',
@@ -766,7 +897,7 @@ export default function LobbyProfileCard({
                   {relationshipIntent || '-'}
                 </div>
                 <div
-                  style={{ fontFamily: PIXEL, fontSize: '6px', color: '#9ca3af', letterSpacing: '0.05em', marginTop: '2px' }}
+                  style={{ fontFamily: PIXEL, fontSize: '6px', color: '#FFD700', letterSpacing: '0.08em', marginTop: '2px', fontWeight: 700 }}
                 >
                   VIBE
                 </div>
@@ -774,14 +905,17 @@ export default function LobbyProfileCard({
             </div>
 
             {/* ═══ ROW C — Anthem Strip (~50px) ═══ */}
-            {Boolean(profile?.profile_anthem_url || profile?.profileAnthemUrl) && songName && (
+            {Boolean(anthemUrl) && Boolean(songName || artistName || anthemStr) && (
               <>
                 <audio
                   ref={audioRef}
-                  src={profile?.profile_anthem_url || profile?.profileAnthemUrl}
+                  src={anthemUrl}
                   onEnded={() => setIsPlaying(false)}
-                  onError={() => setIsPlaying(false)}
-                  preload="none"
+                  onPause={() => setIsPlaying(false)}
+                  onError={() => { console.warn('Audio element error'); setIsPlaying(false); }}
+                  preload="auto"
+                  playsInline
+                  crossOrigin="anonymous"
                 />
                 <div
                   className={`anthem-strip ${isPlaying ? 'playing' : ''}`}
@@ -794,9 +928,9 @@ export default function LobbyProfileCard({
                     height: '50px',
                     padding: '12px 10px 4px 10px',
                     background: 'transparent',
-                    borderLeft: isPlaying ? '3px solid #f5c518' : '2px solid #000',
-                    borderRight: '2px solid #000',
-                    borderBottom: '1px solid rgba(0,0,0,0.08)',
+                    borderLeft: isPlaying ? '3px solid #FFD700' : '2px solid #333',
+                    borderRight: '2px solid #333',
+                    borderBottom: '1px solid rgba(255,215,0,0.12)',
                     cursor: 'pointer',
                     overflow: 'hidden',
                     transition: 'border-left 0.2s, background 0.2s',
@@ -806,7 +940,7 @@ export default function LobbyProfileCard({
                   <div className="anthem-row">
                     <span className="anthem-play-btn">{isPlaying ? '⏸' : '▶'}</span>
                     <div className="anthem-text">
-                      <span className="anthem-song">{songName}</span>
+                      <span className="anthem-song">{songName || 'Profile Anthem'}</span>
                       <span className="anthem-artist">{artistName}</span>
                     </div>
                     <div className={`anthem-eq ${isPlaying ? 'playing' : ''}`}>
@@ -833,9 +967,9 @@ export default function LobbyProfileCard({
                   scrollbarWidth: 'none',
                   msOverflowStyle: 'none',
                   background: 'transparent',
-                  borderLeft: '2px solid #000',
-                  borderRight: '2px solid #000',
-                  borderBottom: '1px solid rgba(0,0,0,0.08)',
+                  borderLeft: '2px solid #333',
+                  borderRight: '2px solid #333',
+                  borderBottom: '1px solid rgba(255,215,0,0.12)',
                   flexWrap: 'nowrap',
                 }}
                 className="lobby-tags-scroll"
@@ -847,13 +981,16 @@ export default function LobbyProfileCard({
                       fontFamily: PIXEL,
                       fontSize: '7px',
                       color: '#111',
-                      background: 'transparent',
-                      border: '2px solid #f5c518',
-                      borderRadius: 0,
-                      padding: '4px 8px',
+                      background: '#FFD700',
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '4px 10px',
                       lineHeight: 1,
                       whiteSpace: 'nowrap',
                       flexShrink: 0,
+                      fontWeight: 700,
+                      boxShadow: '0 2px 6px rgba(255,215,0,0.3)',
+                      letterSpacing: '0.02em',
                     }}
                   >
                     ★ {tag}
@@ -875,9 +1012,9 @@ export default function LobbyProfileCard({
                     display: 'flex',
                     flexDirection: 'column',
                     background: 'transparent',
-                    borderLeft: '2px solid #000',
-                    borderRight: '2px solid #000',
-                    borderBottom: isOwnProfile ? '2px solid #000' : '1px solid rgba(0,0,0,0.08)',
+                    borderLeft: '2px solid #333',
+                    borderRight: '2px solid #333',
+                    borderBottom: isOwnProfile ? '2px solid #333' : '1px solid rgba(255,215,0,0.12)',
                     padding: '0 8px',
                     overflow: 'visible',
                   }}
@@ -898,11 +1035,12 @@ export default function LobbyProfileCard({
                         style={{
                           fontFamily: PIXEL,
                           fontSize: '8px',
-                          color: '#888',
+                          color: '#FFD700',
                           letterSpacing: '0.05em',
                           lineHeight: 1,
                           whiteSpace: 'nowrap',
                           flexShrink: 0,
+                          fontWeight: 700,
                         }}
                       >
                         {cell.label}
@@ -911,7 +1049,7 @@ export default function LobbyProfileCard({
                         style={{
                           fontFamily: PIXEL,
                           fontSize: '10px',
-                          color: '#111',
+                          color: '#f0f0f0',
                           lineHeight: 1,
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
@@ -938,15 +1076,15 @@ export default function LobbyProfileCard({
                     flexDirection: 'column',
                     height: '40px',
                     background: 'transparent',
-                    borderLeft: '2px solid #000',
-                    borderRight: '2px solid #000',
-                    borderBottom: '1px solid rgba(0,0,0,0.08)',
+                    borderLeft: '2px solid #333',
+                    borderRight: '2px solid #333',
+                    borderBottom: '1px solid rgba(255,215,0,0.12)',
                     padding: '2px 8px',
                     justifyContent: 'center',
                     overflow: 'hidden',
                   }}
                 >
-                  <div style={{ fontFamily: PIXEL, fontSize: '8px', color: '#888', letterSpacing: '0.05em', marginBottom: '2px' }}>
+                  <div style={{ fontFamily: PIXEL, fontSize: '8px', color: '#FFD700', letterSpacing: '0.05em', marginBottom: '2px', fontWeight: 700 }}>
                     ★ COMMON INTERESTS
                   </div>
                   {sharedTags.length > 0 ? (
@@ -970,13 +1108,15 @@ export default function LobbyProfileCard({
                             fontFamily: PIXEL,
                             fontSize: '7px',
                             color: '#111',
-                            background: 'transparent',
-                            border: '2px solid #f5c518',
-                            borderRadius: 0,
-                            padding: '2px 6px',
+                            background: '#FFD700',
+                            border: 'none',
+                            borderRadius: '6px',
+                            padding: '2px 8px',
                             lineHeight: 1,
                             whiteSpace: 'nowrap',
                             flexShrink: 0,
+                            fontWeight: 700,
+                            boxShadow: '0 2px 6px rgba(255,215,0,0.3)',
                           }}
                         >
                           ★ {tag}
@@ -984,7 +1124,7 @@ export default function LobbyProfileCard({
                       ))}
                     </div>
                   ) : (
-                    <div style={{ fontFamily: PIXEL, fontSize: '8px', color: '#888' }}>
+                    <div style={{ fontFamily: PIXEL, fontSize: '8px', color: '#666' }}>
                       No common vibes yet
                     </div>
                   )}
@@ -994,9 +1134,9 @@ export default function LobbyProfileCard({
                 <div
                   style={{
                     background: 'transparent',
-                    borderLeft: '2px solid #000',
-                    borderRight: '2px solid #000',
-                    borderBottom: '2px solid #000',
+                    borderLeft: '2px solid #333',
+                    borderRight: '2px solid #333',
+                    borderBottom: '2px solid #333',
                     padding: '0 10px',
                     overflow: 'visible',
                   }}
@@ -1004,8 +1144,8 @@ export default function LobbyProfileCard({
                   <button
                     type="button"
                     onClick={handleInvite}
-                    disabled={inviteSent || loading}
-                    className={`lobby-invite-btn ${inviteSent ? 'sent' : ''}`}
+                    disabled={inviteSent || loading || inviteDisabled}
+                    className={`lobby-invite-btn ${(inviteSent || inviteDisabled) ? 'sent' : ''}`}
                     style={{
                       width: '100%',
                       height: '44px',
@@ -1020,17 +1160,22 @@ export default function LobbyProfileCard({
                       justifyContent: 'center',
                       gap: '6px',
                       transition: 'all 0.1s ease',
-                      cursor: inviteSent ? 'default' : 'pointer',
+                      cursor: (inviteSent || inviteDisabled) ? 'default' : 'pointer',
                     }}
                   >
                     {inviteSent ? (
                       <>
-                        <span>✓</span>
+                        <span>&#10003;</span>
                         <span>INVITE SENT</span>
+                      </>
+                    ) : inviteDisabled ? (
+                      <>
+                        <span>-</span>
+                        <span>INVITES UNAVAILABLE</span>
                       </>
                     ) : (
                       <>
-                        <span>★</span>
+                        <span>&#9733;</span>
                         <span>{loading ? 'SENDING...' : 'SEND INVITE'}</span>
                       </>
                     )}
@@ -1041,7 +1186,7 @@ export default function LobbyProfileCard({
           </div>
           <style>{`
             .lobby-like-btn:hover:not(:disabled) {
-              background: rgba(225, 29, 72, 0.1) !important;
+              background: rgba(255, 215, 0, 0.1) !important;
               transform: scale(1.04);
             }
             .lobby-like-btn:active:not(:disabled) {
@@ -1059,18 +1204,19 @@ export default function LobbyProfileCard({
               background: rgba(0,0,0,0.06);
             }
             .anthem-strip.playing {
-              border-left: 3px solid var(--accent-gold, #f5c518) !important;
+              border-left: 3px solid #FFD700 !important;
               animation: anthemGlow 1.5s ease-in-out infinite alternate;
             }
             @keyframes anthemGlow {
               from { box-shadow: inset 0 0 0px transparent; }
-              to   { box-shadow: inset 0 0 12px rgba(245,197,24,0.2); }
+              to   { box-shadow: inset 0 0 12px rgba(255,215,0,0.25); }
             }
             .anthem-label {
               font-family: ${PIXEL};
               font-size: 8px;
-              color: #888;
+              color: #FFD700;
               letter-spacing: 1px;
+              font-weight: 700;
             }
             .anthem-row {
               display: flex;
@@ -1088,7 +1234,7 @@ export default function LobbyProfileCard({
             .anthem-song {
               font-family: ${PIXEL};
               font-size: 8px;
-              color: #111;
+              color: #f0f0f0;
               white-space: nowrap;
               overflow: hidden;
               text-overflow: ellipsis;
@@ -1096,11 +1242,11 @@ export default function LobbyProfileCard({
             .anthem-artist {
               font-family: ${PIXEL};
               font-size: 6px;
-              color: #666;
+              color: #888;
             }
             .anthem-play-btn {
               font-size: 12px;
-              color: #333;
+              color: #FFD700;
               margin-right: 8px;
               flex-shrink: 0;
             }
@@ -1113,7 +1259,7 @@ export default function LobbyProfileCard({
             }
             .anthem-eq .bar {
               width: 3px;
-              background: var(--accent-gold, #f5c518);
+              background: #FFD700;
               height: 4px;
               animation: eqPulse 0.5s ease-in-out infinite alternate;
               animation-play-state: paused;
@@ -1160,12 +1306,14 @@ export default function LobbyProfileCard({
               display: none;
             }
             .lobby-invite-btn {
-              background: var(--accent-gold, #f5c518);
-              color: #111;
+              background: #FF2D78;
+              color: #fff;
               box-shadow: 0 4px 0 #000;
+              font-weight: 700;
+              text-shadow: 0 1px 2px rgba(0,0,0,0.3);
             }
             .lobby-invite-btn:hover:not(:disabled) {
-              background: #f6d333;
+              background: #ff4d90;
             }
             .lobby-invite-btn:active:not(:disabled) {
               transform: translateY(2px);
@@ -1185,3 +1333,4 @@ export default function LobbyProfileCard({
     </AnimatePresence>
   );
 }
+
