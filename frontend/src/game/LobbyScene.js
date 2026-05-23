@@ -6,6 +6,10 @@ import {
   getCharacterFrame,
 } from './characters';
 
+// Module-level set of tileset keys currently being loaded across all scene
+// instances. Prevents "Texture key already in use" on scene restart.
+const _tilesetsInFlight = new Set();
+
 const AVATAR_SPEED = 160;
 const NAMETAG_OFFSET_Y = -42;
 const SPRITE_SCALE = 0.75;
@@ -82,6 +86,16 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   preload() {
+    // scene.restart() resets the loader (cancelling in-flight loads) before
+    // calling preload() again. Stale keys from cancelled loads must be cleared
+    // so the fresh load proceeds correctly.
+    _tilesetsInFlight.clear();
+
+    // Remove any listeners left over from a previous preload() run on the same
+    // loader instance (Phaser reuses the LoaderPlugin across restarts).
+    this.load.removeAllListeners('progress');
+    this.load.removeAllListeners('complete');
+
     const mapData = getLobbyMapData();
     this._tileSize = mapData.tileWidth || 32;
     this._mapWidth = mapData.width;
@@ -95,11 +109,11 @@ export class LobbyScene extends Phaser.Scene {
     }).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
 
     this.load.on('progress', (v) => {
-      loadTxt.setText(`Loading lobby... ${Math.round(v * 100)}%`);
+      if (loadTxt.active) loadTxt.setText(`Loading lobby... ${Math.round(v * 100)}%`);
     });
-    this.load.on('complete', () => {
-      loadBg.destroy();
-      loadTxt.destroy();
+    this.load.once('complete', () => {
+      if (loadBg.active) loadBg.destroy();
+      if (loadTxt.active) loadTxt.destroy();
     });
 
     preloadCharacterSprites(this);
@@ -107,15 +121,13 @@ export class LobbyScene extends Phaser.Scene {
     mapData.tilesets
       .filter((ts) => ts.imageUrl)
       .forEach((ts) => {
-        const alreadyQueued = Array.isArray(this.load._fileList)
-          ? this.load._fileList.some((f) => f.key === ts.key)
-          : false;
-        if (!this.textures.exists(ts.key) && !alreadyQueued) {
-          this.load.spritesheet(ts.key, ts.imageUrl, {
-            frameWidth: ts.tileWidth,
-            frameHeight: ts.tileHeight,
-          });
-        }
+        if (this.textures.exists(ts.key) || _tilesetsInFlight.has(ts.key)) return;
+        _tilesetsInFlight.add(ts.key);
+        this.load.once(`filecomplete-spritesheet-${ts.key}`, () => _tilesetsInFlight.delete(ts.key));
+        this.load.spritesheet(ts.key, ts.imageUrl, {
+          frameWidth: ts.tileWidth,
+          frameHeight: ts.tileHeight,
+        });
       });
   }
 

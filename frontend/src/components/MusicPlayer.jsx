@@ -19,6 +19,8 @@ const API = API_ORIGIN;
 // ─── YouTube IFrame API loader (singleton) ───────────────────────────────────
 let _ytState = "idle";
 let _ytCbs = [];
+// Tracks whether user has ever interacted with audio — persists across remounts.
+let _audioUnlocked = false;
 
 function loadYouTubeAPI(cb) {
   if (window.YT?.Player) {
@@ -90,6 +92,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   const autoNextInFlightRef = useRef(false);
   const pendingPlayRef = useRef(null);
   const pendingRemoteQueueRef = useRef([]);
+  const isMutedRef = useRef(false);
 
   const {
     roomState,
@@ -122,6 +125,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   // ── Create / recreate YT player when videoId changes ─────────────────────
   useEffect(() => {
     if (!videoId) return;
+    let cancelled = false;
     setPlayerReady(false);
     setIsPlaying(false);
     setPosition(0);
@@ -129,6 +133,9 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     setTab("playing");
 
     loadYouTubeAPI(() => {
+      // If the cleanup ran before this callback fired (videoId changed again, or
+      // component unmounted), don't create a stale second player.
+      if (cancelled) return;
       try {
         playerRef.current?.destroy();
         playerRef.current = null;
@@ -137,11 +144,23 @@ const MusicPlayer = forwardRef(function MusicPlayer({
           videoId,
           height: "270",
           width: "480",
-          playerVars: { autoplay: 0, controls: 0, playsinline: 1 },
+          // mute: 1 → Chrome always allows muted autoplay; we call unMute() after
+          // the first user gesture so audio starts reliably without fighting the
+          // browser's autoplay policy.
+          playerVars: { autoplay: 0, controls: 0, playsinline: 1, mute: 1 },
           events: {
             onReady(e) {
+              e.target.setVolume(100);
+              // Player was created with mute:1 to satisfy Chrome's autoplay
+              // policy. If the user already unlocked audio in this session
+              // (or manually muted), apply the right state now.
+              if (_audioUnlocked && !isMutedRef.current) {
+                e.target.unMute();
+              } else if (isMutedRef.current) {
+                e.target.mute();
+              }
+              // else: keep muted — unlock happens on first click via the effect below
               setPlayerReady(true);
-              // getDuration() may return 0 until video metadata loads; poll briefly
               const tryDuration = () => {
                 const d = e.target.getDuration();
                 if (d > 0) {
@@ -190,6 +209,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     });
 
     return () => {
+      cancelled = true;
       playerRef.current?.destroy();
       playerRef.current = null;
     };
@@ -218,8 +238,39 @@ const MusicPlayer = forwardRef(function MusicPlayer({
       );
       playerRef.current?.playVideo();
       setIsPlaying(true);
+      // Auto-play from queue: broadcast play to all other lobby members
+      if (payload.autoEmitPlay) {
+        emitPlay(payload.position || 0);
+      }
     } catch (err) {}
-  }, [playerReady, videoId]);
+  }, [playerReady, videoId, emitPlay]);
+
+  // On first user interaction: unMute the YT player so audio starts.
+  // The player was started with mute:1 (Chrome allows muted autoplay), so we
+  // only need to undo YT's own mute — no Chrome policy unlock required.
+  useEffect(() => {
+    if (!playerReady || _audioUnlocked) return;
+    let done = false;
+    const unlock = () => {
+      if (done) return;
+      done = true;
+      _audioUnlocked = true;
+      try {
+        if (!isMutedRef.current) {
+          playerRef.current?.setVolume(100);
+          playerRef.current?.unMute();
+        }
+      } catch {}
+      document.removeEventListener('click', unlock, true);
+      document.removeEventListener('keydown', unlock, true);
+    };
+    document.addEventListener('click', unlock, { capture: true, once: true });
+    document.addEventListener('keydown', unlock, { capture: true, once: true });
+    return () => {
+      document.removeEventListener('click', unlock, true);
+      document.removeEventListener('keydown', unlock, true);
+    };
+  }, [playerReady]);
 
   useEffect(() => {
     window.dispatchEvent(
@@ -363,10 +414,17 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   // ── Auto-load room track on open ──────────────────────────────────────────
   useEffect(() => {
     if (!roomState?.trackUri) return;
-    try {
-      console.debug && console.debug("music:roomState changed", roomState);
-    } catch {}
-    if (!videoId) setVideoId(roomState.trackUri);
+    if (!videoId) {
+      // If music is already playing when we join, queue a pending play so the
+      // player starts audio immediately once the YouTube player is ready.
+      if (roomState.isPlaying) {
+        pendingPlayRef.current = {
+          position: roomState.position || 0,
+          updatedAt: roomState.updatedAt || Date.now(),
+        };
+      }
+      setVideoId(roomState.trackUri);
+    }
     if (roomState.trackMeta) setNowPlaying(roomState.trackMeta);
   }, [roomState, videoId]);
 
@@ -427,6 +485,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
 
   const toggleMute = useCallback(() => {
     const next = !isMuted;
+    isMutedRef.current = next;
     if (next) {
       playerRef.current?.mute();
     } else {
@@ -441,7 +500,28 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     toggleMute,
     isMuted,
     isPlaying,
-  }), [handlePlayPause, toggleMute, isMuted, isPlaying]);
+    // Called by LobbyPage's first-click handler so audio unlocks even when the
+    // YT player isn't ready yet at the time of the click.
+    unlockAudio: () => {
+      _audioUnlocked = true;
+      if (!isMutedRef.current) {
+        try {
+          playerRef.current?.setVolume(100);
+          playerRef.current?.unMute();
+        } catch {}
+      }
+    },
+    loadAndPlay: (trackUri, meta) => {
+      if (!trackUri) return;
+      setNowPlaying(meta || null);
+      autoNextInFlightRef.current = false;
+      // pendingPlayRef is consumed when playerReady fires; autoEmitPlay=true
+      // broadcasts music:play to all other lobby members once YT player is ready.
+      pendingPlayRef.current = { position: 0, updatedAt: Date.now(), autoEmitPlay: true };
+      setVideoId(trackUri);
+      emitLoad(trackUri, meta);
+    },
+  }), [handlePlayPause, toggleMute, isMuted, isPlaying, emitLoad]);
 
   const handleSeek = useCallback(
     (e) => {
@@ -540,7 +620,6 @@ const MusicPlayer = forwardRef(function MusicPlayer({
           pointerEvents: "none",
           opacity: 0,
           overflow: 'hidden',
-          zIndex: -1,
         }}
       />
 

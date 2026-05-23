@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 export function useMusicSync(socket) {
   const [roomState, setRoomState] = useState(null);
   const [remoteEvent, setRemoteEvent] = useState(null);
+  const [syncInitialized, setSyncInitialized] = useState(false);
 
   const clearRemoteEvent = useCallback(() => setRemoteEvent(null), []);
 
@@ -20,13 +21,11 @@ export function useMusicSync(socket) {
 
     // Hydrate on mount — catch up if a track is already playing
     socket.emit('music:sync', null, (state) => {
-      try {
-        console.debug && console.debug('music:sync:hydration', state);
-      } catch {}
       if (state) {
         setRoomState(state);
         setRemoteEvent({ type: 'sync', payload: state });
       }
+      setSyncInitialized(true);
     });
 
     const onLoad = ({ trackUri, trackMeta }) => {
@@ -63,6 +62,7 @@ export function useMusicSync(socket) {
       socket.off('music:play', onPlay);
       socket.off('music:pause', onPause);
       socket.off('music:seek', onSeek);
+      setSyncInitialized(false);
     };
   }, [socket]);
 
@@ -88,5 +88,5 @@ export function useMusicSync(socket) {
     setRoomState((prev) => prev ? { ...prev, position } : null);
   }, [socket]);
 
-  return { roomState, remoteEvent, clearRemoteEvent, emitLoad, emitPlay, emitPause, emitSeek };
+  return { roomState, remoteEvent, clearRemoteEvent, emitLoad, emitPlay, emitPause, emitSeek, syncInitialized };
 }

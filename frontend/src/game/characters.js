@@ -56,32 +56,28 @@ export function getCharacterFrame(direction = 'down', emote = null, isWalking = 
   return getStandingFrame(direction);
 }
 
+// Module-level set of keys currently being loaded across all scene instances.
+// Persists across scene restarts, preventing "Texture key already in use" when
+// the READY event fires while a preload is still in flight.
+const _spritesInFlight = new Set();
+
 export function preloadCharacterSprites(scene) {
-  const queued = Array.isArray(scene.load._fileList) ? scene.load._fileList.map(f => f.key) : [];
-  if (!scene.textures.exists(SHEET_KEYS.male) && !queued.includes(SHEET_KEYS.male)) {
-    scene.load.spritesheet(SHEET_KEYS.male, boySpriteSheetUrl, {
-      frameWidth: FRAME_SIZE,
-      frameHeight: FRAME_SIZE,
-    });
-  }
-  if (!scene.textures.exists(SHEET_KEYS.female) && !queued.includes(SHEET_KEYS.female)) {
-    scene.load.spritesheet(SHEET_KEYS.female, girlSpriteSheetUrl, {
-      frameWidth: FRAME_SIZE,
-      frameHeight: FRAME_SIZE,
-    });
-  }
-  if (!scene.textures.exists(SHEET_KEYS.boy2) && !queued.includes(SHEET_KEYS.boy2)) {
-    scene.load.spritesheet(SHEET_KEYS.boy2, boy2SpriteSheetUrl, {
-      frameWidth: FRAME_SIZE,
-      frameHeight: FRAME_SIZE,
-    });
-  }
-  if (!scene.textures.exists(SHEET_KEYS.girl2) && !queued.includes(SHEET_KEYS.girl2)) {
-    scene.load.spritesheet(SHEET_KEYS.girl2, girl2SpriteSheetUrl, {
-      frameWidth: FRAME_SIZE,
-      frameHeight: FRAME_SIZE,
-    });
-  }
+  // Called from preload() which always runs after a loader reset on restart —
+  // clear stale in-flight keys so cancelled loads don't block new ones.
+  _spritesInFlight.clear();
+
+  const sheets = [
+    { key: SHEET_KEYS.male,   url: boySpriteSheetUrl },
+    { key: SHEET_KEYS.female, url: girlSpriteSheetUrl },
+    { key: SHEET_KEYS.boy2,   url: boy2SpriteSheetUrl },
+    { key: SHEET_KEYS.girl2,  url: girl2SpriteSheetUrl },
+  ];
+  sheets.forEach(({ key, url }) => {
+    if (scene.textures.exists(key) || _spritesInFlight.has(key)) return;
+    _spritesInFlight.add(key);
+    scene.load.once(`filecomplete-spritesheet-${key}`, () => _spritesInFlight.delete(key));
+    scene.load.spritesheet(key, url, { frameWidth: FRAME_SIZE, frameHeight: FRAME_SIZE });
+  });
 }
 
 // Returns the sheet key for lobby avatars (character_boy2 / character_girl2).

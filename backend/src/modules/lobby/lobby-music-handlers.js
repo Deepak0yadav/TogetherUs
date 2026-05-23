@@ -102,6 +102,30 @@ export function registerLobbyMusicHandlers(io, socket) {
     }
   });
 
+  // ── Remove a specific item from the queue (used by client auto-play) ────────
+  socket.on('lobby:music:queue:pop', async ({ itemId } = {}, cb) => {
+    try {
+      const lobbyId = getLobbyId(socket.roomId);
+      if (!lobbyId) return cb?.({ error: 'Not in a lobby room' });
+
+      const redis = getRedis();
+      const qKey = lobbyMusicQueueKey(lobbyId);
+      const raw = await redis.get(qKey);
+      if (!raw) return cb?.({ ok: true, queue: [] });
+
+      const queue = JSON.parse(raw);
+      const idx = queue.findIndex((q) => q.id === itemId);
+      if (idx !== -1) {
+        queue.splice(idx, 1);
+        await redis.set(qKey, JSON.stringify(queue), 'EX', 3600);
+        io.to(socket.roomId).emit('lobby:music:queue:updated', { queue });
+      }
+      cb?.({ ok: true, queue });
+    } catch (err) {
+      cb?.({ error: err.message });
+    }
+  });
+
   // ── Upvote a queued song (once per user) ─────────────────────────────────
   socket.on('lobby:music:queue:upvote', async ({ itemId } = {}, cb) => {
     try {

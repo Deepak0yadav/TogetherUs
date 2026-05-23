@@ -7,27 +7,26 @@ import { useCallback, useEffect, useState } from 'react';
  *   { id, videoId, title, channel, thumbnail, duration,
  *     addedBy, addedByName, votes, voters, addedAt }
  */
-export function useLobbyMusicQueue(socket) {
+export function useLobbyMusicQueue(socket, lobbyJoined = false) {
   const [queue, setQueue] = useState([]);
   const [queueError, setQueueError] = useState(null);
 
   useEffect(() => {
     if (!socket) return;
-
-    // Hydrate queue state on mount
-    socket.emit('lobby:music:queue:state', null, (res) => {
-      if (res?.queue) setQueue(res.queue);
-    });
-
-    const onUpdated = ({ queue: next }) => {
-      setQueue(next || []);
-    };
-
+    // Always listen for real-time updates regardless of join state
+    const onUpdated = ({ queue: next }) => setQueue(next || []);
     socket.on('lobby:music:queue:updated', onUpdated);
-    return () => {
-      socket.off('lobby:music:queue:updated', onUpdated);
-    };
+    return () => socket.off('lobby:music:queue:updated', onUpdated);
   }, [socket]);
+
+  useEffect(() => {
+    // Wait for lobby:join ACK before fetching — socket.roomId is not set until then,
+    // so calling queue:state earlier always returns an empty queue from the server.
+    if (!socket || !lobbyJoined) return;
+    socket.emit('lobby:music:queue:state', null, (res) => {
+      if (Array.isArray(res?.queue)) setQueue(res.queue);
+    });
+  }, [socket, lobbyJoined]);
 
   const addToQueue = useCallback(
     (song) => {

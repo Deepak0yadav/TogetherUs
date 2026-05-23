@@ -172,6 +172,8 @@ export default function LobbyPage() {
   const profileMenuRef = useRef(null);
 
   const [mapReady, setMapReady] = useState(false);
+  const [lobbyJoined, setLobbyJoined] = useState(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [musicZoneActive, setMusicZoneActive] = useState(false);
   const [localMusicState, setLocalMusicState] = useState(null);
   const [musicIsMuted, setMusicIsMuted] = useState(false);
@@ -523,12 +525,12 @@ export default function LobbyPage() {
     onProfileLikeUpdated: handleProfileLikeUpdated,
   });
 
-  const { roomState: lobbyMusicState } = useMusicSync(socket);
+  const { roomState: lobbyMusicState, syncInitialized: musicSyncDone } = useMusicSync(socket);
   const activeMusicState = lobbyMusicState?.trackUri
     ? lobbyMusicState
     : localMusicState;
 
-  const { queue, queueError, addToQueue, upvote, clearQueueError } = useLobbyMusicQueue(socket);
+  const { queue, queueError, addToQueue, upvote, clearQueueError } = useLobbyMusicQueue(socket, lobbyJoined);
 
   // Disable/enable the Phaser LobbyScene keyboard while the jukebox search input is focused
   const disableLobbyPhaser = useCallback(() => {
@@ -548,11 +550,52 @@ export default function LobbyPage() {
     musicPlayerRef.current?.toggleMute();
   }, []);
 
+  // Auto-play the top queue item when there is no active track.
+  // Sort: highest votes first; ties broken by addedAt ascending (first added wins).
+  // When all songs have equal votes (e.g. all = 1), the first song added plays.
+  // Guard: wait for music:sync to complete so we don't race against an already-playing track.
+  useEffect(() => {
+    if (!socket || !musicSyncDone) return;
+    if (queue.length === 0) return;
+    if (activeMusicState?.trackUri) return;
+    if (!musicPlayerRef.current?.loadAndPlay) return;
+
+    const sorted = [...queue].sort((a, b) => b.votes - a.votes || a.addedAt - b.addedAt);
+    const next = sorted[0];
+    if (!next?.videoId) return;
+
+    musicPlayerRef.current.loadAndPlay(next.videoId, {
+      videoId: next.videoId,
+      title: next.title,
+      channel: next.channel,
+      thumbnail: next.thumbnail,
+    });
+    // Remove from queue so music:auto-next doesn't replay it.
+    socket.emit('lobby:music:queue:pop', { itemId: next.id });
+  }, [queue, socket, activeMusicState?.trackUri, musicSyncDone]);
+
   useEffect(() => {
     const musicIsPlaying = Boolean(activeMusicState?.trackUri && activeMusicState?.isPlaying);
     sceneRef.current?.setMusicDanceFloorActive?.(musicIsPlaying);
     return () => sceneRef.current?.setMusicDanceFloorActive?.(false);
   }, [activeMusicState?.trackUri, activeMusicState?.isPlaying, mapReady]);
+
+  // Track whether the user has clicked since music started so we know audio is unlocked.
+  useEffect(() => {
+    if (!activeMusicState?.trackUri || audioUnlocked) return;
+    const onUnlock = () => {
+      setAudioUnlocked(true);
+      // Also tell the MusicPlayer to unmute regardless of whether its own
+      // playerReady-gated listener has registered yet (race condition fix).
+      musicPlayerRef.current?.unlockAudio?.();
+    };
+    document.addEventListener('click', onUnlock, { once: true, capture: true });
+    document.addEventListener('keydown', onUnlock, { once: true, capture: true });
+    return () => {
+      document.removeEventListener('click', onUnlock, true);
+      document.removeEventListener('keydown', onUnlock, true);
+    };
+  }, [activeMusicState?.trackUri, audioUnlocked]);
 
   const handleExitConfirm = useCallback(() => {
     const intent = exitIntent;
@@ -711,6 +754,7 @@ export default function LobbyPage() {
     })
       .then((result) => {
         lobbyJoinedRef.current = true;
+        setLobbyJoined(true);
         if (result?.self) selfPositionRef.current = result.self;
         if (result?.self?.lobbyId) {
           saveLobbyPosition(result.self.lobbyId, result.self);
@@ -749,6 +793,7 @@ export default function LobbyPage() {
         leaveLobby();
       }
       lobbyJoinedRef.current = false;
+      setLobbyJoined(false);
     };
   }, [
     connected,
@@ -1022,9 +1067,10 @@ export default function LobbyPage() {
     gender: myProfile?.gender,
   });
 
-  // Keep the audio engine mounted whenever there is (or was) a track so audio never cuts out.
-  // The UI is provided entirely by LobbyJukeboxPanel; MusicPlayer is fully hidden in lobby mode.
-  const musicPlayerMounted = Boolean(activeMusicState?.trackUri) || musicZoneActive;
+  // Always mount the audio engine once the socket is ready so every lobby
+  // member receives music:load / music:play events from the moment they join,
+  // regardless of whether they have entered the music zone.
+  const musicPlayerMounted = Boolean(socket);
   const leaderboardRows = (() => {
     const seen = new Set();
     return lobbyRoster
@@ -1158,11 +1204,24 @@ export default function LobbyPage() {
         <div className="flex-shrink-0 flex items-center gap-1.5 relative overflow-visible">
           <button
             type="button"
-            onClick={() => setAudioEnabled((prev) => !prev)}
+            onClick={() => {
+              if (activeMusicState?.trackUri) {
+                handleMuteToggle();
+              } else {
+                setAudioEnabled((prev) => !prev);
+              }
+            }}
             className={navAudioButtonClass}
-            title={audioEnabled ? 'Mute lobby audio' : 'Enable lobby audio'}
+            title={
+              activeMusicState?.trackUri
+                ? (musicIsMuted ? 'Unmute music' : 'Mute music')
+                : (audioEnabled ? 'Mute audio' : 'Enable audio')
+            }
           >
-            {audioEnabled ? <Volume2 size={11} /> : <VolumeX size={11} />}
+            {(activeMusicState?.trackUri ? musicIsMuted : !audioEnabled)
+              ? <VolumeX size={11} />
+              : <Volume2 size={11} />
+            }
             <span className="hidden sm:inline">Audio</span>
           </button>
 
@@ -1506,7 +1565,6 @@ export default function LobbyPage() {
                 onDisablePhaser={disableLobbyPhaser}
                 onEnablePhaser={enableLobbyPhaser}
                 onClose={() => setJukeboxOpen(false)}
-                onPlayPause={handlePlayPause}
                 onMuteToggle={handleMuteToggle}
                 isMuted={musicIsMuted}
               />
@@ -1531,9 +1589,9 @@ export default function LobbyPage() {
               roomState={activeMusicState}
               queue={queue}
               isMuted={musicIsMuted}
-              onPlayPause={handlePlayPause}
               onMuteToggle={handleMuteToggle}
               onOpenFull={() => setJukeboxOpen(true)}
+              audioNeedsUnlock={!audioUnlocked}
             />
           </div>
         )}
@@ -1562,7 +1620,7 @@ export default function LobbyPage() {
             height: 270,
             opacity: 0,
             pointerEvents: "none",
-            zIndex: -1,
+            zIndex: 1,
           }}
           aria-hidden
         >
