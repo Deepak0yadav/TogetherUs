@@ -10,6 +10,7 @@ import LobbyProfileCard from "../components/LobbyProfileCard";
 import LobbyInvitePopup from "../components/LobbyInvitePopup";
 import LobbyJukeboxPanel, { LobbyMiniPlayer } from "../components/LobbyJukeboxPanel";
 import LobbyChatPanel from "../components/LobbyChatPanel";
+import LobbyDirectChatPanel from "../components/LobbyDirectChatPanel";
 import FullProfileModal from "../components/FullProfileModal";
 import { useAuthStore } from "../store/authStore";
 import {
@@ -137,6 +138,9 @@ export default function LobbyPage() {
   // Online count
   const [onlineCount, setOnlineCount] = useState(0);
   const [lobbyRoster, setLobbyRoster] = useState([]);
+  const lobbyRosterRef = useRef([]);
+  const [directChatPeer, setDirectChatPeer] = useState(null);
+  const [directMessages, setDirectMessages] = useState({});
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
@@ -300,6 +304,7 @@ export default function LobbyPage() {
         joinedAt: selfPositionRef.current?.joinedAt || Date.now(),
       });
     }
+    lobbyRosterRef.current = rows;
     setLobbyRoster(rows);
   }, [myProfile, user?.id, user?.name]);
 
@@ -535,6 +540,64 @@ export default function LobbyPage() {
 
   const { queue, queueError, addToQueue, upvote, clearQueueError } = useLobbyMusicQueue(socket, lobbyJoined);
 
+  const getLobbyUserLabel = useCallback((targetUserId) => {
+    const id = String(targetUserId || "");
+    const entry =
+      usersRef.current.get(id) ||
+      lobbyRosterRef.current.find((row) => String(row?.userId || "") === id);
+    return (
+      entry?.displayName ||
+      entry?.display_name ||
+      entry?.name ||
+      "Player"
+    );
+  }, []);
+
+  const appendDirectMessage = useCallback((peerUserId, message) => {
+    const key = String(peerUserId || "");
+    if (!key || !message?.id) return;
+    setDirectMessages((prev) => {
+      const existing = prev[key] || [];
+      if (existing.some((item) => item.id === message.id)) return prev;
+      return {
+        ...prev,
+        [key]: [...existing.slice(-49), message],
+      };
+    });
+  }, []);
+
+  const openDirectChatForUser = useCallback((targetUserId) => {
+    const id =
+      typeof targetUserId === "object"
+        ? String(targetUserId?.userId || targetUserId?.socketId || "")
+        : String(targetUserId || "");
+    if (!id || id === String(user?.id || "")) return;
+    setCardProfile(null);
+    setInviteError("");
+    setDirectChatPeer({
+      userId: id,
+      displayName: getLobbyUserLabel(id),
+    });
+  }, [getLobbyUserLabel, user?.id]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const handleDirectMessage = ({ message } = {}) => {
+      const fromUserId = String(message?.fromUser?.id || "");
+      if (!fromUserId) return;
+      appendDirectMessage(fromUserId, message);
+      setCardProfile(null);
+      setDirectChatPeer({
+        userId: fromUserId,
+        displayName: message?.fromUser?.displayName || getLobbyUserLabel(fromUserId),
+      });
+    };
+    socket.on("lobby:dm:recv", handleDirectMessage);
+    return () => {
+      socket.off("lobby:dm:recv", handleDirectMessage);
+    };
+  }, [appendDirectMessage, getLobbyUserLabel, socket]);
+
   // Disable/enable the Phaser LobbyScene keyboard while the jukebox search input is focused
   const disableLobbyPhaser = useCallback(() => {
     const scene = sceneRef.current;
@@ -684,6 +747,7 @@ export default function LobbyPage() {
       scene.scene.restart({
         userId: user.id,
         onAvatarClick: (uid) => handleAvatarClickRef.current(uid),
+        onProximityChat: (uid) => openDirectChatForUser(uid),
         onZoneChange: handleZoneChange,
         onFeatureInteract: handleFeatureInteract,
         // Gate moves: don't emit to socket until lobby:join ACK has returned
@@ -736,7 +800,7 @@ export default function LobbyPage() {
       gameRef.current = null;
       sceneRef.current = null;
     };
-  }, [profileLoading, myProfile, sendMove, user?.id, handleZoneChange, handleFeatureInteract]);
+  }, [profileLoading, myProfile, sendMove, user?.id, handleZoneChange, handleFeatureInteract, openDirectChatForUser]);
 
   // Join lobby socket once connected + profile ready
   useEffect(() => {
@@ -1524,6 +1588,20 @@ export default function LobbyPage() {
               </div>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {directChatPeer && (
+          <LobbyDirectChatPanel
+            socket={socket}
+            connected={connected}
+            selfUserId={user?.id}
+            peer={directChatPeer}
+            messages={directMessages[String(directChatPeer.userId)] || []}
+            onSent={appendDirectMessage}
+            onClose={() => setDirectChatPeer(null)}
+          />
         )}
       </AnimatePresence>
 

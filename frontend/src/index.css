@@ -2956,12 +2956,8 @@ body {
 }
 
 .lp-section--private .lp-feature-split {
-  grid-template-columns: 1fr;
-  gap: 0;
-}
-
-.lp-section--private .lp-feature-text {
-  display: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 64px;
 }
 
 .lp-section--private::before {
@@ -3318,9 +3314,6 @@ body {
   color: #07112F;
 }
 
-.lp-section--private .lp-feature-list {
-  display: none;
-}
 
 @media (max-width: 900px) {
   .lp-section--private .lp-feature-split {

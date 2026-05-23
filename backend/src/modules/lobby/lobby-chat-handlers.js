@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 
 const MAX_TEXT_LENGTH = 300;
+const MAX_DM_TEXT_LENGTH = 500;
 // Per-user slowmode: a user cannot send again until SLOWMODE_MS has elapsed.
 // Configurable via env; must be 5000–10000 ms per product spec.
 const SLOWMODE_MS = Math.min(10000, Math.max(5000, Number(process.env.LOBBY_CHAT_SLOWMODE_MS) || 6000));
@@ -107,6 +108,43 @@ export function registerLobbyChatHandlers(io, socket) {
       io.to(socket.lobbyRoomName).emit('lobby:chat:recv', { message });
 
       cb?.({ ok: true, messageId: message.id });
+    } catch (err) {
+      cb?.({ error: err?.message || 'Internal error', code: 500 });
+    }
+  });
+
+  socket.on('lobby:dm:send', async ({ toUserId, text } = {}, cb) => {
+    try {
+      if (!socket.lobbyId || !socket.lobbyRoomName) {
+        return cb?.({ error: 'You are not in a lobby', code: 403 });
+      }
+
+      const targetUserId = typeof toUserId === 'string' ? toUserId.trim() : '';
+      if (!targetUserId) return cb?.({ error: 'Missing recipient', code: 400 });
+      if (targetUserId === String(userId)) return cb?.({ error: 'Cannot message yourself', code: 400 });
+
+      const sanitized = typeof text === 'string' ? text.trim() : '';
+      if (!sanitized) return cb?.({ error: 'Message cannot be empty', code: 400 });
+      if (sanitized.length > MAX_DM_TEXT_LENGTH) {
+        return cb?.({ error: `Message exceeds ${MAX_DM_TEXT_LENGTH} characters`, code: 400 });
+      }
+
+      const message = {
+        id: crypto.randomUUID(),
+        fromUser: {
+          id: String(userId),
+          displayName:
+            socket.user?.name ||
+            (socket.user?.email ? socket.user.email.split('@')[0] : null) ||
+            'Wanderer',
+        },
+        toUserId: targetUserId,
+        text: sanitized,
+        ts: Date.now(),
+      };
+
+      io.to(`user:${targetUserId}`).emit('lobby:dm:recv', { message });
+      cb?.({ ok: true, message });
     } catch (err) {
       cb?.({ error: err?.message || 'Internal error', code: 500 });
     }

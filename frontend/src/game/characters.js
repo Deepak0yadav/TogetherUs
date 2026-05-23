@@ -59,12 +59,27 @@ export function getCharacterFrame(direction = 'down', emote = null, isWalking = 
 // Module-level set of keys currently being loaded across all scene instances.
 // Persists across scene restarts, preventing "Texture key already in use" when
 // the READY event fires while a preload is still in flight.
-const _spritesInFlight = new Set();
+const _spritesInFlightByTextureManager = new WeakMap();
+
+function getSpritesInFlight(scene) {
+  let set = _spritesInFlightByTextureManager.get(scene.textures);
+  if (!set) {
+    set = new Set();
+    _spritesInFlightByTextureManager.set(scene.textures, set);
+  }
+  return set;
+}
+
+function isLoaderBusy(scene) {
+  return typeof scene.load?.isLoading === 'function'
+    ? scene.load.isLoading()
+    : true;
+}
 
 export function preloadCharacterSprites(scene) {
+  const inFlight = getSpritesInFlight(scene);
   // Called from preload() which always runs after a loader reset on restart —
   // clear stale in-flight keys so cancelled loads don't block new ones.
-  _spritesInFlight.clear();
 
   const sheets = [
     { key: SHEET_KEYS.male,   url: boySpriteSheetUrl },
@@ -73,9 +88,15 @@ export function preloadCharacterSprites(scene) {
     { key: SHEET_KEYS.girl2,  url: girl2SpriteSheetUrl },
   ];
   sheets.forEach(({ key, url }) => {
-    if (scene.textures.exists(key) || _spritesInFlight.has(key)) return;
-    _spritesInFlight.add(key);
-    scene.load.once(`filecomplete-spritesheet-${key}`, () => _spritesInFlight.delete(key));
+    if (scene.textures.exists(key)) return;
+    if (inFlight.has(key)) {
+      if (isLoaderBusy(scene)) return;
+      inFlight.delete(key);
+    }
+    inFlight.add(key);
+    const cleanup = () => inFlight.delete(key);
+    scene.load.once(`filecomplete-spritesheet-${key}`, cleanup);
+    scene.load.once('complete', cleanup);
     scene.load.spritesheet(key, url, { frameWidth: FRAME_SIZE, frameHeight: FRAME_SIZE });
   });
 }

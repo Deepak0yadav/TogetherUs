@@ -2177,6 +2177,7 @@ export default function Apartment() {
             controlsLocked={controlsLocked}
             onFeatureZoneChange={openSyncedZoneFeature}
             onInteractableZoneChange={setActiveInteractableZone}
+            onProximityChat={() => setChatOpen(true)}
           />
         )}
       </div>
