@@ -9,6 +9,7 @@ import { useLobbyMusicQueue } from "../hooks/useLobbyMusicQueue";
 import LobbyProfileCard from "../components/LobbyProfileCard";
 import LobbyInvitePopup from "../components/LobbyInvitePopup";
 import LobbyJukeboxPanel, { LobbyMiniPlayer } from "../components/LobbyJukeboxPanel";
+import LobbyChatPanel from "../components/LobbyChatPanel";
 import FullProfileModal from "../components/FullProfileModal";
 import { useAuthStore } from "../store/authStore";
 import {
@@ -174,6 +175,8 @@ export default function LobbyPage() {
   const [mapReady, setMapReady] = useState(false);
   const [lobbyJoined, setLobbyJoined] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
+  // The server-assigned lobby shard ID — set after lobby:join resolves
+  const [activeLobbyId, setActiveLobbyId] = useState(null);
   const [musicZoneActive, setMusicZoneActive] = useState(false);
   const [localMusicState, setLocalMusicState] = useState(null);
   const [musicIsMuted, setMusicIsMuted] = useState(false);
@@ -757,6 +760,7 @@ export default function LobbyPage() {
         setLobbyJoined(true);
         if (result?.self) selfPositionRef.current = result.self;
         if (result?.self?.lobbyId) {
+          setActiveLobbyId(result.self.lobbyId);
           saveLobbyPosition(result.self.lobbyId, result.self);
         }
         if (Array.isArray(result?.users)) {
@@ -794,6 +798,7 @@ export default function LobbyPage() {
       }
       lobbyJoinedRef.current = false;
       setLobbyJoined(false);
+      setActiveLobbyId(null);
     };
   }, [
     connected,
@@ -1291,24 +1296,61 @@ export default function LobbyPage() {
         </div>
       </div>
 
-      {/* Main area: water strips + canvas */}
+      {/* Main area: left music panel | center canvas | right chat */}
       <div className="flex-1 min-h-0 flex pb-[76px]">
-        {/* Left water strip */}
-        <div className="shrink-0 w-[320px] h-full" style={{
-          backgroundColor: '#52b0e0',
-          backgroundImage: 'radial-gradient(circle, #7acde8 1.2px, transparent 1.2px)',
-          backgroundSize: '16px 16px',
-        }} />
+        {/* Left sidebar: Music mini player */}
+        <aside className="w-[316px] shrink-0 border-r-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-y-auto">
+          <div className="pointer-events-auto flex flex-col gap-3">
+            <AnimatePresence>
+              {activeMusicState?.trackUri ? (
+                <LobbyMiniPlayer
+                  key="mini-player"
+                  roomState={activeMusicState}
+                  queue={queue}
+                  isMuted={musicIsMuted}
+                  onMuteToggle={handleMuteToggle}
+                  onOpenFull={() => setJukeboxOpen(true)}
+                  audioNeedsUnlock={!audioUnlocked}
+                />
+              ) : (
+                <motion.div
+                  key="mini-player-idle"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="border-4 border-ink bg-[#080f1e] px-4 py-4 flex flex-col items-center gap-2 select-none"
+                >
+                  <span className="font-pixel text-[7px] uppercase tracking-widest text-white/25">♪ Jukebox</span>
+                  <span className="font-pixel text-[8px] text-white/40 text-center leading-relaxed">
+                    No music playing.<br />Visit the music zone to queue a track.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setJukeboxOpen(true)}
+                    className="mt-1 font-pixel text-[7px] uppercase px-3 py-1.5 border-2 border-white/20 text-white/40 hover:border-white/50 hover:text-white/70 transition-colors"
+                  >
+                    Open Jukebox
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </aside>
 
-        {/* Phaser canvas — explicit calc width so Phaser sizes correctly */}
-        <div ref={canvasRef} className="h-full" style={{ width: 'calc(100% - 640px)', flexShrink: 0 }} />
+        {/* Game canvas — center, takes remaining horizontal space */}
+        <div ref={canvasRef} className="flex-1 min-w-0 min-h-0 h-full relative" />
 
-        {/* Right water strip */}
-        <div className="shrink-0 w-[320px] h-full" style={{
-          backgroundColor: '#52b0e0',
-          backgroundImage: 'radial-gradient(circle, #7acde8 1.2px, transparent 1.2px)',
-          backgroundSize: '16px 16px',
-        }} />
+        {/* Right sidebar: Chat */}
+        <aside className="w-[300px] xl:w-[360px] shrink-0 border-l-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-y-auto">
+          <div className="pointer-events-auto flex flex-col gap-3 h-full">
+            {/* Ephemeral public lobby chat — messages auto-delete after 6 s */}
+            <LobbyChatPanel
+              socket={socket}
+              lobbyId={activeLobbyId}
+              connected={connected}
+            />
+          </div>
+        </aside>
       </div>
 
       {/* Loading overlay */}
@@ -1570,30 +1612,6 @@ export default function LobbyPage() {
               />
             </motion.div>
           </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Mini-player — shown outside music zone when a track is loaded */}
-      <AnimatePresence>
-        {!jukeboxOpen && activeMusicState?.trackUri && (
-          <div
-            style={{
-              position: "fixed",
-              bottom: 88,
-              left: 8,
-              zIndex: 45,
-              pointerEvents: "auto",
-            }}
-          >
-            <LobbyMiniPlayer
-              roomState={activeMusicState}
-              queue={queue}
-              isMuted={musicIsMuted}
-              onMuteToggle={handleMuteToggle}
-              onOpenFull={() => setJukeboxOpen(true)}
-              audioNeedsUnlock={!audioUnlocked}
-            />
-          </div>
         )}
       </AnimatePresence>
 

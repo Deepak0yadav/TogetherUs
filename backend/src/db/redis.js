@@ -51,3 +51,8 @@ export const lobbyInviteCodeKey = (inviteCode) => `lobby:invite:code:${inviteCod
 
 // Lobby jukebox queue (shared song queue per lobby shard)
 export const lobbyMusicQueueKey = (lobbyId) => `lobby:${lobbyId}:music:queue`;
+
+// Lobby ephemeral chat — used only in the cluster-resilient (Redis-backed) path.
+// The single-server path uses in-memory state; see lobby-chat-handlers.js.
+export const lobbyChatRateLimitKey = (userId) => `lobby:chat:ratelimit:${userId}`;
+export const lobbyChatBurstKey = (userId) => `lobby:chat:burst:${userId}`;
