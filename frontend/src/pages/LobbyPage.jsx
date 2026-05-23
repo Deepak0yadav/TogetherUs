@@ -138,6 +138,8 @@ export default function LobbyPage() {
   const [lobbyRoster, setLobbyRoster] = useState([]);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const membersRef = useRef(null);
 
   // Pending outgoing invite: { roomId, displayName }
   const [pendingInvite, setPendingInvite] = useState(null);
@@ -210,6 +212,17 @@ export default function LobbyPage() {
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
   }, [jukeboxOpen]);
+
+  useEffect(() => {
+    if (!membersOpen) return;
+    const handleOutside = (e) => {
+      if (membersRef.current && !membersRef.current.contains(e.target)) {
+        setMembersOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [membersOpen]);
 
   useEffect(() => {
     if (!leaderboardOpen) return undefined;
@@ -1056,16 +1069,62 @@ export default function LobbyPage() {
           <span className="font-pixel text-[10px] sm:text-[11px] md:text-[12px] text-ink whitespace-nowrap">
             Lobby
           </span>
-          <div className="hidden sm:flex items-center gap-1.5 px-2 py-1 border-2 border-ink bg-cloud shadow-neo-sm">
-            <div
-              className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                connected ? 'bg-green-500' : 'bg-red-500'
-              }`}
-            />
-            <Users size={10} className="text-ink/70" />
-            <span className="font-pixel text-[8px] md:text-[9px] text-ink leading-none">
-              {onlineCount}
-            </span>
+          <div ref={membersRef} className="hidden sm:block relative">
+            <button
+              type="button"
+              onClick={() => setMembersOpen((v) => !v)}
+              aria-label="Show lobby members"
+              title="Show lobby members"
+              className={`flex items-center gap-1.5 px-2 py-1 border-2 border-ink bg-cloud shadow-neo-sm transition-all hover:-translate-y-px active:translate-y-px ${membersOpen ? 'bg-sunny' : ''}`}
+            >
+              <div
+                className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                  connected ? 'bg-green-500' : 'bg-red-500'
+                }`}
+              />
+              <Users size={10} className="text-ink/70" />
+              <span className="font-pixel text-[8px] md:text-[9px] text-ink leading-none">
+                {onlineCount}
+              </span>
+            </button>
+
+            {membersOpen && (
+              <div className="absolute left-0 top-full mt-1 z-[200] border-4 border-ink bg-cloud shadow-neo min-w-[200px] max-w-[280px]">
+                {/* Header */}
+                <div className="px-3 py-2 border-b-4 border-ink bg-sunny flex items-center gap-2">
+                  <Users size={11} className="text-ink flex-shrink-0" />
+                  <span className="font-pixel text-[9px] uppercase text-ink">
+                    In Lobby ({onlineCount})
+                  </span>
+                </div>
+
+                {/* Member list */}
+                <div className="max-h-[240px] overflow-y-auto">
+                  {lobbyRoster.length === 0 ? (
+                    <div className="px-3 py-3 font-sans text-[11px] text-ink/50 text-center">
+                      No users found
+                    </div>
+                  ) : (
+                    lobbyRoster.map((entry) => {
+                      const uid = entry?.userId || entry?.user_id || entry?.id;
+                      const name = entry?.displayName || entry?.display_name || uid || 'Wanderer';
+                      const isSelf = uid === user?.id;
+                      return (
+                        <div
+                          key={uid}
+                          className={`flex items-center gap-2 px-3 py-2 border-b-2 border-ink/10 ${isSelf ? 'bg-[#FFE28A]' : 'hover:bg-sky/10'}`}
+                        >
+                          <div className="w-1.5 h-1.5 rounded-full bg-green-500 flex-shrink-0" />
+                          <span className="font-pixel text-[8px] text-ink truncate flex-1">
+                            {name}{isSelf ? ' (You)' : ''}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
