@@ -518,8 +518,8 @@ export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, 
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 16, scale: 0.97 }}
       transition={{ type: "spring", damping: 24, stiffness: 300 }}
-      className="border-4 border-ink text-cloud shadow-neo cursor-pointer select-none overflow-hidden"
-      style={{ width: 300, background: "#080f1e" }}
+      className="w-full border-4 border-ink text-cloud shadow-neo cursor-pointer select-none overflow-hidden"
+      style={{ background: "#080f1e" }}
       onClick={onOpenFull}
       title="Open Jukebox"
     >

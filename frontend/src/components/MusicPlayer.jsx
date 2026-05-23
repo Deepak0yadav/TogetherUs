@@ -70,6 +70,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   embedded = false,
   onRoomStateChange,
   onMuteChange,
+  forceUnlocked = false,
 }, ref) {
   const [videoId, setVideoId] = useState(null);
   const [nowPlaying, setNowPlaying] = useState(null); // { videoId, title, channel, thumbnail }
@@ -93,6 +94,15 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   const pendingPlayRef = useRef(null);
   const pendingRemoteQueueRef = useRef([]);
   const isMutedRef = useRef(false);
+
+  const applyUnlockedAudio = useCallback(() => {
+    _audioUnlocked = true;
+    if (isMutedRef.current) return;
+    try {
+      playerRef.current?.setVolume(100);
+      playerRef.current?.unMute();
+    } catch {}
+  }, []);
 
   const {
     roomState,
@@ -121,6 +131,11 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   useEffect(() => {
     nowPlayingRef.current = nowPlaying;
   }, [nowPlaying]);
+
+  useEffect(() => {
+    if (!forceUnlocked) return;
+    applyUnlockedAudio();
+  }, [forceUnlocked, playerReady, videoId, applyUnlockedAudio]);
 
   // ── Create / recreate YT player when videoId changes ─────────────────────
   useEffect(() => {
@@ -254,13 +269,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     const unlock = () => {
       if (done) return;
       done = true;
-      _audioUnlocked = true;
-      try {
-        if (!isMutedRef.current) {
-          playerRef.current?.setVolume(100);
-          playerRef.current?.unMute();
-        }
-      } catch {}
+      applyUnlockedAudio();
       document.removeEventListener('click', unlock, true);
       document.removeEventListener('keydown', unlock, true);
     };
@@ -270,7 +279,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
       document.removeEventListener('click', unlock, true);
       document.removeEventListener('keydown', unlock, true);
     };
-  }, [playerReady]);
+  }, [playerReady, applyUnlockedAudio]);
 
   useEffect(() => {
     window.dispatchEvent(
@@ -502,15 +511,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     isPlaying,
     // Called by LobbyPage's first-click handler so audio unlocks even when the
     // YT player isn't ready yet at the time of the click.
-    unlockAudio: () => {
-      _audioUnlocked = true;
-      if (!isMutedRef.current) {
-        try {
-          playerRef.current?.setVolume(100);
-          playerRef.current?.unMute();
-        } catch {}
-      }
-    },
+    unlockAudio: applyUnlockedAudio,
     loadAndPlay: (trackUri, meta) => {
       if (!trackUri) return;
       setNowPlaying(meta || null);
@@ -521,7 +522,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
       setVideoId(trackUri);
       emitLoad(trackUri, meta);
     },
-  }), [handlePlayPause, toggleMute, isMuted, isPlaying, emitLoad]);
+  }), [handlePlayPause, toggleMute, isMuted, isPlaying, emitLoad, applyUnlockedAudio]);
 
   const handleSeek = useCallback(
     (e) => {

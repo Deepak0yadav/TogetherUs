@@ -528,10 +528,18 @@ export default function LobbyPage() {
     onProfileLikeUpdated: handleProfileLikeUpdated,
   });
 
-  const { roomState: lobbyMusicState, syncInitialized: musicSyncDone } = useMusicSync(socket);
-  const activeMusicState = lobbyMusicState?.trackUri
-    ? lobbyMusicState
-    : localMusicState;
+  const { roomState: lobbyMusicState, syncInitialized: musicSyncDone } = useMusicSync(socket, lobbyJoined);
+  // lobbyMusicState tracks server-side events (load/play/pause from remote clients).
+  // localMusicState tracks MusicPlayer's own state, which IS updated by the local
+  // emitPlay/emitPause calls — the server uses socket.to() which excludes the sender,
+  // so lobbyMusicState.isPlaying is never flipped for the client who initiated playback.
+  // Use localMusicState as the authoritative source for isPlaying so the mini-player
+  // and the queue auto-play guard both reflect the actual player state.
+  const activeMusicState = (() => {
+    const base = lobbyMusicState?.trackUri ? lobbyMusicState : localMusicState;
+    if (!base) return null;
+    return { ...base, isPlaying: localMusicState?.isPlaying ?? base.isPlaying };
+  })();
 
   const { queue, queueError, addToQueue, upvote, clearQueueError } = useLobbyMusicQueue(socket, lobbyJoined);
 
@@ -553,9 +561,12 @@ export default function LobbyPage() {
     musicPlayerRef.current?.toggleMute();
   }, []);
 
-  // Auto-play the top queue item when there is no active track.
-  // Sort: highest votes first; ties broken by addedAt ascending (first added wins).
-  // When all songs have equal votes (e.g. all = 1), the first song added plays.
+  // Auto-play the top queue item when no track is loaded yet.
+  // Once any track is loading or playing (trackUri set), this effect is suppressed —
+  // further queue advancement is handled server-side via music:auto-next when the
+  // track ends. Guarding on trackUri (not isPlaying) prevents a re-fire loop:
+  // loadAndPlay sets isPlaying=false briefly while the YT player is initialising,
+  // which would retrigger the effect and chain-load every queued song at once.
   // Guard: wait for music:sync to complete so we don't race against an already-playing track.
   useEffect(() => {
     if (!socket || !musicSyncDone) return;
@@ -1160,12 +1171,21 @@ export default function LobbyPage() {
                       const uid = entry?.userId || entry?.user_id || entry?.id;
                       const name = entry?.displayName || entry?.display_name || uid || 'Wanderer';
                       const isSelf = uid === user?.id;
+                      const avatarSrc = isSelf
+                        ? profileAvatarSrc
+                        : resolvePublicProfileAvatarSrc({
+                            gender: entry.avatarId === 'girl2' ? 'female' : 'male',
+                          });
                       return (
                         <div
                           key={uid}
                           className={`flex items-center gap-2 px-3 py-2 border-b-2 border-ink/10 ${isSelf ? 'bg-[#FFE28A]' : 'hover:bg-sky/10'}`}
                         >
-                          <div className="w-1.5 h-1.5 rounded-full bg-green-500 flex-shrink-0" />
+                          <img
+                            src={avatarSrc}
+                            alt=""
+                            className="w-6 h-6 pixelated object-contain border-2 border-ink bg-cloud flex-shrink-0"
+                          />
                           <span className="font-pixel text-[8px] text-ink truncate flex-1">
                             {name}{isSelf ? ' (You)' : ''}
                           </span>
@@ -1299,7 +1319,7 @@ export default function LobbyPage() {
       {/* Main area: left music panel | center canvas | right chat */}
       <div className="flex-1 min-h-0 flex pb-[76px]">
         {/* Left sidebar: Music mini player */}
-        <aside className="w-[316px] shrink-0 border-r-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-y-auto">
+        <aside className="w-[220px] shrink-0 border-r-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-hidden">
           <div className="pointer-events-auto flex flex-col gap-3">
             <AnimatePresence>
               {activeMusicState?.trackUri ? (
@@ -1649,6 +1669,7 @@ export default function LobbyPage() {
             embedded
             onRoomStateChange={setLocalMusicState}
             onMuteChange={setMusicIsMuted}
+            forceUnlocked={audioUnlocked}
           />
         </div>
       )}
