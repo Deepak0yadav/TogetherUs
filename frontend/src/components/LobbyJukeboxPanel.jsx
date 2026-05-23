@@ -5,12 +5,15 @@ import {
   Disc3,
   Loader2,
   Music2,
+  Pause,
   Play,
   Radio,
   Search,
   Plus,
   ListMusic,
   AlertCircle,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { API_ORIGIN } from "../lib/runtimeConfig";
@@ -266,28 +269,58 @@ function QueueList({ queue, myUserId, onUpvote }) {
 
 // ── Now-playing strip ─────────────────────────────────────────────────────────
 
-function NowPlayingStrip({ roomState, onClose }) {
+function NowPlayingStrip({ roomState, isMuted, onPlayPause, onMuteToggle, onClose }) {
+  const isPlaying = Boolean(roomState?.isPlaying);
+
+  const controlBtnClass =
+    "h-7 w-7 border-2 border-cloud/40 bg-cloud/10 text-cloud grid place-items-center hover:bg-cloud/20 flex-shrink-0 transition-colors";
+
+  const controls = (
+    <div className="flex items-center gap-1 flex-shrink-0 ml-1">
+      {onPlayPause && (
+        <button
+          type="button"
+          onClick={onPlayPause}
+          className={controlBtnClass}
+          title={isPlaying ? "Pause music" : "Play music"}
+        >
+          {isPlaying ? <Pause size={11} /> : <Play size={11} />}
+        </button>
+      )}
+      {onMuteToggle && (
+        <button
+          type="button"
+          onClick={onMuteToggle}
+          className={`${controlBtnClass} ${isMuted ? "border-alert/60 bg-alert/20" : ""}`}
+          title={isMuted ? "Unmute" : "Mute"}
+        >
+          {isMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
+        </button>
+      )}
+      {onClose && (
+        <button
+          type="button"
+          onClick={onClose}
+          className={controlBtnClass}
+          title="Close"
+        >
+          <X size={11} />
+        </button>
+      )}
+    </div>
+  );
+
   if (!roomState?.trackUri) {
     return (
       <div className="flex items-center gap-2 px-3 py-2.5 bg-gradient-to-r from-[#18284d] to-[#1d3566] text-cloud/60">
         <Music2 className="w-4 h-4 flex-shrink-0" strokeWidth={2} />
         <span className="font-pixel text-[9px] uppercase flex-1">No music playing</span>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-7 w-7 border-2 border-cloud/40 bg-cloud/10 text-cloud/70 grid place-items-center hover:bg-cloud/20 flex-shrink-0"
-            title="Close"
-          >
-            <X size={13} />
-          </button>
-        )}
+        {controls}
       </div>
     );
   }
 
   const { title, artist } = TrackLabel({ roomState });
-  const isPlaying = Boolean(roomState?.isPlaying);
 
   return (
     <div className="flex items-center gap-2.5 px-3 py-2.5 bg-gradient-to-r from-[#18284d] to-[#1d3566] text-cloud overflow-hidden">
@@ -302,21 +335,11 @@ function NowPlayingStrip({ roomState, onClose }) {
           <span className="font-pixel text-[8px] uppercase text-cloud/70">
             {isPlaying ? "Playing" : "Paused"}
           </span>
-          <Radio className="w-3 h-3 text-cloud/50 ml-auto" strokeWidth={2} />
         </div>
         <div className="truncate font-pixel text-[10px] text-cloud leading-none">{title}</div>
         <div className="truncate font-sans text-[10px] text-cloud/60 mt-px">{artist}</div>
       </div>
-      {onClose && (
-        <button
-          type="button"
-          onClick={onClose}
-          className="h-7 w-7 border-2 border-cloud/40 bg-cloud/10 text-cloud/70 grid place-items-center hover:bg-cloud/20 flex-shrink-0 ml-1"
-          title="Close"
-        >
-          <X size={13} />
-        </button>
-      )}
+      {controls}
     </div>
   );
 }
@@ -350,6 +373,9 @@ export default function LobbyJukeboxPanel({
   onDisablePhaser,
   onEnablePhaser,
   onClose,
+  onPlayPause,
+  onMuteToggle,
+  isMuted = false,
 }) {
   const [tab, setTab] = useState("queue"); // 'queue' | 'search'
   const queueFull = queue.length >= QUEUE_MAX;
@@ -359,9 +385,15 @@ export default function LobbyJukeboxPanel({
   const visibleTab = (!musicZoneActive && tab === "search") ? "queue" : tab;
 
   return (
-    <div className="bg-cloud overflow-hidden w-full">
+    <div className="bg-cloud overflow-hidden w-full flex flex-col max-h-[86vh]">
       {/* Now-playing header */}
-      <NowPlayingStrip roomState={roomState} onClose={onClose} />
+      <NowPlayingStrip
+        roomState={roomState}
+        isMuted={isMuted}
+        onPlayPause={onPlayPause}
+        onMuteToggle={onMuteToggle}
+        onClose={onClose}
+      />
 
       {/* Tab bar */}
       <div className="flex border-b-4 border-ink">
@@ -412,8 +444,8 @@ export default function LobbyJukeboxPanel({
         </div>
       )}
 
-      {/* Content */}
-      <div className="p-3 bg-[#FFFDF7]">
+      {/* Content — scrollable vertically, never scrollable horizontally */}
+      <div className="p-3 bg-[#FFFDF7] overflow-y-auto overflow-x-hidden flex-1">
         <AnimatePresence mode="wait">
           {visibleTab === "queue" && (
             <motion.div
@@ -448,5 +480,133 @@ export default function LobbyJukeboxPanel({
         </AnimatePresence>
       </div>
     </div>
+  );
+}
+
+// ── Mini-player ───────────────────────────────────────────────────────────────
+// Compact now-playing widget shown outside the music zone while a track exists.
+
+export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onPlayPause, onMuteToggle, onOpenFull }) {
+  if (!roomState?.trackUri) return null;
+
+  const { title } = TrackLabel({ roomState });
+  const isPlaying = Boolean(roomState?.isPlaying);
+
+  // Highest-voted queued item is "up next"
+  const nextSong = [...queue]
+    .sort((a, b) => b.votes - a.votes || a.addedAt - b.addedAt)[0];
+
+  const btnClass =
+    "h-7 w-7 border-2 border-[#3a4a6a] bg-[#131f36] text-cloud/80 grid place-items-center hover:bg-[#1d3060] hover:text-cloud flex-shrink-0 transition-colors";
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -20 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -20 }}
+      transition={{ type: "spring", damping: 22, stiffness: 280 }}
+      className="border-4 border-ink text-cloud shadow-neo cursor-pointer select-none overflow-hidden"
+      style={{ width: 296, background: "#0e1829" }}
+      onClick={onOpenFull}
+      title="Open Jukebox"
+    >
+      {/* Status stripe */}
+      <div className="flex items-center gap-1.5 px-3 pt-2 pb-0">
+        <div
+          className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+          style={{ background: isPlaying ? "#4ade80" : "rgba(255,255,255,0.2)" }}
+        />
+        <span className="font-pixel text-[7px] uppercase tracking-wide" style={{ color: isPlaying ? "#4ade80" : "rgba(255,255,255,0.35)" }}>
+          {isPlaying ? "Now Playing" : "Paused"}
+        </span>
+        <span className="font-pixel text-[7px] ml-auto" style={{ color: "rgba(255,255,255,0.18)" }}>
+          ♪ Jukebox
+        </span>
+      </div>
+
+      {/* Disc + track info row */}
+      <div className="flex items-center gap-3 px-3 pt-2 pb-2.5">
+        {/* Vinyl disc */}
+        <motion.div
+          className="relative flex-shrink-0"
+          style={{ width: 44, height: 44 }}
+          animate={{ rotate: 360 }}
+          transition={{ duration: isPlaying ? 3.5 : 24, repeat: Infinity, ease: "linear" }}
+        >
+          {/* Outer vinyl body */}
+          <div className="absolute inset-0 rounded-full" style={{ background: "#0a0f1e", border: "2px solid #3a4a6a" }} />
+          {/* Groove ring 1 */}
+          <div className="absolute rounded-full" style={{ inset: 5, border: "1px solid #1e2d4a" }} />
+          {/* Groove ring 2 */}
+          <div className="absolute rounded-full" style={{ inset: 9, border: "1px solid #162136" }} />
+          {/* Center label */}
+          <div className="absolute rounded-full" style={{ inset: 13, background: "#1d3566" }} />
+          {/* Center hole */}
+          <div className="absolute rounded-full" style={{ inset: 19, background: "#060810" }} />
+          {/* Playing pulse dot at center */}
+          {isPlaying && (
+            <div
+              className="absolute rounded-full"
+              style={{ width: 4, height: 4, top: "50%", left: "50%", transform: "translate(-50%,-50%)", background: "#7ac5f8" }}
+            />
+          )}
+        </motion.div>
+
+        {/* Track info */}
+        <div className="min-w-0 flex-1">
+          <div
+            className="font-pixel text-[9px] leading-snug"
+            style={{ color: "#e8f0ff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          >
+            {title}
+          </div>
+          <div className="flex items-baseline gap-1 mt-1.5" style={{ minWidth: 0 }}>
+            <span className="font-pixel text-[6px] flex-shrink-0" style={{ color: "rgba(255,255,255,0.28)" }}>
+              NEXT
+            </span>
+            <span
+              className="font-pixel text-[7px]"
+              style={{
+                color: "rgba(255,255,255,0.42)",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                minWidth: 0,
+                flex: 1,
+              }}
+            >
+              {nextSong ? nextSong.title : "Nothing queued"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Controls bar */}
+      <div
+        className="flex items-center justify-end gap-1 px-2.5 pb-2"
+        style={{ borderTop: "2px solid #1a2540" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <span className="font-pixel text-[6px] mr-auto" style={{ color: "rgba(255,255,255,0.2)", paddingLeft: 2 }}>
+          click to open
+        </span>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onPlayPause?.(); }}
+          className={btnClass}
+          title={isPlaying ? "Pause music" : "Play music"}
+        >
+          {isPlaying ? <Pause size={11} /> : <Play size={11} />}
+        </button>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onMuteToggle?.(); }}
+          className={`${btnClass} ${isMuted ? "!border-alert/50 !bg-alert/15 !text-alert" : ""}`}
+          title={isMuted ? "Unmute" : "Mute"}
+        >
+          {isMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
+        </button>
+      </div>
+    </motion.div>
   );
 }

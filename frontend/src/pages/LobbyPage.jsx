@@ -8,7 +8,7 @@ import { useMusicSync } from "../hooks/useMusicSync";
 import { useLobbyMusicQueue } from "../hooks/useLobbyMusicQueue";
 import LobbyProfileCard from "../components/LobbyProfileCard";
 import LobbyInvitePopup from "../components/LobbyInvitePopup";
-import LobbyJukeboxPanel from "../components/LobbyJukeboxPanel";
+import LobbyJukeboxPanel, { LobbyMiniPlayer } from "../components/LobbyJukeboxPanel";
 import FullProfileModal from "../components/FullProfileModal";
 import { useAuthStore } from "../store/authStore";
 import {
@@ -117,6 +117,7 @@ export default function LobbyPage() {
   const gameRef = useRef(null);
   const sceneRef = useRef(null);
   const canvasRef = useRef(null);
+  const musicPlayerRef = useRef(null);
 
   const [myProfile, setMyProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -171,6 +172,7 @@ export default function LobbyPage() {
   const [mapReady, setMapReady] = useState(false);
   const [musicZoneActive, setMusicZoneActive] = useState(false);
   const [localMusicState, setLocalMusicState] = useState(null);
+  const [musicIsMuted, setMusicIsMuted] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [exitIntent, setExitIntent] = useState(null);
 
@@ -523,6 +525,14 @@ export default function LobbyPage() {
   const enableLobbyPhaser = useCallback(() => {
     const scene = sceneRef.current;
     if (scene?.input?.keyboard) scene.input.keyboard.enabled = true;
+  }, []);
+
+  const handlePlayPause = useCallback(() => {
+    musicPlayerRef.current?.handlePlayPause();
+  }, []);
+
+  const handleMuteToggle = useCallback(() => {
+    musicPlayerRef.current?.toggleMute();
   }, []);
 
   useEffect(() => {
@@ -1423,7 +1433,7 @@ export default function LobbyPage() {
               initial={{ opacity: 0, y: 14, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 14, scale: 0.98 }}
-              className="w-full max-w-md max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden"
+              className="w-full max-w-2xl max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden"
             >
               <LobbyJukeboxPanel
                 roomState={activeMusicState}
@@ -1437,9 +1447,36 @@ export default function LobbyPage() {
                 onDisablePhaser={disableLobbyPhaser}
                 onEnablePhaser={enableLobbyPhaser}
                 onClose={() => setJukeboxOpen(false)}
+                onPlayPause={handlePlayPause}
+                onMuteToggle={handleMuteToggle}
+                isMuted={musicIsMuted}
               />
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Mini-player — shown outside music zone when a track is loaded */}
+      <AnimatePresence>
+        {!jukeboxOpen && activeMusicState?.trackUri && (
+          <div
+            style={{
+              position: "fixed",
+              bottom: 88,
+              left: 8,
+              zIndex: 45,
+              pointerEvents: "auto",
+            }}
+          >
+            <LobbyMiniPlayer
+              roomState={activeMusicState}
+              queue={queue}
+              isMuted={musicIsMuted}
+              onPlayPause={handlePlayPause}
+              onMuteToggle={handleMuteToggle}
+              onOpenFull={() => setJukeboxOpen(true)}
+            />
+          </div>
         )}
       </AnimatePresence>
 
@@ -1471,10 +1508,12 @@ export default function LobbyPage() {
           aria-hidden
         >
           <MusicPlayer
+            ref={musicPlayerRef}
             socket={socket}
             onClose={() => {}}
             embedded
             onRoomStateChange={setLocalMusicState}
+            onMuteChange={setMusicIsMuted}
           />
         </div>
       )}

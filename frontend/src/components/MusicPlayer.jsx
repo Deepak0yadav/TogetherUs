@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, forwardRef, useImperativeHandle } from "react";
 import { createPortal } from "react-dom";
 import {
   Loader2,
@@ -61,13 +61,14 @@ function enablePhaser() {
 }
 
 // ─── MusicPlayer ─────────────────────────────────────────────────────────────
-export default function MusicPlayer({
+const MusicPlayer = forwardRef(function MusicPlayer({
   socket,
   onClose,
   isFullscreen = false,
   embedded = false,
   onRoomStateChange,
-}) {
+  onMuteChange,
+}, ref) {
   const [videoId, setVideoId] = useState(null);
   const [nowPlaying, setNowPlaying] = useState(null); // { videoId, title, channel, thumbnail }
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -75,6 +76,7 @@ export default function MusicPlayer({
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
+  const [isMuted, setIsMuted] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -422,6 +424,24 @@ export default function MusicPlayer({
       setIsPlaying(true);
     }
   }, [playerReady, isPlaying, position, emitPlay, emitPause]);
+
+  const toggleMute = useCallback(() => {
+    const next = !isMuted;
+    if (next) {
+      playerRef.current?.mute();
+    } else {
+      playerRef.current?.unMute();
+    }
+    setIsMuted(next);
+    onMuteChange?.(next);
+  }, [isMuted, onMuteChange]);
+
+  useImperativeHandle(ref, () => ({
+    handlePlayPause,
+    toggleMute,
+    isMuted,
+    isPlaying,
+  }), [handlePlayPause, toggleMute, isMuted, isPlaying]);
 
   const handleSeek = useCallback(
     (e) => {
@@ -1009,4 +1029,6 @@ export default function MusicPlayer({
         )}
     </div>
   );
-}
+});
+
+export default MusicPlayer;
