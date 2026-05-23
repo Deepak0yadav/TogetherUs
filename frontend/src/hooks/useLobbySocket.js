@@ -12,6 +12,7 @@ export function useLobbySocket({
   onInviteAccepted,
   onInviteDeclined,
   onInviteExpired,
+  onInviteBlocked,
   onTrialRoomStarted,
   onProfileLikeUpdated,
 }) {
@@ -31,6 +32,7 @@ export function useLobbySocket({
       onInviteAccepted,
       onInviteDeclined,
       onInviteExpired,
+      onInviteBlocked,
       onTrialRoomStarted,
       onProfileLikeUpdated,
     };
@@ -70,6 +72,7 @@ export function useLobbySocket({
     socket.on('lobby:invite_accepted', ({ roomId }) => cbRef.current.onInviteAccepted?.(roomId));
     socket.on('lobby:invite_declined', ({ roomId }) => cbRef.current.onInviteDeclined?.(roomId));
     socket.on('lobby:invite_expired', ({ roomId }) => cbRef.current.onInviteExpired?.(roomId));
+    socket.on('invite_blocked', (payload) => cbRef.current.onInviteBlocked?.(payload));
     socket.on('lobby:trial_room_started', ({ roomId }) => cbRef.current.onTrialRoomStarted?.(roomId));
     socket.on('lobby:profile_like_updated', (data) => cbRef.current.onProfileLikeUpdated?.(data));
 
@@ -128,6 +131,15 @@ export function useLobbySocket({
     });
   }, []);
 
+  const blockInviteSender = useCallback((roomId, senderId) => {
+    return new Promise((resolve, reject) => {
+      socketRef.current?.emit('lobby:invite_block', { roomId, senderId }, (res) => {
+        if (res?.error) reject(new Error(res.error));
+        else resolve(res);
+      });
+    });
+  }, []);
+
   // On-demand snapshot: mirrors room:positions for periodic lobby recovery
   const getLobbyPositions = useCallback(() => {
     return new Promise((resolve, reject) => {
@@ -147,6 +159,7 @@ export function useLobbySocket({
     getProfile,
     sendInvite,
     respondToInvite,
+    blockInviteSender,
     getLobbyPositions,
     socket: socketRef.current,
   };

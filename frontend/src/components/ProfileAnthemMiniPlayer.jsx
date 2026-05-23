@@ -52,6 +52,7 @@ export default function ProfileAnthemMiniPlayer({
     const audio = audioRef.current;
     if (!audio || !canPlay) return;
     stopFadeAnimation();
+    audio.muted = false;
     audio.volume = 0;
     try {
       await audio.play();

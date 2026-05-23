@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import ProfileAnthemMiniPlayer from './ProfileAnthemMiniPlayer';
 
 const PIXEL = "'Press Start 2P', monospace";
 
@@ -71,6 +72,33 @@ function normalizePhotoList(...values) {
   return [...new Set(photos)].slice(0, 3);
 }
 
+function resolvePlayableAudioUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+    const parsed = new URL(raw, base);
+    if (!/^https?:$/i.test(parsed.protocol)) return '';
+    if (typeof window !== 'undefined' && window.location.protocol === 'https:' && parsed.protocol === 'http:') {
+      parsed.protocol = 'https:';
+    }
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+function parseProfileAnthemLabel(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return { title: '', artist: '' };
+  const [first, ...rest] = raw.split(' - ');
+  if (!first) return { title: '', artist: '' };
+  return {
+    title: first.trim(),
+    artist: rest.join(' - ').trim(),
+  };
+}
+
 export default function FullProfileModal({ profile, onClose }) {
   if (!profile) return null;
 
@@ -97,6 +125,10 @@ export default function FullProfileModal({ profile, onClose }) {
   const vibeTags = normalizeTagList(
     profile.vibeTags || profile.vibe_tags || profile.interests || profile.tags || profile.interest_genres
   );
+  const anthemRaw = pickFirstString(profile.profile_anthem, profile.profileAnthem);
+  const anthemUrlRaw = pickFirstString(profile.profile_anthem_url, profile.profileAnthemUrl);
+  const anthemUrl = resolvePlayableAudioUrl(anthemUrlRaw);
+  const anthemLabel = parseProfileAnthemLabel(anthemRaw);
 
   return (
     <div
@@ -217,12 +249,33 @@ export default function FullProfileModal({ profile, onClose }) {
               </div>
             )}
 
-            {(profile.profile_anthem || profile.profileAnthem) && (
+            {(anthemRaw || anthemUrlRaw) && (
               <div className="border-[4px] border-black bg-white px-4 py-3">
                 <p style={{ fontFamily: PIXEL, fontSize: '8px', color: '#111' }}>ANTHEM</p>
-                <p className="mt-2 font-sans text-[12px] text-black/70">
-                  {profile.profile_anthem || profile.profileAnthem}
-                </p>
+                <div className="mt-2">
+                  {anthemUrl ? (
+                    <ProfileAnthemMiniPlayer
+                      track={{
+                        title: anthemLabel.title || 'Profile Anthem',
+                        artist: anthemLabel.artist || 'TogetherUs anthem pick',
+                        previewUrl: anthemUrl,
+                        artwork: '',
+                      }}
+                      showActions={false}
+                      showWave={false}
+                      className="mt-0 overflow-hidden border-2 shadow-none"
+                    />
+                  ) : (
+                    <>
+                      <p className="font-sans text-[12px] text-black/70">
+                        {anthemRaw || 'Profile anthem selected'}
+                      </p>
+                      <p className="mt-1 font-pixel text-[7px] uppercase text-black/60">
+                        Preview unavailable
+                      </p>
+                    </>
+                  )}
+                </div>
               </div>
             )}
 

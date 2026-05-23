@@ -11,7 +11,7 @@ import {
   lobbyInviteCodeKey,
 } from '../../db/redis.js';
 import { query } from '../../db/client.js';
-import { getBlockList } from './block.service.js';
+import { blockUser, getBlockList } from './block.service.js';
 import { getLobbyEligibility } from '../public-room/publicProfile.service.js';
 import crypto from 'crypto';
 
@@ -20,7 +20,7 @@ const LOBBY_TARGET_MALE = 10;
 const LOBBY_TARGET_FEMALE = 10;
 const POSITION_TTL = 300;
 const INVITE_TTL = 45;
-const INVITE_COOLDOWN_TTL = 120;
+const INVITE_COOLDOWN_TTL = 45;
 const MOVE_RATE_LIMIT = 20;      // max moves per 1-second window per socket
 
 // Lua: release lock only if we still own it
@@ -60,7 +60,9 @@ async function getPublicProfile(userId, requesterId = null) {
                 ELSE INTERVAL '0 seconds'
               END
             )))::int AS overall_time_seconds,
-            EXISTS(SELECT 1 FROM profile_likes WHERE liker_id = $2 AND liked_id = p.user_id) AS is_liked
+            EXISTS(SELECT 1 FROM profile_likes WHERE liker_id = $2 AND liked_id = p.user_id) AS is_liked,
+            EXISTS(SELECT 1 FROM blocks b WHERE b.blocker_id = p.user_id AND b.blocked_id = $2) AS blocks_requester,
+            EXISTS(SELECT 1 FROM blocks b WHERE b.blocker_id = $2 AND b.blocked_id = p.user_id) AS requester_has_blocked
      FROM public_profiles p
      LEFT JOIN user_sessions us ON us.user_id = p.user_id
      WHERE p.user_id = $1 AND p.is_complete = TRUE`,
@@ -513,6 +515,15 @@ export function registerLobbyHandlers(io, socket) {
 
       const profile = await getPublicProfile(targetUserId, userId);
       if (!profile) return cb?.({ error: 'Profile not found' });
+      const invitesDisabled = Boolean(profile.blocks_requester || profile.requester_has_blocked);
+      profile.invites_disabled = invitesDisabled;
+      profile.invitesDisabled = invitesDisabled;
+      delete profile.blocks_requester;
+      delete profile.requester_has_blocked;
+      if (invitesDisabled) {
+        profile.invites_disabled_message = 'This user is not accepting invites';
+        profile.invitesDisabledMessage = 'This user is not accepting invites';
+      }
 
       cb?.({ ok: true, profile });
     } catch (err) {
@@ -531,16 +542,40 @@ export function registerLobbyHandlers(io, socket) {
       const toKey = lobbyInviteToKey(toUserId);
       const cooldownKey = lobbyInviteCooldownKey(userId, toUserId);
 
-      if (await redis.get(fromKey)) {
-        return cb?.({ error: 'You already have an active invite out' });
+      const existingFromRoomId = await redis.get(fromKey);
+      if (existingFromRoomId) {
+        const rawFromInvite = await redis.get(trialRoomKey(existingFromRoomId));
+        if (rawFromInvite) {
+          try {
+            const parsedFromInvite = JSON.parse(rawFromInvite);
+            if (parsedFromInvite.status === 'pending') {
+              return cb?.({ error: 'You already have an active invite out' });
+            }
+          } catch {
+            // stale/corrupt data: clear key and continue
+          }
+        }
+        await redis.del(fromKey);
       }
 
       if (await redis.get(cooldownKey)) {
         return cb?.({ error: 'Please wait before inviting this person again' });
       }
 
-      if (await redis.get(toKey)) {
-        return cb?.({ error: 'That person already has a pending invite' });
+      const existingToRoomId = await redis.get(toKey);
+      if (existingToRoomId) {
+        const rawToInvite = await redis.get(trialRoomKey(existingToRoomId));
+        if (rawToInvite) {
+          try {
+            const parsedToInvite = JSON.parse(rawToInvite);
+            if (parsedToInvite.status === 'pending') {
+              return cb?.({ error: 'That person already has a pending invite' });
+            }
+          } catch {
+            // stale/corrupt data: clear key and continue
+          }
+        }
+        await redis.del(toKey);
       }
 
       const [myProfile, theirProfile, myBlockList, theirBlockList] = await Promise.all([
@@ -554,7 +589,7 @@ export function registerLobbyHandlers(io, socket) {
       if (!theirProfile) return cb?.({ error: 'That user has no public profile' });
 
       if (myBlockList.includes(toUserId) || theirBlockList.includes(userId)) {
-        return cb?.({ error: 'Cannot invite this user' });
+        return cb?.({ error: 'This user is not accepting invites' });
       }
 
       // Direct invites only work within the same lobby shard
@@ -587,7 +622,11 @@ export function registerLobbyHandlers(io, socket) {
         redis.setex(lobbyInviteCodeKey(inviteCode), INVITE_TTL, roomId),
       ]);
 
-      io.to(`user:${toUserId}`).emit('lobby:invite_received', { roomId, fromProfile: inviteData.fromProfile });
+      io.to(`user:${toUserId}`).emit('lobby:invite_received', {
+        roomId,
+        fromUserId: userId,
+        fromProfile: inviteData.fromProfile,
+      });
 
       setTimeout(async () => {
         try {
@@ -632,12 +671,10 @@ export function registerLobbyHandlers(io, socket) {
       const toKey = lobbyInviteToKey(userId);
 
       if (!accept) {
-        const cooldownKey = lobbyInviteCooldownKey(inviteData.fromUserId, userId);
         await Promise.all([
           redis.del(trialRoomKey(roomId)),
           redis.del(fromKey),
           redis.del(toKey),
-          redis.setex(cooldownKey, INVITE_COOLDOWN_TTL, '1'),
           inviteData.inviteCode ? redis.del(lobbyInviteCodeKey(inviteData.inviteCode)) : Promise.resolve(),
         ]);
 
@@ -666,6 +703,78 @@ export function registerLobbyHandlers(io, socket) {
       io.to(`user:${inviteData.fromUserId}`).emit('lobby:trial_room_started', { roomId });
 
       cb?.({ ok: true, accepted: true, roomId });
+    } catch (err) {
+      cb?.({ error: err.message });
+    }
+  });
+
+  socket.on('lobby:invite_block', async ({ roomId, senderId } = {}, cb) => {
+    try {
+      const redis = getRedis();
+      const fallbackSenderId = String(senderId || '').trim() || null;
+      let inviteData = null;
+      let targetSenderId = fallbackSenderId;
+
+      if (roomId) {
+        const rawInvite = await redis.get(trialRoomKey(roomId));
+        if (rawInvite) {
+          inviteData = JSON.parse(rawInvite);
+          if (inviteData.toUserId !== userId) return cb?.({ error: 'Not your invite' });
+          targetSenderId = inviteData.fromUserId;
+        }
+      }
+
+      if (!targetSenderId) return cb?.({ error: 'Missing senderId' });
+      if (targetSenderId === userId) return cb?.({ error: 'Cannot block yourself' });
+
+      await blockUser(userId, targetSenderId, { roomId: roomId || null });
+
+      const cleanupPendingInvite = async (pendingRoomId, parsedInvite = null) => {
+        if (!pendingRoomId) return;
+
+        let pendingInvite = parsedInvite;
+        if (!pendingInvite) {
+          const rawPending = await redis.get(trialRoomKey(pendingRoomId));
+          if (!rawPending) return;
+          pendingInvite = JSON.parse(rawPending);
+        }
+
+        if (pendingInvite.status !== 'pending') return;
+        if (pendingInvite.fromUserId !== targetSenderId) return;
+        if (pendingInvite.toUserId !== userId) return;
+
+        const pendingFromKey = lobbyInviteFromKey(pendingInvite.fromUserId);
+        const pendingToKey = lobbyInviteToKey(pendingInvite.toUserId);
+
+        await Promise.all([
+          redis.del(trialRoomKey(pendingRoomId)),
+          redis.del(pendingFromKey),
+          redis.del(pendingToKey),
+          pendingInvite.inviteCode ? redis.del(lobbyInviteCodeKey(pendingInvite.inviteCode)) : Promise.resolve(),
+        ]);
+      };
+
+      if (roomId && inviteData) {
+        await cleanupPendingInvite(roomId, inviteData);
+      }
+
+      const currentToKey = lobbyInviteToKey(userId);
+      const pendingRoomForReceiver = await redis.get(currentToKey);
+      if (pendingRoomForReceiver) {
+        const pendingRaw = await redis.get(trialRoomKey(pendingRoomForReceiver));
+        if (!pendingRaw) {
+          await redis.del(currentToKey);
+        } else {
+          await cleanupPendingInvite(pendingRoomForReceiver, JSON.parse(pendingRaw));
+        }
+      }
+
+      io.to(`user:${targetSenderId}`).emit('invite_blocked', {
+        blockedBy: userId,
+        senderId: targetSenderId,
+      });
+
+      cb?.({ ok: true, blockedUserId: targetSenderId });
     } catch (err) {
       cb?.({ error: err.message });
     }

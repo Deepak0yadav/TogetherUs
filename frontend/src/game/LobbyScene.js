@@ -194,6 +194,38 @@ export class LobbyScene extends Phaser.Scene {
     }
     this._setupMusicDanceFloorGlow();
 
+    // ── Modal input isolation (profile card, invite popup, etc.) ──────────
+    // Use a counter so overlapping modals don't accidentally re-enable input.
+    // Input is disabled when ANY modal is open and re-enabled when ALL close.
+    this._modalOverlayCount = 0;
+    const disableInput = () => {
+      this._modalOverlayCount++;
+      if (this.input) this.input.enabled = false;
+    };
+    const enableInput = () => {
+      this._modalOverlayCount = Math.max(0, this._modalOverlayCount - 1);
+      if (this._modalOverlayCount === 0 && this.input) this.input.enabled = true;
+    };
+    this._profileCardOpenHandler = disableInput;
+    this._profileCardCloseHandler = enableInput;
+    this._inviteModalOpenHandler = disableInput;
+    this._inviteModalCloseHandler = enableInput;
+
+    window.addEventListener('profileCardOpen', this._profileCardOpenHandler);
+    window.addEventListener('profileCardClose', this._profileCardCloseHandler);
+    window.addEventListener('inviteModalOpen', this._inviteModalOpenHandler);
+    window.addEventListener('inviteModalClose', this._inviteModalCloseHandler);
+
+    // Clean up when the scene is shut down (e.g. navigating away from lobby)
+    const cleanupListeners = () => {
+      window.removeEventListener('profileCardOpen', this._profileCardOpenHandler);
+      window.removeEventListener('profileCardClose', this._profileCardCloseHandler);
+      window.removeEventListener('inviteModalOpen', this._inviteModalOpenHandler);
+      window.removeEventListener('inviteModalClose', this._inviteModalCloseHandler);
+    };
+    this.events.once('shutdown', cleanupListeners);
+    this.events.once('destroy', cleanupListeners);
+
     this._syncFeatureZone = () => {
       if (!this._myContainer || !this._onZoneChange) return;
       const zones = getLobbyMapData().featureZones || [];

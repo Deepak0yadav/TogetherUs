@@ -128,6 +128,9 @@ export default function LobbyPage() {
   const [cardLoading, setCardLoading] = useState(false);
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState('');
+  const [blockedInviteToast, setBlockedInviteToast] = useState('');
+  const [blockedInviteUserIds, setBlockedInviteUserIds] = useState(() => new Set());
+  const [blockedInviteSenderIds, setBlockedInviteSenderIds] = useState(() => new Set());
   const [selectedFullProfileId, setSelectedFullProfileId] = useState(null);
   const [selectedFullProfile, setSelectedFullProfile] = useState(null);
 
@@ -170,6 +173,7 @@ export default function LobbyPage() {
   const [linkInvite, setLinkInvite] = useState(null);
   const [linkInviteLoading, setLinkInviteLoading] = useState(false);
   const copyNoticeTimeoutRef = useRef(null);
+  const blockedInviteToastTimeoutRef = useRef(null);
   const profileMenuRef = useRef(null);
 
   const [mapReady, setMapReady] = useState(false);
@@ -192,6 +196,10 @@ export default function LobbyPage() {
     if (copyNoticeTimeoutRef.current) {
       clearTimeout(copyNoticeTimeoutRef.current);
       copyNoticeTimeoutRef.current = null;
+    }
+    if (blockedInviteToastTimeoutRef.current) {
+      clearTimeout(blockedInviteToastTimeoutRef.current);
+      blockedInviteToastTimeoutRef.current = null;
     }
   }, []);
 
@@ -406,8 +414,10 @@ export default function LobbyPage() {
   );
 
   const handleInviteReceived = useCallback((data) => {
+    const senderId = String(data?.fromUserId || '').trim();
+    if (senderId && blockedInviteSenderIds.has(senderId)) return;
     setIncomingInvite(data);
-  }, []);
+  }, [blockedInviteSenderIds]);
 
   const handleInviteAccepted = useCallback((roomId) => {
     // Grab name before clearing pendingInvite
@@ -428,6 +438,38 @@ export default function LobbyPage() {
     setPendingInvite(null);
     setInviteStatus("expired");
     setTimeout(() => setInviteStatus(null), 3500);
+  }, []);
+
+  const handleInviteBlocked = useCallback((payload = {}) => {
+    const blockedById = String(payload?.blockedBy || '').trim();
+    if (!blockedById) return;
+
+    setPendingInvite(null);
+    setInviteStatus(null);
+    setBlockedInviteUserIds((prev) => {
+      const next = new Set(prev);
+      next.add(blockedById);
+      return next;
+    });
+    setCardProfile((current) => {
+      if (!current) return current;
+      const currentUserId = String(current.user_id || current.userId || current.id || '').trim();
+      if (!currentUserId || currentUserId !== blockedById) return current;
+      return {
+        ...current,
+        invites_disabled: true,
+        invitesDisabled: true,
+      };
+    });
+    setInviteError('');
+    setBlockedInviteToast('User has chosen not to receive invites from you');
+    if (blockedInviteToastTimeoutRef.current) {
+      clearTimeout(blockedInviteToastTimeoutRef.current);
+    }
+    blockedInviteToastTimeoutRef.current = setTimeout(() => {
+      setBlockedInviteToast('');
+      blockedInviteToastTimeoutRef.current = null;
+    }, 3800);
   }, []);
 
   const handleStartTrialRoom = useCallback(async () => {
@@ -513,6 +555,7 @@ export default function LobbyPage() {
     getProfile,
     sendInvite,
     respondToInvite,
+    blockInviteSender,
     getLobbyPositions,
     socket,
   } = useLobbySocket({
@@ -524,6 +567,7 @@ export default function LobbyPage() {
     onInviteAccepted: handleInviteAccepted,
     onInviteDeclined: handleInviteDeclined,
     onInviteExpired: handleInviteExpired,
+    onInviteBlocked: handleInviteBlocked,
     onTrialRoomStarted: handleTrialRoomStarted,
     onProfileLikeUpdated: handleProfileLikeUpdated,
   });
@@ -857,10 +901,15 @@ export default function LobbyPage() {
       setInviteError("");
       try {
         const profile = await getProfile(targetUserId);
+        const profileUserId = String(profile?.user_id || profile?.id || targetUserId || '').trim();
+        const isSessionBlocked = profileUserId ? blockedInviteUserIds.has(profileUserId) : false;
+        const invitesDisabled = Boolean(profile?.invites_disabled ?? profile?.invitesDisabled ?? isSessionBlocked);
         // normalise to user_id so invite handler has a consistent field
         setCardProfile({
           ...profile,
           user_id: profile.user_id || targetUserId,
+          invites_disabled: invitesDisabled,
+          invitesDisabled,
         });
       } catch {
         // avatar no longer in lobby
@@ -868,7 +917,7 @@ export default function LobbyPage() {
         setCardLoading(false);
       }
     },
-    [getProfile, myProfile, user?.id],
+    [blockedInviteUserIds, getProfile, myProfile, user?.id],
   );
 
   const handleToggleFollow = useCallback(async () => {
@@ -958,6 +1007,16 @@ export default function LobbyPage() {
 
   const handleSendInvite = useCallback(async () => {
     if (!cardProfile) return;
+    const targetUserId = String(cardProfile.user_id || cardProfile.userId || cardProfile.id || '').trim();
+    const inviteDisabled = Boolean(
+      cardProfile.invites_disabled ||
+      cardProfile.invitesDisabled ||
+      (targetUserId ? blockedInviteUserIds.has(targetUserId) : false)
+    );
+    if (inviteDisabled) {
+      setInviteError('This user is not accepting invites');
+      return;
+    }
     setInviteLoading(true);
     setInviteError("");
     try {
@@ -974,7 +1033,7 @@ export default function LobbyPage() {
     } finally {
       setInviteLoading(false);
     }
-  }, [cardProfile, sendInvite]);
+  }, [blockedInviteUserIds, cardProfile, sendInvite]);
 
   const handleAcceptInvite = useCallback(async () => {
     if (!incomingInvite) return;
@@ -992,6 +1051,20 @@ export default function LobbyPage() {
     await respondToInvite(incomingInvite.roomId, false).catch(() => {});
     setIncomingInvite(null);
   }, [incomingInvite, respondToInvite]);
+
+  const handleBlockInvite = useCallback(async () => {
+    if (!incomingInvite) return;
+    const senderId = String(incomingInvite.fromUserId || '').trim();
+    if (senderId) {
+      setBlockedInviteSenderIds((prev) => {
+        const next = new Set(prev);
+        next.add(senderId);
+        return next;
+      });
+    }
+    setIncomingInvite(null);
+    await blockInviteSender(incomingInvite.roomId, senderId).catch(() => {});
+  }, [blockInviteSender, incomingInvite]);
 
   const ensureLobbyInviteUrl = useCallback(async () => {
     if (linkInvite?.inviteCode) {
@@ -1438,6 +1511,24 @@ export default function LobbyPage() {
       </AnimatePresence>
 
       <AnimatePresence>
+        {blockedInviteToast && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="absolute bottom-24 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-lg text-sm"
+            style={{
+              background: 'rgba(0,0,0,0.86)',
+              color: '#ffffff',
+              border: '1px solid rgba(255,255,255,0.12)',
+            }}
+          >
+            {blockedInviteToast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {leaderboardOpen && (
           <motion.div
             className="absolute inset-0 z-[95] bg-ink/45 backdrop-blur-md flex items-center justify-center px-3 py-6"
@@ -1533,6 +1624,11 @@ export default function LobbyPage() {
             profile={cardProfile}
             myProfile={myProfile}
             loading={inviteLoading}
+            inviteDisabled={Boolean(
+              cardProfile?.invites_disabled ||
+              cardProfile?.invitesDisabled ||
+              blockedInviteUserIds.has(String(cardProfile?.user_id || cardProfile?.userId || cardProfile?.id || ''))
+            )}
             onInvite={handleSendInvite}
             onToggleLike={handleToggleLike}
             onDoubleTapLike={handleEnsureLike}
@@ -1560,6 +1656,7 @@ export default function LobbyPage() {
             invite={incomingInvite}
             onAccept={handleAcceptInvite}
             onDecline={handleDeclineInvite}
+            onBlock={handleBlockInvite}
           />
         )}
       </AnimatePresence>
