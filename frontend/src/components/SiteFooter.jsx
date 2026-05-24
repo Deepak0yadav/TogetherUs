@@ -1,6 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { FaInstagram, FaLinkedinIn } from "react-icons/fa";
-import { FaXTwitter } from "react-icons/fa6";
+import { FaInstagram, FaLinkedinIn, FaTwitter } from "react-icons/fa";
 import { Mail } from "lucide-react";
 import { SOCIAL_LINK_ITEMS } from "../constants/socials";
 
@@ -19,7 +18,7 @@ const RESOURCE_LINKS = [
 
 const socialIcons = {
   instagram: FaInstagram,
-  twitter: FaXTwitter,
+  twitter: FaTwitter,
   linkedin: FaLinkedinIn,
 };
 

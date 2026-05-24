@@ -415,6 +415,9 @@ export function registerLobbyHandlers(io, socket) {
         overall_time_seconds: Number(profile.overall_time_seconds) || 0,
         direction: 'down',
         gender,
+        // Include user's public-profile photos so clients can display uploaded main photo
+        avatar_url: profile.avatar_url || null,
+        additional_photo_urls: Array.isArray(profile.additional_photo_urls) ? profile.additional_photo_urls : (profile.additional_photo_urls || null),
         lobbyId,
         joinedAt: restoredPos?.joinedAt || Date.now(),
         updatedAt: Date.now(),

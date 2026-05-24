@@ -2077,6 +2077,12 @@ body {
   padding-right: 72px;
 }
 
+/* Prevent the hero video from taking the entire viewport height on short screens
+   so that the sections below remain visible without excessive scrolling. */
+.lp-video-carousel-wrap {
+  max-height: min(60vh, 720px);
+}
+
 .lp-video-carousel {
   position: relative;
   width: 100%;
