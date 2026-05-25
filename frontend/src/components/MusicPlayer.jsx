@@ -1026,23 +1026,37 @@ const MusicPlayer = forwardRef(function MusicPlayer({
                         }
                         alt=""
                         className="w-full block object-cover"
-                        style={{
-                          aspectRatio: "16/9",
-                        }}
+                        style={{ aspectRatio: "16/9" }}
                       />
                       {/* Gradient overlay */}
                       <div
                         className="absolute inset-0"
                         style={{
                           background:
-                            "linear-gradient(to top, rgba(0,0,0,0.4) 0%, transparent 50%)",
+                            "linear-gradient(to top, rgba(0,0,0,0.45) 0%, transparent 55%)",
                         }}
                       />
+                      {/* Loading bar when player not ready */}
+                      {!playerReady && (
+                        <div className="absolute bottom-0 left-0 right-0 h-1 bg-ink/30 overflow-hidden">
+                          <div
+                            className="h-full bg-action animate-pulse"
+                            style={{ width: "60%" }}
+                          />
+                        </div>
+                      )}
+                      {/* Playing indicator badge */}
+                      {playerReady && isPlaying && (
+                        <div className="absolute top-2 left-2 flex items-center gap-1 bg-ink/70 px-1.5 py-0.5 border border-white/20">
+                          <div className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+                          <span className="font-pixel text-[6px] text-cloud uppercase">Live</span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Info + controls */}
                     <div className="p-4">
-                      <div className="text-ink font-pixel text-[10px] leading-relaxed whitespace-nowrap overflow-hidden text-ellipsis">
+                      <div className="text-ink font-pixel text-xs leading-relaxed whitespace-nowrap overflow-hidden text-ellipsis">
                         {nowPlaying?.title || "Loading…"}
                       </div>
                       <div className="text-ink/50 font-sans text-xs mt-1">
@@ -1051,24 +1065,34 @@ const MusicPlayer = forwardRef(function MusicPlayer({
 
                       {/* Seek bar */}
                       <div className="mt-4">
-                        <input
-                          type="range"
-                          min={0}
-                          max={duration || 1}
-                          step={500}
-                          value={position}
-                          onChange={handleSeek}
-                          disabled={!playerReady}
-                          className="w-full h-2 accent-action"
-                          style={{
-                            cursor: playerReady ? "pointer" : "default",
-                          }}
-                        />
-                        <div className="flex justify-between mt-1">
-                          <span className="text-ink/40 font-retro text-xs">
+                        <div
+                          className="relative border-4 border-ink bg-ink/10 overflow-hidden"
+                          style={{ height: 18 }}
+                        >
+                          <div
+                            className="absolute inset-y-0 left-0 bg-action"
+                            style={{
+                              width: duration > 0 ? `${(position / duration) * 100}%` : "0%",
+                              transition: "width 0.5s linear",
+                            }}
+                          />
+                          <input
+                            type="range"
+                            min={0}
+                            max={duration || 1}
+                            step={500}
+                            value={position}
+                            onChange={handleSeek}
+                            disabled={!playerReady}
+                            className="absolute inset-0 w-full h-full opacity-0 m-0 p-0"
+                            style={{ cursor: playerReady ? "pointer" : "default" }}
+                          />
+                        </div>
+                        <div className="flex justify-between mt-1.5 px-0.5">
+                          <span className="text-ink/50 font-retro text-sm leading-none">
                             {fmtMs(position)}
                           </span>
-                          <span className="text-ink/40 font-retro text-xs">
+                          <span className="text-ink/50 font-retro text-sm leading-none">
                             {fmtMs(duration)}
                           </span>
                         </div>
@@ -1139,15 +1163,13 @@ const MusicPlayer = forwardRef(function MusicPlayer({
                   </div>
                 </>
               ) : (
-                <div className="text-center py-12">
-                  <div className="mb-3 flex justify-center">
-                    <Music2
-                      className="w-12 h-12 text-ink/50"
-                      strokeWidth={2}
-                    />
+                <div className="text-center py-10">
+                  <div className="w-16 h-16 border-4 border-ink shadow-neo mx-auto mb-4 flex items-center justify-center bg-cloud">
+                    <Music2 className="w-8 h-8 text-ink/25" strokeWidth={2} />
                   </div>
-                  <div className="text-ink/50 font-sans text-sm">
-                    Nothing playing yet — search for a song
+                  <div className="font-pixel text-[9px] text-ink/35 uppercase">Nothing playing</div>
+                  <div className="text-ink/40 font-sans text-sm mt-2">
+                    Search for a song to get started
                   </div>
                 </div>
               )}

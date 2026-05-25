@@ -1483,22 +1483,35 @@ export default function LobbyPage() {
               ) : (
                 <motion.div
                   key="mini-player-idle"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="border-4 border-ink bg-[#080f1e] px-4 py-4 flex flex-col items-center gap-2 select-none"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 8 }}
+                  className="border-4 border-ink bg-cloud shadow-neo-lg overflow-hidden select-none"
                 >
-                  <span className="font-pixel text-[7px] uppercase tracking-widest text-white/25">♪ Jukebox</span>
-                  <span className="font-pixel text-[8px] text-white/40 text-center leading-relaxed">
-                    No music playing.<br />Visit the music zone to queue a track.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setJukeboxOpen(true)}
-                    className="mt-1 font-pixel text-[7px] uppercase px-3 py-1.5 border-2 border-white/20 text-white/40 hover:border-white/50 hover:text-white/70 transition-colors"
-                  >
-                    Open Jukebox
-                  </button>
+                  {/* Header */}
+                  <div className="flex items-center gap-2 px-3 py-1.5 border-b-4 border-ink bg-cloud">
+                    <div className="w-5 h-5 border-2 border-ink/20 bg-ink/5 flex items-center justify-center flex-shrink-0">
+                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" className="text-ink/30">
+                        <path d="M3 2h5v5.5a1.5 1.5 0 1 1-1-1.4V3.5H3V2z" fill="currentColor" />
+                      </svg>
+                    </div>
+                    <span className="font-pixel text-[8px] text-ink/30 uppercase tracking-wider flex-1">♪ Jukebox</span>
+                  </div>
+
+                  {/* Body */}
+                  <div className="px-4 py-4 flex flex-col items-center gap-3 bg-[#FFFDF7]">
+                    <span className="font-sans text-[11px] text-ink/50 text-center leading-relaxed">
+                      No music playing.<br />
+                      <span className="text-ink/40">Visit the music zone to queue a track.</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setJukeboxOpen(true)}
+                      className="w-full font-pixel text-[8px] uppercase py-2 bg-sunny border-4 border-ink shadow-neo-sm text-ink hover:-translate-y-0.5 hover:shadow-neo active:translate-y-0.5 active:shadow-none transition-all"
+                    >
+                      Open Jukebox
+                    </button>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
