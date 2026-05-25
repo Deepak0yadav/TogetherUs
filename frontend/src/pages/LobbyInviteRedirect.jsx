@@ -32,10 +32,20 @@ export default function LobbyInviteRedirect() {
     setErrorMsg('');
     try {
       const data = await acceptLobbyInvite(inviteCode);
-      navigate('/lobby', {
-        replace: true,
-        state: { acceptedRoomId: data.roomId, inviterName: invite?.fromProfile?.display_name || 'them' },
-      });
+      if (data?.roomUrl) {
+        navigate(data.roomUrl, {
+          replace: true,
+          state: { autoJoin: true, lobbyInviteRoom: true },
+        });
+      } else {
+        navigate(
+          `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(data.roomId || ''))}`,
+          {
+            replace: true,
+            state: { autoJoin: true, lobbyInviteRoom: true },
+          }
+        );
+      }
     } catch (err) {
       setErrorMsg(err.message || 'Invite not found or expired');
       setStatus('error');

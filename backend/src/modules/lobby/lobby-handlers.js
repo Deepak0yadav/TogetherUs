@@ -13,14 +13,16 @@ import {
 import { query } from '../../db/client.js';
 import { blockUser, getBlockList } from './block.service.js';
 import { getLobbyEligibility } from '../public-room/publicProfile.service.js';
+import { createCoupleFromTrial } from './trial-room.service.js';
 import crypto from 'crypto';
 
 const LOBBY_MAX_USERS = 20;
 const LOBBY_TARGET_MALE = 10;
 const LOBBY_TARGET_FEMALE = 10;
 const POSITION_TTL = 300;
-const INVITE_TTL = 45;
+const INVITE_TTL = 35;
 const INVITE_COOLDOWN_TTL = 45;
+const INVITE_DELIVERY_TIMEOUT_MS = 5000;
 const MOVE_RATE_LIMIT = 20;      // max moves per 1-second window per socket
 
 // Lua: release lock only if we still own it
@@ -41,6 +43,68 @@ function normalizeGender(gender) {
   if (g === 'male') return 'male';
   if (g === 'female') return 'female';
   return 'other';
+}
+
+function privateRoomUrl(roomId) {
+  const params = new URLSearchParams({
+    autoJoin: '1',
+    inviteSession: '1',
+    privateRoomId: String(roomId || ''),
+  });
+  return `/home?${params.toString()}`;
+}
+
+function privateRoomPayload(roomId) {
+  return {
+    roomId,
+    roomUrl: privateRoomUrl(roomId),
+    source: 'lobby_invite',
+  };
+}
+
+async function getLiveUserSocketIds(io, targetUserId) {
+  if (!targetUserId) return [];
+  try {
+    const sockets = await io.in(`user:${targetUserId}`).fetchSockets();
+    return [...new Set((sockets || []).map((s) => s?.id).filter(Boolean))];
+  } catch {
+    return [];
+  }
+}
+
+async function emitWithAck(io, socketId, eventName, payload, timeoutMs = INVITE_DELIVERY_TIMEOUT_MS) {
+  if (!socketId) return null;
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(null);
+    }, timeoutMs);
+
+    io.to(socketId).emit(eventName, payload, (ack) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(ack ?? true);
+    });
+  });
+}
+
+async function emitInviteWithDeliveryAck(io, receiverSocketIds, payload) {
+  for (const socketId of receiverSocketIds) {
+    const ack = await emitWithAck(io, socketId, 'lobby:invite_received', payload);
+    if (ack) return socketId;
+  }
+  return null;
+}
+
+function emitPrivateRoomJoin(io, participantIds, roomId) {
+  const payload = privateRoomPayload(roomId);
+  for (const participantId of participantIds) {
+    io.to(`user:${participantId}`).emit('join_private_room', payload);
+    io.to(`user:${participantId}`).emit('lobby:trial_room_started', payload);
+  }
 }
 
 async function getPublicProfile(userId, requesterId = null) {
@@ -596,6 +660,19 @@ export function registerLobbyHandlers(io, socket) {
       const inSameLobby = await redis.sismember(lobbyInstanceActiveKey(socket.lobbyId), toUserId);
       if (!inSameLobby) return cb?.({ error: 'That person is no longer available' });
 
+      const receiverLobbyId = await redis.get(lobbyUserRoomKey(toUserId));
+      if (!receiverLobbyId || receiverLobbyId !== socket.lobbyId) {
+        return cb?.({ error: 'That person is no longer available', reason: 'receiver_left' });
+      }
+
+      const receiverSocketIds = await getLiveUserSocketIds(io, toUserId);
+      if (!receiverSocketIds.length) {
+        const failPayload = { reason: 'user_offline', toUserId };
+        socket.emit('invite_failed', failPayload);
+        socket.emit('lobby:invite_failed', failPayload);
+        return cb?.({ error: 'That person is offline right now', reason: 'user_offline' });
+      }
+
       const roomId = crypto.randomUUID();
       const inviteCode = crypto.randomBytes(6).toString('hex');
       const inviteData = {
@@ -603,6 +680,7 @@ export function registerLobbyHandlers(io, socket) {
         inviteCode,
         fromUserId: userId,
         toUserId,
+        lobbyId: socket.lobbyId,
         fromProfile: {
           display_name: myProfile.display_name,
           avatar_url: myProfile.avatar_url,
@@ -615,6 +693,13 @@ export function registerLobbyHandlers(io, socket) {
         createdAt: Date.now(),
       };
 
+      const invitePayload = {
+        roomId,
+        fromUserId: userId,
+        fromProfile: inviteData.fromProfile,
+        roomUrl: privateRoomUrl(roomId),
+      };
+
       await Promise.all([
         redis.setex(trialRoomKey(roomId), INVITE_TTL, JSON.stringify(inviteData)),
         redis.setex(fromKey, INVITE_TTL, roomId),
@@ -622,11 +707,37 @@ export function registerLobbyHandlers(io, socket) {
         redis.setex(lobbyInviteCodeKey(inviteCode), INVITE_TTL, roomId),
       ]);
 
-      io.to(`user:${toUserId}`).emit('lobby:invite_received', {
-        roomId,
-        fromUserId: userId,
-        fromProfile: inviteData.fromProfile,
-      });
+      if (process.env.NODE_ENV !== 'production') {
+        try {
+          console.debug('[lobby:invite] emitting invite', {
+            roomId,
+            fromUserId: userId,
+            toUserId,
+            receiverSocketIds,
+          });
+        } catch { }
+      }
+
+      const deliveredToSocketId = await emitInviteWithDeliveryAck(io, receiverSocketIds, invitePayload);
+      if (!deliveredToSocketId) {
+        await Promise.all([
+          redis.del(trialRoomKey(roomId)),
+          redis.del(fromKey),
+          redis.del(toKey),
+          redis.del(lobbyInviteCodeKey(inviteCode)),
+        ]);
+
+        const failPayload = { reason: 'not_delivered', toUserId, roomId };
+        socket.emit('invite_failed', failPayload);
+        socket.emit('lobby:invite_failed', failPayload);
+        return cb?.({
+          error: 'Invite could not be delivered - user may be away',
+          reason: 'not_delivered',
+        });
+      }
+
+      // Compatibility alias for clients that listen to room_invite.
+      io.to(`user:${toUserId}`).emit('room_invite', invitePayload);
 
       setTimeout(async () => {
         try {
@@ -644,14 +755,25 @@ export function registerLobbyHandlers(io, socket) {
             r.setex(cooldownKey, INVITE_COOLDOWN_TTL, '1'),
           ]);
 
-          socket.emit('lobby:invite_expired', { roomId });
+          io.to(`user:${userId}`).emit('lobby:invite_expired', { roomId });
           io.to(`user:${toUserId}`).emit('lobby:invite_expired', { roomId });
         } catch {
           // best effort
         }
       }, INVITE_TTL * 1000);
 
-      cb?.({ ok: true, roomId, inviteCode });
+      if (process.env.NODE_ENV !== 'production') {
+        try {
+          console.debug('[lobby:invite] delivered', {
+            roomId,
+            fromUserId: userId,
+            toUserId,
+            deliveredToSocketId,
+          });
+        } catch { }
+      }
+
+      cb?.({ ok: true, roomId, inviteCode, deliveredToSocketId });
     } catch (err) {
       cb?.({ error: err.message });
     }
@@ -683,26 +805,56 @@ export function registerLobbyHandlers(io, socket) {
         return cb?.({ ok: true, accepted: false });
       }
 
-      const TRIAL_TTL = 32 * 60;
-      const activeData = {
-        ...inviteData,
-        status: 'active',
-        startedAt: Date.now(),
-        user1StayLonger: false,
-        user2StayLonger: false,
-      };
+      const senderLobbyId = await redis.get(lobbyUserRoomKey(inviteData.fromUserId));
+      const receiverLobbyId = socket.lobbyId || await redis.get(lobbyUserRoomKey(userId));
+      const senderSocketIds = await getLiveUserSocketIds(io, inviteData.fromUserId);
+
+      const senderStillInLobby = Boolean(senderLobbyId && inviteData.lobbyId && senderLobbyId === inviteData.lobbyId);
+      const receiverStillInLobby = Boolean(receiverLobbyId && inviteData.lobbyId && receiverLobbyId === inviteData.lobbyId);
+
+      if (!senderStillInLobby || !receiverStillInLobby || !senderSocketIds.length) {
+        await Promise.all([
+          redis.del(trialRoomKey(roomId)),
+          redis.del(fromKey),
+          redis.del(toKey),
+          inviteData.inviteCode ? redis.del(lobbyInviteCodeKey(inviteData.inviteCode)) : Promise.resolve(),
+          redis.setex(lobbyInviteCooldownKey(inviteData.fromUserId, inviteData.toUserId), INVITE_COOLDOWN_TTL, '1'),
+        ]);
+
+        const failPayload = { roomId, reason: 'sender_left' };
+        socket.emit('join_private_room_failed', failPayload);
+        socket.emit('lobby:join_private_room_failed', failPayload);
+        return cb?.({ error: 'User left before you could join', reason: 'sender_left' });
+      }
+      const { roomId: privateRoomId, coupleId } = await createCoupleFromTrial(
+        inviteData.fromUserId,
+        inviteData.toUserId,
+        roomId
+      );
 
       await Promise.all([
-        redis.setex(trialRoomKey(roomId), TRIAL_TTL, JSON.stringify(activeData)),
+        redis.del(trialRoomKey(roomId)),
         redis.del(fromKey),
         redis.del(toKey),
         inviteData.inviteCode ? redis.del(lobbyInviteCodeKey(inviteData.inviteCode)) : Promise.resolve(),
       ]);
 
-      // Room is active immediately for direct (in-lobby) invites — both navigate now
-      io.to(`user:${inviteData.fromUserId}`).emit('lobby:trial_room_started', { roomId });
+      // Invite accepted -> both users join the 2-user private apartment room.
+      emitPrivateRoomJoin(io, [inviteData.fromUserId, inviteData.toUserId], privateRoomId);
 
-      cb?.({ ok: true, accepted: true, roomId });
+      if (process.env.NODE_ENV !== 'production') {
+        try {
+          console.debug('[lobby:invite_respond] room activated', {
+            inviteRoomId: roomId,
+            privateRoomId,
+            coupleId,
+            fromUserId: inviteData.fromUserId,
+            toUserId: inviteData.toUserId,
+          });
+        } catch { }
+      }
+
+      cb?.({ ok: true, accepted: true, roomId: privateRoomId, roomUrl: privateRoomUrl(privateRoomId), coupleId });
     } catch (err) {
       cb?.({ error: err.message });
     }
@@ -810,6 +962,13 @@ export function registerLobbyHandlers(io, socket) {
                 const ops = [redis.del(trialRoomKey(pendingRoomId))];
                 if (invite.toUserId) ops.push(redis.del(lobbyInviteToKey(invite.toUserId)));
                 if (invite.inviteCode) ops.push(redis.del(lobbyInviteCodeKey(invite.inviteCode)));
+                io.to(`user:${userId}`).emit('lobby:invite_expired', { roomId: pendingRoomId, reason: 'sender_left' });
+                if (invite.toUserId) {
+                  io.to(`user:${invite.toUserId}`).emit('lobby:invite_expired', {
+                    roomId: pendingRoomId,
+                    reason: 'sender_left',
+                  });
+                }
                 await Promise.all(ops);
               }
             }

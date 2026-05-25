@@ -14,11 +14,15 @@ export function useLobbySocket({
   onInviteExpired,
   onInviteBlocked,
   onTrialRoomStarted,
+  onInviteFailed,
+  onPrivateRoomJoinFailed,
   onProfileLikeUpdated,
 }) {
   const token = useAuthStore((s) => s.token);
   const socketRef = useRef(null);
   const [connected, setConnected] = useState(false);
+  const lastInviteRef = useRef({ roomId: null, at: 0 });
+  const lastJoinRef = useRef({ roomId: null, at: 0 });
 
   // Keep callbacks in a ref so socket listeners never close over stale values.
   const cbRef = useRef({});
@@ -34,6 +38,8 @@ export function useLobbySocket({
       onInviteExpired,
       onInviteBlocked,
       onTrialRoomStarted,
+      onInviteFailed,
+      onPrivateRoomJoinFailed,
       onProfileLikeUpdated,
     };
   });
@@ -68,12 +74,45 @@ export function useLobbySocket({
       try { console.debug && console.debug('socket:lobby:user_left', userId); } catch { }
       cbRef.current.onUserLeft?.(userId);
     });
-    socket.on('lobby:invite_received', (data) => cbRef.current.onInviteReceived?.(data));
+    const onInvite = (data, ack) => {
+      const roomId = data?.roomId || null;
+      const now = Date.now();
+      const isDuplicate = roomId
+        && lastInviteRef.current.roomId === roomId
+        && now - lastInviteRef.current.at < 1200;
+
+      if (typeof ack === 'function') ack({ ok: true, roomId, receivedAt: now });
+      if (isDuplicate) return;
+
+      lastInviteRef.current = { roomId, at: now };
+      try { console.debug && console.debug('socket:invite_received', data); } catch { }
+      cbRef.current.onInviteReceived?.(data);
+    };
+
+    const onJoinPrivateRoom = ({ roomId, roomUrl }) => {
+      const now = Date.now();
+      const isDuplicate = roomId
+        && lastJoinRef.current.roomId === roomId
+        && now - lastJoinRef.current.at < 1200;
+      if (isDuplicate) return;
+
+      lastJoinRef.current = { roomId, at: now };
+      try { console.debug && console.debug('socket:join_private_room', { roomId, roomUrl }); } catch { }
+      cbRef.current.onTrialRoomStarted?.(roomId, roomUrl);
+    };
+
+    socket.on('lobby:invite_received', onInvite);
+    socket.on('room_invite', onInvite);
     socket.on('lobby:invite_accepted', ({ roomId }) => cbRef.current.onInviteAccepted?.(roomId));
     socket.on('lobby:invite_declined', ({ roomId }) => cbRef.current.onInviteDeclined?.(roomId));
     socket.on('lobby:invite_expired', ({ roomId }) => cbRef.current.onInviteExpired?.(roomId));
     socket.on('invite_blocked', (payload) => cbRef.current.onInviteBlocked?.(payload));
-    socket.on('lobby:trial_room_started', ({ roomId }) => cbRef.current.onTrialRoomStarted?.(roomId));
+    socket.on('lobby:trial_room_started', ({ roomId, roomUrl }) => onJoinPrivateRoom({ roomId, roomUrl }));
+    socket.on('join_private_room', ({ roomId, roomUrl }) => onJoinPrivateRoom({ roomId, roomUrl }));
+    socket.on('invite_failed', (payload) => cbRef.current.onInviteFailed?.(payload));
+    socket.on('lobby:invite_failed', (payload) => cbRef.current.onInviteFailed?.(payload));
+    socket.on('join_private_room_failed', (payload) => cbRef.current.onPrivateRoomJoinFailed?.(payload));
+    socket.on('lobby:join_private_room_failed', (payload) => cbRef.current.onPrivateRoomJoinFailed?.(payload));
     socket.on('lobby:profile_like_updated', (data) => cbRef.current.onProfileLikeUpdated?.(data));
 
     return () => {
@@ -116,6 +155,7 @@ export function useLobbySocket({
   const sendInvite = useCallback((toUserId) => {
     return new Promise((resolve, reject) => {
       socketRef.current?.emit('lobby:invite', { toUserId }, (res) => {
+        try { console.debug && console.debug('socket:invite_sent', res); } catch { }
         if (res?.error) reject(new Error(res.error));
         else resolve(res);
       });
