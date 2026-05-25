@@ -116,6 +116,8 @@ const MusicPlayer = forwardRef(function MusicPlayer({
       const YTState = window.YT?.PlayerState;
       const playerState = playerRef.current.getPlayerState?.();
       if (!YTState || playerState !== YTState.PLAYING) {
+        // Track ended naturally — wait for auto-next; don't restart the same track.
+        if (YTState && playerState === YTState.ENDED) return;
         const state = roomStateRef.current;
         if (state?.isPlaying && typeof state.position === "number") {
           const elapsed = Date.now() - (state.updatedAt || Date.now());
@@ -201,7 +203,10 @@ const MusicPlayer = forwardRef(function MusicPlayer({
 
   // ── Create / recreate YT player when videoId changes ─────────────────────
   useEffect(() => {
-    if (!videoId) return;
+    if (!videoId) {
+      setPlayerReady(false);
+      return;
+    }
     let cancelled = false;
     setPlayerReady(false);
     setIsPlaying(false);
@@ -343,6 +348,20 @@ const MusicPlayer = forwardRef(function MusicPlayer({
       document.removeEventListener('keydown', unlock, true);
     };
   }, [playerReady, applyUnlockedAudio]);
+
+  // Resume playback the moment the user returns to this tab.
+  // YouTube's IFrame player pauses itself when the hosting page becomes hidden;
+  // the 1200ms poll interval would eventually fix this, but waiting up to 1.2s
+  // is audibly noticeable. visibilitychange fires synchronously on tab focus.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        resumeRoomPlayback();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [resumeRoomPlayback]);
 
   useEffect(() => {
     window.dispatchEvent(

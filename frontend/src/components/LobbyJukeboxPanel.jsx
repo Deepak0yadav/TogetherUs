@@ -269,8 +269,9 @@ function QueueList({ queue, myUserId, onUpvote }) {
 
 // ── Now-playing strip ─────────────────────────────────────────────────────────
 
-function NowPlayingStrip({ roomState, isMuted, onMuteToggle, onClose }) {
+function NowPlayingStrip({ roomState, queue = [], isMuted, onMuteToggle, onClose }) {
   const isPlaying = Boolean(roomState?.isPlaying);
+  const nothingActive = !isPlaying && !queue.length;
   const controlBtnClass =
     "h-7 w-7 border-2 border-cloud/40 bg-cloud/10 text-cloud grid place-items-center hover:bg-cloud/20 flex-shrink-0 transition-colors";
 
@@ -299,7 +300,7 @@ function NowPlayingStrip({ roomState, isMuted, onMuteToggle, onClose }) {
     </div>
   );
 
-  if (!roomState?.trackUri) {
+  if (!roomState?.trackUri || nothingActive) {
     return (
       <div className="flex items-center gap-2 px-3 py-2.5 bg-gradient-to-r from-[#18284d] to-[#1d3566] text-cloud/60">
         <Music2 className="w-4 h-4 flex-shrink-0" strokeWidth={2} />
@@ -377,6 +378,7 @@ export default function LobbyJukeboxPanel({
       {/* Now-playing header */}
       <NowPlayingStrip
         roomState={roomState}
+        queue={queue}
         isMuted={isMuted}
         onMuteToggle={onMuteToggle}
         onClose={onClose}
@@ -504,11 +506,13 @@ function EqBars({ isPlaying }) {
 }
 
 export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, onOpenFull, audioNeedsUnlock = false }) {
-  if (!roomState?.trackUri) return null;
+  const isPlaying = Boolean(roomState?.isPlaying);
+
+  // Hide when there is nothing active: no track loaded, or playback stopped with an empty queue.
+  if (!roomState?.trackUri || (!isPlaying && !queue.length)) return null;
 
   const { title, artist } = TrackLabel({ roomState });
   const thumbnail = roomState?.trackMeta?.thumbnail;
-  const isPlaying = Boolean(roomState?.isPlaying);
 
   const nextSong = [...queue].sort((a, b) => b.votes - a.votes || a.addedAt - b.addedAt)[0];
 

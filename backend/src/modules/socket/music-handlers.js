@@ -159,14 +159,21 @@ export function registerMusicHandlers(io, socket) {
           return cb?.({ ok: true, next: state.trackMeta });
         }
 
-        // Queue is empty — mark stopped so new joiners don't see stale playing state.
+        // Queue is empty — clear track from Redis so late-joining clients see
+        // a clean slate (no stale paused song).
         const mKey = musicStateKey(socket.roomId);
         const mRaw = await redis.get(mKey);
         if (mRaw) {
           const mState = JSON.parse(mRaw);
           mState.isPlaying = false;
+          mState.trackUri = null;
+          mState.trackMeta = null;
           await redis.set(mKey, JSON.stringify(mState), 'EX', 3600);
         }
+        // Emit music:load with null to all clients — this clears roomState.trackUri
+        // everywhere, which hides the mini-player and shows "No music playing".
+        // useMusicSync already handles music:load; no new client code needed.
+        io.to(socket.roomId).emit('music:load', { trackUri: null, trackMeta: null, auto: true });
       }
 
       // Queue empty (or non-lobby room) — stop playback, no recommendation.
