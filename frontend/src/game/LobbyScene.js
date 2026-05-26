@@ -764,6 +764,10 @@ export class LobbyScene extends Phaser.Scene {
     // Layers that contribute solid collision tiles.
     // Object and wall layers are fully solid, except lamp upper tiles so players
     // can pass behind the post while the base still blocks movement.
+    // hidden-layer tiles that have a Floor tile at the same position look like
+    // walkable floor to the player, so they are skipped here — the designer uses
+    // Floor tiles to mark which hidden walls are actually passable ground.
+    const floorDataForHidden = this._layerData.get('Floor');
     ['wall', 'hidden', 'trunk', 'tree', 'Object'].forEach((layerName) => {
       const data = this._layerData.get(layerName);
       if (!data) return;
@@ -771,6 +775,7 @@ export class LobbyScene extends Phaser.Scene {
         for (let x = 0; x < data.width; x++) {
           const gid = data.rows[y]?.[x] ?? 0;
           if (!gid) continue;
+          if (layerName === 'hidden' && (floorDataForHidden?.rows[y]?.[x] ?? 0)) continue;
           if (layerName === 'Object' && gidToName(gid) === 'Lamp') {
             const belowGid = data.rows[y + 1]?.[x] ?? 0;
             if (belowGid && gidToName(belowGid) === 'Lamp') continue;
