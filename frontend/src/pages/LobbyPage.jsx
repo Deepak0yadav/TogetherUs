@@ -1239,6 +1239,25 @@ export default function LobbyPage() {
       .map((entry) => {
         const overallTimeSeconds = getOverallTimeSeconds(entry);
         const likes = getLikeCount(entry);
+        // Prefer the profile's main photo (avatar_url or first additional photo) when available.
+        // Look for any likely "main photo" fields that may come from the server
+        const firstPhoto =
+          (entry.avatar_url || entry.avatarUrl || entry.avatar || entry.photo_url || entry.photoUrl || entry.profile_photo || entry.profile_photo_url || entry.profilePhoto) ||
+          (entry.profile && (entry.profile.avatar_url || entry.profile.photo_url || entry.profile.photo || entry.profile.profile_photo || entry.profile.profilePhoto)) ||
+          (entry.public_profile && (entry.public_profile.avatar_url || entry.public_profile.photo_url || entry.public_profile.photo)) ||
+          (Array.isArray(entry.additional_photo_urls) && entry.additional_photo_urls[0]) ||
+          (Array.isArray(entry.additionalPhotoUrls) && entry.additionalPhotoUrls[0]) ||
+          (Array.isArray(entry.photos) && entry.photos[0]) ||
+          (entry.profile && Array.isArray(entry.profile.photos) && entry.profile.photos[0]) ||
+          (entry.photos && entry.photos[0]) ||
+          null;
+
+        const avatarSrc = firstPhoto || resolvePublicProfileAvatarSrc({
+          customAvatarUrl: entry.custom_avatar_url || entry.customAvatarUrl,
+          avatarSelection: entry.avatar_selection || entry.avatarSelection,
+          gender: entry.gender,
+        });
+
         return {
           id: entry.userId || entry.user_id || entry.id,
           name: entry.displayName || entry.display_name || (entry.userId === user?.id ? displayName : "Wanderer"),
@@ -1247,6 +1266,9 @@ export default function LobbyPage() {
           overallTimeSeconds,
           score: Math.floor(overallTimeSeconds / 180) + likes * 10,
           isSelf: (entry.userId || entry.user_id || entry.id) === user?.id,
+          avatarSrc,
+          // Keep the original entry for fallbacks during render
+          raw: entry,
         };
       })
       .sort((a, b) => b.score - a.score || b.overallTimeSeconds - a.overallTimeSeconds || b.likes - a.likes || a.name.localeCompare(b.name));
@@ -1697,12 +1719,27 @@ export default function LobbyPage() {
                         {index < 3 ? <Medal size={13} /> : null}
                         #{index + 1}
                       </div>
-                      <div className="min-w-0">
-                        <div className="font-pixel text-[9px] sm:text-[10px] uppercase text-ink truncate">
-                          {row.name}{row.isSelf ? " (You)" : ""}
-                        </div>
-                        <div className="mt-1 text-[11px] text-ink/60 truncate">
-                          {row.vibe || "Exploring the lobby"}
+                      <div className="min-w-0 flex items-center gap-2">
+                        <img
+                          src={row.avatarSrc}
+                          alt={`${row.name} avatar`}
+                          data-profile-info={JSON.stringify({ id: row.id, avatarSrc: row.avatarSrc, rawKeys: Object.keys(row.raw || {}).slice(0,10) })}
+                          className="h-7 w-7 sm:h-9 sm:w-9 pixelated object-cover border-2 border-ink bg-cloud flex-shrink-0"
+                          onError={(e) => {
+                            const raw = row.raw || {};
+                            const fallback = (typeof resolvePublicProfileAvatarSrc === 'function')
+                              ? resolvePublicProfileAvatarSrc({ customAvatarUrl: raw.custom_avatar_url || raw.customAvatarUrl, avatarSelection: raw.avatar_selection || raw.avatarSelection, gender: raw.gender })
+                              : '';
+                            if (fallback && e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                          }}
+                        />
+                        <div className="min-w-0">
+                          <div className="font-pixel text-[9px] sm:text-[10px] uppercase text-ink truncate">
+                            {row.name}{row.isSelf ? " (You)" : ""}
+                          </div>
+                          <div className="mt-1 text-[11px] text-ink/60 truncate">
+                            {row.vibe || "Exploring the lobby"}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center justify-center gap-1 text-ink">
