@@ -8,13 +8,16 @@ import { useMusicSync } from "../hooks/useMusicSync";
 import { useLobbyMusicQueue } from "../hooks/useLobbyMusicQueue";
 import LobbyProfileCard from "../components/LobbyProfileCard";
 import LobbyInvitePopup from "../components/LobbyInvitePopup";
+import LobbyDmRequestPopup from "../components/LobbyDmRequestPopup";
 import LobbyJukeboxPanel, { LobbyMiniPlayer } from "../components/LobbyJukeboxPanel";
 import LobbyChatPanel from "../components/LobbyChatPanel";
+import LobbyDirectChatPanel from "../components/LobbyDirectChatPanel";
 import FullProfileModal from "../components/FullProfileModal";
 import { useAuthStore } from "../store/authStore";
 import {
   getLobbyEligibility,
   getMyPublicProfile,
+  createLobbyInvite,
   startTrialRoom,
   toggleFollowUser,
   toggleLikeUser,
@@ -22,13 +25,14 @@ import {
 import { AnimatePresence, motion } from "framer-motion";
 import { Heart, LogOut, Medal, Trophy, X, Volume2, VolumeX, Menu } from "lucide-react";
 import { PixelButton } from "../components/PixelUIComponents";
-import { resolvePublicProfileAvatarSrc } from "../constants/publicProfileAvatars";
+import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
 import ExitFeedbackModal from "../components/ExitFeedbackModal";
 import FeedbackWidget from "../components/FeedbackWidget";
 import SupportPayment from "../components/SupportPayment";
 import MusicPlayer from "../components/MusicPlayer";
 import { FaMars, FaVenus } from "react-icons/fa";
-import { Users, Copy, Share2 } from "lucide-react";
+import { Users, Copy, Share2, Loader2 } from "lucide-react";
+import { API_ORIGIN } from "../lib/runtimeConfig";
 
 
 // Fixed logical canvas size matching the private room (Game.jsx).
@@ -36,6 +40,29 @@ import { Users, Copy, Share2 } from "lucide-react";
 const LOBBY_W = 1216;
 const LOBBY_H = 768;
 const LOBBY_POSITION_PREFIX = "togetherus-lobby-position-";
+const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api` : "/api";
+
+function PhotoAvatar({ src, name, className = "" }) {
+  const [failed, setFailed] = useState(false);
+  const initial = getProfileInitial({ display_name: name });
+
+  if (src && !failed) {
+    return (
+      <img
+        src={src}
+        alt={name ? `${name} avatar` : "Profile avatar"}
+        className={className}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+
+  return (
+    <div className={`flex items-center justify-center bg-[#111] font-pixel uppercase text-white ${className}`}>
+      {initial}
+    </div>
+  );
+}
 
 function getPixelPerfectZoom() {
   if (typeof window === "undefined") return 1;
@@ -109,16 +136,33 @@ function getOverallTimeSeconds(source) {
   return 0;
 }
 
+function getOverallTimeUpdatedAt(source) {
+  if (Number.isFinite(Number(source?.overallTimeUpdatedAt))) return Number(source.overallTimeUpdatedAt);
+  if (Number.isFinite(Number(source?.overall_time_updated_at))) return Number(source.overall_time_updated_at);
+  if (Number.isFinite(Number(source?.joinedAt))) return Number(source.joinedAt);
+  return 0;
+}
+
+function getLiveOverallTimeSeconds(source, nowMs = Date.now()) {
+  const baseSeconds = getOverallTimeSeconds(source);
+  const updatedAt = getOverallTimeUpdatedAt(source);
+  if (!updatedAt) return baseSeconds;
+  const elapsedSeconds = Math.floor(Math.max(0, nowMs - updatedAt) / 1000);
+  return baseSeconds + elapsedSeconds;
+}
+
 export default function LobbyPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { lobbyId: routeLobbyId } = useParams();
   const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
 
   const gameRef = useRef(null);
   const sceneRef = useRef(null);
   const canvasRef = useRef(null);
   const musicPlayerRef = useRef(null);
+  const sessionIdRef = useRef(null);
 
   const [myProfile, setMyProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -141,6 +185,17 @@ export default function LobbyPage() {
   // Online count
   const [onlineCount, setOnlineCount] = useState(0);
   const [lobbyRoster, setLobbyRoster] = useState([]);
+  const [leaderboardNowMs, setLeaderboardNowMs] = useState(() => Date.now());
+  const lobbyRosterRef = useRef([]);
+  const [directChatPeer, setDirectChatPeer] = useState(null);
+  const [directMessages, setDirectMessages] = useState({});
+
+  // DM consent state
+  const [incomingDmRequest, setIncomingDmRequest] = useState(null);
+  const [pendingDmRequest, setPendingDmRequest] = useState(null);
+  const [pendingDmStatus, setPendingDmStatus] = useState(null); // 'declined' | null
+  const [approvedDmPeers, setApprovedDmPeers] = useState(() => new Set());
+  const [blockedDmSenderIds, setBlockedDmSenderIds] = useState(() => new Set());
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
@@ -171,9 +226,12 @@ export default function LobbyPage() {
   });
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   // (lobby invite is now a direct lobby URL — no server round-trip needed)
+  const [linkInvite, setLinkInvite] = useState(null);
+  const [linkInviteLoading, setLinkInviteLoading] = useState(false);
   const copyNoticeTimeoutRef = useRef(null);
   const blockedInviteToastTimeoutRef = useRef(null);
   const sessionNoticeTimeoutRef = useRef(null);
+  const inviteErrorTimeoutRef = useRef(null);
   const profileMenuRef = useRef(null);
 
   const [mapReady, setMapReady] = useState(false);
@@ -182,6 +240,7 @@ export default function LobbyPage() {
   // The server-assigned lobby shard ID — set after lobby:join resolves
   const [activeLobbyId, setActiveLobbyId] = useState(null);
   const [musicZoneActive, setMusicZoneActive] = useState(false);
+  const [leaderboardZoneActive, setLeaderboardZoneActive] = useState(false);
   const [localMusicState, setLocalMusicState] = useState(null);
   const [musicIsMuted, setMusicIsMuted] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
@@ -235,6 +294,56 @@ export default function LobbyPage() {
       localStorage.setItem('togetherus-lobby-audio-enabled', audioEnabled ? 'true' : 'false');
     } catch {}
   }, [audioEnabled]);
+
+  useEffect(() => {
+    if (!lobbyJoined || !activeLobbyId || !token) return;
+    if (sessionIdRef.current) return;
+
+    let mounted = true;
+    let cleanedUp = false;
+
+    const sendLeaveBeacon = (sessionId) => {
+      if (!sessionId) return;
+      const payload = new Blob([JSON.stringify({ sessionId, token })], {
+        type: "application/json",
+      });
+      navigator.sendBeacon(`${API_BASE}/session/leave`, payload);
+    };
+
+    fetch(`${API_BASE}/session/join`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ roomId: `lobby:${activeLobbyId}` }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        const joinedSessionId = data?.sessionId;
+        if (!joinedSessionId) return;
+        if (mounted) {
+          sessionIdRef.current = joinedSessionId;
+          return;
+        }
+        if (cleanedUp) sendLeaveBeacon(joinedSessionId);
+      })
+      .catch(() => {});
+
+    const handleUnload = () => {
+      if (sessionIdRef.current) sendLeaveBeacon(sessionIdRef.current);
+    };
+
+    window.addEventListener("beforeunload", handleUnload);
+
+    return () => {
+      mounted = false;
+      cleanedUp = true;
+      handleUnload();
+      window.removeEventListener("beforeunload", handleUnload);
+      sessionIdRef.current = null;
+    };
+  }, [activeLobbyId, lobbyJoined, token]);
 
   useEffect(() => {
     sceneRef.current?.setMovementLocked?.(leaderboardOpen);
@@ -332,9 +441,12 @@ export default function LobbyPage() {
         likes_count: getLikeCount(myProfile),
         overallTimeSeconds: getOverallTimeSeconds(selfPositionRef.current) || getOverallTimeSeconds(myProfile),
         overall_time_seconds: getOverallTimeSeconds(selfPositionRef.current) || getOverallTimeSeconds(myProfile),
+        overallTimeUpdatedAt: selfPositionRef.current?.overallTimeUpdatedAt || selfPositionRef.current?.overall_time_updated_at || selfPositionRef.current?.joinedAt || Date.now(),
+        overall_time_updated_at: selfPositionRef.current?.overallTimeUpdatedAt || selfPositionRef.current?.overall_time_updated_at || selfPositionRef.current?.joinedAt || Date.now(),
         joinedAt: selfPositionRef.current?.joinedAt || Date.now(),
       });
     }
+    lobbyRosterRef.current = rows;
     setLobbyRoster(rows);
   }, [myProfile, user?.id, user?.name]);
 
@@ -608,8 +720,76 @@ export default function LobbyPage() {
     });
   }, [syncLobbyRoster, user?.id]);
 
+  // getLobbyUserLabel must be declared before the DM consent handlers and
+  // before useLobbySocket, because DM callbacks are passed into that hook.
+  const getLobbyUserLabel = useCallback((targetUserId) => {
+    const id = String(targetUserId || "");
+    const entry =
+      usersRef.current.get(id) ||
+      lobbyRosterRef.current.find((row) => String(row?.userId || "") === id);
+    return (
+      entry?.displayName ||
+      entry?.display_name ||
+      entry?.name ||
+      "Player"
+    );
+  }, []);
+
+  // ── DM consent handlers ────────────────────────────────────────────────────
+
+  const handleDmRequestReceived = useCallback((data) => {
+    const senderId = String(data?.requesterId || '').trim();
+    if (!senderId) return;
+    if (blockedDmSenderIds.has(senderId) || blockedInviteSenderIds.has(senderId)) return;
+    setIncomingDmRequest(data);
+  }, [blockedDmSenderIds, blockedInviteSenderIds]);
+
+  const handleDmRequestAccepted = useCallback(({ withUserId, withDisplayName } = {}) => {
+    if (!withUserId) return;
+    setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(withUserId); return n; });
+    setPendingDmRequest(null);
+    setPendingDmStatus(null);
+    setCardProfile(null);
+    setDirectChatPeer({
+      userId: withUserId,
+      displayName: withDisplayName || getLobbyUserLabel(withUserId),
+    });
+  }, [getLobbyUserLabel]);
+
+  const handleDmRequestDeclined = useCallback(() => {
+    setPendingDmRequest(null);
+    setPendingDmStatus('declined');
+    setTimeout(() => setPendingDmStatus(null), 3500);
+  }, []);
+
+  const handleDmRequestBlocked = useCallback(() => {
+    setPendingDmRequest(null);
+    setPendingDmStatus(null);
+    setBlockedInviteToast('User has chosen not to receive chat requests from you');
+    if (blockedInviteToastTimeoutRef.current) clearTimeout(blockedInviteToastTimeoutRef.current);
+    blockedInviteToastTimeoutRef.current = setTimeout(() => {
+      setBlockedInviteToast('');
+      blockedInviteToastTimeoutRef.current = null;
+    }, 3800);
+  }, []);
+
+  // Received when the OTHER user blocks us mid-chat — close our panel silently.
+  const handleDmBlocked = useCallback(({ byUserId } = {}) => {
+    const uid = String(byUserId || '').trim();
+    if (uid) {
+      setBlockedInviteSenderIds((prev) => { const n = new Set(prev); n.add(uid); return n; });
+      setBlockedDmSenderIds((prev) => { const n = new Set(prev); n.add(uid); return n; });
+      setApprovedDmPeers((prev) => { const n = new Set(prev); n.delete(uid); return n; });
+    }
+    setDirectChatPeer((current) => {
+      if (current && String(current.userId || '') === uid) return null;
+      return current;
+    });
+  }, []);
+
   const handleZoneChange = useCallback((zoneId) => {
     setMusicZoneActive(zoneId === "music");
+    setLeaderboardZoneActive(zoneId === "leaderboard");
   }, []);
 
   const handleFeatureInteract = useCallback((zone) => {
@@ -631,6 +811,10 @@ export default function LobbyPage() {
     respondToInvite,
     blockInviteSender,
     getLobbyPositions,
+    sendDmRequest,
+    respondToDmRequest,
+    blockDmRequester,
+    sendDmBlock,
     socket,
   } = useLobbySocket({
     onSnapshot: handleSnapshot,
@@ -646,7 +830,23 @@ export default function LobbyPage() {
     onPrivateRoomJoinFailed: handlePrivateRoomJoinFailed,
     onTrialRoomStarted: handleTrialRoomStarted,
     onProfileLikeUpdated: handleProfileLikeUpdated,
+    onDmRequestReceived: handleDmRequestReceived,
+    onDmRequestAccepted: handleDmRequestAccepted,
+    onDmRequestDeclined: handleDmRequestDeclined,
+    onDmRequestBlocked: handleDmRequestBlocked,
+    onDmBlocked: handleDmBlocked,
   });
+
+  // Called when the LOCAL user clicks Block inside the chat panel.
+  // Must be after useLobbySocket so sendDmBlock is in scope.
+  const handleBlockDmPeer = useCallback(async () => {
+    if (!directChatPeer?.userId) return;
+    const peerId = String(directChatPeer.userId);
+    setDirectChatPeer(null);
+    setApprovedDmPeers((prev) => { const n = new Set(prev); n.delete(peerId); return n; });
+    setBlockedInviteUserIds((prev) => { const n = new Set(prev); n.add(peerId); return n; });
+    await sendDmBlock(peerId).catch(() => {});
+  }, [directChatPeer, sendDmBlock]);
 
   const { roomState: lobbyMusicState, syncInitialized: musicSyncDone } = useMusicSync(socket, lobbyJoined);
   // lobbyMusicState tracks server-side events (load/play/pause from remote clients).
@@ -662,6 +862,91 @@ export default function LobbyPage() {
   })();
 
   const { queue, queueError, addToQueue, upvote, clearQueueError } = useLobbyMusicQueue(socket, lobbyJoined);
+
+  const appendDirectMessage = useCallback((peerUserId, message) => {
+    const key = String(peerUserId || "");
+    if (!key || !message?.id) return;
+    setDirectMessages((prev) => {
+      const existing = prev[key] || [];
+      if (existing.some((item) => item.id === message.id)) return prev;
+      return {
+        ...prev,
+        [key]: [...existing.slice(-49), message],
+      };
+    });
+  }, []);
+
+  // Opens the chat panel directly — only call when the pair is already approved
+  // (e.g. when receiving an incoming DM message or after consent is granted).
+  const openDirectChatForUser = useCallback((targetUserId) => {
+    const id =
+      typeof targetUserId === "object"
+        ? String(targetUserId?.userId || targetUserId?.socketId || "")
+        : String(targetUserId || "");
+    if (!id || id === String(user?.id || "")) return;
+    setCardProfile(null);
+    setInviteError("");
+    setDirectChatPeer({
+      userId: id,
+      displayName: getLobbyUserLabel(id),
+    });
+  }, [getLobbyUserLabel, user?.id]);
+
+  // Consent-gated entry point for DM initiation (proximity trigger, etc.).
+  // If the pair is already approved we open the panel directly; otherwise
+  // we emit a DM request and wait for the target to accept.
+  const initiateDmRequest = useCallback(async (targetUserId) => {
+    const id =
+      typeof targetUserId === "object"
+        ? String(targetUserId?.userId || targetUserId?.socketId || "")
+        : String(targetUserId || "");
+    if (!id || id === String(user?.id || "")) return;
+
+    if (approvedDmPeers.has(id)) {
+      openDirectChatForUser(id);
+      return;
+    }
+
+    try {
+      const res = await sendDmRequest(id);
+      if (res?.alreadyApproved) {
+        setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(id); return n; });
+        openDirectChatForUser(id);
+        return;
+      }
+      if (res?.ok) {
+        setPendingDmRequest({ toUserId: id, displayName: getLobbyUserLabel(id) });
+      }
+    } catch (err) {
+      setInviteError(err?.message || 'Could not send chat request');
+      if (inviteErrorTimeoutRef.current) clearTimeout(inviteErrorTimeoutRef.current);
+      inviteErrorTimeoutRef.current = setTimeout(() => {
+        setInviteError('');
+        inviteErrorTimeoutRef.current = null;
+      }, 3500);
+    }
+  }, [approvedDmPeers, getLobbyUserLabel, openDirectChatForUser, sendDmRequest, user?.id]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const handleDirectMessage = ({ message } = {}) => {
+      const fromUserId = String(message?.fromUser?.id || "");
+      if (!fromUserId) return;
+      appendDirectMessage(fromUserId, message);
+      // Receiving a message implies the pair is approved — cache it so subsequent
+      // proximity triggers open the panel directly without re-requesting.
+      setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(fromUserId); return n; });
+      setCardProfile(null);
+      setDirectChatPeer({
+        userId: fromUserId,
+        displayName: message?.fromUser?.displayName || getLobbyUserLabel(fromUserId),
+      });
+    };
+    socket.on("lobby:dm:recv", handleDirectMessage);
+    return () => {
+      socket.off("lobby:dm:recv", handleDirectMessage);
+    };
+  }, [appendDirectMessage, getLobbyUserLabel, socket]);
 
   // Disable/enable the Phaser LobbyScene keyboard while the jukebox search input is focused
   const disableLobbyPhaser = useCallback(() => {
@@ -711,8 +996,14 @@ export default function LobbyPage() {
   useEffect(() => {
     const musicIsPlaying = Boolean(activeMusicState?.trackUri && activeMusicState?.isPlaying);
     sceneRef.current?.setMusicDanceFloorActive?.(musicIsPlaying);
-    return () => sceneRef.current?.setMusicDanceFloorActive?.(false);
-  }, [activeMusicState?.trackUri, activeMusicState?.isPlaying, mapReady]);
+    sceneRef.current?.setMusicDanceFloorSpotlightActive?.(musicZoneActive);
+    sceneRef.current?.setLeaderboardSpotlightActive?.(leaderboardZoneActive);
+    return () => {
+      sceneRef.current?.setMusicDanceFloorActive?.(false);
+      sceneRef.current?.setMusicDanceFloorSpotlightActive?.(false);
+      sceneRef.current?.setLeaderboardSpotlightActive?.(false);
+    };
+  }, [activeMusicState?.trackUri, activeMusicState?.isPlaying, mapReady, musicZoneActive, leaderboardZoneActive]);
 
   // Track whether the user has clicked since music started so we know audio is unlocked.
   // Keep listening while a track exists: if the YT iframe misses the first
@@ -829,6 +1120,7 @@ export default function LobbyPage() {
       scene.scene.restart({
         userId: user.id,
         onAvatarClick: (uid) => handleAvatarClickRef.current(uid),
+        onProximityChat: (uid) => initiateDmRequestRef.current(uid),
         onZoneChange: handleZoneChange,
         onFeatureInteract: handleFeatureInteract,
         // Gate moves: don't emit to socket until lobby:join ACK has returned
@@ -883,7 +1175,7 @@ export default function LobbyPage() {
       gameRef.current = null;
       sceneRef.current = null;
     };
-  }, [profileLoading, myProfile, sendMove, user?.id, handleZoneChange, handleFeatureInteract]);
+  }, [profileLoading, myProfile, sendMove, user?.id, handleZoneChange, handleFeatureInteract, openDirectChatForUser]);
 
   // Join lobby socket once connected + profile ready
   useEffect(() => {
@@ -971,6 +1263,12 @@ export default function LobbyPage() {
       clearInterval(heartbeatInterval);
     };
   }, [connected, myProfile, sendHeartbeat]);
+
+  useEffect(() => {
+    if (!lobbyJoined) return undefined;
+    const intervalId = setInterval(() => setLeaderboardNowMs(Date.now()), 1000);
+    return () => clearInterval(intervalId);
+  }, [lobbyJoined]);
 
   // Periodic snapshot recovery — re-hydrates avatars that were missed while offline/joining
   useEffect(() => {
@@ -1102,11 +1400,16 @@ export default function LobbyPage() {
     setSelectedFullProfile(null);
   }, []);
 
-  // Stable ref so Phaser scene always calls the latest callback without re-init
+  // Stable refs so Phaser scene always calls the latest callback without re-init
   const handleAvatarClickRef = useRef(handleAvatarClick);
   useEffect(() => {
     handleAvatarClickRef.current = handleAvatarClick;
   }, [handleAvatarClick]);
+
+  const initiateDmRequestRef = useRef(initiateDmRequest);
+  useEffect(() => {
+    initiateDmRequestRef.current = initiateDmRequest;
+  }, [initiateDmRequest]);
 
   const handleSendInvite = useCallback(async () => {
     if (!cardProfile) return;
@@ -1189,6 +1492,66 @@ export default function LobbyPage() {
       : `${window.location.origin}/lobby`;
   }, [activeLobbyId]);
 
+  const handleAcceptDmRequest = useCallback(async () => {
+    if (!incomingDmRequest) return;
+    try {
+      const res = await respondToDmRequest({
+        requesterId: incomingDmRequest.requesterId,
+        accept: true,
+      });
+      setIncomingDmRequest(null);
+      if (res?.peerUserId) {
+        const peerId = res.peerUserId;
+        setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(peerId); return n; });
+        setDirectChatPeer({
+          userId: peerId,
+          displayName: incomingDmRequest.fromDisplayName || getLobbyUserLabel(peerId),
+        });
+      }
+    } catch {
+      setIncomingDmRequest(null);
+    }
+  }, [incomingDmRequest, respondToDmRequest, getLobbyUserLabel]);
+
+  const handleDeclineDmRequest = useCallback(async () => {
+    if (!incomingDmRequest) return;
+    await respondToDmRequest({
+      requesterId: incomingDmRequest.requesterId,
+      accept: false,
+    }).catch(() => {});
+    setIncomingDmRequest(null);
+  }, [incomingDmRequest, respondToDmRequest]);
+
+  const handleBlockDmRequester = useCallback(async () => {
+    if (!incomingDmRequest) return;
+    const senderId = String(incomingDmRequest.requesterId || '').trim();
+    if (senderId) {
+      setBlockedDmSenderIds((prev) => { const n = new Set(prev); n.add(senderId); return n; });
+      setBlockedInviteSenderIds((prev) => { const n = new Set(prev); n.add(senderId); return n; });
+    }
+    setIncomingDmRequest(null);
+    await blockDmRequester(senderId).catch(() => {});
+  }, [blockDmRequester, incomingDmRequest]);
+
+  const ensureLobbyInviteUrl = useCallback(async () => {
+    if (linkInvite?.inviteCode) {
+      return `${window.location.origin}/lobby/invite/${linkInvite.inviteCode}`;
+    }
+
+    setLinkInviteLoading(true);
+    try {
+      const data = await createLobbyInvite();
+      const nextInvite = {
+        inviteCode: data.inviteCode,
+        expiresIn: data.expiresIn,
+      };
+      setLinkInvite(nextInvite);
+      return `${window.location.origin}/lobby/invite/${nextInvite.inviteCode}`;
+    } finally {
+      setLinkInviteLoading(false);
+    }
+  }, [linkInvite?.inviteCode]);
+
   const markInviteCopied = useCallback(() => {
     setCodeCopied(true);
     if (copyNoticeTimeoutRef.current) {
@@ -1239,11 +1602,7 @@ export default function LobbyPage() {
     'Explorer'
   ).split(' ')[0];
 
-  const profileAvatarSrc = resolvePublicProfileAvatarSrc({
-    customAvatarUrl: myProfile?.custom_avatar_url,
-    avatarSelection: myProfile?.avatar_selection,
-    gender: myProfile?.gender,
-  });
+  const profileAvatarSrc = getProfileAvatarSrc(myProfile) || getProfileAvatarSrc(user);
 
   // Always mount the audio engine once the socket is ready so every lobby
   // member receives music:load / music:play events from the moment they join,
@@ -1259,26 +1618,12 @@ export default function LobbyPage() {
         return true;
       })
       .map((entry) => {
-        const overallTimeSeconds = getOverallTimeSeconds(entry);
+        const overallTimeSeconds = getLiveOverallTimeSeconds(entry, leaderboardNowMs);
         const likes = getLikeCount(entry);
-        // Prefer the profile's main photo (avatar_url or first additional photo) when available.
-        // Look for any likely "main photo" fields that may come from the server
-        const firstPhoto =
-          (entry.avatar_url || entry.avatarUrl || entry.avatar || entry.photo_url || entry.photoUrl || entry.profile_photo || entry.profile_photo_url || entry.profilePhoto) ||
-          (entry.profile && (entry.profile.avatar_url || entry.profile.photo_url || entry.profile.photo || entry.profile.profile_photo || entry.profile.profilePhoto)) ||
-          (entry.public_profile && (entry.public_profile.avatar_url || entry.public_profile.photo_url || entry.public_profile.photo)) ||
-          (Array.isArray(entry.additional_photo_urls) && entry.additional_photo_urls[0]) ||
-          (Array.isArray(entry.additionalPhotoUrls) && entry.additionalPhotoUrls[0]) ||
-          (Array.isArray(entry.photos) && entry.photos[0]) ||
-          (entry.profile && Array.isArray(entry.profile.photos) && entry.profile.photos[0]) ||
-          (entry.photos && entry.photos[0]) ||
-          null;
-
-        const avatarSrc = firstPhoto || resolvePublicProfileAvatarSrc({
-          customAvatarUrl: entry.custom_avatar_url || entry.customAvatarUrl,
-          avatarSelection: entry.avatar_selection || entry.avatarSelection,
-          gender: entry.gender,
-        });
+        const avatarSrc =
+          getProfileAvatarSrc(entry) ||
+          getProfileAvatarSrc(entry.profile) ||
+          getProfileAvatarSrc(entry.public_profile);
 
         return {
           id: entry.userId || entry.user_id || entry.id,
@@ -1359,19 +1704,17 @@ export default function LobbyPage() {
                       const isFemale = gender.includes('female') || gender.includes('girl');
                       const avatarSrc = isSelf
                         ? profileAvatarSrc
-                        : resolvePublicProfileAvatarSrc({
-                            gender: isFemale ? 'female' : 'male',
-                          });
+                        : getProfileAvatarSrc(entry) || getProfileAvatarSrc(entry?.profile) || getProfileAvatarSrc(entry?.public_profile);
                       const GenderIcon = isFemale ? FaVenus : FaMars;
                       return (
                         <div
                           key={uid}
                           className={`flex items-center gap-2 px-3 py-2 border-b-2 border-ink/10 ${isSelf ? 'bg-[#FFE28A]' : 'hover:bg-sky/10'}`}
                         >
-                          <img
+                          <PhotoAvatar
                             src={avatarSrc}
-                            alt=""
-                            className="w-6 h-6 pixelated object-contain border-2 border-ink bg-cloud flex-shrink-0"
+                            name={name}
+                            className="w-6 h-6 object-cover border-2 border-ink bg-cloud flex-shrink-0 text-[8px]"
                           />
                           <span className="font-pixel text-[8px] text-ink truncate flex-1">
                             {name}{isSelf ? ' (You)' : ''}
@@ -1468,10 +1811,10 @@ export default function LobbyPage() {
               aria-haspopup="menu"
               aria-expanded={profileMenuOpen}
             >
-              <img
+              <PhotoAvatar
                 src={profileAvatarSrc}
-                alt={`${displayName} avatar`}
-                className="h-6 w-6 pixelated object-contain border border-ink bg-cloud"
+                name={displayName}
+                className="h-6 w-6 object-cover border border-ink bg-cloud text-[8px]"
               />
               <Menu size={10} />
             </button>
@@ -1587,6 +1930,39 @@ export default function LobbyPage() {
           </div>
         </div>
       )}
+
+      {/* Pending DM request — outgoing */}
+      <AnimatePresence>
+        {(pendingDmRequest || pendingDmStatus) && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 border-4 border-ink bg-cloud shadow-neo">
+            {pendingDmRequest && !pendingDmStatus && (
+              <>
+                <div className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+                <span className="font-pixel text-[9px] uppercase text-ink">
+                  Waiting for {pendingDmRequest.displayName}...
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPendingDmRequest(null)}
+                  className="text-ink/40 hover:text-ink ml-1"
+                  aria-label="Cancel chat request"
+                >
+                  <X size={12} />
+                </button>
+              </>
+            )}
+            {pendingDmStatus === 'declined' && (
+              <span className="font-pixel text-[9px] uppercase text-ink">
+                Chat request declined
+              </span>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Pending invite */}
       <AnimatePresence>
@@ -1758,18 +2134,10 @@ export default function LobbyPage() {
                         #{index + 1}
                       </div>
                       <div className="min-w-0 flex items-center gap-2">
-                        <img
+                        <PhotoAvatar
                           src={row.avatarSrc}
-                          alt={`${row.name} avatar`}
-                          data-profile-info={JSON.stringify({ id: row.id, avatarSrc: row.avatarSrc, rawKeys: Object.keys(row.raw || {}).slice(0,10) })}
-                          className="h-7 w-7 sm:h-9 sm:w-9 pixelated object-cover border-2 border-ink bg-cloud flex-shrink-0"
-                          onError={(e) => {
-                            const raw = row.raw || {};
-                            const fallback = (typeof resolvePublicProfileAvatarSrc === 'function')
-                              ? resolvePublicProfileAvatarSrc({ customAvatarUrl: raw.custom_avatar_url || raw.customAvatarUrl, avatarSelection: raw.avatar_selection || raw.avatarSelection, gender: raw.gender })
-                              : '';
-                            if (fallback && e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
-                          }}
+                          name={row.name}
+                          className="h-7 w-7 sm:h-9 sm:w-9 object-cover border-2 border-ink bg-cloud flex-shrink-0 text-[8px]"
                         />
                         <div className="min-w-0">
                           <div className="font-pixel text-[9px] sm:text-[10px] uppercase text-ink truncate">
@@ -1798,6 +2166,21 @@ export default function LobbyPage() {
               </div>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {directChatPeer && (
+          <LobbyDirectChatPanel
+            socket={socket}
+            connected={connected}
+            selfUserId={user?.id}
+            peer={directChatPeer}
+            messages={directMessages[String(directChatPeer.userId)] || []}
+            onSent={appendDirectMessage}
+            onClose={() => setDirectChatPeer(null)}
+            onBlock={handleBlockDmPeer}
+          />
         )}
       </AnimatePresence>
 
@@ -1840,6 +2223,17 @@ export default function LobbyPage() {
             onAccept={handleAcceptInvite}
             onDecline={handleDeclineInvite}
             onBlock={handleBlockInvite}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {incomingDmRequest && (
+          <LobbyDmRequestPopup
+            request={incomingDmRequest}
+            onAccept={handleAcceptDmRequest}
+            onDecline={handleDeclineDmRequest}
+            onBlock={handleBlockDmRequester}
           />
         )}
       </AnimatePresence>

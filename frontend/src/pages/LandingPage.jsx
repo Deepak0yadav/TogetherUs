@@ -155,7 +155,7 @@ function NavBar({ onGetStarted }) {
             className="lp-logo-mark"
             aria-hidden="true"
             decoding="async"
-            fetchPriority="high"
+            fetchpriority="high"
           />
           TogetherUs
         </Link>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { acceptLobbyInvite, getLobbyInvite } from '../api/client';
+import { getProfileAvatarSrc, getProfileInitial } from '../lib/profileAvatar';
 
 export default function LobbyInviteRedirect() {
   const { inviteCode } = useParams();
@@ -80,18 +81,23 @@ export default function LobbyInviteRedirect() {
 
   const { fromProfile, expiresIn } = invite;
   const minutesLeft = Math.floor(expiresIn / 60);
+  const avatarSrc = getProfileAvatarSrc(fromProfile);
 
   return (
     <div className="w-screen h-screen bg-[#1a1a2e] flex items-center justify-center p-4">
       <div className="flex flex-col items-center gap-5 max-w-sm w-full border-4 border-ink bg-cloud shadow-neo p-6">
         <span className="font-pixel text-[11px] uppercase text-ink leading-none">Lobby Invite</span>
 
-        {fromProfile?.avatar_url && (
+        {avatarSrc ? (
           <img
-            src={fromProfile.avatar_url}
+            src={avatarSrc}
             alt={fromProfile.display_name}
             className="w-20 h-20 rounded-full border-4 border-ink object-cover"
           />
+        ) : (
+          <div className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-ink bg-[#111] font-pixel text-sm uppercase text-white">
+            {getProfileInitial(fromProfile)}
+          </div>
         )}
 
         <div className="flex flex-col items-center gap-1 text-center">

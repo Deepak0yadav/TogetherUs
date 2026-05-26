@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import ProfileAnthemMiniPlayer from './ProfileAnthemMiniPlayer';
+import { getProfileInitial } from '../lib/profileAvatar';
 
 const PIXEL = "'Press Start 2P', monospace";
 
@@ -104,7 +105,6 @@ export default function FullProfileModal({ profile, onClose }) {
 
   const displayName = pickFirstString(profile.display_name, profile.displayName) || 'Wanderer';
   const age = Number.isFinite(Number(profile.age)) ? Number(profile.age) : null;
-  const pronouns = pickFirstString(profile.pronouns);
   const city = pickFirstString(profile.city_region, profile.city);
   const bio = pickFirstString(profile.bio, profile.short_bio, profile.about);
   const relationshipIntent = pickFirstString(profile.relationship_intent, profile.relationshipIntent);
@@ -118,6 +118,7 @@ export default function FullProfileModal({ profile, onClose }) {
   const photos = normalizePhotoList(
     profile.avatar_url,
     profile.avatarUrl,
+    profile.photos,
     profile.additional_photo_urls,
     profile.additionalPhotoUrls,
   );
@@ -168,7 +169,9 @@ export default function FullProfileModal({ profile, onClose }) {
                   }}
                 />
               ) : (
-                <div className="flex h-full w-full items-center justify-center text-4xl">🧑</div>
+                <div className="flex h-full w-full items-center justify-center bg-[#111] font-pixel text-sm uppercase text-white">
+                  {getProfileInitial(profile)}
+                </div>
               )}
             </div>
 
@@ -198,9 +201,6 @@ export default function FullProfileModal({ profile, onClose }) {
                 <span style={{ fontFamily: PIXEL, fontSize: '12px', color: '#111' }}>
                   {displayName}{age !== null ? `, ${age}` : ''}
                 </span>
-                {pronouns && (
-                  <span style={{ fontFamily: PIXEL, fontSize: '8px', color: '#444' }}>{pronouns}</span>
-                )}
                 <span style={{ fontFamily: PIXEL, fontSize: '8px', color: '#444' }}>
                   👥 {formatFollowersCount(followersCount)} followers
                 </span>

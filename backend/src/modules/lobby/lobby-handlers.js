@@ -14,6 +14,7 @@ import { query } from '../../db/client.js';
 import { blockUser, getBlockList } from './block.service.js';
 import { getLobbyEligibility } from '../public-room/publicProfile.service.js';
 import { createCoupleFromTrial } from './trial-room.service.js';
+import { closeOpenSessionsForUser, createSession } from '../session/session.service.js';
 import crypto from 'crypto';
 
 const LOBBY_MAX_USERS = 20;
@@ -158,6 +159,16 @@ async function getOverallTimeByUserId(userIds = []) {
   return new Map(rows.map((row) => [row.user_id, Number(row.overall_time_seconds) || 0]));
 }
 
+function getFallbackLobbyTimeSeconds(user = {}) {
+  const baseSeconds =
+    Number.isFinite(Number(user.overallTimeSeconds)) ? Number(user.overallTimeSeconds) :
+    Number.isFinite(Number(user.overall_time_seconds)) ? Number(user.overall_time_seconds) :
+    0;
+  const joinedAt = Number(user.joinedAt);
+  if (!Number.isFinite(joinedAt) || joinedAt <= 0) return baseSeconds;
+  return Math.max(baseSeconds, baseSeconds + Math.floor(Math.max(0, Date.now() - joinedAt) / 1000));
+}
+
 async function createNewLobbyId(redis) {
   for (let i = 0; i < 8; i++) {
     const candidate = `main-${crypto.randomBytes(4).toString('hex')}`;
@@ -228,12 +239,14 @@ async function getLobbyUsers(redis, lobbyId) {
   }
   const overallTimeByUserId = await getOverallTimeByUserId(users.map((u) => u.userId));
   return users.map((u) => {
-    const seconds = overallTimeByUserId.get(u.userId);
-    if (!Number.isFinite(seconds)) return u;
+    const dbSeconds = overallTimeByUserId.get(u.userId);
+    const seconds = Number.isFinite(dbSeconds) ? dbSeconds : getFallbackLobbyTimeSeconds(u);
     return {
       ...u,
       overallTimeSeconds: seconds,
       overall_time_seconds: seconds,
+      overallTimeUpdatedAt: Date.now(),
+      overall_time_updated_at: Date.now(),
     };
   });
 }
@@ -479,6 +492,8 @@ export function registerLobbyHandlers(io, socket) {
         likes_count: Number(profile.likes_count) || 0,
         overallTimeSeconds: Number(profile.overall_time_seconds) || 0,
         overall_time_seconds: Number(profile.overall_time_seconds) || 0,
+        overallTimeUpdatedAt: Date.now(),
+        overall_time_updated_at: Date.now(),
         direction: 'down',
         gender,
         // Include user's public-profile photos so clients can display uploaded main photo
@@ -496,6 +511,14 @@ export function registerLobbyHandlers(io, socket) {
         redis.sadd(lobbyRoomsKey(), lobbyId),
         socket.join(lobbyRoomName),
       ]);
+
+      try {
+        await createSession({ userId, roomId: lobbyRoomName });
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'production') {
+          console.warn('[lobby:join] failed to start session timer', err?.message || err);
+        }
+      }
 
       // For compatibility with existing room-scoped handlers (music, watch, etc.)
       // set socket.roomId so those modules can operate against the lobby room.
@@ -953,6 +976,12 @@ export function registerLobbyHandlers(io, socket) {
       });
 
       if (!hasAnotherSocketForUser) {
+        try {
+          await closeOpenSessionsForUser(userId);
+        } catch {
+          // Session accounting is best-effort; lobby cleanup should still continue.
+        }
+
         if (isExplicit) {
           // Explicit leave: cancel pending invites and wipe all Redis state
           const fromKey = lobbyInviteFromKey(userId);

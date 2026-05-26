@@ -6,11 +6,25 @@ import {
   getCharacterFrame,
 } from './characters';
 
-// Module-level set of tileset keys currently being loaded across all scene
-// instances. Prevents "Texture key already in use" on scene restart.
-const _tilesetsInFlight = new Set();
+// TextureManager -> Set<textureKey> currently queued/processing.
+const _tilesetsInFlightByTextureManager = new WeakMap();
 
-const AVATAR_SPEED = 160;
+function getTilesetsInFlight(scene) {
+  let set = _tilesetsInFlightByTextureManager.get(scene.textures);
+  if (!set) {
+    set = new Set();
+    _tilesetsInFlightByTextureManager.set(scene.textures, set);
+  }
+  return set;
+}
+
+function isLoaderBusy(scene) {
+  return typeof scene.load?.isLoading === 'function'
+    ? scene.load.isLoading()
+    : true;
+}
+
+const AVATAR_SPEED = 195;
 const NAMETAG_OFFSET_Y = -42;
 const SPRITE_SCALE = 0.75;
 const WALK_FRAME_MS = 180;
@@ -30,6 +44,19 @@ const WATER_STRIP_TILES = 0; // CSS panels in LobbyPage handle the water framing
 const BOTTOM_LAYERS = ['hidden', 'Ground', 'Floor', 'wall', 'Object', 'trunk', 'tree'];
 const TOP_LAYERS = ['OBJECT TOP'];
 
+function isEditableElementActive() {
+  if (typeof document === 'undefined') return false;
+  const el = document.activeElement;
+  if (!el || el === document.body) return false;
+  const tagName = el.tagName?.toLowerCase();
+  return (
+    tagName === 'input' ||
+    tagName === 'textarea' ||
+    tagName === 'select' ||
+    Boolean(el.isContentEditable)
+  );
+}
+
 export class LobbyScene extends Phaser.Scene {
   constructor() {
     super({ key: 'LobbyScene' });
@@ -39,6 +66,7 @@ export class LobbyScene extends Phaser.Scene {
     this._myContainer = null;
     this._keys = null;
     this._onAvatarClick = null;  // callback(userId)
+    this._onProximityChat = null; // callback(userId) — E key near player
     this._onMove = null;         // callback({x, y, direction})
     this._moveThrottle = 0;
     this._walkFrameTimer = 0;
@@ -62,19 +90,29 @@ export class LobbyScene extends Phaser.Scene {
     this._onFeatureInteract = null;
     this._zonePrompt = null;
     this._interactKey = null;
+    this._eKey = null;
+    this._proxHintBg = null;
+    this._proxHintKey = null;
+    this._proxHintLabel = null;
+    this._proxAvatar = null;
     this._movementLocked = false;
     this._musicDanceFloorGlow = null;
     this._musicDanceFloorActive = false;
     this._musicDanceFloorBounds = null;
+    this._musicDanceFloorSpotlightActive = false;
+    this._musicDanceFloorSpotlight = null;
+    this._leaderboardSpotlightActive = false;
+    this._leaderboardSpotlight = null;
     this._waterGfx = null;
     this._waterShimmer = null;
     this._waterShimmerState = null;
     this._waterStripW = 0;
   }
 
-  init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract } = {}) {
+  init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract, onProximityChat } = {}) {
     this._myUserId = userId;
     this._onAvatarClick = onAvatarClick;
+    this._onProximityChat = onProximityChat || null;
     this._onMove = onMove;
     this._onZoneChange = onZoneChange;
     this._onFeatureInteract = onFeatureInteract;
@@ -85,20 +123,18 @@ export class LobbyScene extends Phaser.Scene {
     this._zonePrompt = null;
     this._movementLocked = false;
     this._musicDanceFloorActive = false;
+    this._musicDanceFloorSpotlightActive = false;
+    this._leaderboardSpotlightActive = false;
   }
 
   preload() {
-    // scene.restart() resets the loader (cancelling in-flight loads) before
-    // calling preload() again. Stale keys from cancelled loads must be cleared
-    // so the fresh load proceeds correctly.
-    _tilesetsInFlight.clear();
-
     // Remove any listeners left over from a previous preload() run on the same
     // loader instance (Phaser reuses the LoaderPlugin across restarts).
     this.load.removeAllListeners('progress');
     this.load.removeAllListeners('complete');
 
     const mapData = getLobbyMapData();
+    const tilesetsInFlight = getTilesetsInFlight(this);
     this._tileSize = mapData.tileWidth || 32;
     this._mapWidth = mapData.width;
     this._mapHeight = mapData.height;
@@ -123,9 +159,15 @@ export class LobbyScene extends Phaser.Scene {
     mapData.tilesets
       .filter((ts) => ts.imageUrl)
       .forEach((ts) => {
-        if (this.textures.exists(ts.key) || _tilesetsInFlight.has(ts.key)) return;
-        _tilesetsInFlight.add(ts.key);
-        this.load.once(`filecomplete-spritesheet-${ts.key}`, () => _tilesetsInFlight.delete(ts.key));
+        if (this.textures.exists(ts.key)) return;
+        if (tilesetsInFlight.has(ts.key)) {
+          if (isLoaderBusy(this)) return;
+          tilesetsInFlight.delete(ts.key);
+        }
+        tilesetsInFlight.add(ts.key);
+        const cleanup = () => tilesetsInFlight.delete(ts.key);
+        this.load.once(`filecomplete-spritesheet-${ts.key}`, cleanup);
+        this.load.once('complete', cleanup);
         this.load.spritesheet(ts.key, ts.imageUrl, {
           frameWidth: ts.tileWidth,
           frameHeight: ts.tileHeight,
@@ -170,7 +212,8 @@ export class LobbyScene extends Phaser.Scene {
     this._keyZoomOut = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.MINUS);
     this._keyZoomInNum = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NUMPAD_ADD);
     this._keyZoomOutNum = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NUMPAD_SUBTRACT);
-    this._interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
+    this._interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X, false);
+    this.input.keyboard.removeCapture(Phaser.Input.Keyboard.KeyCodes.X);
 
     // Wheel zoom is handled by the DOM-level non-passive listener in LobbyPage.jsx
     // (via adjustZoomFromWheel). Do NOT register input.on('wheel') here — Phaser's
@@ -195,6 +238,8 @@ export class LobbyScene extends Phaser.Scene {
       pending.forEach((args) => this.spawnRemoteAvatar(...args));
     }
     this._setupMusicDanceFloorGlow();
+    this._setupMusicDanceFloorSpotlight(worldW, worldH);
+    this._setupLeaderboardSpotlight(worldW, worldH);
 
     // ── Modal input isolation (profile card, invite popup, etc.) ──────────
     // Use a counter so overlapping modals don't accidentally re-enable input.
@@ -243,6 +288,7 @@ export class LobbyScene extends Phaser.Scene {
       if (
         (active?.feature === 'leaderboard' || active?.feature === 'music') &&
         this._interactKey &&
+        !isEditableElementActive() &&
         Phaser.Input.Keyboard.JustDown(this._interactKey)
       ) {
         this._onFeatureInteract?.(active);
@@ -259,6 +305,18 @@ export class LobbyScene extends Phaser.Scene {
     }
     this._setupMusicDanceFloorGlow();
     this._musicDanceFloorGlow?.setVisible(true);
+  }
+
+  setMusicDanceFloorSpotlightActive(active) {
+    this._musicDanceFloorSpotlightActive = Boolean(active);
+    this._setupMusicDanceFloorSpotlight();
+    this._musicDanceFloorSpotlight?.forEach((item) => item?.setVisible(this._musicDanceFloorSpotlightActive));
+  }
+
+  setLeaderboardSpotlightActive(active) {
+    this._leaderboardSpotlightActive = Boolean(active);
+    this._setupLeaderboardSpotlight();
+    this._leaderboardSpotlight?.forEach((item) => item?.setVisible(this._leaderboardSpotlightActive));
   }
 
   _setupMusicDanceFloorGlow() {
@@ -281,6 +339,107 @@ export class LobbyScene extends Phaser.Scene {
         .setBlendMode(Phaser.BlendModes.NORMAL)
         .setVisible(this._musicDanceFloorActive);
     }
+  }
+
+  _setupMusicDanceFloorSpotlight(worldW, worldH) {
+    if (this._musicDanceFloorSpotlight) return;
+
+    const bounds = this._getFeatureZonePixelBounds('music');
+    if (!bounds) return;
+
+    const worldWidth = worldW || this._mapWidth * this._tileSize;
+    const worldHeight = worldH || this._mapHeight * this._tileSize;
+    const { x, y, width, height } = bounds;
+    const depth = 86;
+
+    const dimTop = this.add.rectangle(worldWidth / 2, y / 2, worldWidth, Math.max(0, y), 0x000000, 0.42);
+    const dimBottom = this.add.rectangle(
+      worldWidth / 2,
+      y + height + Math.max(0, worldHeight - y - height) / 2,
+      worldWidth,
+      Math.max(0, worldHeight - y - height),
+      0x000000,
+      0.42
+    );
+    const dimLeft = this.add.rectangle(x / 2, y + height / 2, Math.max(0, x), height, 0x000000, 0.42);
+    const dimRight = this.add.rectangle(
+      x + width + Math.max(0, worldWidth - x - width) / 2,
+      y + height / 2,
+      Math.max(0, worldWidth - x - width),
+      height,
+      0x000000,
+      0.42
+    );
+    const glow = this.add.rectangle(x + width / 2, y + height / 2, width, height, 0xfff4df, 0.2);
+    const border = this.add.graphics();
+    border.lineStyle(3, 0xf7eddc, 0.96);
+    border.strokeRoundedRect(x, y, width, height, 10);
+
+    this._musicDanceFloorSpotlight = [dimTop, dimBottom, dimLeft, dimRight, glow, border];
+    this._musicDanceFloorSpotlight.forEach((item) => {
+      item.setDepth(depth);
+      item.setVisible(this._musicDanceFloorSpotlightActive);
+    });
+  }
+
+  _setupLeaderboardSpotlight(worldW, worldH) {
+    if (this._leaderboardSpotlight) return;
+
+    const bounds = this._getFeatureZonePixelBounds('leaderboard');
+    if (!bounds) return;
+
+    const worldWidth = worldW || this._mapWidth * this._tileSize;
+    const worldHeight = worldH || this._mapHeight * this._tileSize;
+    const { x, y, width, height } = bounds;
+    const depth = 86;
+
+    const dimTop = this.add.rectangle(worldWidth / 2, y / 2, worldWidth, Math.max(0, y), 0x000000, 0.42);
+    const dimBottom = this.add.rectangle(
+      worldWidth / 2,
+      y + height + Math.max(0, worldHeight - y - height) / 2,
+      worldWidth,
+      Math.max(0, worldHeight - y - height),
+      0x000000,
+      0.42
+    );
+    const dimLeft = this.add.rectangle(x / 2, y + height / 2, Math.max(0, x), height, 0x000000, 0.42);
+    const dimRight = this.add.rectangle(
+      x + width + Math.max(0, worldWidth - x - width) / 2,
+      y + height / 2,
+      Math.max(0, worldWidth - x - width),
+      height,
+      0x000000,
+      0.42
+    );
+    const glow = this.add.rectangle(x + width / 2, y + height / 2, width, height, 0xfff4df, 0.2);
+    const border = this.add.graphics();
+    border.lineStyle(3, 0xf7eddc, 0.96);
+    border.strokeRoundedRect(x, y, width, height, 10);
+
+    this._leaderboardSpotlight = [dimTop, dimBottom, dimLeft, dimRight, glow, border];
+    this._leaderboardSpotlight.forEach((item) => {
+      item.setDepth(depth);
+      item.setVisible(this._leaderboardSpotlightActive);
+    });
+  }
+
+  _getFeatureZonePixelBounds(feature) {
+    const zone = getLobbyMapData().featureZones?.find((candidate) => candidate.feature === feature);
+    const bounds = zone?.tileBounds;
+    if (!bounds) return null;
+
+    const ts = this._tileSize || 32;
+    const x1 = bounds.x1;
+    const y1 = bounds.y1;
+    const x2 = bounds.x2;
+    const y2 = bounds.y2;
+
+    return {
+      x: x1 * ts,
+      y: y1 * ts,
+      width: Math.max(ts, (x2 - x1 + 1) * ts),
+      height: Math.max(ts, (y2 - y1 + 1) * ts),
+    };
   }
 
   _updateMusicDanceFloorGlow(time = 0) {
@@ -431,9 +590,8 @@ export class LobbyScene extends Phaser.Scene {
   _showZonePrompt(text) {
     if (!this._myContainer || this._zonePrompt?.text === text) return;
     this._hideZonePrompt();
+    this._myContainer.setDepth(120);
 
-    const ts = this._tileSize || 32;
-    const hintY = -ts * 1.85;
     const cameraZoom = this.cameras?.main?.zoom || 1;
     const uiScale = Phaser.Math.Clamp(1 / cameraZoom, 1, 1.7);
     const promptMatch = String(text).trim().match(/^press\s+([a-z0-9])\s+to\s+(.+)$/i);
@@ -444,7 +602,7 @@ export class LobbyScene extends Phaser.Scene {
     const textGap = Math.max(5, Math.round(5 * uiScale));
     const padX = Math.max(6, Math.round(6 * uiScale));
 
-    const action = this.add.text(0, hintY, actionText, {
+    const action = this.add.text(0, 0, actionText, {
       fontSize: actionFontSize,
       fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
       color: '#000000',
@@ -452,7 +610,7 @@ export class LobbyScene extends Phaser.Scene {
     }).setOrigin(0, 0.5);
     action.setPadding(0, 1, 0, 0);
 
-    const key = this.add.text(0, hintY, keyText, {
+    const key = this.add.text(0, 0, keyText, {
       fontSize: keyFontSize,
       fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
       color: '#000000',
@@ -466,6 +624,9 @@ export class LobbyScene extends Phaser.Scene {
     const w = action.width + padX * 2 + keyBoxW + textGap;
     const leftX = -w / 2;
     const keyBoxX = leftX + padX;
+    const nameTagTopY = NAMETAG_OFFSET_Y - Math.max(16, Math.round(16 * uiScale));
+    const labelGap = Math.max(8, Math.round(8 * uiScale));
+    const hintY = nameTagTopY - labelGap - h / 2;
 
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 1);
@@ -491,6 +652,7 @@ export class LobbyScene extends Phaser.Scene {
     this._zonePrompt.key?.destroy();
     this._zonePrompt.action?.destroy();
     this._zonePrompt = null;
+    this._myContainer?.setDepth(10);
   }
 
   // Returns the loaded Tileset object for a given GID, or null if the GID belongs
@@ -824,6 +986,8 @@ export class LobbyScene extends Phaser.Scene {
     // will silently drop it; the position will self-correct on first keyboard movement.
     this._onMove?.({ x: Math.round(wx), y: Math.round(wy), direction: 'down' });
     this._syncFeatureZone?.();
+    this._buildProxHint();
+    this._proxAvatar = null;
 
     return { x: wx, y: wy };
   }
@@ -1026,6 +1190,7 @@ export class LobbyScene extends Phaser.Scene {
     this._updateMyMovement(delta);
     this.updateRemoteAvatarSmoothing(delta);
     this._syncNametags();
+    this._updatePlayerProximity();
   }
 
   // Called by the non-passive DOM wheel listener in LobbyPage.jsx.
@@ -1162,10 +1327,108 @@ export class LobbyScene extends Phaser.Scene {
     this._avatars.forEach(({ container }) => syncContainer(container));
   }
 
+  // ── Proximity Chat ──────────────────────────────────────────────────────────
+
+  _buildProxHint() {
+    if (!this._myContainer) return;
+    const ts = this._tileSize || 32;
+    const hintY = -(ts * 2.55);
+    const keyW = 14; const keyH = 11; const gap = 5; const totalH = 18;
+
+    const actionObj = this.add.text(0, 0, 'CHAT', {
+      fontSize: '7px', fontFamily: '"Press Start 2P", monospace',
+      color: '#000000', resolution: 2,
+    }).setOrigin(0, 0.5);
+
+    const keyObj = this.add.text(0, 0, 'E', {
+      fontSize: '6px', fontFamily: '"Press Start 2P", monospace',
+      color: '#000000', resolution: 2,
+    }).setOrigin(0.5, 0.5);
+
+    const totalW = keyW + gap + actionObj.width + 8;
+    const halfW = totalW / 2;
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 1);
+    bg.fillRect(-halfW + 2, -totalH / 2 + 2, totalW, totalH);
+    bg.fillStyle(0xffffff, 0.97);
+    bg.fillRect(-halfW, -totalH / 2, totalW, totalH);
+    bg.lineStyle(2, 0x000000, 1);
+    bg.strokeRect(-halfW, -totalH / 2, totalW, totalH);
+    bg.fillStyle(0xffd12b, 1);
+    bg.fillRect(-halfW, -keyH / 2, keyW, keyH);
+    bg.strokeRect(-halfW, -keyH / 2, keyW, keyH);
+
+    bg.setPosition(0, hintY);
+    keyObj.setPosition(-halfW + keyW / 2, hintY);
+    actionObj.setPosition(-halfW + keyW + gap, hintY);
+
+    bg.setAlpha(0);
+    keyObj.setAlpha(0);
+    actionObj.setAlpha(0);
+
+    this._myContainer.add([bg, keyObj, actionObj]);
+    this._proxHintBg = bg;
+    this._proxHintKey = keyObj;
+    this._proxHintLabel = actionObj;
+  }
+
+  _updatePlayerProximity() {
+    const RADIUS = 96;
+    const hints = [this._proxHintBg, this._proxHintKey, this._proxHintLabel];
+    const hasHints = hints.every(Boolean);
+
+    if (!this._myContainer || !this._eKey || !this._avatars?.size) {
+      if (this._proxAvatar) {
+        this._proxAvatar = null;
+        if (hasHints) {
+          hints.forEach((h) => this.tweens.killTweensOf(h));
+          hints.forEach((h) => h.setAlpha(0));
+        }
+      }
+      return;
+    }
+
+    let nearest = null;
+    let nearestDist2 = RADIUS * RADIUS;
+    for (const [userId, entry] of this._avatars) {
+      const { container } = entry;
+      if (!container) continue;
+      const dx = this._myContainer.x - container.x;
+      const dy = this._myContainer.y - container.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < nearestDist2) { nearestDist2 = d2; nearest = { userId, container }; }
+    }
+
+    const prevId = this._proxAvatar?.userId ?? null;
+    const nextId = nearest?.userId ?? null;
+    if (prevId !== nextId) {
+      this._proxAvatar = nearest;
+      if (hasHints) {
+        hints.forEach((h) => this.tweens.killTweensOf(h));
+        this.tweens.add({ targets: hints, alpha: nearest ? 1 : 0, duration: 150 });
+      }
+    }
+
+    if (nearest && Phaser.Input.Keyboard.JustDown(this._eKey)) {
+      if (typeof this._onProximityChat === 'function') {
+        this._onProximityChat(nearest.userId);
+      }
+    }
+  }
+
   shutdown() {
+    this._proxHintBg = null;
+    this._proxHintKey = null;
+    this._proxHintLabel = null;
+    this._proxAvatar = null;
     this._hideZonePrompt();
     this._musicDanceFloorGlow?.destroy();
     this._musicDanceFloorGlow = null;
+    this._musicDanceFloorSpotlight?.forEach((item) => item?.destroy());
+    this._musicDanceFloorSpotlight = null;
+    this._leaderboardSpotlight?.forEach((item) => item?.destroy());
+    this._leaderboardSpotlight = null;
     this._musicDanceFloorBounds = null;
     this._waterGfx?.destroy();
     this._waterGfx = null;
