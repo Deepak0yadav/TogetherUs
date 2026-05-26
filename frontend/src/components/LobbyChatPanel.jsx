@@ -189,6 +189,7 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
               : error}
           </div>
         )}
+        
 
         <div className="flex gap-1.5 border-2 border-ink bg-cloud px-2 py-1">
           <input
