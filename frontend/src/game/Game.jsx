@@ -100,6 +100,7 @@ function GameComponent({
   layoutJson,
   socket,
   character,
+  lobbyInviteSpawn,
   controlsLocked,
   onFeatureZoneChange,
   onInteractableZoneChange,
@@ -149,16 +150,27 @@ function GameComponent({
           gameInstance.registry.set("controlsLocked", sceneData.controlsLocked);
           gameInstance.scene.add("RoomScene", RoomScene, false);
           let started = false;
+          let inviteSpawnPosition =
+            lobbyInviteSpawn?.position &&
+            typeof lobbyInviteSpawn.position.x === "number" &&
+            typeof lobbyInviteSpawn.position.y === "number"
+              ? {
+                  x: lobbyInviteSpawn.position.x,
+                  y: lobbyInviteSpawn.position.y,
+                  direction: lobbyInviteSpawn.position.direction || "down",
+                }
+              : null;
           const startScene = (positions = {}) => {
             if (started) return;
             started = true;
             gameInstance.scene.start("RoomScene", {
               ...sceneData,
               positions,
-              initialLocalPosition: getFreshLocalPosition(),
+              initialLocalPosition: inviteSpawnPosition || getFreshLocalPosition(),
             });
           };
           const getFreshLocalPosition = () => {
+            if (inviteSpawnPosition) return null;
             try {
               const storedKey = `togetheros-player-position-${roomId}`;
               const stored = localStorage.getItem(storedKey);
@@ -193,12 +205,13 @@ function GameComponent({
             // 1–5 s gap on slow networks.
             const gender = character?.gender || "male";
             const fallbackSpawn = getTogetherSpawnPoint(gender, TILE_SIZE);
+            const spawnPosition = inviteSpawnPosition || freshPosition || fallbackSpawn;
             return {
               roomId,
               initialPresence: {
-                x: freshPosition?.x ?? fallbackSpawn.x,
-                y: freshPosition?.y ?? fallbackSpawn.y,
-                direction: freshPosition?.direction || "down",
+                x: spawnPosition.x,
+                y: spawnPosition.y,
+                direction: spawnPosition.direction || "down",
                 gender,
               },
             };
@@ -206,7 +219,7 @@ function GameComponent({
 
           const applyLocalPositionToScene = (scene) => {
             if (!scene?.myAvatar) return false;
-            const localPos = getFreshLocalPosition();
+            const localPos = inviteSpawnPosition || getFreshLocalPosition();
             if (!localPos) return false;
             scene.myAvatar.x = localPos.x;
             scene.myAvatar.y = localPos.y;
@@ -283,6 +296,7 @@ function GameComponent({
             } else {
               applyJoinStateToScene(res?.positions ?? {});
             }
+            inviteSpawnPosition = null;
           };
           if (socket) {
             socket.on("connect", joinRoom);
@@ -351,6 +365,7 @@ function GameComponent({
     user?.id,
     socket,
     character,
+    lobbyInviteSpawn,
     onFeatureZoneChange,
     onInteractableZoneChange,
   ]);
@@ -423,6 +438,7 @@ const Game = React.memo(GameComponent, (prevProps, nextProps) => {
     prevProps.socket === nextProps.socket &&
     prevProps.character?.gender === nextProps.character?.gender &&
     prevProps.character?.palette === nextProps.character?.palette &&
+    prevProps.lobbyInviteSpawn === nextProps.lobbyInviteSpawn &&
     prevProps.controlsLocked === nextProps.controlsLocked &&
     prevProps.layoutJson === nextProps.layoutJson
   );

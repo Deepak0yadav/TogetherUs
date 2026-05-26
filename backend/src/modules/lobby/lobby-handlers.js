@@ -25,6 +25,11 @@ const INVITE_TTL = 35;
 const INVITE_COOLDOWN_TTL = 45;
 const INVITE_DELIVERY_TIMEOUT_MS = 5000;
 const MOVE_RATE_LIMIT = 20;      // max moves per 1-second window per socket
+const TILE_SIZE = 32;
+const PRIVATE_ROOM_INVITE_SPAWN = {
+  sender: { x: 22 * TILE_SIZE + TILE_SIZE / 2, y: 13 * TILE_SIZE + TILE_SIZE / 2 },
+  receiver: { x: 24 * TILE_SIZE + TILE_SIZE / 2, y: 13 * TILE_SIZE + TILE_SIZE / 2 },
+};
 
 // Lua: release lock only if we still own it
 const LUA_RELEASE_LOCK = `
@@ -61,6 +66,18 @@ function privateRoomPayload(roomId) {
     roomUrl: privateRoomUrl(roomId),
     source: 'lobby_invite',
   };
+}
+
+function deriveCharacterFromGender(gender) {
+  const normalizedGender = normalizeGender(gender);
+  if (normalizedGender === 'female') {
+    return { gender: 'female', palette: 'default' };
+  }
+  return { gender: 'male', palette: 'default' };
+}
+
+function getInviteSpawnPosition(role) {
+  return PRIVATE_ROOM_INVITE_SPAWN[role] || PRIVATE_ROOM_INVITE_SPAWN.receiver;
 }
 
 async function getLiveUserSocketIds(io, targetUserId) {
@@ -100,9 +117,17 @@ async function emitInviteWithDeliveryAck(io, receiverSocketIds, payload) {
   return null;
 }
 
-function emitPrivateRoomJoin(io, participantIds, roomId) {
-  const payload = privateRoomPayload(roomId);
-  for (const participantId of participantIds) {
+function emitPrivateRoomJoin(io, participants, roomId) {
+  for (const participant of participants) {
+    const participantId = participant?.userId || participant;
+    if (!participantId) continue;
+    const payload = {
+      ...privateRoomPayload(roomId),
+      spawnData: {
+        character: deriveCharacterFromGender(participant?.gender),
+        position: getInviteSpawnPosition(participant?.role),
+      },
+    };
     io.to(`user:${participantId}`).emit('join_private_room', payload);
     io.to(`user:${participantId}`).emit('lobby:trial_room_started', payload);
   }
@@ -857,6 +882,10 @@ export function registerLobbyHandlers(io, socket) {
         inviteData.toUserId,
         roomId
       );
+      const [senderProfile, receiverProfile] = await Promise.all([
+        getPublicProfile(inviteData.fromUserId, inviteData.fromUserId),
+        getPublicProfile(inviteData.toUserId, inviteData.toUserId),
+      ]);
 
       await Promise.all([
         redis.del(trialRoomKey(roomId)),
@@ -865,8 +894,21 @@ export function registerLobbyHandlers(io, socket) {
         inviteData.inviteCode ? redis.del(lobbyInviteCodeKey(inviteData.inviteCode)) : Promise.resolve(),
       ]);
 
+      const inviteParticipants = [
+        {
+          userId: inviteData.fromUserId,
+          role: 'sender',
+          gender: senderProfile?.gender,
+        },
+        {
+          userId: inviteData.toUserId,
+          role: 'receiver',
+          gender: receiverProfile?.gender,
+        },
+      ];
+
       // Invite accepted -> both users join the 2-user private apartment room.
-      emitPrivateRoomJoin(io, [inviteData.fromUserId, inviteData.toUserId], privateRoomId);
+      emitPrivateRoomJoin(io, inviteParticipants, privateRoomId);
 
       if (process.env.NODE_ENV !== 'production') {
         try {
@@ -880,7 +922,18 @@ export function registerLobbyHandlers(io, socket) {
         } catch { }
       }
 
-      cb?.({ ok: true, accepted: true, roomId: privateRoomId, roomUrl: privateRoomUrl(privateRoomId), coupleId });
+      const receiverParticipant = inviteParticipants.find((participant) => participant.userId === userId);
+      cb?.({
+        ok: true,
+        accepted: true,
+        roomId: privateRoomId,
+        roomUrl: privateRoomUrl(privateRoomId),
+        coupleId,
+        spawnData: {
+          character: deriveCharacterFromGender(receiverParticipant?.gender),
+          position: getInviteSpawnPosition(receiverParticipant?.role),
+        },
+      });
     } catch (err) {
       cb?.({ error: err.message });
     }

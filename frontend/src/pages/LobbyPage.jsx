@@ -1446,6 +1446,16 @@ export default function LobbyPage() {
     try {
       const res = await respondToInvite(incomingInvite.roomId, true);
       setIncomingInvite(null);
+      if (res?.spawnData && typeof res.spawnData === "object") {
+        try {
+          if (res.spawnData.position) {
+            sessionStorage.setItem("lobbyInviteSpawn", JSON.stringify({ position: res.spawnData.position }));
+          }
+          if (res.spawnData.character) {
+            sessionStorage.setItem("lobbyInviteCharacter", JSON.stringify(res.spawnData.character));
+          }
+        } catch {}
+      }
       if (res?.roomUrl) {
         if (String(res.roomUrl).startsWith('/home')) {
           navigate(res.roomUrl, { state: { autoJoin: true, lobbyInviteRoom: true } });

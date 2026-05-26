@@ -100,7 +100,7 @@ export function useLobbySocket({
       cbRef.current.onInviteReceived?.(data);
     };
 
-    const onJoinPrivateRoom = ({ roomId, roomUrl }) => {
+    const onJoinPrivateRoom = ({ roomId, roomUrl, spawnData }) => {
       const now = Date.now();
       const isDuplicate = roomId
         && lastJoinRef.current.roomId === roomId
@@ -108,8 +108,18 @@ export function useLobbySocket({
       if (isDuplicate) return;
 
       lastJoinRef.current = { roomId, at: now };
-      try { console.debug && console.debug('socket:join_private_room', { roomId, roomUrl }); } catch { }
-      cbRef.current.onTrialRoomStarted?.(roomId, roomUrl);
+      if (spawnData && typeof spawnData === 'object') {
+        try {
+          if (spawnData.position) {
+            sessionStorage.setItem('lobbyInviteSpawn', JSON.stringify({ position: spawnData.position }));
+          }
+          if (spawnData.character) {
+            sessionStorage.setItem('lobbyInviteCharacter', JSON.stringify(spawnData.character));
+          }
+        } catch { }
+      }
+      try { console.debug && console.debug('socket:join_private_room', { roomId, roomUrl, spawnData }); } catch { }
+      cbRef.current.onTrialRoomStarted?.(roomId, roomUrl, spawnData);
     };
 
     socket.on('lobby:invite_received', onInvite);
@@ -118,8 +128,8 @@ export function useLobbySocket({
     socket.on('lobby:invite_declined', ({ roomId }) => cbRef.current.onInviteDeclined?.(roomId));
     socket.on('lobby:invite_expired', ({ roomId }) => cbRef.current.onInviteExpired?.(roomId));
     socket.on('invite_blocked', (payload) => cbRef.current.onInviteBlocked?.(payload));
-    socket.on('lobby:trial_room_started', ({ roomId, roomUrl }) => onJoinPrivateRoom({ roomId, roomUrl }));
-    socket.on('join_private_room', ({ roomId, roomUrl }) => onJoinPrivateRoom({ roomId, roomUrl }));
+    socket.on('lobby:trial_room_started', ({ roomId, roomUrl, spawnData }) => onJoinPrivateRoom({ roomId, roomUrl, spawnData }));
+    socket.on('join_private_room', ({ roomId, roomUrl, spawnData }) => onJoinPrivateRoom({ roomId, roomUrl, spawnData }));
     socket.on('invite_failed', (payload) => cbRef.current.onInviteFailed?.(payload));
     socket.on('lobby:invite_failed', (payload) => cbRef.current.onInviteFailed?.(payload));
     socket.on('join_private_room_failed', (payload) => cbRef.current.onPrivateRoomJoinFailed?.(payload));

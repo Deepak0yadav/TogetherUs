@@ -60,6 +60,74 @@ const Whiteboard = lazy(loadWhiteboard);
 const PDFStudyPanel = lazy(() => import("../components/PDFStudyPanel"));
 const GardenVideoCall = lazy(() => import("../components/GardenVideoCall"));
 
+const LOBBY_INVITE_SPAWN_KEY = "lobbyInviteSpawn";
+const LOBBY_INVITE_CHARACTER_KEY = "lobbyInviteCharacter";
+
+function normalizeInviteGender(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  return normalized === "female" || normalized === "girl" || normalized === "girl2"
+    ? "female"
+    : "male";
+}
+
+function normalizeLobbyInviteSpawn(rawSpawn) {
+  if (!rawSpawn || typeof rawSpawn !== "object") return null;
+  const rawCharacter = rawSpawn.character;
+  let character = null;
+  if (rawCharacter && typeof rawCharacter === "object") {
+    character = {
+      ...rawCharacter,
+      gender: normalizeInviteGender(rawCharacter.gender),
+      palette: rawCharacter.palette || "default",
+    };
+  } else if (rawCharacter !== undefined) {
+    character = {
+      gender: normalizeInviteGender(rawCharacter),
+      palette: "default",
+    };
+  }
+  const position =
+    rawSpawn.position &&
+    typeof rawSpawn.position.x === "number" &&
+    typeof rawSpawn.position.y === "number"
+      ? rawSpawn.position
+      : null;
+
+  return { character, position };
+}
+
+function readLobbyInviteSpawn() {
+  try {
+    const raw = sessionStorage.getItem(LOBBY_INVITE_SPAWN_KEY);
+    if (!raw) return null;
+    return normalizeLobbyInviteSpawn(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function readLobbyInviteCharacter() {
+  try {
+    const raw = sessionStorage.getItem(LOBBY_INVITE_CHARACTER_KEY);
+    if (!raw) return null;
+    return normalizeLobbyInviteSpawn({ character: JSON.parse(raw) })?.character;
+  } catch {
+    try {
+      const raw = sessionStorage.getItem(LOBBY_INVITE_CHARACTER_KEY);
+      return raw ? normalizeLobbyInviteSpawn({ character: raw })?.character : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+function clearLobbyInviteRoomStorage() {
+  try {
+    sessionStorage.removeItem(LOBBY_INVITE_SPAWN_KEY);
+    sessionStorage.removeItem(LOBBY_INVITE_CHARACTER_KEY);
+  } catch {}
+}
+
 const SOCKET_URL = SOCKET_ORIGIN;
 const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api` : "/api";
 const MAP_ZONE_FEATURES = (getTogetherMapData().featureZones || [])
@@ -395,13 +463,24 @@ export default function Apartment() {
   const [notice, setNotice] = useState(null);
   const [copied, setCopied] = useState(false);
   const [roomType, setRoomType] = useState(null);
+  const [lobbyInviteSpawn] = useState(() => readLobbyInviteSpawn());
+  const [lobbyInviteCharacter] = useState(() => readLobbyInviteCharacter());
   const [character, setCharacter] = useState(() => {
+    if (lobbyInviteCharacter) {
+      return lobbyInviteCharacter;
+    }
     try {
       return JSON.parse(localStorage.getItem("togetheros-character"));
     } catch {
       return null;
     }
   });
+  useEffect(() => {
+    if (!lobbyInviteSpawn) return;
+    try {
+      sessionStorage.removeItem(LOBBY_INVITE_SPAWN_KEY);
+    } catch {}
+  }, [lobbyInviteSpawn]);
   const [socket, setSocket] = useState(null);
   const [socketConnected, setSocketConnected] = useState(false);
   const [roomJoined, setRoomJoined] = useState(false);
@@ -956,12 +1035,12 @@ export default function Apartment() {
       const fallbackSpawn = getTogetherSpawnPoint(gender, TILE_SIZE);
       // Use any fresh localStorage position so the avatar appears in the right place
       // even before Game.jsx's join updates it. Falls back to the gendered bed-side spawn.
-      let spawnX = fallbackSpawn.x;
-      let spawnY = fallbackSpawn.y;
+      let spawnX = lobbyInviteSpawn?.position?.x ?? fallbackSpawn.x;
+      let spawnY = lobbyInviteSpawn?.position?.y ?? fallbackSpawn.y;
       let spawnDir = "down";
       try {
         const raw = localStorage.getItem(`togetheros-player-position-${roomId}`);
-        if (raw) {
+        if (raw && !lobbyInviteSpawn?.position) {
           const pos = JSON.parse(raw);
           const age = Date.now() - (pos?.updatedAt || 0);
           if (
@@ -988,6 +1067,7 @@ export default function Apartment() {
             setRoom(null);
             setShowSelectionScreen(true);
             setShowCreateFlow(false);
+            clearLobbyInviteRoomStorage();
             showNotice(
               "This private room expired after 5 minutes of inactivity. Create or join a new room.",
             );
@@ -1323,7 +1403,7 @@ export default function Apartment() {
       setActiveFeature(null);
       setIncomingSharedPdf(null);
     };
-  }, [showSelectionScreen, room?.id, token, user?.id, user?.gender, character?.gender]);
+  }, [showSelectionScreen, room?.id, token, user?.id, user?.gender, character?.gender, lobbyInviteSpawn]);
 
   const localUserId = String(user?.id ?? "");
   const liveRoomPartner =
@@ -1518,6 +1598,7 @@ export default function Apartment() {
     setPartnerLeftState(null);
     setPartnerLeftCountdown(5);
     try { sessionStorage.removeItem("togetherus-private-room"); } catch {}
+    clearLobbyInviteRoomStorage();
     hasLeftIntentionallyRef.current = true;
     try {
       socketRef.current?.emit("room:leave");
@@ -1786,6 +1867,7 @@ export default function Apartment() {
           setRoom(null);
           setRoomJoined(false);
           setRoomPresence([]);
+          clearLobbyInviteRoomStorage();
           showNotice(
             "This private room expired after 5 minutes of inactivity. Create or join a new room.",
           );
@@ -1884,6 +1966,7 @@ export default function Apartment() {
     } catch (e) {
     } finally {
       try { sessionStorage.removeItem("togetherus-private-room"); } catch {}
+      clearLobbyInviteRoomStorage();
       setPartnerLeftState(null);
       closeAllOverlays();
       setChatOpen(false);
@@ -2326,6 +2409,7 @@ export default function Apartment() {
             layoutJson={room.layout_json}
             socket={socket}
             character={character}
+            lobbyInviteSpawn={lobbyInviteSpawn}
             controlsLocked={controlsLocked}
             onFeatureZoneChange={openSyncedZoneFeature}
             onInteractableZoneChange={setActiveInteractableZone}
