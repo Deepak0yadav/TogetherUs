@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { checkPublicRoomEligibility } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import { PixelButton } from './PixelUIComponents';
+import PixelLoadingScreen from './PixelLoadingScreen';
 
 const ELIGIBILITY_TIMEOUT_MS = 7000;
 
@@ -73,11 +74,7 @@ export default function RequireProfile({ children }) {
   }, [reloadKey, updateUser, user?.hasProfile, user?.id]);
 
   if (checking) {
-    return (
-      <div className="min-h-[100dvh] bg-[#3B82F6] flex items-center justify-center">
-        <div className="w-10 h-10 border-4 border-black border-t-transparent animate-spin bg-[#FFF9E6]" />
-      </div>
-    );
+    return <PixelLoadingScreen message="Checking your profile" />;
   }
 
   if (error) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { getProfileAvatarSrc, getProfileInitial } from '../lib/profileAvatar';
 
 const TIMEOUT_SECONDS = 30;
 const PIXEL = "'Press Start 2P', monospace";
@@ -37,7 +38,8 @@ export default function LobbyInvitePopup({ invite, onAccept, onDecline, onBlock 
   if (!invite) return null;
 
   const { fromProfile } = invite;
-  const photo = fromProfile?.avatar_url;
+  const photo = getProfileAvatarSrc(fromProfile);
+  const initial = getProfileInitial(fromProfile);
   const isUrgent = secondsLeft <= 10;
 
   // Block ALL pointer/mouse events from reaching the Phaser canvas below
@@ -168,9 +170,13 @@ export default function LobbyInvitePopup({ invite, onAccept, onDecline, onBlock 
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: '22px',
+                      background: '#111',
+                      color: '#fff',
+                      fontFamily: PIXEL,
+                      fontSize: '14px',
+                      textTransform: 'uppercase',
                     }}>
-                      🧑
+                      {initial}
                     </div>
                   )}
                 </div>

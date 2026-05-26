@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '../store/authStore';
 import { SOCKET_ORIGIN } from '../lib/runtimeConfig';
 import { getTrialRoomState } from '../api/client';
+import { getProfileAvatarSrc, getProfileInitial } from '../lib/profileAvatar';
 import GardenVideoCall from '../components/GardenVideoCall';
 import ChatPanel from '../components/ChatPanel';
 import { MessageSquare, X } from 'lucide-react';
@@ -220,6 +221,8 @@ export default function TrialRoom() {
     );
   }
 
+  const partnerAvatarSrc = getProfileAvatarSrc(partnerProfile);
+
   return (
     <div className="w-screen h-screen bg-[#0a1628] flex flex-col overflow-hidden relative">
 
@@ -228,11 +231,11 @@ export default function TrialRoom() {
            style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(8px)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
         {/* Partner info */}
         <div className="flex items-center gap-2.5">
-          {partnerProfile?.avatar_url ? (
-            <img src={partnerProfile.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover" />
+          {partnerAvatarSrc ? (
+            <img src={partnerAvatarSrc} alt="" className="w-8 h-8 rounded-full object-cover" />
           ) : (
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center text-sm">
-              {partnerProfile?.display_name?.[0] || '?'}
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#111] font-pixel text-[8px] uppercase text-white">
+              {getProfileInitial(partnerProfile)}
             </div>
           )}
           <div>

@@ -2,11 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { getMyPublicProfile } from "../api/client";
-import {
-  DEFAULT_AVATAR_SRC,
-  resolvePublicProfileAvatarSrc,
-} from "../constants/publicProfileAvatars";
 import { detectTabletLikeDevice } from "../lib/deviceLayout";
+import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
 import { PixelButton } from "./PixelUIComponents";
 import ExitFeedbackModal from "./ExitFeedbackModal";
 
@@ -345,17 +342,12 @@ export default function PixelNavBar() {
           return;
         }
 
-        const resolvedAvatar = resolvePublicProfileAvatarSrc({
-          customAvatarUrl: profile?.custom_avatar_url,
-          avatarSelection: profile?.avatar_selection,
-          gender: profile?.gender,
-        });
-        setProfileAvatarSrc(resolvedAvatar || DEFAULT_AVATAR_SRC);
+        setProfileAvatarSrc(getProfileAvatarSrc(profile));
       } catch {
         if (cancelled) return;
         const fallbackHasProfile = Boolean(user?.hasProfile);
         setHasPublicProfile(fallbackHasProfile);
-        setProfileAvatarSrc(fallbackHasProfile ? DEFAULT_AVATAR_SRC : "");
+        setProfileAvatarSrc(fallbackHasProfile ? getProfileAvatarSrc(user) : "");
       }
     }
 
@@ -378,6 +370,7 @@ export default function PixelNavBar() {
     characterName || user?.name || user?.email?.split("@")[0] || "";
   const displayName = rawName.split(" ")[0];
   const showProfileAvatar = Boolean(hasPublicProfile && profileAvatarSrc);
+  const profileInitial = getProfileInitial({ ...user, display_name: displayName }, "M");
   const forceTabletLandingMode =
     Boolean(user) && isHome && viewportWidth >= 768 && viewportWidth <= 1366;
   const responsiveProfile = getNavResponsiveProfile({
@@ -459,14 +452,15 @@ export default function PixelNavBar() {
                 <img
                   src={profileAvatarSrc}
                   alt="Your profile avatar"
-                  className="h-7 w-7 pixelated object-contain border-2 border-white/70 bg-cloud"
+                  className="h-7 w-7 object-cover border-2 border-white/70 bg-cloud"
                   onError={(event) => {
-                    event.currentTarget.src = DEFAULT_AVATAR_SRC;
+                    event.currentTarget.style.display = "none";
+                    setProfileAvatarSrc("");
                   }}
                 />
               ) : (
-                <span className="h-7 min-w-7 px-1 border-2 border-white/70 bg-white/15 font-pixel text-[8px] uppercase inline-flex items-center justify-center">
-                  {displayName || "Me"}
+                <span className="h-7 w-7 border-2 border-white/70 bg-[#111] font-pixel text-[8px] uppercase text-white inline-flex items-center justify-center">
+                  {profileInitial}
                 </span>
               )}
               <span className="inline-flex flex-col gap-[3px]" aria-hidden="true">
@@ -571,21 +565,28 @@ export default function PixelNavBar() {
                         ? "inline-flex items-center justify-center px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md no-underline hover:bg-white/20 transition-colors"
                         : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md truncate no-underline hover:bg-white/20 transition-colors"
                       : showProfileAvatar
-                        ? "inline-flex items-center justify-center px-2 py-1.5 border-2 border-ink bg-sky/25 text-ink no-underline hover:bg-[#FFD12B] transition-colors"
+                          ? "inline-flex h-10 w-10 items-center justify-center p-0 border-2 border-ink bg-sky/25 text-ink no-underline overflow-hidden hover:bg-[#FFD12B] transition-colors"
                         : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-ink bg-sky/25 text-ink truncate no-underline hover:bg-[#FFD12B] transition-colors"}
                     title={displayName || "Profile"}
                   >
                     {showProfileAvatar ? (
-                      <img
-                        src={profileAvatarSrc}
-                        alt="Your profile avatar"
-                        className="h-7 w-7 pixelated object-contain"
-                        onError={(event) => {
-                          event.currentTarget.src = DEFAULT_AVATAR_SRC;
-                        }}
-                      />
+                        <div className="h-full w-full overflow-hidden">
+                        <img
+                          src={profileAvatarSrc}
+                          alt="Your profile avatar"
+                          className="h-full w-full object-cover"
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                            setProfileAvatarSrc("");
+                          }}
+                        />
+                      </div>
                     ) : (
-                      displayName
+                        <div className="h-full w-full overflow-hidden">
+                        <span className="flex h-full w-full items-center justify-center bg-[#111] font-pixel text-[8px] uppercase text-white">
+                          {profileInitial}
+                        </span>
+                      </div>
                     )}
                   </Link>
                 ) : null}
@@ -625,20 +626,27 @@ export default function PixelNavBar() {
                       ? "hidden sm:inline-flex items-center justify-center px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md backdrop-blur-md no-underline hover:bg-white/20 transition-colors"
                       : "hidden sm:inline-flex font-pixel text-[8px] md:text-[10px] uppercase px-3 md:px-4 py-1.5 md:py-2 border-2 border-white/35 bg-white/10 text-cloud rounded-md backdrop-blur-md max-w-[120px] sm:max-w-[150px] truncate no-underline hover:bg-white/20 transition-colors"
                     : showProfileAvatar
-                      ? "hidden sm:inline-flex items-center justify-center px-2 py-1.5 border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm no-underline hover:bg-[#FFD12B] transition-colors"
+                      ? "hidden sm:inline-flex h-10 w-10 md:h-11 md:w-11 items-center justify-center p-0 border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm no-underline overflow-hidden hover:bg-[#FFD12B] transition-colors"
                       : "hidden sm:inline-flex font-pixel text-[9px] md:text-[11px] px-3 md:px-4 py-2 md:py-2.5 border-2 md:border-4 border-ink uppercase bg-cloud text-ink shadow-neo-sm max-w-[120px] sm:max-w-[150px] truncate no-underline hover:bg-[#FFD12B] transition-colors"}
                   title={displayName || "Profile"}>
                   {showProfileAvatar ? (
-                    <img
-                      src={profileAvatarSrc}
-                      alt="Your profile avatar"
-                      className="h-7 w-7 pixelated object-contain"
-                      onError={(event) => {
-                        event.currentTarget.src = DEFAULT_AVATAR_SRC;
-                      }}
-                    />
+                    <div className="h-full w-full overflow-hidden">
+                      <img
+                        src={profileAvatarSrc}
+                        alt="Your profile avatar"
+                        className="h-full w-full object-cover"
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                          setProfileAvatarSrc("");
+                        }}
+                      />
+                    </div>
                   ) : (
-                    displayName
+                    <div className="h-full w-full overflow-hidden">
+                      <span className="flex h-full w-full items-center justify-center bg-[#111] font-pixel text-[8px] uppercase text-white">
+                        {profileInitial}
+                      </span>
+                    </div>
                   )}
                 </Link>
               )}

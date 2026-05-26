@@ -16,12 +16,15 @@ try {
 export const useAuthStore = create((set) => ({
   user: initialUser,
   token: initialToken,
+  loading: !initialToken,
+  confirmed: Boolean(initialToken),
   setAuth: (user, token) => {
     try {
       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user, token }));
     } catch (e) {}
-    set({ user, token });
+    set({ user, token, loading: false, confirmed: true });
   },
+  finishLoading: () => set({ loading: false, confirmed: true }),
   updateUser: (patch) =>
     set((state) => {
       const nextUser =
@@ -39,6 +42,6 @@ export const useAuthStore = create((set) => ({
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);
     } catch {}
-    set({ user: null, token: null });
+    set({ user: null, token: null, loading: false, confirmed: true });
   },
 }));

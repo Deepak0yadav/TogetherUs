@@ -5,7 +5,7 @@ import { getMyPublicProfile } from '../api/client';
 import ProfileAnthemMiniPlayer from '../components/ProfileAnthemMiniPlayer';
 import { PixelButton } from '../components/PixelUIComponents';
 import PublicProfileStepper from '../components/PublicProfileStepper';
-import { resolvePublicProfileAvatarSrc } from '../constants/publicProfileAvatars';
+import { getProfileAvatarSrc, getProfileInitial } from '../lib/profileAvatar';
 
 function isLikelyPlayableAudioUrl(value) {
   const url = String(value || '').trim();
@@ -67,15 +67,12 @@ export default function PublicProfile() {
   }, []);
 
   const photos = useMemo(
-    () => normalizePhotoList(profile?.avatar_url, profile?.additional_photo_urls),
+    () => normalizePhotoList(profile?.avatar_url, profile?.photos, profile?.additional_photo_urls),
     [profile],
   );
   const captions = Array.isArray(profile?.photo_captions) ? profile.photo_captions : [];
-  const avatarSrc = resolvePublicProfileAvatarSrc({
-    customAvatarUrl: profile?.custom_avatar_url,
-    avatarSelection: profile?.avatar_selection,
-    gender: profile?.gender,
-  });
+  const avatarSrc = getProfileAvatarSrc(profile);
+  const avatarInitial = getProfileInitial(profile);
   const anthemAudioUrl = isLikelyPlayableAudioUrl(profile?.profile_anthem_url) ? profile.profile_anthem_url : '';
   const anthemLabel = useMemo(
     () => parseProfileAnthemLabel(profile?.profile_anthem),
@@ -125,15 +122,23 @@ export default function PublicProfile() {
         <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="flex h-28 w-28 items-center justify-center border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
-              <img src={avatarSrc} alt="" className="max-h-24 max-w-full object-contain pixelated" />
+              {avatarSrc ? (
+                <img
+                  src={avatarSrc}
+                  alt={profile.display_name || 'Profile avatar'}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-[#111] font-pixel text-sm uppercase text-white">
+                  {avatarInitial}
+                </div>
+              )}
             </div>
             <div className="space-y-1">
               <h1 className="font-pixel text-sm uppercase sm:text-base">
                 {profile.display_name || 'TogetherUs Explorer'}
                 {profile.age ? `, ${profile.age}` : ''}
               </h1>
-              <p className="font-sans text-sm text-black/80">{profile.pronouns || 'Pronouns not set'}</p>
-              <p className="font-sans text-sm text-black/80">{profile.zodiac_sign || 'Zodiac not set'}</p>
               <p className="flex items-center gap-1 text-sm text-black/80">
                 <MapPin size={14} />
                 {profile.city_region || 'City not set'}
