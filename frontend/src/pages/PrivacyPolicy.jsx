@@ -90,7 +90,7 @@ const PRIVACY_SECTIONS = [
     title: "Contact Information",
     paragraphs: [
       "If you have questions about this Privacy Policy or how TogetherUs handles your information, please contact us through our official website, support email, or public TogetherUs channels.",
-      "Website: togetherus.in. Support email: togetherus.support@email.com. You can also reach TogetherUs through our official Instagram, Twitter / X, or LinkedIn pages listed on the About page and product footer.",
+      "Website: togetherus.in. Support email: togetherus.support@gmail.com. You can also reach TogetherUs through our official Instagram, Twitter / X, or LinkedIn pages listed on the About page and product footer.",
     ],
   },
 ];

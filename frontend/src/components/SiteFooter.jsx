@@ -39,9 +39,9 @@ export default function SiteFooter() {
           </p>
           <div className="lp-footer-brand-socials">
             <a
-              href="mailto:togetherus.support@email.com"
+              href="mailto:togetherus.support@gmail.com"
               aria-label="Email TogetherUs support"
-              title="togetherus.support@email.com"
+              title="togetherus.support@gmail.com"
               className="lp-footer-brand-social"
             >
               <Mail size={18} />
