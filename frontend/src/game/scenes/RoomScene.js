@@ -259,7 +259,8 @@ class RoomScene extends Phaser.Scene {
       this.bindSocketEvents();
       this.restorePositions(data.positions || {}, { applySelf: true, source: 'join' });
 
-      this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
+      this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X, false);
+      this.input.keyboard.removeCapture(Phaser.Input.Keyboard.KeyCodes.X);
       this.input.keyboard.removeCapture(Phaser.Input.Keyboard.KeyCodes.SPACE);
       this.interactionManager = new InteractionManager(
         this,
