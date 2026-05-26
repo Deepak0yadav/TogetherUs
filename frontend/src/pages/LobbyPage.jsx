@@ -948,6 +948,25 @@ export default function LobbyPage() {
     };
   }, [appendDirectMessage, getLobbyUserLabel, socket]);
 
+  useEffect(() => {
+    const handleDirectMessageEvent = (event) => {
+      const message = event?.detail?.message;
+      const fromUserId = String(message?.fromUser?.id || "");
+      if (!fromUserId) return;
+      appendDirectMessage(fromUserId, message);
+      setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(fromUserId); return n; });
+      setCardProfile(null);
+      setDirectChatPeer({
+        userId: fromUserId,
+        displayName: message?.fromUser?.displayName || getLobbyUserLabel(fromUserId),
+      });
+    };
+    window.addEventListener("togetherus:lobby-dm-recv", handleDirectMessageEvent);
+    return () => {
+      window.removeEventListener("togetherus:lobby-dm-recv", handleDirectMessageEvent);
+    };
+  }, [appendDirectMessage, getLobbyUserLabel]);
+
   // Disable/enable the Phaser LobbyScene keyboard while the jukebox search input is focused
   const disableLobbyPhaser = useCallback(() => {
     const scene = sceneRef.current;

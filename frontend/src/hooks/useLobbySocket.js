@@ -23,6 +23,7 @@ export function useLobbySocket({
   onDmRequestDeclined,
   onDmRequestBlocked,
   onDmBlocked,
+  onDmReceived,
 }) {
   const token = useAuthStore((s) => s.token);
   const socketRef = useRef(null);
@@ -52,6 +53,7 @@ export function useLobbySocket({
       onDmRequestDeclined,
       onDmRequestBlocked,
       onDmBlocked,
+      onDmReceived,
     };
   });
 
@@ -142,6 +144,12 @@ export function useLobbySocket({
     socket.on('lobby:dm:request:declined', (data) => cbRef.current.onDmRequestDeclined?.(data));
     socket.on('lobby:dm:request:blocked', (data) => cbRef.current.onDmRequestBlocked?.(data));
     socket.on('lobby:dm:blocked', (data) => cbRef.current.onDmBlocked?.(data));
+    socket.on('lobby:dm:recv', (data) => {
+      cbRef.current.onDmReceived?.(data);
+      try {
+        window.dispatchEvent(new CustomEvent('togetherus:lobby-dm-recv', { detail: data }));
+      } catch { }
+    });
 
     return () => {
       socket.disconnect();
