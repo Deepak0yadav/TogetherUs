@@ -28,7 +28,8 @@ import FeedbackWidget from "../components/FeedbackWidget";
 import SupportPayment from "../components/SupportPayment";
 import MusicPlayer from "../components/MusicPlayer";
 import { FaMars, FaVenus } from "react-icons/fa";
-import { Users, Copy, Share2 } from "lucide-react";
+import { Users, Copy, Share2, Loader2 } from "lucide-react";
+import { API_ORIGIN } from "../lib/runtimeConfig";
 
 
 // Fixed logical canvas size matching the private room (Game.jsx).
@@ -36,6 +37,7 @@ import { Users, Copy, Share2 } from "lucide-react";
 const LOBBY_W = 1216;
 const LOBBY_H = 768;
 const LOBBY_POSITION_PREFIX = "togetherus-lobby-position-";
+const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api` : "/api";
 
 function getPixelPerfectZoom() {
   if (typeof window === "undefined") return 1;
@@ -109,16 +111,33 @@ function getOverallTimeSeconds(source) {
   return 0;
 }
 
+function getOverallTimeUpdatedAt(source) {
+  if (Number.isFinite(Number(source?.overallTimeUpdatedAt))) return Number(source.overallTimeUpdatedAt);
+  if (Number.isFinite(Number(source?.overall_time_updated_at))) return Number(source.overall_time_updated_at);
+  if (Number.isFinite(Number(source?.joinedAt))) return Number(source.joinedAt);
+  return 0;
+}
+
+function getLiveOverallTimeSeconds(source, nowMs = Date.now()) {
+  const baseSeconds = getOverallTimeSeconds(source);
+  const updatedAt = getOverallTimeUpdatedAt(source);
+  if (!updatedAt) return baseSeconds;
+  const elapsedSeconds = Math.floor(Math.max(0, nowMs - updatedAt) / 1000);
+  return baseSeconds + elapsedSeconds;
+}
+
 export default function LobbyPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { lobbyId: routeLobbyId } = useParams();
   const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
 
   const gameRef = useRef(null);
   const sceneRef = useRef(null);
   const canvasRef = useRef(null);
   const musicPlayerRef = useRef(null);
+  const sessionIdRef = useRef(null);
 
   const [myProfile, setMyProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -141,6 +160,7 @@ export default function LobbyPage() {
   // Online count
   const [onlineCount, setOnlineCount] = useState(0);
   const [lobbyRoster, setLobbyRoster] = useState([]);
+  const [leaderboardNowMs, setLeaderboardNowMs] = useState(() => Date.now());
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
@@ -182,6 +202,7 @@ export default function LobbyPage() {
   // The server-assigned lobby shard ID — set after lobby:join resolves
   const [activeLobbyId, setActiveLobbyId] = useState(null);
   const [musicZoneActive, setMusicZoneActive] = useState(false);
+  const [leaderboardZoneActive, setLeaderboardZoneActive] = useState(false);
   const [localMusicState, setLocalMusicState] = useState(null);
   const [musicIsMuted, setMusicIsMuted] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
@@ -235,6 +256,56 @@ export default function LobbyPage() {
       localStorage.setItem('togetherus-lobby-audio-enabled', audioEnabled ? 'true' : 'false');
     } catch {}
   }, [audioEnabled]);
+
+  useEffect(() => {
+    if (!lobbyJoined || !activeLobbyId || !token) return;
+    if (sessionIdRef.current) return;
+
+    let mounted = true;
+    let cleanedUp = false;
+
+    const sendLeaveBeacon = (sessionId) => {
+      if (!sessionId) return;
+      const payload = new Blob([JSON.stringify({ sessionId, token })], {
+        type: "application/json",
+      });
+      navigator.sendBeacon(`${API_BASE}/session/leave`, payload);
+    };
+
+    fetch(`${API_BASE}/session/join`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ roomId: `lobby:${activeLobbyId}` }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        const joinedSessionId = data?.sessionId;
+        if (!joinedSessionId) return;
+        if (mounted) {
+          sessionIdRef.current = joinedSessionId;
+          return;
+        }
+        if (cleanedUp) sendLeaveBeacon(joinedSessionId);
+      })
+      .catch(() => {});
+
+    const handleUnload = () => {
+      if (sessionIdRef.current) sendLeaveBeacon(sessionIdRef.current);
+    };
+
+    window.addEventListener("beforeunload", handleUnload);
+
+    return () => {
+      mounted = false;
+      cleanedUp = true;
+      handleUnload();
+      window.removeEventListener("beforeunload", handleUnload);
+      sessionIdRef.current = null;
+    };
+  }, [activeLobbyId, lobbyJoined, token]);
 
   useEffect(() => {
     sceneRef.current?.setMovementLocked?.(leaderboardOpen);
@@ -332,6 +403,8 @@ export default function LobbyPage() {
         likes_count: getLikeCount(myProfile),
         overallTimeSeconds: getOverallTimeSeconds(selfPositionRef.current) || getOverallTimeSeconds(myProfile),
         overall_time_seconds: getOverallTimeSeconds(selfPositionRef.current) || getOverallTimeSeconds(myProfile),
+        overallTimeUpdatedAt: selfPositionRef.current?.overallTimeUpdatedAt || selfPositionRef.current?.overall_time_updated_at || selfPositionRef.current?.joinedAt || Date.now(),
+        overall_time_updated_at: selfPositionRef.current?.overallTimeUpdatedAt || selfPositionRef.current?.overall_time_updated_at || selfPositionRef.current?.joinedAt || Date.now(),
         joinedAt: selfPositionRef.current?.joinedAt || Date.now(),
       });
     }
@@ -610,6 +683,7 @@ export default function LobbyPage() {
 
   const handleZoneChange = useCallback((zoneId) => {
     setMusicZoneActive(zoneId === "music");
+    setLeaderboardZoneActive(zoneId === "leaderboard");
   }, []);
 
   const handleFeatureInteract = useCallback((zone) => {
@@ -711,8 +785,14 @@ export default function LobbyPage() {
   useEffect(() => {
     const musicIsPlaying = Boolean(activeMusicState?.trackUri && activeMusicState?.isPlaying);
     sceneRef.current?.setMusicDanceFloorActive?.(musicIsPlaying);
-    return () => sceneRef.current?.setMusicDanceFloorActive?.(false);
-  }, [activeMusicState?.trackUri, activeMusicState?.isPlaying, mapReady]);
+    sceneRef.current?.setMusicDanceFloorSpotlightActive?.(musicZoneActive);
+    sceneRef.current?.setLeaderboardSpotlightActive?.(leaderboardZoneActive);
+    return () => {
+      sceneRef.current?.setMusicDanceFloorActive?.(false);
+      sceneRef.current?.setMusicDanceFloorSpotlightActive?.(false);
+      sceneRef.current?.setLeaderboardSpotlightActive?.(false);
+    };
+  }, [activeMusicState?.trackUri, activeMusicState?.isPlaying, mapReady, musicZoneActive, leaderboardZoneActive]);
 
   // Track whether the user has clicked since music started so we know audio is unlocked.
   // Keep listening while a track exists: if the YT iframe misses the first
@@ -971,6 +1051,12 @@ export default function LobbyPage() {
       clearInterval(heartbeatInterval);
     };
   }, [connected, myProfile, sendHeartbeat]);
+
+  useEffect(() => {
+    if (!lobbyJoined) return undefined;
+    const intervalId = setInterval(() => setLeaderboardNowMs(Date.now()), 1000);
+    return () => clearInterval(intervalId);
+  }, [lobbyJoined]);
 
   // Periodic snapshot recovery — re-hydrates avatars that were missed while offline/joining
   useEffect(() => {
@@ -1259,7 +1345,7 @@ export default function LobbyPage() {
         return true;
       })
       .map((entry) => {
-        const overallTimeSeconds = getOverallTimeSeconds(entry);
+        const overallTimeSeconds = getLiveOverallTimeSeconds(entry, leaderboardNowMs);
         const likes = getLikeCount(entry);
         // Prefer the profile's main photo (avatar_url or first additional photo) when available.
         // Look for any likely "main photo" fields that may come from the server

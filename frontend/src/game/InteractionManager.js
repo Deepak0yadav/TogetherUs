@@ -9,6 +9,19 @@ import { buildObjectRegistry } from './ObjectRegistry.js';
 
 const DEFAULT_BOUNDS_SHIFT = { left: 0, right: 0, top: 0, bottom: 0 };
 
+function isEditableElementActive() {
+  if (typeof document === 'undefined') return false;
+  const el = document.activeElement;
+  if (!el || el === document.body) return false;
+  const tagName = el.tagName?.toLowerCase();
+  return (
+    tagName === 'input' ||
+    tagName === 'textarea' ||
+    tagName === 'select' ||
+    Boolean(el.isContentEditable)
+  );
+}
+
 function normalizeBoundsShift(shift = {}) {
   return {
     left: Number.isFinite(shift.left) ? shift.left : 0,
@@ -192,6 +205,7 @@ export class InteractionManager {
     const key = this.scene.interactKey;
     const requested = this.pendingInteractRequest;
     this.pendingInteractRequest = false;
+    if (isEditableElementActive()) return Boolean(requested);
     return Boolean(requested || (key && Phaser.Input.Keyboard.JustDown(key)));
   }
 

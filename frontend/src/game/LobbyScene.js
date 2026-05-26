@@ -10,7 +10,7 @@ import {
 // instances. Prevents "Texture key already in use" on scene restart.
 const _tilesetsInFlight = new Set();
 
-const AVATAR_SPEED = 160;
+const AVATAR_SPEED = 195;
 const NAMETAG_OFFSET_Y = -42;
 const SPRITE_SCALE = 0.75;
 const WALK_FRAME_MS = 180;
@@ -29,6 +29,19 @@ const WATER_STRIP_TILES = 0; // CSS panels in LobbyPage handle the water framing
 // correctly; it remains in the collision lists too so tiles continue to block movement.
 const BOTTOM_LAYERS = ['hidden', 'Ground', 'Floor', 'wall', 'Object', 'trunk', 'tree'];
 const TOP_LAYERS = ['OBJECT TOP'];
+
+function isEditableElementActive() {
+  if (typeof document === 'undefined') return false;
+  const el = document.activeElement;
+  if (!el || el === document.body) return false;
+  const tagName = el.tagName?.toLowerCase();
+  return (
+    tagName === 'input' ||
+    tagName === 'textarea' ||
+    tagName === 'select' ||
+    Boolean(el.isContentEditable)
+  );
+}
 
 export class LobbyScene extends Phaser.Scene {
   constructor() {
@@ -66,6 +79,10 @@ export class LobbyScene extends Phaser.Scene {
     this._musicDanceFloorGlow = null;
     this._musicDanceFloorActive = false;
     this._musicDanceFloorBounds = null;
+    this._musicDanceFloorSpotlightActive = false;
+    this._musicDanceFloorSpotlight = null;
+    this._leaderboardSpotlightActive = false;
+    this._leaderboardSpotlight = null;
     this._waterGfx = null;
     this._waterShimmer = null;
     this._waterShimmerState = null;
@@ -85,6 +102,8 @@ export class LobbyScene extends Phaser.Scene {
     this._zonePrompt = null;
     this._movementLocked = false;
     this._musicDanceFloorActive = false;
+    this._musicDanceFloorSpotlightActive = false;
+    this._leaderboardSpotlightActive = false;
   }
 
   preload() {
@@ -170,7 +189,8 @@ export class LobbyScene extends Phaser.Scene {
     this._keyZoomOut = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.MINUS);
     this._keyZoomInNum = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NUMPAD_ADD);
     this._keyZoomOutNum = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NUMPAD_SUBTRACT);
-    this._interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
+    this._interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X, false);
+    this.input.keyboard.removeCapture(Phaser.Input.Keyboard.KeyCodes.X);
 
     // Wheel zoom is handled by the DOM-level non-passive listener in LobbyPage.jsx
     // (via adjustZoomFromWheel). Do NOT register input.on('wheel') here — Phaser's
@@ -195,6 +215,8 @@ export class LobbyScene extends Phaser.Scene {
       pending.forEach((args) => this.spawnRemoteAvatar(...args));
     }
     this._setupMusicDanceFloorGlow();
+    this._setupMusicDanceFloorSpotlight(worldW, worldH);
+    this._setupLeaderboardSpotlight(worldW, worldH);
 
     // ── Modal input isolation (profile card, invite popup, etc.) ──────────
     // Use a counter so overlapping modals don't accidentally re-enable input.
@@ -243,6 +265,7 @@ export class LobbyScene extends Phaser.Scene {
       if (
         (active?.feature === 'leaderboard' || active?.feature === 'music') &&
         this._interactKey &&
+        !isEditableElementActive() &&
         Phaser.Input.Keyboard.JustDown(this._interactKey)
       ) {
         this._onFeatureInteract?.(active);
@@ -259,6 +282,18 @@ export class LobbyScene extends Phaser.Scene {
     }
     this._setupMusicDanceFloorGlow();
     this._musicDanceFloorGlow?.setVisible(true);
+  }
+
+  setMusicDanceFloorSpotlightActive(active) {
+    this._musicDanceFloorSpotlightActive = Boolean(active);
+    this._setupMusicDanceFloorSpotlight();
+    this._musicDanceFloorSpotlight?.forEach((item) => item?.setVisible(this._musicDanceFloorSpotlightActive));
+  }
+
+  setLeaderboardSpotlightActive(active) {
+    this._leaderboardSpotlightActive = Boolean(active);
+    this._setupLeaderboardSpotlight();
+    this._leaderboardSpotlight?.forEach((item) => item?.setVisible(this._leaderboardSpotlightActive));
   }
 
   _setupMusicDanceFloorGlow() {
@@ -281,6 +316,107 @@ export class LobbyScene extends Phaser.Scene {
         .setBlendMode(Phaser.BlendModes.NORMAL)
         .setVisible(this._musicDanceFloorActive);
     }
+  }
+
+  _setupMusicDanceFloorSpotlight(worldW, worldH) {
+    if (this._musicDanceFloorSpotlight) return;
+
+    const bounds = this._getFeatureZonePixelBounds('music');
+    if (!bounds) return;
+
+    const worldWidth = worldW || this._mapWidth * this._tileSize;
+    const worldHeight = worldH || this._mapHeight * this._tileSize;
+    const { x, y, width, height } = bounds;
+    const depth = 86;
+
+    const dimTop = this.add.rectangle(worldWidth / 2, y / 2, worldWidth, Math.max(0, y), 0x000000, 0.42);
+    const dimBottom = this.add.rectangle(
+      worldWidth / 2,
+      y + height + Math.max(0, worldHeight - y - height) / 2,
+      worldWidth,
+      Math.max(0, worldHeight - y - height),
+      0x000000,
+      0.42
+    );
+    const dimLeft = this.add.rectangle(x / 2, y + height / 2, Math.max(0, x), height, 0x000000, 0.42);
+    const dimRight = this.add.rectangle(
+      x + width + Math.max(0, worldWidth - x - width) / 2,
+      y + height / 2,
+      Math.max(0, worldWidth - x - width),
+      height,
+      0x000000,
+      0.42
+    );
+    const glow = this.add.rectangle(x + width / 2, y + height / 2, width, height, 0xfff4df, 0.2);
+    const border = this.add.graphics();
+    border.lineStyle(3, 0xf7eddc, 0.96);
+    border.strokeRoundedRect(x, y, width, height, 10);
+
+    this._musicDanceFloorSpotlight = [dimTop, dimBottom, dimLeft, dimRight, glow, border];
+    this._musicDanceFloorSpotlight.forEach((item) => {
+      item.setDepth(depth);
+      item.setVisible(this._musicDanceFloorSpotlightActive);
+    });
+  }
+
+  _setupLeaderboardSpotlight(worldW, worldH) {
+    if (this._leaderboardSpotlight) return;
+
+    const bounds = this._getFeatureZonePixelBounds('leaderboard');
+    if (!bounds) return;
+
+    const worldWidth = worldW || this._mapWidth * this._tileSize;
+    const worldHeight = worldH || this._mapHeight * this._tileSize;
+    const { x, y, width, height } = bounds;
+    const depth = 86;
+
+    const dimTop = this.add.rectangle(worldWidth / 2, y / 2, worldWidth, Math.max(0, y), 0x000000, 0.42);
+    const dimBottom = this.add.rectangle(
+      worldWidth / 2,
+      y + height + Math.max(0, worldHeight - y - height) / 2,
+      worldWidth,
+      Math.max(0, worldHeight - y - height),
+      0x000000,
+      0.42
+    );
+    const dimLeft = this.add.rectangle(x / 2, y + height / 2, Math.max(0, x), height, 0x000000, 0.42);
+    const dimRight = this.add.rectangle(
+      x + width + Math.max(0, worldWidth - x - width) / 2,
+      y + height / 2,
+      Math.max(0, worldWidth - x - width),
+      height,
+      0x000000,
+      0.42
+    );
+    const glow = this.add.rectangle(x + width / 2, y + height / 2, width, height, 0xfff4df, 0.2);
+    const border = this.add.graphics();
+    border.lineStyle(3, 0xf7eddc, 0.96);
+    border.strokeRoundedRect(x, y, width, height, 10);
+
+    this._leaderboardSpotlight = [dimTop, dimBottom, dimLeft, dimRight, glow, border];
+    this._leaderboardSpotlight.forEach((item) => {
+      item.setDepth(depth);
+      item.setVisible(this._leaderboardSpotlightActive);
+    });
+  }
+
+  _getFeatureZonePixelBounds(feature) {
+    const zone = getLobbyMapData().featureZones?.find((candidate) => candidate.feature === feature);
+    const bounds = zone?.tileBounds;
+    if (!bounds) return null;
+
+    const ts = this._tileSize || 32;
+    const x1 = bounds.x1;
+    const y1 = bounds.y1;
+    const x2 = bounds.x2;
+    const y2 = bounds.y2;
+
+    return {
+      x: x1 * ts,
+      y: y1 * ts,
+      width: Math.max(ts, (x2 - x1 + 1) * ts),
+      height: Math.max(ts, (y2 - y1 + 1) * ts),
+    };
   }
 
   _updateMusicDanceFloorGlow(time = 0) {
@@ -431,9 +567,8 @@ export class LobbyScene extends Phaser.Scene {
   _showZonePrompt(text) {
     if (!this._myContainer || this._zonePrompt?.text === text) return;
     this._hideZonePrompt();
+    this._myContainer.setDepth(120);
 
-    const ts = this._tileSize || 32;
-    const hintY = -ts * 1.85;
     const cameraZoom = this.cameras?.main?.zoom || 1;
     const uiScale = Phaser.Math.Clamp(1 / cameraZoom, 1, 1.7);
     const promptMatch = String(text).trim().match(/^press\s+([a-z0-9])\s+to\s+(.+)$/i);
@@ -444,7 +579,7 @@ export class LobbyScene extends Phaser.Scene {
     const textGap = Math.max(5, Math.round(5 * uiScale));
     const padX = Math.max(6, Math.round(6 * uiScale));
 
-    const action = this.add.text(0, hintY, actionText, {
+    const action = this.add.text(0, 0, actionText, {
       fontSize: actionFontSize,
       fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
       color: '#000000',
@@ -452,7 +587,7 @@ export class LobbyScene extends Phaser.Scene {
     }).setOrigin(0, 0.5);
     action.setPadding(0, 1, 0, 0);
 
-    const key = this.add.text(0, hintY, keyText, {
+    const key = this.add.text(0, 0, keyText, {
       fontSize: keyFontSize,
       fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
       color: '#000000',
@@ -466,6 +601,9 @@ export class LobbyScene extends Phaser.Scene {
     const w = action.width + padX * 2 + keyBoxW + textGap;
     const leftX = -w / 2;
     const keyBoxX = leftX + padX;
+    const nameTagTopY = NAMETAG_OFFSET_Y - Math.max(16, Math.round(16 * uiScale));
+    const labelGap = Math.max(8, Math.round(8 * uiScale));
+    const hintY = nameTagTopY - labelGap - h / 2;
 
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 1);
@@ -491,6 +629,7 @@ export class LobbyScene extends Phaser.Scene {
     this._zonePrompt.key?.destroy();
     this._zonePrompt.action?.destroy();
     this._zonePrompt = null;
+    this._myContainer?.setDepth(10);
   }
 
   // Returns the loaded Tileset object for a given GID, or null if the GID belongs
@@ -1161,6 +1300,10 @@ export class LobbyScene extends Phaser.Scene {
     this._hideZonePrompt();
     this._musicDanceFloorGlow?.destroy();
     this._musicDanceFloorGlow = null;
+    this._musicDanceFloorSpotlight?.forEach((item) => item?.destroy());
+    this._musicDanceFloorSpotlight = null;
+    this._leaderboardSpotlight?.forEach((item) => item?.destroy());
+    this._leaderboardSpotlight = null;
     this._musicDanceFloorBounds = null;
     this._waterGfx?.destroy();
     this._waterGfx = null;
