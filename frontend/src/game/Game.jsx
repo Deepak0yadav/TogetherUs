@@ -103,13 +103,20 @@ function GameComponent({
   controlsLocked,
   onFeatureZoneChange,
   onInteractableZoneChange,
+  onProximityChat,
 }) {
   const gameRef = useRef(null);
   const containerRef = useRef(null);
   const wheelCleanupRef = useRef(null);
   const pendingPositionsRef = useRef(null);
+  const onProximityChatRef = useRef(null);
   const [sceneReady, setSceneReady] = useState(false);
   const user = useAuthStore((s) => s.user);
+
+  useEffect(() => {
+    onProximityChatRef.current =
+      typeof onProximityChat === "function" ? onProximityChat : null;
+  }, [onProximityChat]);
 
   useEffect(() => {
     if (!containerRef.current || !roomId || !user?.id) return;
@@ -135,6 +142,7 @@ function GameComponent({
               typeof onInteractableZoneChange === "function"
                 ? onInteractableZoneChange
                 : null,
+            onProximityChat: (...args) => onProximityChatRef.current?.(...args),
           };
           // Store character in registry so the scene can always read it, even if init(data) fires before postBoot
           gameInstance.registry.set("character", sceneData.character);

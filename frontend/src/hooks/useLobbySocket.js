@@ -17,6 +17,12 @@ export function useLobbySocket({
   onInviteFailed,
   onPrivateRoomJoinFailed,
   onProfileLikeUpdated,
+  // DM consent callbacks
+  onDmRequestReceived,
+  onDmRequestAccepted,
+  onDmRequestDeclined,
+  onDmRequestBlocked,
+  onDmBlocked,
 }) {
   const token = useAuthStore((s) => s.token);
   const socketRef = useRef(null);
@@ -41,6 +47,11 @@ export function useLobbySocket({
       onInviteFailed,
       onPrivateRoomJoinFailed,
       onProfileLikeUpdated,
+      onDmRequestReceived,
+      onDmRequestAccepted,
+      onDmRequestDeclined,
+      onDmRequestBlocked,
+      onDmBlocked,
     };
   });
 
@@ -114,6 +125,13 @@ export function useLobbySocket({
     socket.on('join_private_room_failed', (payload) => cbRef.current.onPrivateRoomJoinFailed?.(payload));
     socket.on('lobby:join_private_room_failed', (payload) => cbRef.current.onPrivateRoomJoinFailed?.(payload));
     socket.on('lobby:profile_like_updated', (data) => cbRef.current.onProfileLikeUpdated?.(data));
+
+    // DM consent events
+    socket.on('lobby:dm:request:recv', (data) => cbRef.current.onDmRequestReceived?.(data));
+    socket.on('lobby:dm:request:accepted', (data) => cbRef.current.onDmRequestAccepted?.(data));
+    socket.on('lobby:dm:request:declined', (data) => cbRef.current.onDmRequestDeclined?.(data));
+    socket.on('lobby:dm:request:blocked', (data) => cbRef.current.onDmRequestBlocked?.(data));
+    socket.on('lobby:dm:blocked', (data) => cbRef.current.onDmBlocked?.(data));
 
     return () => {
       socket.disconnect();
@@ -190,6 +208,42 @@ export function useLobbySocket({
     });
   }, []);
 
+  const sendDmRequest = useCallback((toUserId) => {
+    return new Promise((resolve, reject) => {
+      socketRef.current?.emit('lobby:dm:request', { toUserId }, (res) => {
+        if (res?.error) reject(new Error(res.error));
+        else resolve(res);
+      });
+    });
+  }, []);
+
+  const respondToDmRequest = useCallback(({ requesterId, accept }) => {
+    return new Promise((resolve, reject) => {
+      socketRef.current?.emit('lobby:dm:request:respond', { requesterId, accept }, (res) => {
+        if (res?.error) reject(new Error(res.error));
+        else resolve(res);
+      });
+    });
+  }, []);
+
+  const blockDmRequester = useCallback((requesterId) => {
+    return new Promise((resolve, reject) => {
+      socketRef.current?.emit('lobby:dm:request:block', { requesterId }, (res) => {
+        if (res?.error) reject(new Error(res.error));
+        else resolve(res);
+      });
+    });
+  }, []);
+
+  const sendDmBlock = useCallback((toUserId) => {
+    return new Promise((resolve, reject) => {
+      socketRef.current?.emit('lobby:dm:block', { toUserId }, (res) => {
+        if (res?.error) reject(new Error(res.error));
+        else resolve(res);
+      });
+    });
+  }, []);
+
   return {
     connected,
     joinLobby,
@@ -201,6 +255,10 @@ export function useLobbySocket({
     respondToInvite,
     blockInviteSender,
     getLobbyPositions,
+    sendDmRequest,
+    respondToDmRequest,
+    blockDmRequester,
+    sendDmBlock,
     socket: socketRef.current,
   };
 }

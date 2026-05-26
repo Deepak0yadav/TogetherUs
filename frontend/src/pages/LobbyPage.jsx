@@ -8,13 +8,16 @@ import { useMusicSync } from "../hooks/useMusicSync";
 import { useLobbyMusicQueue } from "../hooks/useLobbyMusicQueue";
 import LobbyProfileCard from "../components/LobbyProfileCard";
 import LobbyInvitePopup from "../components/LobbyInvitePopup";
+import LobbyDmRequestPopup from "../components/LobbyDmRequestPopup";
 import LobbyJukeboxPanel, { LobbyMiniPlayer } from "../components/LobbyJukeboxPanel";
 import LobbyChatPanel from "../components/LobbyChatPanel";
+import LobbyDirectChatPanel from "../components/LobbyDirectChatPanel";
 import FullProfileModal from "../components/FullProfileModal";
 import { useAuthStore } from "../store/authStore";
 import {
   getLobbyEligibility,
   getMyPublicProfile,
+  createLobbyInvite,
   startTrialRoom,
   toggleFollowUser,
   toggleLikeUser,
@@ -161,6 +164,16 @@ export default function LobbyPage() {
   const [onlineCount, setOnlineCount] = useState(0);
   const [lobbyRoster, setLobbyRoster] = useState([]);
   const [leaderboardNowMs, setLeaderboardNowMs] = useState(() => Date.now());
+  const lobbyRosterRef = useRef([]);
+  const [directChatPeer, setDirectChatPeer] = useState(null);
+  const [directMessages, setDirectMessages] = useState({});
+
+  // DM consent state
+  const [incomingDmRequest, setIncomingDmRequest] = useState(null);
+  const [pendingDmRequest, setPendingDmRequest] = useState(null);
+  const [pendingDmStatus, setPendingDmStatus] = useState(null); // 'declined' | null
+  const [approvedDmPeers, setApprovedDmPeers] = useState(() => new Set());
+  const [blockedDmSenderIds, setBlockedDmSenderIds] = useState(() => new Set());
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
@@ -191,9 +204,12 @@ export default function LobbyPage() {
   });
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   // (lobby invite is now a direct lobby URL — no server round-trip needed)
+  const [linkInvite, setLinkInvite] = useState(null);
+  const [linkInviteLoading, setLinkInviteLoading] = useState(false);
   const copyNoticeTimeoutRef = useRef(null);
   const blockedInviteToastTimeoutRef = useRef(null);
   const sessionNoticeTimeoutRef = useRef(null);
+  const inviteErrorTimeoutRef = useRef(null);
   const profileMenuRef = useRef(null);
 
   const [mapReady, setMapReady] = useState(false);
@@ -408,6 +424,7 @@ export default function LobbyPage() {
         joinedAt: selfPositionRef.current?.joinedAt || Date.now(),
       });
     }
+    lobbyRosterRef.current = rows;
     setLobbyRoster(rows);
   }, [myProfile, user?.id, user?.name]);
 
@@ -681,6 +698,73 @@ export default function LobbyPage() {
     });
   }, [syncLobbyRoster, user?.id]);
 
+  // getLobbyUserLabel must be declared before the DM consent handlers and
+  // before useLobbySocket, because DM callbacks are passed into that hook.
+  const getLobbyUserLabel = useCallback((targetUserId) => {
+    const id = String(targetUserId || "");
+    const entry =
+      usersRef.current.get(id) ||
+      lobbyRosterRef.current.find((row) => String(row?.userId || "") === id);
+    return (
+      entry?.displayName ||
+      entry?.display_name ||
+      entry?.name ||
+      "Player"
+    );
+  }, []);
+
+  // ── DM consent handlers ────────────────────────────────────────────────────
+
+  const handleDmRequestReceived = useCallback((data) => {
+    const senderId = String(data?.requesterId || '').trim();
+    if (!senderId) return;
+    if (blockedDmSenderIds.has(senderId) || blockedInviteSenderIds.has(senderId)) return;
+    setIncomingDmRequest(data);
+  }, [blockedDmSenderIds, blockedInviteSenderIds]);
+
+  const handleDmRequestAccepted = useCallback(({ withUserId, withDisplayName } = {}) => {
+    if (!withUserId) return;
+    setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(withUserId); return n; });
+    setPendingDmRequest(null);
+    setPendingDmStatus(null);
+    setCardProfile(null);
+    setDirectChatPeer({
+      userId: withUserId,
+      displayName: withDisplayName || getLobbyUserLabel(withUserId),
+    });
+  }, [getLobbyUserLabel]);
+
+  const handleDmRequestDeclined = useCallback(() => {
+    setPendingDmRequest(null);
+    setPendingDmStatus('declined');
+    setTimeout(() => setPendingDmStatus(null), 3500);
+  }, []);
+
+  const handleDmRequestBlocked = useCallback(() => {
+    setPendingDmRequest(null);
+    setPendingDmStatus(null);
+    setBlockedInviteToast('User has chosen not to receive chat requests from you');
+    if (blockedInviteToastTimeoutRef.current) clearTimeout(blockedInviteToastTimeoutRef.current);
+    blockedInviteToastTimeoutRef.current = setTimeout(() => {
+      setBlockedInviteToast('');
+      blockedInviteToastTimeoutRef.current = null;
+    }, 3800);
+  }, []);
+
+  // Received when the OTHER user blocks us mid-chat — close our panel silently.
+  const handleDmBlocked = useCallback(({ byUserId } = {}) => {
+    const uid = String(byUserId || '').trim();
+    if (uid) {
+      setBlockedInviteSenderIds((prev) => { const n = new Set(prev); n.add(uid); return n; });
+      setBlockedDmSenderIds((prev) => { const n = new Set(prev); n.add(uid); return n; });
+      setApprovedDmPeers((prev) => { const n = new Set(prev); n.delete(uid); return n; });
+    }
+    setDirectChatPeer((current) => {
+      if (current && String(current.userId || '') === uid) return null;
+      return current;
+    });
+  }, []);
+
   const handleZoneChange = useCallback((zoneId) => {
     setMusicZoneActive(zoneId === "music");
     setLeaderboardZoneActive(zoneId === "leaderboard");
@@ -705,6 +789,10 @@ export default function LobbyPage() {
     respondToInvite,
     blockInviteSender,
     getLobbyPositions,
+    sendDmRequest,
+    respondToDmRequest,
+    blockDmRequester,
+    sendDmBlock,
     socket,
   } = useLobbySocket({
     onSnapshot: handleSnapshot,
@@ -720,7 +808,23 @@ export default function LobbyPage() {
     onPrivateRoomJoinFailed: handlePrivateRoomJoinFailed,
     onTrialRoomStarted: handleTrialRoomStarted,
     onProfileLikeUpdated: handleProfileLikeUpdated,
+    onDmRequestReceived: handleDmRequestReceived,
+    onDmRequestAccepted: handleDmRequestAccepted,
+    onDmRequestDeclined: handleDmRequestDeclined,
+    onDmRequestBlocked: handleDmRequestBlocked,
+    onDmBlocked: handleDmBlocked,
   });
+
+  // Called when the LOCAL user clicks Block inside the chat panel.
+  // Must be after useLobbySocket so sendDmBlock is in scope.
+  const handleBlockDmPeer = useCallback(async () => {
+    if (!directChatPeer?.userId) return;
+    const peerId = String(directChatPeer.userId);
+    setDirectChatPeer(null);
+    setApprovedDmPeers((prev) => { const n = new Set(prev); n.delete(peerId); return n; });
+    setBlockedInviteUserIds((prev) => { const n = new Set(prev); n.add(peerId); return n; });
+    await sendDmBlock(peerId).catch(() => {});
+  }, [directChatPeer, sendDmBlock]);
 
   const { roomState: lobbyMusicState, syncInitialized: musicSyncDone } = useMusicSync(socket, lobbyJoined);
   // lobbyMusicState tracks server-side events (load/play/pause from remote clients).
@@ -736,6 +840,91 @@ export default function LobbyPage() {
   })();
 
   const { queue, queueError, addToQueue, upvote, clearQueueError } = useLobbyMusicQueue(socket, lobbyJoined);
+
+  const appendDirectMessage = useCallback((peerUserId, message) => {
+    const key = String(peerUserId || "");
+    if (!key || !message?.id) return;
+    setDirectMessages((prev) => {
+      const existing = prev[key] || [];
+      if (existing.some((item) => item.id === message.id)) return prev;
+      return {
+        ...prev,
+        [key]: [...existing.slice(-49), message],
+      };
+    });
+  }, []);
+
+  // Opens the chat panel directly — only call when the pair is already approved
+  // (e.g. when receiving an incoming DM message or after consent is granted).
+  const openDirectChatForUser = useCallback((targetUserId) => {
+    const id =
+      typeof targetUserId === "object"
+        ? String(targetUserId?.userId || targetUserId?.socketId || "")
+        : String(targetUserId || "");
+    if (!id || id === String(user?.id || "")) return;
+    setCardProfile(null);
+    setInviteError("");
+    setDirectChatPeer({
+      userId: id,
+      displayName: getLobbyUserLabel(id),
+    });
+  }, [getLobbyUserLabel, user?.id]);
+
+  // Consent-gated entry point for DM initiation (proximity trigger, etc.).
+  // If the pair is already approved we open the panel directly; otherwise
+  // we emit a DM request and wait for the target to accept.
+  const initiateDmRequest = useCallback(async (targetUserId) => {
+    const id =
+      typeof targetUserId === "object"
+        ? String(targetUserId?.userId || targetUserId?.socketId || "")
+        : String(targetUserId || "");
+    if (!id || id === String(user?.id || "")) return;
+
+    if (approvedDmPeers.has(id)) {
+      openDirectChatForUser(id);
+      return;
+    }
+
+    try {
+      const res = await sendDmRequest(id);
+      if (res?.alreadyApproved) {
+        setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(id); return n; });
+        openDirectChatForUser(id);
+        return;
+      }
+      if (res?.ok) {
+        setPendingDmRequest({ toUserId: id, displayName: getLobbyUserLabel(id) });
+      }
+    } catch (err) {
+      setInviteError(err?.message || 'Could not send chat request');
+      if (inviteErrorTimeoutRef.current) clearTimeout(inviteErrorTimeoutRef.current);
+      inviteErrorTimeoutRef.current = setTimeout(() => {
+        setInviteError('');
+        inviteErrorTimeoutRef.current = null;
+      }, 3500);
+    }
+  }, [approvedDmPeers, getLobbyUserLabel, openDirectChatForUser, sendDmRequest, user?.id]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const handleDirectMessage = ({ message } = {}) => {
+      const fromUserId = String(message?.fromUser?.id || "");
+      if (!fromUserId) return;
+      appendDirectMessage(fromUserId, message);
+      // Receiving a message implies the pair is approved — cache it so subsequent
+      // proximity triggers open the panel directly without re-requesting.
+      setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(fromUserId); return n; });
+      setCardProfile(null);
+      setDirectChatPeer({
+        userId: fromUserId,
+        displayName: message?.fromUser?.displayName || getLobbyUserLabel(fromUserId),
+      });
+    };
+    socket.on("lobby:dm:recv", handleDirectMessage);
+    return () => {
+      socket.off("lobby:dm:recv", handleDirectMessage);
+    };
+  }, [appendDirectMessage, getLobbyUserLabel, socket]);
 
   // Disable/enable the Phaser LobbyScene keyboard while the jukebox search input is focused
   const disableLobbyPhaser = useCallback(() => {
@@ -909,6 +1098,7 @@ export default function LobbyPage() {
       scene.scene.restart({
         userId: user.id,
         onAvatarClick: (uid) => handleAvatarClickRef.current(uid),
+        onProximityChat: (uid) => initiateDmRequestRef.current(uid),
         onZoneChange: handleZoneChange,
         onFeatureInteract: handleFeatureInteract,
         // Gate moves: don't emit to socket until lobby:join ACK has returned
@@ -963,7 +1153,7 @@ export default function LobbyPage() {
       gameRef.current = null;
       sceneRef.current = null;
     };
-  }, [profileLoading, myProfile, sendMove, user?.id, handleZoneChange, handleFeatureInteract]);
+  }, [profileLoading, myProfile, sendMove, user?.id, handleZoneChange, handleFeatureInteract, openDirectChatForUser]);
 
   // Join lobby socket once connected + profile ready
   useEffect(() => {
@@ -1188,11 +1378,16 @@ export default function LobbyPage() {
     setSelectedFullProfile(null);
   }, []);
 
-  // Stable ref so Phaser scene always calls the latest callback without re-init
+  // Stable refs so Phaser scene always calls the latest callback without re-init
   const handleAvatarClickRef = useRef(handleAvatarClick);
   useEffect(() => {
     handleAvatarClickRef.current = handleAvatarClick;
   }, [handleAvatarClick]);
+
+  const initiateDmRequestRef = useRef(initiateDmRequest);
+  useEffect(() => {
+    initiateDmRequestRef.current = initiateDmRequest;
+  }, [initiateDmRequest]);
 
   const handleSendInvite = useCallback(async () => {
     if (!cardProfile) return;
@@ -1274,6 +1469,66 @@ export default function LobbyPage() {
       ? `${window.location.origin}/lobby/${lobbyId}`
       : `${window.location.origin}/lobby`;
   }, [activeLobbyId]);
+
+  const handleAcceptDmRequest = useCallback(async () => {
+    if (!incomingDmRequest) return;
+    try {
+      const res = await respondToDmRequest({
+        requesterId: incomingDmRequest.requesterId,
+        accept: true,
+      });
+      setIncomingDmRequest(null);
+      if (res?.peerUserId) {
+        const peerId = res.peerUserId;
+        setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(peerId); return n; });
+        setDirectChatPeer({
+          userId: peerId,
+          displayName: incomingDmRequest.fromDisplayName || getLobbyUserLabel(peerId),
+        });
+      }
+    } catch {
+      setIncomingDmRequest(null);
+    }
+  }, [incomingDmRequest, respondToDmRequest, getLobbyUserLabel]);
+
+  const handleDeclineDmRequest = useCallback(async () => {
+    if (!incomingDmRequest) return;
+    await respondToDmRequest({
+      requesterId: incomingDmRequest.requesterId,
+      accept: false,
+    }).catch(() => {});
+    setIncomingDmRequest(null);
+  }, [incomingDmRequest, respondToDmRequest]);
+
+  const handleBlockDmRequester = useCallback(async () => {
+    if (!incomingDmRequest) return;
+    const senderId = String(incomingDmRequest.requesterId || '').trim();
+    if (senderId) {
+      setBlockedDmSenderIds((prev) => { const n = new Set(prev); n.add(senderId); return n; });
+      setBlockedInviteSenderIds((prev) => { const n = new Set(prev); n.add(senderId); return n; });
+    }
+    setIncomingDmRequest(null);
+    await blockDmRequester(senderId).catch(() => {});
+  }, [blockDmRequester, incomingDmRequest]);
+
+  const ensureLobbyInviteUrl = useCallback(async () => {
+    if (linkInvite?.inviteCode) {
+      return `${window.location.origin}/lobby/invite/${linkInvite.inviteCode}`;
+    }
+
+    setLinkInviteLoading(true);
+    try {
+      const data = await createLobbyInvite();
+      const nextInvite = {
+        inviteCode: data.inviteCode,
+        expiresIn: data.expiresIn,
+      };
+      setLinkInvite(nextInvite);
+      return `${window.location.origin}/lobby/invite/${nextInvite.inviteCode}`;
+    } finally {
+      setLinkInviteLoading(false);
+    }
+  }, [linkInvite?.inviteCode]);
 
   const markInviteCopied = useCallback(() => {
     setCodeCopied(true);
@@ -1674,6 +1929,39 @@ export default function LobbyPage() {
         </div>
       )}
 
+      {/* Pending DM request — outgoing */}
+      <AnimatePresence>
+        {(pendingDmRequest || pendingDmStatus) && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 border-4 border-ink bg-cloud shadow-neo">
+            {pendingDmRequest && !pendingDmStatus && (
+              <>
+                <div className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+                <span className="font-pixel text-[9px] uppercase text-ink">
+                  Waiting for {pendingDmRequest.displayName}...
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPendingDmRequest(null)}
+                  className="text-ink/40 hover:text-ink ml-1"
+                  aria-label="Cancel chat request"
+                >
+                  <X size={12} />
+                </button>
+              </>
+            )}
+            {pendingDmStatus === 'declined' && (
+              <span className="font-pixel text-[9px] uppercase text-ink">
+                Chat request declined
+              </span>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Pending invite */}
       <AnimatePresence>
         {(pendingInvite || inviteStatus) && (
@@ -1888,6 +2176,21 @@ export default function LobbyPage() {
       </AnimatePresence>
 
       <AnimatePresence>
+        {directChatPeer && (
+          <LobbyDirectChatPanel
+            socket={socket}
+            connected={connected}
+            selfUserId={user?.id}
+            peer={directChatPeer}
+            messages={directMessages[String(directChatPeer.userId)] || []}
+            onSent={appendDirectMessage}
+            onClose={() => setDirectChatPeer(null)}
+            onBlock={handleBlockDmPeer}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {cardProfile && (
           <LobbyProfileCard
             profile={cardProfile}
@@ -1926,6 +2229,17 @@ export default function LobbyPage() {
             onAccept={handleAcceptInvite}
             onDecline={handleDeclineInvite}
             onBlock={handleBlockInvite}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {incomingDmRequest && (
+          <LobbyDmRequestPopup
+            request={incomingDmRequest}
+            onAccept={handleAcceptDmRequest}
+            onDecline={handleDeclineDmRequest}
+            onBlock={handleBlockDmRequester}
           />
         )}
       </AnimatePresence>

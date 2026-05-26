@@ -38,6 +38,26 @@ const MOBILE_JOYSTICK_KNOB_RADIUS = 22;
 const MOBILE_JOYSTICK_DEAD_ZONE = 14;
 const MOBILE_JOYSTICK_FADE_MS = 120;
 const DEFAULT_BOUNDS_SHIFT = { left: 0, right: 0, top: 0, bottom: 0 };
+
+const _roomTilesetsInFlightByTextureManager = new WeakMap();
+
+function getRoomTilesetsInFlight(scene) {
+  let set = _roomTilesetsInFlightByTextureManager.get(scene.textures);
+  if (!set) {
+    set = new Set();
+    _roomTilesetsInFlightByTextureManager.set(scene.textures, set);
+  }
+  return set;
+}
+
+function isRoomLoaderBusy(scene) {
+  return typeof scene.load?.isLoading === 'function'
+    ? scene.load.isLoading()
+    : true;
+}
+
+// ── Proximity Chat ──────────────────────────────────────────────────────────
+const PLAYER_CHAT_RADIUS = 96; // world-px (~3 tiles) before [E] CHAT prompt shows
 const LANDING_GUIDE_STEPS = [
   { roomId: 'garden', featureZoneId: 'sitting-area', label: 'Garden Video Call', color: 0x22c55e },
   { roomId: 'music', featureZoneId: 'music', label: 'Music Room', color: 0x8b5cf6 },
@@ -182,9 +202,18 @@ class RoomScene extends Phaser.Scene {
 
   preload() {
     const mapData = getTogetherMapData();
+    const tilesetsInFlight = getRoomTilesetsInFlight(this);
     preloadCharacterSprites(this);
     mapData.tilesets.forEach((tileset) => {
       if (tileset.imageUrl && !this.textures.exists(tileset.key)) {
+        if (tilesetsInFlight.has(tileset.key)) {
+          if (isRoomLoaderBusy(this)) return;
+          tilesetsInFlight.delete(tileset.key);
+        }
+        tilesetsInFlight.add(tileset.key);
+        const cleanup = () => tilesetsInFlight.delete(tileset.key);
+        this.load.once(`filecomplete-spritesheet-${tileset.key}`, cleanup);
+        this.load.once('complete', cleanup);
         // Spritesheets let us create individual tile sprites (needed for
         // per-tile depth sorting on the objects layer).
         this.load.spritesheet(tileset.key, tileset.imageUrl, {
@@ -305,6 +334,8 @@ class RoomScene extends Phaser.Scene {
       if (data.landingGuide) {
         this.createLandingGuide();
       }
+      this._buildProxHint();
+      this._proxAvatar = null;
       if (typeof data.onSceneReady === 'function') {
         data.onSceneReady();
       }
@@ -1896,6 +1927,7 @@ class RoomScene extends Phaser.Scene {
   update(time, delta) {
     if (!this.myAvatar || !this.movementController || !this.interactionManager) return;
     this.updateCameraDrag();
+    this._updatePlayerProximity();
     const gx = Math.floor(this.myAvatar.x / this.tileSize);
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateFeatureHintBordersVisibility(gx, gy, this.myAvatar.x, this.myAvatar.y);
@@ -1946,6 +1978,99 @@ class RoomScene extends Phaser.Scene {
     this.emitMovementState(time);
   }
 
+  // ── Proximity Chat ─────────────────────────────────────────────────────────
+
+  /** Builds the [E] CHAT card and attaches it flat to the local player container. */
+  _buildProxHint() {
+    if (!this.myAvatar) return;
+    const ts = this.tileSize;
+    const hintY = -(ts * 2.55); // sit above the InteractionManager hint (~-ts*1.85)
+    const keyW = 14; const keyH = 11; const gap = 5; const totalH = 18;
+
+    const actionObj = this.add.text(0, 0, 'CHAT', {
+      fontSize: '7px', fontFamily: '"Press Start 2P", monospace',
+      color: '#000000', resolution: 2,
+    }).setOrigin(0, 0.5);
+
+    const keyObj = this.add.text(0, 0, 'E', {
+      fontSize: '6px', fontFamily: '"Press Start 2P", monospace',
+      color: '#000000', resolution: 2,
+    }).setOrigin(0.5, 0.5);
+
+    const totalW = keyW + gap + actionObj.width + 8;
+    const halfW = totalW / 2;
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 1);
+    bg.fillRect(-halfW + 2, -totalH / 2 + 2, totalW, totalH); // shadow
+    bg.fillStyle(0xffffff, 0.97);
+    bg.fillRect(-halfW, -totalH / 2, totalW, totalH);
+    bg.lineStyle(2, 0x000000, 1);
+    bg.strokeRect(-halfW, -totalH / 2, totalW, totalH);
+    bg.fillStyle(0xffd12b, 1);
+    bg.fillRect(-halfW, -keyH / 2, keyW, keyH);
+    bg.strokeRect(-halfW, -keyH / 2, keyW, keyH);
+
+    // Position each object relative to myAvatar (flat — no nested container)
+    bg.setPosition(0, hintY);
+    keyObj.setPosition(-halfW + keyW / 2, hintY);
+    actionObj.setPosition(-halfW + keyW + gap, hintY);
+
+    // Start invisible
+    bg.setAlpha(0);
+    keyObj.setAlpha(0);
+    actionObj.setAlpha(0);
+
+    this.myAvatar.add([bg, keyObj, actionObj]);
+    this._proxHintBg = bg;
+    this._proxHintKey = keyObj;
+    this._proxHintLabel = actionObj;
+  }
+
+  /** Called every frame — finds the nearest remote avatar and manages the prompt. */
+  _updatePlayerProximity() {
+    const hints = [this._proxHintBg, this._proxHintKey, this._proxHintLabel];
+    const hasHints = hints.every(Boolean);
+
+    if (!this.myAvatar || !this.eKey || !this.remoteAvatars?.size) {
+      if (this._proxAvatar) {
+        this._proxAvatar = null;
+        if (hasHints) {
+          hints.forEach((h) => this.tweens.killTweensOf(h));
+          hints.forEach((h) => h.setAlpha(0));
+        }
+      }
+      return;
+    }
+
+    let nearest = null;
+    let nearestDist2 = PLAYER_CHAT_RADIUS * PLAYER_CHAT_RADIUS;
+    for (const [, avatar] of this.remoteAvatars) {
+      const dx = this.myAvatar.x - avatar.x;
+      const dy = this.myAvatar.y - avatar.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < nearestDist2) { nearestDist2 = d2; nearest = avatar; }
+    }
+
+    // Use _avatarId (always set as Map key) for a reliable comparison
+    const prevId = this._proxAvatar?._avatarId ?? null;
+    const nextId = nearest?._avatarId ?? null;
+    if (prevId !== nextId) {
+      this._proxAvatar = nearest;
+      if (hasHints) {
+        hints.forEach((h) => this.tweens.killTweensOf(h));
+        this.tweens.add({ targets: hints, alpha: nearest ? 1 : 0, duration: 150 });
+      }
+    }
+
+    if (nearest && Phaser.Input.Keyboard.JustDown(this.eKey)) {
+      const cb = this.sceneData?.onProximityChat;
+      if (typeof cb === 'function') {
+        cb({ userId: nearest._userId, socketId: nearest._avatarId, gender: nearest.gender || 'male' });
+      }
+    }
+  }
+
   shutdown() {
     this.reportInteractableZone(null, true);
     this.events.off('controls:lock-changed', this.handleControlsLockChanged, this);
@@ -1967,6 +2092,10 @@ class RoomScene extends Phaser.Scene {
     this.landingGuideText = null;
     this.landingGuide = null;
     this.destroyMobileVirtualJoystick();
+    this._proxHintBg = null;
+    this._proxHintKey = null;
+    this._proxHintLabel = null;
+    this._proxAvatar = null;
   }
 
   updateRemoteAvatarVisual(avatar, direction, emote, isWalking) {

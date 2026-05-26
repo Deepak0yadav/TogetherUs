@@ -6,9 +6,23 @@ import {
   getCharacterFrame,
 } from './characters';
 
-// Module-level set of tileset keys currently being loaded across all scene
-// instances. Prevents "Texture key already in use" on scene restart.
-const _tilesetsInFlight = new Set();
+// TextureManager -> Set<textureKey> currently queued/processing.
+const _tilesetsInFlightByTextureManager = new WeakMap();
+
+function getTilesetsInFlight(scene) {
+  let set = _tilesetsInFlightByTextureManager.get(scene.textures);
+  if (!set) {
+    set = new Set();
+    _tilesetsInFlightByTextureManager.set(scene.textures, set);
+  }
+  return set;
+}
+
+function isLoaderBusy(scene) {
+  return typeof scene.load?.isLoading === 'function'
+    ? scene.load.isLoading()
+    : true;
+}
 
 const AVATAR_SPEED = 195;
 const NAMETAG_OFFSET_Y = -42;
@@ -52,6 +66,7 @@ export class LobbyScene extends Phaser.Scene {
     this._myContainer = null;
     this._keys = null;
     this._onAvatarClick = null;  // callback(userId)
+    this._onProximityChat = null; // callback(userId) — E key near player
     this._onMove = null;         // callback({x, y, direction})
     this._moveThrottle = 0;
     this._walkFrameTimer = 0;
@@ -75,6 +90,11 @@ export class LobbyScene extends Phaser.Scene {
     this._onFeatureInteract = null;
     this._zonePrompt = null;
     this._interactKey = null;
+    this._eKey = null;
+    this._proxHintBg = null;
+    this._proxHintKey = null;
+    this._proxHintLabel = null;
+    this._proxAvatar = null;
     this._movementLocked = false;
     this._musicDanceFloorGlow = null;
     this._musicDanceFloorActive = false;
@@ -89,9 +109,10 @@ export class LobbyScene extends Phaser.Scene {
     this._waterStripW = 0;
   }
 
-  init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract } = {}) {
+  init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract, onProximityChat } = {}) {
     this._myUserId = userId;
     this._onAvatarClick = onAvatarClick;
+    this._onProximityChat = onProximityChat || null;
     this._onMove = onMove;
     this._onZoneChange = onZoneChange;
     this._onFeatureInteract = onFeatureInteract;
@@ -107,17 +128,13 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   preload() {
-    // scene.restart() resets the loader (cancelling in-flight loads) before
-    // calling preload() again. Stale keys from cancelled loads must be cleared
-    // so the fresh load proceeds correctly.
-    _tilesetsInFlight.clear();
-
     // Remove any listeners left over from a previous preload() run on the same
     // loader instance (Phaser reuses the LoaderPlugin across restarts).
     this.load.removeAllListeners('progress');
     this.load.removeAllListeners('complete');
 
     const mapData = getLobbyMapData();
+    const tilesetsInFlight = getTilesetsInFlight(this);
     this._tileSize = mapData.tileWidth || 32;
     this._mapWidth = mapData.width;
     this._mapHeight = mapData.height;
@@ -142,9 +159,15 @@ export class LobbyScene extends Phaser.Scene {
     mapData.tilesets
       .filter((ts) => ts.imageUrl)
       .forEach((ts) => {
-        if (this.textures.exists(ts.key) || _tilesetsInFlight.has(ts.key)) return;
-        _tilesetsInFlight.add(ts.key);
-        this.load.once(`filecomplete-spritesheet-${ts.key}`, () => _tilesetsInFlight.delete(ts.key));
+        if (this.textures.exists(ts.key)) return;
+        if (tilesetsInFlight.has(ts.key)) {
+          if (isLoaderBusy(this)) return;
+          tilesetsInFlight.delete(ts.key);
+        }
+        tilesetsInFlight.add(ts.key);
+        const cleanup = () => tilesetsInFlight.delete(ts.key);
+        this.load.once(`filecomplete-spritesheet-${ts.key}`, cleanup);
+        this.load.once('complete', cleanup);
         this.load.spritesheet(ts.key, ts.imageUrl, {
           frameWidth: ts.tileWidth,
           frameHeight: ts.tileHeight,
@@ -963,6 +986,8 @@ export class LobbyScene extends Phaser.Scene {
     // will silently drop it; the position will self-correct on first keyboard movement.
     this._onMove?.({ x: Math.round(wx), y: Math.round(wy), direction: 'down' });
     this._syncFeatureZone?.();
+    this._buildProxHint();
+    this._proxAvatar = null;
 
     return { x: wx, y: wy };
   }
@@ -1165,6 +1190,7 @@ export class LobbyScene extends Phaser.Scene {
     this._updateMyMovement(delta);
     this.updateRemoteAvatarSmoothing(delta);
     this._syncNametags();
+    this._updatePlayerProximity();
   }
 
   // Called by the non-passive DOM wheel listener in LobbyPage.jsx.
@@ -1301,7 +1327,101 @@ export class LobbyScene extends Phaser.Scene {
     this._avatars.forEach(({ container }) => syncContainer(container));
   }
 
+  // ── Proximity Chat ──────────────────────────────────────────────────────────
+
+  _buildProxHint() {
+    if (!this._myContainer) return;
+    const ts = this._tileSize || 32;
+    const hintY = -(ts * 2.55);
+    const keyW = 14; const keyH = 11; const gap = 5; const totalH = 18;
+
+    const actionObj = this.add.text(0, 0, 'CHAT', {
+      fontSize: '7px', fontFamily: '"Press Start 2P", monospace',
+      color: '#000000', resolution: 2,
+    }).setOrigin(0, 0.5);
+
+    const keyObj = this.add.text(0, 0, 'E', {
+      fontSize: '6px', fontFamily: '"Press Start 2P", monospace',
+      color: '#000000', resolution: 2,
+    }).setOrigin(0.5, 0.5);
+
+    const totalW = keyW + gap + actionObj.width + 8;
+    const halfW = totalW / 2;
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 1);
+    bg.fillRect(-halfW + 2, -totalH / 2 + 2, totalW, totalH);
+    bg.fillStyle(0xffffff, 0.97);
+    bg.fillRect(-halfW, -totalH / 2, totalW, totalH);
+    bg.lineStyle(2, 0x000000, 1);
+    bg.strokeRect(-halfW, -totalH / 2, totalW, totalH);
+    bg.fillStyle(0xffd12b, 1);
+    bg.fillRect(-halfW, -keyH / 2, keyW, keyH);
+    bg.strokeRect(-halfW, -keyH / 2, keyW, keyH);
+
+    bg.setPosition(0, hintY);
+    keyObj.setPosition(-halfW + keyW / 2, hintY);
+    actionObj.setPosition(-halfW + keyW + gap, hintY);
+
+    bg.setAlpha(0);
+    keyObj.setAlpha(0);
+    actionObj.setAlpha(0);
+
+    this._myContainer.add([bg, keyObj, actionObj]);
+    this._proxHintBg = bg;
+    this._proxHintKey = keyObj;
+    this._proxHintLabel = actionObj;
+  }
+
+  _updatePlayerProximity() {
+    const RADIUS = 96;
+    const hints = [this._proxHintBg, this._proxHintKey, this._proxHintLabel];
+    const hasHints = hints.every(Boolean);
+
+    if (!this._myContainer || !this._eKey || !this._avatars?.size) {
+      if (this._proxAvatar) {
+        this._proxAvatar = null;
+        if (hasHints) {
+          hints.forEach((h) => this.tweens.killTweensOf(h));
+          hints.forEach((h) => h.setAlpha(0));
+        }
+      }
+      return;
+    }
+
+    let nearest = null;
+    let nearestDist2 = RADIUS * RADIUS;
+    for (const [userId, entry] of this._avatars) {
+      const { container } = entry;
+      if (!container) continue;
+      const dx = this._myContainer.x - container.x;
+      const dy = this._myContainer.y - container.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < nearestDist2) { nearestDist2 = d2; nearest = { userId, container }; }
+    }
+
+    const prevId = this._proxAvatar?.userId ?? null;
+    const nextId = nearest?.userId ?? null;
+    if (prevId !== nextId) {
+      this._proxAvatar = nearest;
+      if (hasHints) {
+        hints.forEach((h) => this.tweens.killTweensOf(h));
+        this.tweens.add({ targets: hints, alpha: nearest ? 1 : 0, duration: 150 });
+      }
+    }
+
+    if (nearest && Phaser.Input.Keyboard.JustDown(this._eKey)) {
+      if (typeof this._onProximityChat === 'function') {
+        this._onProximityChat(nearest.userId);
+      }
+    }
+  }
+
   shutdown() {
+    this._proxHintBg = null;
+    this._proxHintKey = null;
+    this._proxHintLabel = null;
+    this._proxAvatar = null;
     this._hideZonePrompt();
     this._musicDanceFloorGlow?.destroy();
     this._musicDanceFloorGlow = null;
