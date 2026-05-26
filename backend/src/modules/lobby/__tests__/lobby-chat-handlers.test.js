@@ -1,5 +1,5 @@
 /**
- * Unit tests for lobby-chat-handlers.js — Discord-like slowmode
+ * Unit tests for lobby-chat-handlers.js
  *
  * Uses Node.js built-in test runner (no extra dependencies).
  * Run with:
@@ -54,6 +54,52 @@ function invokeHandler(socket, event, payload, cb) {
   const fn = socket._handlers[event];
   assert.ok(fn, `No handler for "${event}"`);
   return fn(payload, cb);
+}
+
+// ── Mock Redis ─────────────────────────────────────────────────────────────────
+// Simple in-memory Redis stub: supports get/set/exists/del used by DM handlers.
+
+function makeMockRedis(initialState = {}) {
+  const store = new Map(Object.entries(initialState));
+  return {
+    store,
+    async get(key) { return store.get(key) ?? null; },
+    async set(key, value, ...args) {
+      // accept SET key value EX ttl — just store value
+      store.set(key, String(value));
+      return 'OK';
+    },
+    async exists(key) { return store.has(key) ? 1 : 0; },
+    async del(...keys) {
+      let count = 0;
+      for (const k of keys) { if (store.delete(k)) count++; }
+      return count;
+    },
+  };
+}
+
+// Mock block service — no DB required
+function makeMockBlockSvc(blocksMap = {}) {
+  // blocksMap: { userId: [blockedId, ...] }
+  const blocked = new Map(Object.entries(blocksMap));
+  const blockCalls = [];
+  return {
+    blockCalls,
+    async getBlockList(uid) { return blocked.get(String(uid)) ?? []; },
+    async blockUser(blockerId, blockedId) {
+      blockCalls.push({ blockerId, blockedId });
+      const list = blocked.get(String(blockerId)) ?? [];
+      if (!list.includes(blockedId)) list.push(blockedId);
+      blocked.set(String(blockerId), list);
+    },
+  };
+}
+
+function makeDeps(redisOverrides = {}, blocksMap = {}) {
+  return {
+    redis: makeMockRedis(redisOverrides),
+    ...makeMockBlockSvc(blocksMap),
+  };
 }
 
 // ── Slowmode unit tests ───────────────────────────────────────────────────────
@@ -319,6 +365,338 @@ describe('two-client simulation', () => {
     assert.equal(recvAll[0].data.message.id, ack.messageId);
 
     clearSlowmodeState(uid);
+  });
+});
+
+// ── DM Consent Flow ──────────────────────────────────────────────────────────
+
+describe('lobby:dm:request', () => {
+  it('registers handler', () => {
+    const socket = makeSocket();
+    registerLobbyChatHandlers(makeIo(), socket, makeDeps());
+    assert.ok(typeof socket._handlers['lobby:dm:request'] === 'function');
+  });
+
+  it('rejects when socket has no lobbyId', async () => {
+    const socket = makeSocket({ lobbyId: null, lobbyRoomName: null });
+    registerLobbyChatHandlers(makeIo(), socket, makeDeps());
+    let ack;
+    await invokeHandler(socket, 'lobby:dm:request', { toUserId: 'target-1' }, (a) => { ack = a; });
+    assert.equal(ack.code, 403);
+  });
+
+  it('rejects self-request', async () => {
+    const socket = makeSocket({ user: { id: 'self-req', name: 'S' } });
+    registerLobbyChatHandlers(makeIo(), socket, makeDeps());
+    let ack;
+    await invokeHandler(socket, 'lobby:dm:request', { toUserId: 'self-req' }, (a) => { ack = a; });
+    assert.equal(ack.code, 400);
+  });
+
+  it('returns alreadyApproved when approved key exists in Redis', async () => {
+    const uid = 'req-approved';
+    const targetId = 'target-approved';
+    // Pre-seed the approved key
+    const { lobbyDmApprovedKey: approvedKey } = await import('../../../db/redis.js');
+    const deps = makeDeps({ [approvedKey(uid, targetId)]: '1' });
+    const socket = makeSocket({ user: { id: uid, name: 'A' } });
+    registerLobbyChatHandlers(makeIo(), socket, deps);
+    let ack;
+    await invokeHandler(socket, 'lobby:dm:request', { toUserId: targetId }, (a) => { ack = a; });
+    assert.equal(ack.ok, true);
+    assert.equal(ack.alreadyApproved, true);
+  });
+
+  it('rejects request when sender has blocked target', async () => {
+    const uid = 'req-blocker';
+    const targetId = 'req-blocked';
+    const deps = makeDeps({}, { [uid]: [targetId] });
+    const socket = makeSocket({ user: { id: uid } });
+    registerLobbyChatHandlers(makeIo(), socket, deps);
+    let ack;
+    await invokeHandler(socket, 'lobby:dm:request', { toUserId: targetId }, (a) => { ack = a; });
+    assert.equal(ack.code, 403);
+  });
+
+  it('rejects request when target has blocked sender', async () => {
+    const uid = 'req-sender-blocked';
+    const targetId = 'req-target-blocks';
+    const deps = makeDeps({}, { [targetId]: [uid] });
+    const socket = makeSocket({ user: { id: uid } });
+    registerLobbyChatHandlers(makeIo(), socket, deps);
+    let ack;
+    await invokeHandler(socket, 'lobby:dm:request', { toUserId: targetId }, (a) => { ack = a; });
+    assert.equal(ack.code, 403);
+  });
+
+  it('stores pending request and emits lobby:dm:request:recv to target', async () => {
+    const uid = 'req-sender';
+    const targetId = 'req-target';
+    const deps = makeDeps();
+    const captured = [];
+    const socket = makeSocket({ user: { id: uid, name: 'Sender' } });
+    registerLobbyChatHandlers(makeIo(captured), socket, deps);
+    let ack;
+    await invokeHandler(socket, 'lobby:dm:request', { toUserId: targetId }, (a) => { ack = a; });
+    assert.equal(ack.ok, true);
+    assert.equal(ack.pending, true);
+    const recv = captured.find((e) => e.event === 'lobby:dm:request:recv');
+    assert.ok(recv, 'lobby:dm:request:recv must be emitted');
+    assert.equal(recv.room, `user:${targetId}`);
+    assert.equal(recv.data.requesterId, uid);
+    assert.equal(recv.data.fromDisplayName, 'Sender');
+  });
+
+  it('returns pending:true without emitting again when request already pending', async () => {
+    const uid = 'req-dup-sender';
+    const targetId = 'req-dup-target';
+    const { lobbyDmRequestKey: reqKey } = await import('../../../db/redis.js');
+    // Pre-seed pending key as if this sender already requested
+    const deps = makeDeps({ [reqKey(uid, targetId)]: uid });
+    const captured = [];
+    const socket = makeSocket({ user: { id: uid, name: 'Dup' } });
+    registerLobbyChatHandlers(makeIo(captured), socket, deps);
+    let ack;
+    await invokeHandler(socket, 'lobby:dm:request', { toUserId: targetId }, (a) => { ack = a; });
+    assert.equal(ack.ok, true);
+    assert.equal(ack.pending, true);
+    // Should NOT emit lobby:dm:request:recv again
+    const recv = captured.find((e) => e.event === 'lobby:dm:request:recv');
+    assert.equal(recv, undefined, 'Should not re-emit lobby:dm:request:recv for duplicate request');
+  });
+});
+
+describe('lobby:dm:request:respond — accept', () => {
+  it('stores approved key and emits lobby:dm:request:accepted to requester', async () => {
+    const targetUid = 'resp-target';
+    const requesterUid = 'resp-requester';
+    const deps = makeDeps();
+    const captured = [];
+    const socket = makeSocket({ user: { id: targetUid, name: 'Target' } });
+    registerLobbyChatHandlers(makeIo(captured), socket, deps);
+
+    let ack;
+    await invokeHandler(
+      socket, 'lobby:dm:request:respond',
+      { requesterId: requesterUid, accept: true },
+      (a) => { ack = a; },
+    );
+
+    assert.equal(ack.ok, true);
+    assert.equal(ack.approved, true);
+    assert.equal(ack.peerUserId, requesterUid);
+
+    const accepted = captured.find((e) => e.event === 'lobby:dm:request:accepted');
+    assert.ok(accepted, 'lobby:dm:request:accepted must be emitted');
+    assert.equal(accepted.room, `user:${requesterUid}`);
+    assert.equal(accepted.data.withUserId, targetUid);
+
+    // Approved key must exist in mock Redis
+    const { lobbyDmApprovedKey: approvedKey } = await import('../../../db/redis.js');
+    const stored = await deps.redis.exists(approvedKey(targetUid, requesterUid));
+    assert.equal(stored, 1, 'Approved key must be stored in Redis');
+  });
+});
+
+describe('lobby:dm:request:respond — decline', () => {
+  it('emits lobby:dm:request:declined to requester', async () => {
+    const targetUid = 'dec-target';
+    const requesterUid = 'dec-requester';
+    const deps = makeDeps();
+    const captured = [];
+    const socket = makeSocket({ user: { id: targetUid } });
+    registerLobbyChatHandlers(makeIo(captured), socket, deps);
+
+    let ack;
+    await invokeHandler(
+      socket, 'lobby:dm:request:respond',
+      { requesterId: requesterUid, accept: false },
+      (a) => { ack = a; },
+    );
+
+    assert.equal(ack.ok, true);
+    assert.equal(ack.approved, undefined);
+
+    const declined = captured.find((e) => e.event === 'lobby:dm:request:declined');
+    assert.ok(declined, 'lobby:dm:request:declined must be emitted');
+    assert.equal(declined.room, `user:${requesterUid}`);
+  });
+});
+
+describe('lobby:dm:request:block', () => {
+  it('calls blockUser, deletes pending key, emits lobby:dm:request:blocked', async () => {
+    const targetUid = 'blk-target';
+    const requesterUid = 'blk-requester';
+    const { lobbyDmRequestKey: reqKey } = await import('../../../db/redis.js');
+    // Pre-seed a pending request
+    const deps = makeDeps({ [reqKey(requesterUid, targetUid)]: requesterUid });
+    const captured = [];
+    const socket = makeSocket({ user: { id: targetUid } });
+    registerLobbyChatHandlers(makeIo(captured), socket, deps);
+
+    let ack;
+    await invokeHandler(
+      socket, 'lobby:dm:request:block',
+      { requesterId: requesterUid },
+      (a) => { ack = a; },
+    );
+
+    assert.equal(ack.ok, true);
+
+    // blockUser was called
+    assert.equal(deps.blockCalls.length, 1);
+    assert.equal(deps.blockCalls[0].blockerId, targetUid);
+    assert.equal(deps.blockCalls[0].blockedId, requesterUid);
+
+    // Pending key was deleted
+    const stillPending = await deps.redis.exists(reqKey(requesterUid, targetUid));
+    assert.equal(stillPending, 0, 'Pending key must be deleted after block');
+
+    // Event emitted to requester
+    const blocked = captured.find((e) => e.event === 'lobby:dm:request:blocked');
+    assert.ok(blocked, 'lobby:dm:request:blocked must be emitted');
+    assert.equal(blocked.room, `user:${requesterUid}`);
+    assert.equal(blocked.data.byUserId, targetUid);
+  });
+});
+
+describe('lobby:dm:send — consent gate', () => {
+  it('rejects send when pair is not approved', async () => {
+    const uid = 'send-no-approval';
+    const targetId = 'send-target-no-approval';
+    const deps = makeDeps(); // no approved key
+    const socket = makeSocket({ user: { id: uid } });
+    registerLobbyChatHandlers(makeIo(), socket, deps);
+    let ack;
+    await invokeHandler(
+      socket, 'lobby:dm:send',
+      { toUserId: targetId, text: 'hello' },
+      (a) => { ack = a; },
+    );
+    assert.equal(ack.code, 403);
+    assert.equal(ack.needsRequest, true);
+  });
+
+  it('forwards message when pair is approved', async () => {
+    const uid = 'send-approved';
+    const targetId = 'send-target-approved';
+    const { lobbyDmApprovedKey: approvedKey } = await import('../../../db/redis.js');
+    const deps = makeDeps({ [approvedKey(uid, targetId)]: '1' });
+    const captured = [];
+    const socket = makeSocket({ user: { id: uid, name: 'Sender' } });
+    registerLobbyChatHandlers(makeIo(captured), socket, deps);
+    let ack;
+    await invokeHandler(
+      socket, 'lobby:dm:send',
+      { toUserId: targetId, text: 'hi there' },
+      (a) => { ack = a; },
+    );
+    assert.equal(ack.ok, true);
+    assert.ok(ack.message);
+    const recv = captured.find((e) => e.event === 'lobby:dm:recv');
+    assert.ok(recv, 'lobby:dm:recv must be emitted to target');
+    assert.equal(recv.room, `user:${targetId}`);
+    assert.equal(recv.data.message.text, 'hi there');
+  });
+
+  it('rejects send when sender has blocked target', async () => {
+    const uid = 'send-blocker';
+    const targetId = 'send-blocked-target';
+    const { lobbyDmApprovedKey: approvedKey } = await import('../../../db/redis.js');
+    const deps = makeDeps(
+      { [approvedKey(uid, targetId)]: '1' },
+      { [uid]: [targetId] },
+    );
+    const socket = makeSocket({ user: { id: uid } });
+    registerLobbyChatHandlers(makeIo(), socket, deps);
+    let ack;
+    await invokeHandler(
+      socket, 'lobby:dm:send',
+      { toUserId: targetId, text: 'blocked send' },
+      (a) => { ack = a; },
+    );
+    assert.equal(ack.code, 403);
+  });
+
+  it('rejects send when target has blocked sender', async () => {
+    const uid = 'send-blocked-sender';
+    const targetId = 'send-blocks-sender-target';
+    const { lobbyDmApprovedKey: approvedKey } = await import('../../../db/redis.js');
+    const deps = makeDeps(
+      { [approvedKey(uid, targetId)]: '1' },
+      { [targetId]: [uid] },
+    );
+    const socket = makeSocket({ user: { id: uid } });
+    registerLobbyChatHandlers(makeIo(), socket, deps);
+    let ack;
+    await invokeHandler(
+      socket, 'lobby:dm:send',
+      { toUserId: targetId, text: 'blocked receive' },
+      (a) => { ack = a; },
+    );
+    assert.equal(ack.code, 403);
+  });
+
+  it('rejects self-send', async () => {
+    const uid = 'send-self';
+    const deps = makeDeps();
+    const socket = makeSocket({ user: { id: uid } });
+    registerLobbyChatHandlers(makeIo(), socket, deps);
+    let ack;
+    await invokeHandler(
+      socket, 'lobby:dm:send',
+      { toUserId: uid, text: 'hi me' },
+      (a) => { ack = a; },
+    );
+    assert.equal(ack.code, 400);
+  });
+});
+
+describe('lobby:dm:block — in-chat block', () => {
+  it('registers handler', () => {
+    const socket = makeSocket();
+    registerLobbyChatHandlers(makeIo(), socket, makeDeps());
+    assert.ok(typeof socket._handlers['lobby:dm:block'] === 'function');
+  });
+
+  it('calls blockUser, removes approved key, emits lobby:dm:blocked to target', async () => {
+    const uid = 'inchat-blocker';
+    const targetId = 'inchat-blocked';
+    const { lobbyDmApprovedKey: approvedKey } = await import('../../../db/redis.js');
+    const deps = makeDeps({ [approvedKey(uid, targetId)]: '1' });
+    const captured = [];
+    const socket = makeSocket({ user: { id: uid } });
+    registerLobbyChatHandlers(makeIo(captured), socket, deps);
+
+    let ack;
+    await invokeHandler(socket, 'lobby:dm:block', { toUserId: targetId }, (a) => { ack = a; });
+
+    assert.equal(ack.ok, true);
+
+    // blockUser called
+    assert.equal(deps.blockCalls.length, 1);
+    assert.equal(deps.blockCalls[0].blockerId, uid);
+    assert.equal(deps.blockCalls[0].blockedId, targetId);
+
+    // Approved key removed
+    const stillApproved = await deps.redis.exists(approvedKey(uid, targetId));
+    assert.equal(stillApproved, 0, 'Approved key must be deleted on in-chat block');
+
+    // Target notified
+    const blocked = captured.find((e) => e.event === 'lobby:dm:blocked');
+    assert.ok(blocked, 'lobby:dm:blocked must be emitted to target');
+    assert.equal(blocked.room, `user:${targetId}`);
+    assert.equal(blocked.data.byUserId, uid);
+  });
+
+  it('rejects self-block', async () => {
+    const uid = 'inchat-self';
+    const deps = makeDeps();
+    const socket = makeSocket({ user: { id: uid } });
+    registerLobbyChatHandlers(makeIo(), socket, deps);
+    let ack;
+    await invokeHandler(socket, 'lobby:dm:block', { toUserId: uid }, (a) => { ack = a; });
+    assert.equal(ack.code, 400);
   });
 });
 

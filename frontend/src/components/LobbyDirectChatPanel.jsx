@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { X, Send } from "lucide-react";
+import { X, Send, UserX } from "lucide-react";
 
 const MAX_TEXT_LENGTH = 500;
 
@@ -29,9 +29,11 @@ export default function LobbyDirectChatPanel({
   messages,
   onClose,
   onSent,
+  onBlock,
 }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  const [confirmBlock, setConfirmBlock] = useState(false);
   const inputRef = useRef(null);
   const bottomRef = useRef(null);
 
@@ -73,23 +75,59 @@ export default function LobbyDirectChatPanel({
 
   return (
     <div className="fixed right-[388px] bottom-[92px] z-[70] w-[320px] border-4 border-ink bg-cloud shadow-neo pointer-events-auto">
-      <div className="h-11 border-b-4 border-ink bg-sunny px-3 flex items-center justify-between">
-        <div className="min-w-0">
-          <div className="font-pixel text-[9px] uppercase text-ink truncate">
-            {peer.displayName || "Player"}
+      <div className="border-b-4 border-ink bg-sunny px-3 flex items-center justify-between min-h-[44px]">
+        {confirmBlock ? (
+          /* Inline block confirmation */
+          <div className="flex items-center gap-2 w-full py-1">
+            <span className="font-pixel text-[7px] uppercase text-alert flex-1">
+              Block {peer.displayName || "Player"}?
+            </span>
+            <button
+              type="button"
+              onClick={() => { setConfirmBlock(false); onBlock?.(); }}
+              className="font-pixel text-[7px] uppercase px-2 py-1 border-2 border-alert bg-alert text-cloud"
+            >
+              Block
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmBlock(false)}
+              className="font-pixel text-[7px] uppercase px-2 py-1 border-2 border-ink bg-cloud text-ink"
+            >
+              Cancel
+            </button>
           </div>
-          <div className="font-pixel text-[7px] uppercase text-ink/45">
-            Private chat
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-7 h-7 border-2 border-ink bg-cloud text-ink flex items-center justify-center"
-          aria-label="Close private chat"
-        >
-          <X size={15} />
-        </button>
+        ) : (
+          <>
+            <div className="min-w-0">
+              <div className="font-pixel text-[9px] uppercase text-ink truncate">
+                {peer.displayName || "Player"}
+              </div>
+              <div className="font-pixel text-[7px] uppercase text-ink/45">
+                Private chat
+              </div>
+            </div>
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => setConfirmBlock(true)}
+                className="w-7 h-7 border-2 border-ink bg-cloud text-alert flex items-center justify-center hover:bg-alert hover:text-cloud transition-colors"
+                aria-label="Block user"
+                title="Block this user"
+              >
+                <UserX size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-7 h-7 border-2 border-ink bg-cloud text-ink flex items-center justify-center"
+                aria-label="Close private chat"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="h-[230px] overflow-y-auto px-3 py-3 flex flex-col gap-2 bg-sky/10">
