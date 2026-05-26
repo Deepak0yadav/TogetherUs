@@ -16,7 +16,6 @@ import { useAuthStore } from "../store/authStore";
 import {
   getLobbyEligibility,
   getMyPublicProfile,
-  createLobbyInvite,
   startTrialRoom,
   toggleFollowUser,
   toggleLikeUser,
@@ -30,7 +29,7 @@ import FeedbackWidget from "../components/FeedbackWidget";
 import SupportPayment from "../components/SupportPayment";
 import MusicPlayer from "../components/MusicPlayer";
 import { FaMars, FaVenus } from "react-icons/fa";
-import { Users, Copy, Share2, Loader2 } from "lucide-react";
+import { Users, Copy, Share2 } from "lucide-react";
 
 
 // Fixed logical canvas size matching the private room (Game.jsx).
@@ -131,6 +130,7 @@ export default function LobbyPage() {
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState('');
   const [blockedInviteToast, setBlockedInviteToast] = useState('');
+  const [sessionNotice, setSessionNotice] = useState('');
   const [blockedInviteUserIds, setBlockedInviteUserIds] = useState(() => new Set());
   const [blockedInviteSenderIds, setBlockedInviteSenderIds] = useState(() => new Set());
   const [selectedFullProfileId, setSelectedFullProfileId] = useState(null);
@@ -174,11 +174,10 @@ export default function LobbyPage() {
     }
   });
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  // Link invite: { inviteCode, expiresIn } | null
-  const [linkInvite, setLinkInvite] = useState(null);
-  const [linkInviteLoading, setLinkInviteLoading] = useState(false);
+  // (lobby invite is now a direct lobby URL — no server round-trip needed)
   const copyNoticeTimeoutRef = useRef(null);
   const blockedInviteToastTimeoutRef = useRef(null);
+  const sessionNoticeTimeoutRef = useRef(null);
   const profileMenuRef = useRef(null);
 
   const [mapReady, setMapReady] = useState(false);
@@ -206,7 +205,34 @@ export default function LobbyPage() {
       clearTimeout(blockedInviteToastTimeoutRef.current);
       blockedInviteToastTimeoutRef.current = null;
     }
+    if (sessionNoticeTimeoutRef.current) {
+      clearTimeout(sessionNoticeTimeoutRef.current);
+      sessionNoticeTimeoutRef.current = null;
+    }
   }, []);
+
+  const showSessionNotice = useCallback((message, duration = 4200) => {
+    setSessionNotice(message);
+    if (sessionNoticeTimeoutRef.current) {
+      clearTimeout(sessionNoticeTimeoutRef.current);
+    }
+    sessionNoticeTimeoutRef.current = setTimeout(() => {
+      setSessionNotice('');
+      sessionNoticeTimeoutRef.current = null;
+    }, duration);
+  }, []);
+
+  useEffect(() => {
+    const reason = String(location.state?.reason || '').trim();
+    if (!reason) return;
+    if (reason === 'partner_left') {
+      showSessionNotice('They wandered off - back to lobby');
+      return;
+    }
+    if (reason === 'left_private_room') {
+      showSessionNotice('You left the private room');
+    }
+  }, [location.key, location.state?.reason, showSessionNotice]);
 
   useEffect(() => {
     try {
@@ -838,6 +864,14 @@ export default function LobbyPage() {
     const game = new Phaser.Game(config);
     gameRef.current = game;
 
+    // On programmatic return-navigation (e.g. leaving a private room back to lobby)
+    // the flex container may not have its final dimensions when Phaser reads them at
+    // init time, producing a squished canvas. game.scale.refresh() re-measures the
+    // parent and resizes the canvas. Both timers fire while the "Building lobby map..."
+    // overlay is still visible, so the correction is invisible to the user.
+    const scaleFixTimer1 = setTimeout(() => gameRef.current?.scale?.refresh(), 100);
+    const scaleFixTimer2 = setTimeout(() => gameRef.current?.scale?.refresh(), 500);
+
     // Non-passive wheel listener: must be on the DOM element (not Phaser's input system)
     // so we can call e.preventDefault(), which cancels Mac trackpad momentum scrolling
     // and prevents the browser scroll system from competing with our zoom interpolation.
@@ -906,6 +940,8 @@ export default function LobbyPage() {
     });
 
     return () => {
+      clearTimeout(scaleFixTimer1);
+      clearTimeout(scaleFixTimer2);
       wheelTarget.removeEventListener("wheel", onWheelEvent);
       game.destroy(true);
       gameRef.current = null;
@@ -1208,24 +1244,14 @@ export default function LobbyPage() {
     await blockInviteSender(incomingInvite.roomId, senderId).catch(() => {});
   }, [blockInviteSender, incomingInvite]);
 
-  const ensureLobbyInviteUrl = useCallback(async () => {
-    if (linkInvite?.inviteCode) {
-      return `${window.location.origin}/lobby/invite/${linkInvite.inviteCode}`;
-    }
-
-    setLinkInviteLoading(true);
-    try {
-      const data = await createLobbyInvite();
-      const nextInvite = {
-        inviteCode: data.inviteCode,
-        expiresIn: data.expiresIn,
-      };
-      setLinkInvite(nextInvite);
-      return `${window.location.origin}/lobby/invite/${nextInvite.inviteCode}`;
-    } finally {
-      setLinkInviteLoading(false);
-    }
-  }, [linkInvite?.inviteCode]);
+  // Returns a direct lobby URL so friends join the same public lobby shard.
+  // No server call — this is purely a shareable join link, not a private room invite.
+  const getLobbyInviteUrl = useCallback(() => {
+    const lobbyId = activeLobbyId;
+    return lobbyId
+      ? `${window.location.origin}/lobby/${lobbyId}`
+      : `${window.location.origin}/lobby`;
+  }, [activeLobbyId]);
 
   const markInviteCopied = useCallback(() => {
     setCodeCopied(true);
@@ -1240,18 +1266,15 @@ export default function LobbyPage() {
 
   const handleCopyLobbyInvite = useCallback(async () => {
     try {
-      const inviteUrl = await ensureLobbyInviteUrl();
-      if (!inviteUrl) return;
+      const inviteUrl = getLobbyInviteUrl();
       await navigator.clipboard.writeText(inviteUrl);
       markInviteCopied();
     } catch {}
-  }, [ensureLobbyInviteUrl, markInviteCopied]);
+  }, [getLobbyInviteUrl, markInviteCopied]);
 
   const handleShareLobbyInvite = useCallback(async () => {
     try {
-      const inviteUrl = await ensureLobbyInviteUrl();
-      if (!inviteUrl) return;
-
+      const inviteUrl = getLobbyInviteUrl();
       if (navigator.share) {
         await navigator.share({
           title: 'Join my TogetherUs lobby',
@@ -1260,11 +1283,10 @@ export default function LobbyPage() {
         });
         return;
       }
-
       await navigator.clipboard.writeText(inviteUrl);
       markInviteCopied();
     } catch {}
-  }, [ensureLobbyInviteUrl, markInviteCopied]);
+  }, [getLobbyInviteUrl, markInviteCopied]);
 
   if (profileLoading) {
     return (
@@ -1439,21 +1461,19 @@ export default function LobbyPage() {
             <button
               type="button"
               onClick={handleCopyLobbyInvite}
-              disabled={linkInviteLoading}
               className={navButtonClass}
-              title="Copy invite link"
+              title="Copy lobby invite link"
             >
-              {linkInviteLoading ? <Loader2 size={10} className="animate-spin" /> : <Copy size={10} />}
+              <Copy size={10} />
               {codeCopied ? 'Copied' : 'Copy'}
             </button>
             <button
               type="button"
               onClick={handleShareLobbyInvite}
-              disabled={linkInviteLoading}
               className={navInviteButtonClass}
-              title="Share invite link"
+              title="Share lobby invite link"
             >
-              {linkInviteLoading ? <Loader2 size={10} className="animate-spin" /> : <Share2 size={10} />}
+              <Share2 size={10} />
               Invite
             </button>
           </div>
@@ -1700,6 +1720,24 @@ export default function LobbyPage() {
               border: "1px solid rgba(200,50,50,0.3)",
             }}>
             {inviteError}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {sessionNotice && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="absolute bottom-32 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-lg text-sm"
+            style={{
+              background: 'rgba(16,24,40,0.92)',
+              color: '#ffffff',
+              border: '1px solid rgba(255,255,255,0.18)',
+            }}
+          >
+            {sessionNotice}
           </motion.div>
         )}
       </AnimatePresence>

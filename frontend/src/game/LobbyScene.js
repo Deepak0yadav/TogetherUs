@@ -39,7 +39,9 @@ const SNAPSHOT_COOLDOWN_MS = 1500; // ignore snapshot updates when live events a
 const WATER_STRIP_TILES = 0; // CSS panels in LobbyPage handle the water framing
 
 // Layer render order: BOTTOM_LAYERS depth 0–3 (below avatars), TOP_LAYERS depth 50+ (above)
-const BOTTOM_LAYERS = ['Ground', 'Floor', 'wall', 'Object', 'trunk', 'tree'];
+// 'hidden' is listed first so the single-layer TMX (which uses only that layer name) renders
+// correctly; it remains in the collision lists too so tiles continue to block movement.
+const BOTTOM_LAYERS = ['hidden', 'Ground', 'Floor', 'wall', 'Object', 'trunk', 'tree'];
 const TOP_LAYERS = ['OBJECT TOP'];
 
 export class LobbyScene extends Phaser.Scene {
@@ -516,7 +518,7 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   // Returns the loaded Tileset object for a given GID, or null if the GID belongs
-  // to a tileset with no backing PNG asset (e.g. Wall.tsx, Drum.tsx).
+  // to a tileset with no backing PNG asset.
   // Results are cached so the linear scan over _tilesetData only runs once per GID.
   _resolveTilesetByGid(gid) {
     if (!gid || gid <= 0) return null;

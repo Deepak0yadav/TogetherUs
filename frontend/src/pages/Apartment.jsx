@@ -431,11 +431,34 @@ export default function Apartment() {
   const [roomPresenceNotice, setRoomPresenceNotice] = useState(null);
   const previousLivePartnerRef = useRef(null);
   const roomPresenceNoticeTimeoutRef = useRef(null);
+  // Grace period: when partner socket disconnects we wait 30s before treating it as a real leave.
+  const partnerGraceTimerRef = useRef(null);
+  // Set to true when we receive `partner_left_room` (intentional leave) so we skip the grace wait.
+  const partnerLeftIntentionallyRef = useRef(false);
+  // null → no issue | 'grace' → reconnecting... | { partnerName } → show "wandered off" overlay
+  const [partnerLeftState, setPartnerLeftState] = useState(null);
+  const [partnerLeftCountdown, setPartnerLeftCountdown] = useState(5);
+  const partnerLeftCountdownRef = useRef(null);
   const [watchMediaPlaying, setWatchMediaPlaying] = useState(false);
   const [musicMediaPlaying, setMusicMediaPlaying] = useState(false);
   const chatOpenRef = useRef(false);
   const lastTrackedFeatureRef = useRef("");
   const sessionIdRef = useRef(null);
+
+  // Persist private room info so a page refresh can rejoin without losing the session.
+  useEffect(() => {
+    if (!isLobbyInviteRoom || !room?.id) return;
+    try {
+      sessionStorage.setItem(
+        "togetherus-private-room",
+        JSON.stringify({
+          roomId: room.id,
+          expiresAt: Date.now() + 30 * 60 * 1000,
+        }),
+      );
+    } catch {}
+    // Do NOT remove on cleanup — the leave handler / doReturnToLobby handles removal.
+  }, [isLobbyInviteRoom, room?.id]);
 
   const showNotice = useCallback((message, duration = 6000) => {
     setNotice(message);
@@ -907,6 +930,15 @@ export default function Apartment() {
     };
     sock.on("room:presence", onRoomPresence);
 
+    // Fired by the server when the partner intentionally clicks Leave (not a refresh/drop).
+    // Skip the 30-second grace period and show the overlay immediately.
+    const onPartnerLeftRoom = () => {
+      partnerLeftIntentionallyRef.current = true;
+      const partnerName = previousLivePartnerRef.current?.name || "Your partner";
+      setPartnerLeftState({ partnerName });
+    };
+    sock.on("partner_left_room", onPartnerLeftRoom);
+
     // Join from Apartment too (idempotent) so roomJoined-dependent features are reliable.
     // Always include gendered spawn coords as initialPresence so the backend seeds our
     // Redis position entry immediately. Without this, buildSeedPresence returns null on
@@ -1281,6 +1313,7 @@ export default function Apartment() {
       sock.off("feature:open");
       sock.off("feature:close");
       sock.off("room:presence", onRoomPresence);
+      sock.off("partner_left_room", onPartnerLeftRoom);
       sock.disconnect();
       setSocket(null);
       setSocketConnected(false);
@@ -1346,30 +1379,45 @@ export default function Apartment() {
     const currentPartnerId = String(liveRoomPartner?.userId ?? "");
 
     if (!previousPartnerId && currentPartnerId && socketConnected && room?.id) {
+      // Partner (re)joined — cancel any pending grace timer and clear the overlay.
+      if (partnerGraceTimerRef.current) {
+        clearTimeout(partnerGraceTimerRef.current);
+        partnerGraceTimerRef.current = null;
+      }
+      if (partnerLeftCountdownRef.current) {
+        clearInterval(partnerLeftCountdownRef.current);
+        partnerLeftCountdownRef.current = null;
+      }
+      setPartnerLeftState(null);
+      setPartnerLeftCountdown(5);
+      partnerLeftIntentionallyRef.current = false;
       const partnerName = liveRoomPartner.name || "Your partner";
       showRoomPresenceNotice(`${partnerName} joined the room.`, "joined");
     }
 
-    if (previousPartnerId && !currentPartnerId && socketConnected && room?.id) {
-      const partnerName = previousLivePartner.name || "Your partner";
-      showRoomPresenceNotice(`${partnerName} left the room.`, "left");
-
+    if (previousPartnerId && !currentPartnerId && socketConnected && socket && room?.id) {
       if (isLobbyInviteRoom) {
-        hasLeftIntentionallyRef.current = true;
-        try {
-          socketRef.current?.emit("room:leave");
-          socketRef.current?.disconnect();
-        } catch {}
-        closeAllOverlays();
-        setChatOpen(false);
-        setRoomJoined(false);
-        setRoomPresence([]);
-        setActiveInteractableZone(null);
-        setActiveFeature(null);
-        setIncomingSharedPdf(null);
-        navigate("/lobby", { replace: true, state: { reason: "partner_left" } });
+        if (partnerLeftIntentionallyRef.current) {
+          // Already handled by `partner_left_room` event — overlay is already shown.
+          partnerLeftIntentionallyRef.current = false;
+        } else {
+          // Could be a refresh or a tab close — start a 30-second grace period.
+          const partnerName = previousLivePartner.name || "Your partner";
+          showRoomPresenceNotice(`${partnerName} disconnected... reconnecting?`, "left");
+          setPartnerLeftState("grace");
+
+          if (partnerGraceTimerRef.current) clearTimeout(partnerGraceTimerRef.current);
+          partnerGraceTimerRef.current = setTimeout(() => {
+            partnerGraceTimerRef.current = null;
+            setPartnerLeftState({ partnerName });
+          }, 30000);
+        }
+        previousLivePartnerRef.current = liveRoomPartner;
         return;
       }
+
+      const partnerName = previousLivePartner.name || "Your partner";
+      showRoomPresenceNotice(`${partnerName} left the room.`, "left");
     }
 
     previousLivePartnerRef.current = liveRoomPartner;
@@ -1379,7 +1427,7 @@ export default function Apartment() {
     liveRoomPartner?.userId,
     room?.id,
     isLobbyInviteRoom,
-    navigate,
+    socket,
     closeAllOverlays,
     setChatOpen,
     setIncomingSharedPdf,
@@ -1446,8 +1494,66 @@ export default function Apartment() {
         clearTimeout(roomPresenceNoticeTimeoutRef.current);
         roomPresenceNoticeTimeoutRef.current = null;
       }
+      if (partnerGraceTimerRef.current) {
+        clearTimeout(partnerGraceTimerRef.current);
+        partnerGraceTimerRef.current = null;
+      }
+      if (partnerLeftCountdownRef.current) {
+        clearInterval(partnerLeftCountdownRef.current);
+        partnerLeftCountdownRef.current = null;
+      }
     };
   }, []);
+
+  // Called from the "They wandered off" overlay and from the 5-second auto-redirect.
+  const doReturnToLobby = useCallback(() => {
+    if (partnerGraceTimerRef.current) {
+      clearTimeout(partnerGraceTimerRef.current);
+      partnerGraceTimerRef.current = null;
+    }
+    if (partnerLeftCountdownRef.current) {
+      clearInterval(partnerLeftCountdownRef.current);
+      partnerLeftCountdownRef.current = null;
+    }
+    setPartnerLeftState(null);
+    setPartnerLeftCountdown(5);
+    try { sessionStorage.removeItem("togetherus-private-room"); } catch {}
+    hasLeftIntentionallyRef.current = true;
+    try {
+      socketRef.current?.emit("room:leave");
+      socketRef.current?.disconnect();
+    } catch {}
+    closeAllOverlays();
+    setChatOpen(false);
+    setRoomJoined(false);
+    setRoomPresence([]);
+    setActiveInteractableZone(null);
+    setActiveFeature(null);
+    setIncomingSharedPdf(null);
+    navigate("/lobby", { replace: true, state: { reason: "partner_left" } });
+  }, [navigate, closeAllOverlays, setChatOpen, setIncomingSharedPdf]);
+
+  // 5-second countdown that fires when the "They wandered off" overlay appears.
+  useEffect(() => {
+    if (!partnerLeftState || partnerLeftState === "grace") return;
+    setPartnerLeftCountdown(5);
+    let count = 5;
+    partnerLeftCountdownRef.current = setInterval(() => {
+      count -= 1;
+      setPartnerLeftCountdown(count);
+      if (count <= 0) {
+        clearInterval(partnerLeftCountdownRef.current);
+        partnerLeftCountdownRef.current = null;
+        doReturnToLobby();
+      }
+    }, 1000);
+    return () => {
+      if (partnerLeftCountdownRef.current) {
+        clearInterval(partnerLeftCountdownRef.current);
+        partnerLeftCountdownRef.current = null;
+      }
+    };
+  }, [partnerLeftState, doReturnToLobby]);
 
   useEffect(() => {
     if (!socket?.on || !room?.id) return;
@@ -1756,7 +1862,19 @@ export default function Apartment() {
     // Mark intentional leave BEFORE emitting so that any synchronous socket.io
     // reconnect callbacks cannot slip through and call joinRoomForRealtime().
     hasLeftIntentionallyRef.current = true;
+    if (partnerGraceTimerRef.current) {
+      clearTimeout(partnerGraceTimerRef.current);
+      partnerGraceTimerRef.current = null;
+    }
+    if (partnerLeftCountdownRef.current) {
+      clearInterval(partnerLeftCountdownRef.current);
+      partnerLeftCountdownRef.current = null;
+    }
     try {
+      // Notify partner immediately that this is an intentional leave (not a refresh).
+      if (isLobbyInviteRoom && room?.id) {
+        socketRef.current?.emit("leave_private_room", { roomId: room.id, userId: user?.id });
+      }
       socketRef.current?.emit("room:leave");
       socketRef.current?.disconnect();
       trackEvent({
@@ -1765,6 +1883,8 @@ export default function Apartment() {
       });
     } catch (e) {
     } finally {
+      try { sessionStorage.removeItem("togetherus-private-room"); } catch {}
+      setPartnerLeftState(null);
       closeAllOverlays();
       setChatOpen(false);
       setRoomJoined(false);
@@ -2629,6 +2749,52 @@ export default function Apartment() {
         }}
         onNotificationClick={() => setChatOpen(true)}
       />
+
+      {/* "Reconnecting..." banner — shown during the 30-second grace period after partner disconnects */}
+      {partnerLeftState === "grace" && (
+        <div
+          className="fixed inset-x-0 top-[52px] z-[30000] flex items-center justify-center pointer-events-none"
+          aria-live="polite"
+        >
+          <div className="flex items-center gap-2 px-4 py-2 border-4 border-ink bg-cloud shadow-neo">
+            <div
+              className="w-3 h-3 border-2 border-ink/30 border-t-ink flex-shrink-0"
+              style={{ animation: "spin 0.9s linear infinite" }}
+            />
+            <span className="font-pixel text-[9px] uppercase text-ink leading-none">
+              Partner disconnected... reconnecting?
+            </span>
+            <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+          </div>
+        </div>
+      )}
+
+      {/* "They wandered off" overlay — shown after grace period expires or on intentional leave */}
+      {partnerLeftState && partnerLeftState !== "grace" && (
+        <div className="fixed inset-0 z-[30001] bg-ink/75 flex items-center justify-center p-4">
+          <div className="flex flex-col items-center gap-5 w-full max-w-xs border-4 border-[#FFE28A] bg-[#1a1a2e] shadow-neo p-6">
+            <span className="font-pixel text-[22px] leading-none select-none">💨</span>
+            <div className="flex flex-col items-center gap-1 text-center">
+              <span className="font-pixel text-[11px] uppercase text-[#FFE28A] leading-snug">
+                They wandered off...
+              </span>
+              <span className="font-pixel text-[9px] text-white/70 leading-snug mt-1">
+                {partnerLeftState.partnerName} has left the room
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={doReturnToLobby}
+              className="w-full font-pixel text-[10px] uppercase px-4 py-3 border-4 border-[#FFE28A] bg-[#FFE28A] text-ink shadow-neo leading-none hover:-translate-y-0.5 active:translate-y-0.5 transition-all duration-100"
+            >
+              Return to Lobby
+            </button>
+            <span className="font-pixel text-[8px] text-white/40 leading-none">
+              Returning to lobby in {partnerLeftCountdown}...
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

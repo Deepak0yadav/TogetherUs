@@ -358,6 +358,28 @@ export function registerRoomHandlers(io, socket) {
     } catch (error) {}
   });
 
+  // Emitted when the user explicitly clicks "Leave" (intentional, not a refresh/disconnect).
+  // Immediately notifies the partner so they can show a "wandered off" overlay without
+  // waiting for the 30-second grace period used for disconnects.
+  socket.on('leave_private_room', async ({ roomId } = {}) => {
+    try {
+      const targetRoomId = roomId || socket.roomId;
+      if (!targetRoomId) return;
+
+      const roomSockets = await io.in(targetRoomId).fetchSockets();
+      for (const s of roomSockets) {
+        const partnerId = getSocketUserId(s);
+        if (!partnerId || s.id === socket.id) continue;
+        io.to(`user:${partnerId}`).emit('partner_left_room', {
+          userId: socket.user?.id,
+          roomId: targetRoomId,
+        });
+      }
+
+      await leaveCurrentRoom();
+    } catch (_) {}
+  });
+
   socket.on('disconnect', async () => {
     if (!socket.roomId) return;
     const roomId = socket.roomId;
