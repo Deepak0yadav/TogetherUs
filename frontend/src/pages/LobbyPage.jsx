@@ -130,6 +130,7 @@ export default function LobbyPage() {
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState('');
   const [blockedInviteToast, setBlockedInviteToast] = useState('');
+  const [sessionNotice, setSessionNotice] = useState('');
   const [blockedInviteUserIds, setBlockedInviteUserIds] = useState(() => new Set());
   const [blockedInviteSenderIds, setBlockedInviteSenderIds] = useState(() => new Set());
   const [selectedFullProfileId, setSelectedFullProfileId] = useState(null);
@@ -175,6 +176,7 @@ export default function LobbyPage() {
   const [linkInviteLoading, setLinkInviteLoading] = useState(false);
   const copyNoticeTimeoutRef = useRef(null);
   const blockedInviteToastTimeoutRef = useRef(null);
+  const sessionNoticeTimeoutRef = useRef(null);
   const profileMenuRef = useRef(null);
 
   const [mapReady, setMapReady] = useState(false);
@@ -202,7 +204,34 @@ export default function LobbyPage() {
       clearTimeout(blockedInviteToastTimeoutRef.current);
       blockedInviteToastTimeoutRef.current = null;
     }
+    if (sessionNoticeTimeoutRef.current) {
+      clearTimeout(sessionNoticeTimeoutRef.current);
+      sessionNoticeTimeoutRef.current = null;
+    }
   }, []);
+
+  const showSessionNotice = useCallback((message, duration = 4200) => {
+    setSessionNotice(message);
+    if (sessionNoticeTimeoutRef.current) {
+      clearTimeout(sessionNoticeTimeoutRef.current);
+    }
+    sessionNoticeTimeoutRef.current = setTimeout(() => {
+      setSessionNotice('');
+      sessionNoticeTimeoutRef.current = null;
+    }, duration);
+  }, []);
+
+  useEffect(() => {
+    const reason = String(location.state?.reason || '').trim();
+    if (!reason) return;
+    if (reason === 'partner_left') {
+      showSessionNotice('They wandered off - back to lobby');
+      return;
+    }
+    if (reason === 'left_private_room') {
+      showSessionNotice('You left the private room');
+    }
+  }, [location.key, location.state?.reason, showSessionNotice]);
 
   useEffect(() => {
     try {
@@ -1614,6 +1643,24 @@ export default function LobbyPage() {
               border: "1px solid rgba(200,50,50,0.3)",
             }}>
             {inviteError}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {sessionNotice && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="absolute bottom-32 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-lg text-sm"
+            style={{
+              background: 'rgba(16,24,40,0.92)',
+              color: '#ffffff',
+              border: '1px solid rgba(255,255,255,0.18)',
+            }}
+          >
+            {sessionNotice}
           </motion.div>
         )}
       </AnimatePresence>
