@@ -115,6 +115,31 @@ export default function App() {
     initializeAnalytics();
   }, []);
 
+  // If a private room session was saved (lobby invite room) and is still valid,
+  // redirect the authenticated user back to it when they land on a non-room page.
+  useEffect(() => {
+    if (!user) return;
+    const currentPath = location.pathname;
+    if (currentPath.startsWith('/home')) return;
+    try {
+      const raw = sessionStorage.getItem('togetherus-private-room');
+      if (!raw) return;
+      const { roomId, expiresAt } = JSON.parse(raw);
+      if (!roomId || Date.now() >= expiresAt) {
+        sessionStorage.removeItem('togetherus-private-room');
+        return;
+      }
+      navigate(
+        `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(roomId))}`,
+        { replace: true },
+      );
+    } catch {
+      // best effort
+    }
+  // Only run on mount and when the user auth state changes; ignore location changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
   useEffect(() => {
     const currentPath = `${location.pathname}${location.search}${location.hash}`;
     if (lastTrackedPathRef.current === currentPath) return;

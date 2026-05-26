@@ -15,7 +15,6 @@ import { useAuthStore } from "../store/authStore";
 import {
   getLobbyEligibility,
   getMyPublicProfile,
-  createLobbyInvite,
   startTrialRoom,
   toggleFollowUser,
   toggleLikeUser,
@@ -29,7 +28,7 @@ import FeedbackWidget from "../components/FeedbackWidget";
 import SupportPayment from "../components/SupportPayment";
 import MusicPlayer from "../components/MusicPlayer";
 import { FaMars, FaVenus } from "react-icons/fa";
-import { Users, Copy, Share2, Loader2 } from "lucide-react";
+import { Users, Copy, Share2 } from "lucide-react";
 
 
 // Fixed logical canvas size matching the private room (Game.jsx).
@@ -171,9 +170,7 @@ export default function LobbyPage() {
     }
   });
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  // Link invite: { inviteCode, expiresIn } | null
-  const [linkInvite, setLinkInvite] = useState(null);
-  const [linkInviteLoading, setLinkInviteLoading] = useState(false);
+  // (lobby invite is now a direct lobby URL — no server round-trip needed)
   const copyNoticeTimeoutRef = useRef(null);
   const blockedInviteToastTimeoutRef = useRef(null);
   const sessionNoticeTimeoutRef = useRef(null);
@@ -804,6 +801,14 @@ export default function LobbyPage() {
     const game = new Phaser.Game(config);
     gameRef.current = game;
 
+    // On programmatic return-navigation (e.g. leaving a private room back to lobby)
+    // the flex container may not have its final dimensions when Phaser reads them at
+    // init time, producing a squished canvas. game.scale.refresh() re-measures the
+    // parent and resizes the canvas. Both timers fire while the "Building lobby map..."
+    // overlay is still visible, so the correction is invisible to the user.
+    const scaleFixTimer1 = setTimeout(() => gameRef.current?.scale?.refresh(), 100);
+    const scaleFixTimer2 = setTimeout(() => gameRef.current?.scale?.refresh(), 500);
+
     // Non-passive wheel listener: must be on the DOM element (not Phaser's input system)
     // so we can call e.preventDefault(), which cancels Mac trackpad momentum scrolling
     // and prevents the browser scroll system from competing with our zoom interpolation.
@@ -871,6 +876,8 @@ export default function LobbyPage() {
     });
 
     return () => {
+      clearTimeout(scaleFixTimer1);
+      clearTimeout(scaleFixTimer2);
       wheelTarget.removeEventListener("wheel", onWheelEvent);
       game.destroy(true);
       gameRef.current = null;
@@ -1173,24 +1180,14 @@ export default function LobbyPage() {
     await blockInviteSender(incomingInvite.roomId, senderId).catch(() => {});
   }, [blockInviteSender, incomingInvite]);
 
-  const ensureLobbyInviteUrl = useCallback(async () => {
-    if (linkInvite?.inviteCode) {
-      return `${window.location.origin}/lobby/invite/${linkInvite.inviteCode}`;
-    }
-
-    setLinkInviteLoading(true);
-    try {
-      const data = await createLobbyInvite();
-      const nextInvite = {
-        inviteCode: data.inviteCode,
-        expiresIn: data.expiresIn,
-      };
-      setLinkInvite(nextInvite);
-      return `${window.location.origin}/lobby/invite/${nextInvite.inviteCode}`;
-    } finally {
-      setLinkInviteLoading(false);
-    }
-  }, [linkInvite?.inviteCode]);
+  // Returns a direct lobby URL so friends join the same public lobby shard.
+  // No server call — this is purely a shareable join link, not a private room invite.
+  const getLobbyInviteUrl = useCallback(() => {
+    const lobbyId = activeLobbyId;
+    return lobbyId
+      ? `${window.location.origin}/lobby/${lobbyId}`
+      : `${window.location.origin}/lobby`;
+  }, [activeLobbyId]);
 
   const markInviteCopied = useCallback(() => {
     setCodeCopied(true);
@@ -1205,18 +1202,15 @@ export default function LobbyPage() {
 
   const handleCopyLobbyInvite = useCallback(async () => {
     try {
-      const inviteUrl = await ensureLobbyInviteUrl();
-      if (!inviteUrl) return;
+      const inviteUrl = getLobbyInviteUrl();
       await navigator.clipboard.writeText(inviteUrl);
       markInviteCopied();
     } catch {}
-  }, [ensureLobbyInviteUrl, markInviteCopied]);
+  }, [getLobbyInviteUrl, markInviteCopied]);
 
   const handleShareLobbyInvite = useCallback(async () => {
     try {
-      const inviteUrl = await ensureLobbyInviteUrl();
-      if (!inviteUrl) return;
-
+      const inviteUrl = getLobbyInviteUrl();
       if (navigator.share) {
         await navigator.share({
           title: 'Join my TogetherUs lobby',
@@ -1225,11 +1219,10 @@ export default function LobbyPage() {
         });
         return;
       }
-
       await navigator.clipboard.writeText(inviteUrl);
       markInviteCopied();
     } catch {}
-  }, [ensureLobbyInviteUrl, markInviteCopied]);
+  }, [getLobbyInviteUrl, markInviteCopied]);
 
   if (profileLoading) {
     return (
@@ -1404,21 +1397,19 @@ export default function LobbyPage() {
             <button
               type="button"
               onClick={handleCopyLobbyInvite}
-              disabled={linkInviteLoading}
               className={navButtonClass}
-              title="Copy invite link"
+              title="Copy lobby invite link"
             >
-              {linkInviteLoading ? <Loader2 size={10} className="animate-spin" /> : <Copy size={10} />}
+              <Copy size={10} />
               {codeCopied ? 'Copied' : 'Copy'}
             </button>
             <button
               type="button"
               onClick={handleShareLobbyInvite}
-              disabled={linkInviteLoading}
               className={navInviteButtonClass}
-              title="Share invite link"
+              title="Share lobby invite link"
             >
-              {linkInviteLoading ? <Loader2 size={10} className="animate-spin" /> : <Share2 size={10} />}
+              <Share2 size={10} />
               Invite
             </button>
           </div>
