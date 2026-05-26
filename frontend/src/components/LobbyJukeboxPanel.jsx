@@ -194,8 +194,9 @@ function SearchPanel({ onAdd, queueFull, queueError, onClearError, onDisablePhas
 
       {/* Empty state */}
       {!searching && results.length === 0 && !searchError && (
-        <div className="text-center py-4">
-          <div className="text-ink/40 font-sans text-xs">Type a song name and press Enter</div>
+        <div className="text-center py-6">
+          <div className="font-pixel text-[8px] text-ink/25 uppercase tracking-wider">Search for music</div>
+          <div className="font-sans text-xs text-ink/40 mt-1.5">Type a song name and press Enter</div>
         </div>
       )}
     </div>
@@ -207,8 +208,12 @@ function SearchPanel({ onAdd, queueFull, queueError, onClearError, onDisablePhas
 function QueueList({ queue, myUserId, onUpvote }) {
   if (!queue.length) {
     return (
-      <div className="text-center py-4">
-        <div className="text-ink/40 font-sans text-xs">Queue is empty — add a song!</div>
+      <div className="text-center py-8">
+        <div className="w-10 h-10 border-4 border-ink shadow-neo-sm mx-auto mb-3 flex items-center justify-center bg-cloud">
+          <ListMusic className="w-4 h-4 text-ink/30" strokeWidth={2} />
+        </div>
+        <div className="font-pixel text-[8px] text-ink/30 uppercase">Queue empty</div>
+        <div className="font-sans text-xs text-ink/40 mt-1">Add a song to get started</div>
       </div>
     );
   }
@@ -269,10 +274,13 @@ function QueueList({ queue, myUserId, onUpvote }) {
 
 // ── Now-playing strip ─────────────────────────────────────────────────────────
 
-function NowPlayingStrip({ roomState, isMuted, onMuteToggle, onClose }) {
+function NowPlayingStrip({ roomState, queue = [], isMuted, onMuteToggle, onClose }) {
   const isPlaying = Boolean(roomState?.isPlaying);
-  const controlBtnClass =
-    "h-7 w-7 border-2 border-cloud/40 bg-cloud/10 text-cloud grid place-items-center hover:bg-cloud/20 flex-shrink-0 transition-colors";
+  const nothingActive = !isPlaying && !queue.length;
+  const hasTrack = Boolean(roomState?.trackUri) && !nothingActive;
+
+  const ctrlBase =
+    "h-7 w-7 border-2 grid place-items-center flex-shrink-0 transition-colors cursor-pointer";
 
   const controls = (
     <div className="flex items-center gap-1 flex-shrink-0 ml-1">
@@ -280,7 +288,11 @@ function NowPlayingStrip({ roomState, isMuted, onMuteToggle, onClose }) {
         <button
           type="button"
           onClick={onMuteToggle}
-          className={`${controlBtnClass} ${isMuted ? "border-alert/60 bg-alert/20" : ""}`}
+          className={`${ctrlBase} ${
+            isMuted
+              ? "border-alert/60 bg-alert/10 text-alert hover:bg-alert/20"
+              : "border-ink/25 bg-ink/5 text-ink/50 hover:bg-ink/10 hover:text-ink"
+          }`}
           title={isMuted ? "Unmute" : "Mute"}
         >
           {isMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
@@ -290,7 +302,7 @@ function NowPlayingStrip({ roomState, isMuted, onMuteToggle, onClose }) {
         <button
           type="button"
           onClick={onClose}
-          className={controlBtnClass}
+          className={`${ctrlBase} border-ink/25 bg-ink/5 text-ink/50 hover:bg-ink/10 hover:text-ink`}
           title="Close"
         >
           <X size={11} />
@@ -299,11 +311,16 @@ function NowPlayingStrip({ roomState, isMuted, onMuteToggle, onClose }) {
     </div>
   );
 
-  if (!roomState?.trackUri) {
+  if (!hasTrack) {
     return (
-      <div className="flex items-center gap-2 px-3 py-2.5 bg-gradient-to-r from-[#18284d] to-[#1d3566] text-cloud/60">
-        <Music2 className="w-4 h-4 flex-shrink-0" strokeWidth={2} />
-        <span className="font-pixel text-[9px] uppercase flex-1">No music playing</span>
+      <div className="flex items-center gap-2.5 px-3 py-2.5 border-b-4 border-ink bg-cloud">
+        <div className="w-7 h-7 border-2 border-ink/20 bg-ink/5 flex items-center justify-center flex-shrink-0">
+          <Music2 className="w-3.5 h-3.5 text-ink/30" strokeWidth={2} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="font-pixel text-[8px] text-ink/30 uppercase tracking-wider">♪ Jukebox</div>
+          <div className="font-sans text-[11px] text-ink/40 mt-px">No music playing</div>
+        </div>
         {controls}
       </div>
     );
@@ -312,21 +329,29 @@ function NowPlayingStrip({ roomState, isMuted, onMuteToggle, onClose }) {
   const { title, artist } = TrackLabel({ roomState });
 
   return (
-    <div className="flex items-center gap-2.5 px-3 py-2.5 bg-gradient-to-r from-[#18284d] to-[#1d3566] text-cloud overflow-hidden">
+    <div
+      className={`flex items-center gap-2.5 px-3 py-2.5 border-b-4 border-ink overflow-hidden transition-colors ${
+        isPlaying ? "bg-sunny" : "bg-cloud"
+      }`}
+    >
       <motion.div
-        className="w-8 h-8 rounded-full border-2 border-cloud/60 bg-[radial-gradient(circle_at_center,#fff7c2_0%,#ffe07a_18%,#2a3159_20%,#12182f_47%,#0c1020_66%,#060914_100%)] flex-shrink-0"
+        className="w-8 h-8 rounded-full border-2 border-ink flex-shrink-0"
+        style={{
+          background:
+            "radial-gradient(circle at center,#fff7c2 0%,#ffe07a 18%,#2a3159 20%,#12182f 47%,#0c1020 66%,#060914 100%)",
+        }}
         animate={{ rotate: 360 }}
         transition={{ duration: isPlaying ? 4 : 18, repeat: Infinity, ease: "linear" }}
       />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 mb-0.5">
-          <div className={`w-1.5 h-1.5 rounded-full ${isPlaying ? "bg-green-400" : "bg-cloud/40"}`} />
-          <span className="font-pixel text-[8px] uppercase text-cloud/70">
-            {isPlaying ? "Playing" : "Paused"}
+          <div className={`w-1.5 h-1.5 rounded-full ${isPlaying ? "bg-green-500" : "bg-ink/25"}`} />
+          <span className="font-pixel text-[7px] uppercase text-ink/50">
+            {isPlaying ? "Now Playing" : "Paused"}
           </span>
         </div>
-        <div className="truncate font-pixel text-[10px] text-cloud leading-none">{title}</div>
-        <div className="truncate font-sans text-[10px] text-cloud/60 mt-px">{artist}</div>
+        <div className="truncate font-pixel text-[9px] text-ink leading-none">{title}</div>
+        <div className="truncate font-sans text-[10px] text-ink/60 mt-px">{artist}</div>
       </div>
       {controls}
     </div>
@@ -377,6 +402,7 @@ export default function LobbyJukeboxPanel({
       {/* Now-playing header */}
       <NowPlayingStrip
         roomState={roomState}
+        queue={queue}
         isMuted={isMuted}
         onMuteToggle={onMuteToggle}
         onClose={onClose}
@@ -483,7 +509,7 @@ function EqBars({ isPlaying }) {
     return (
       <div className="flex items-end gap-[2px]" style={{ height: 12 }}>
         {bars.map((_, i) => (
-          <div key={i} className="w-[3px] rounded-sm" style={{ height: 3, background: "rgba(255,255,255,0.2)" }} />
+          <div key={i} className="w-[3px] bg-ink/20" style={{ height: 3 }} />
         ))}
       </div>
     );
@@ -493,8 +519,7 @@ function EqBars({ isPlaying }) {
       {bars.map((bar, i) => (
         <motion.div
           key={i}
-          className="w-[3px] rounded-sm flex-shrink-0"
-          style={{ background: "#4ade80" }}
+          className="w-[3px] flex-shrink-0 bg-ink"
           animate={{ height: bar.h }}
           transition={{ duration: bar.dur, repeat: Infinity, ease: "easeInOut", repeatType: "mirror" }}
         />
@@ -504,12 +529,13 @@ function EqBars({ isPlaying }) {
 }
 
 export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, onOpenFull, audioNeedsUnlock = false }) {
-  if (!roomState?.trackUri) return null;
+  const isPlaying = Boolean(roomState?.isPlaying);
+
+  // Hide when there is nothing active: no track loaded, or playback stopped with an empty queue.
+  if (!roomState?.trackUri || (!isPlaying && !queue.length)) return null;
 
   const { title, artist } = TrackLabel({ roomState });
   const thumbnail = roomState?.trackMeta?.thumbnail;
-  const isPlaying = Boolean(roomState?.isPlaying);
-
   const nextSong = [...queue].sort((a, b) => b.votes - a.votes || a.addedAt - b.addedAt)[0];
 
   return (
@@ -518,44 +544,40 @@ export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, 
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 16, scale: 0.97 }}
       transition={{ type: "spring", damping: 24, stiffness: 300 }}
-      className="border-4 border-ink text-cloud shadow-neo cursor-pointer select-none overflow-hidden"
-      style={{ width: 300, background: "#080f1e" }}
+      className="w-full border-4 border-ink bg-cloud shadow-neo-lg cursor-pointer select-none overflow-hidden"
       onClick={onOpenFull}
       title="Open Jukebox"
     >
-      {/* Accent line */}
-      <div style={{ height: 3, background: isPlaying ? "linear-gradient(90deg,#4ade80,#22d3ee,#818cf8)" : "#1a2540" }} />
-
-      {/* Header row */}
-      <div className="flex items-center gap-2 px-3 pt-2 pb-0">
+      {/* Header */}
+      <div
+        className={`flex items-center gap-2 px-3 py-1.5 border-b-4 border-ink transition-colors ${
+          isPlaying ? "bg-sunny" : "bg-cloud"
+        }`}
+      >
         <EqBars isPlaying={isPlaying} />
-        <span
-          className="font-pixel text-[7px] uppercase tracking-widest"
-          style={{ color: isPlaying ? "#4ade80" : "rgba(255,255,255,0.25)" }}
-        >
+        <span className="font-pixel text-[7px] uppercase text-ink/60 tracking-widest flex-1">
           {isPlaying ? "Now Playing" : "Paused"}
         </span>
-        <span className="font-pixel text-[7px] ml-auto" style={{ color: "rgba(255,255,255,0.13)" }}>
-          ♪ Jukebox
-        </span>
+        <span className="font-pixel text-[7px] text-ink/30">♪ Jukebox</span>
       </div>
 
       {/* Art + track info */}
-      <div className="flex gap-3 px-3 pt-2.5 pb-2">
+      <div className="flex gap-3 px-3 pt-3 pb-2.5">
         {/* Album art or vinyl */}
         {thumbnail ? (
-          <div className="relative flex-shrink-0" style={{ width: 52, height: 52, border: "2px solid #2a3a5a" }}>
+          <div
+            className="relative flex-shrink-0 border-2 border-ink overflow-hidden"
+            style={{ width: 54, height: 54 }}
+          >
             <img src={thumbnail} alt="" className="absolute inset-0 w-full h-full object-cover" />
-            {/* spinning overlay hole when playing */}
             {isPlaying && (
               <motion.div
-                className="absolute rounded-full"
+                className="absolute rounded-full border-2 border-ink/60"
                 style={{
-                  width: 14, height: 14,
+                  width: 16, height: 16,
                   top: "50%", left: "50%",
                   transform: "translate(-50%,-50%)",
-                  background: "rgba(8,15,30,0.75)",
-                  border: "1.5px solid rgba(255,255,255,0.35)",
+                  background: "rgba(255,255,255,0.80)",
                 }}
                 animate={{ rotate: 360 }}
                 transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
@@ -564,55 +586,37 @@ export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, 
           </div>
         ) : (
           <motion.div
-            className="relative flex-shrink-0 rounded-full"
-            style={{ width: 52, height: 52 }}
+            className="relative flex-shrink-0 rounded-full border-2 border-ink overflow-hidden"
+            style={{ width: 54, height: 54 }}
             animate={{ rotate: 360 }}
             transition={{ duration: isPlaying ? 3.5 : 22, repeat: Infinity, ease: "linear" }}
           >
-            <div className="absolute inset-0 rounded-full" style={{ background: "#0a0f1e", border: "2px solid #3a4a6a" }} />
-            <div className="absolute rounded-full" style={{ inset: 6, border: "1px solid #1e2d4a" }} />
-            <div className="absolute rounded-full" style={{ inset: 11, border: "1px solid #162136" }} />
-            <div className="absolute rounded-full" style={{ inset: 15, background: "#1d3566" }} />
-            <div className="absolute rounded-full" style={{ inset: 22, background: "#060810" }} />
+            <div className="absolute inset-0 rounded-full bg-ink" />
+            <div className="absolute rounded-full bg-sunny" style={{ inset: 6 }} />
+            <div className="absolute rounded-full bg-ink" style={{ inset: 12 }} />
+            <div className="absolute rounded-full bg-action" style={{ inset: 16 }} />
+            <div className="absolute rounded-full bg-ink" style={{ inset: 23 }} />
           </motion.div>
         )}
 
         {/* Track text */}
         <div className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
-          <div
-            className="font-pixel text-[9px] leading-snug"
-            style={{ color: "#ddeeff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-          >
-            {title}
-          </div>
-          <div
-            className="font-sans text-[10px]"
-            style={{ color: "rgba(255,255,255,0.38)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-          >
-            {artist}
-          </div>
+          <div className="font-pixel text-[9px] text-ink leading-snug truncate">{title}</div>
+          <div className="font-sans text-[10px] text-ink/50 truncate">{artist}</div>
 
           {/* Up next */}
           {nextSong ? (
             <div className="flex items-center gap-1.5 mt-1.5">
-              <span
-                className="font-pixel text-[6px] px-1 py-px flex-shrink-0"
-                style={{ background: "#111d38", color: "rgba(255,255,255,0.32)", border: "1px solid #233050" }}
-              >
+              <span className="font-pixel text-[6px] px-1 py-px bg-action text-cloud border border-ink flex-shrink-0">
                 NEXT
               </span>
-              <span
-                className="font-pixel text-[7px]"
-                style={{ color: "rgba(255,255,255,0.32)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}
-              >
+              <span className="font-pixel text-[7px] text-ink/40 truncate flex-1">
                 {nextSong.title}
               </span>
             </div>
           ) : (
             <div className="mt-1.5">
-              <span className="font-pixel text-[7px]" style={{ color: "rgba(255,255,255,0.18)" }}>
-                Nothing queued
-              </span>
+              <span className="font-pixel text-[7px] text-ink/30">Nothing queued</span>
             </div>
           )}
         </div>
@@ -620,36 +624,27 @@ export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, 
 
       {/* Controls footer */}
       <div
-        className="flex items-center gap-2 px-3 pb-2.5 pt-2"
-        style={{ borderTop: "1px solid #111d36" }}
+        className="flex items-center gap-2 px-3 pb-2.5 pt-2 border-t-4 border-ink bg-cloud"
         onClick={(e) => e.stopPropagation()}
       >
         {audioNeedsUnlock ? (
-          <motion.span
-            className="font-pixel text-[7px] mr-auto"
-            style={{ color: "#facc15" }}
-            animate={{ opacity: [1, 0.35, 1] }}
+          <motion.div
+            className="font-pixel text-[7px] mr-auto px-1.5 py-0.5 bg-sunny border-2 border-ink text-ink"
+            animate={{ opacity: [1, 0.5, 1] }}
             transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
           >
-            ▶ tap for audio
-          </motion.span>
+            ▶ TAP FOR AUDIO
+          </motion.div>
         ) : (
-          <span className="font-pixel text-[7px] mr-auto" style={{ color: "rgba(255,255,255,0.14)" }}>
-            click to open
-          </span>
+          <span className="font-pixel text-[7px] mr-auto text-ink/30">click to open</span>
         )}
 
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onMuteToggle?.(); }}
-          className="flex items-center justify-center transition-all"
-          style={{
-            width: 28, height: 28,
-            border: `2px solid ${isMuted ? "rgba(248,113,113,0.55)" : "#2a3a5a"}`,
-            background: isMuted ? "rgba(248,113,113,0.12)" : "#0f1b30",
-            color: isMuted ? "#f87171" : "rgba(255,255,255,0.6)",
-            flexShrink: 0,
-          }}
+          className={`w-7 h-7 border-2 border-ink flex items-center justify-center flex-shrink-0 transition-all hover:-translate-y-0.5 hover:shadow-neo-sm active:translate-y-0.5 active:shadow-none ${
+            isMuted ? "bg-alert/10 text-alert border-alert/70" : "bg-cloud text-ink/60 hover:bg-sunny hover:text-ink"
+          }`}
           title={isMuted ? "Unmute" : "Mute"}
         >
           {isMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}

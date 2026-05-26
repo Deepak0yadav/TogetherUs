@@ -70,6 +70,9 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   embedded = false,
   onRoomStateChange,
   onMuteChange,
+  forceUnlocked = false,
+  syncReady = true,
+  externalRoomState = null,
 }, ref) {
   const [videoId, setVideoId] = useState(null);
   const [nowPlaying, setNowPlaying] = useState(null); // { videoId, title, channel, thumbnail }
@@ -93,6 +96,60 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   const pendingPlayRef = useRef(null);
   const pendingRemoteQueueRef = useRef([]);
   const isMutedRef = useRef(false);
+  const isPlayingRef = useRef(false);
+  const roomStateRef = useRef(null);
+
+  const ensureUnmuted = useCallback(() => {
+    if (!playerRef.current || isMutedRef.current) return;
+    try {
+      playerRef.current.setVolume(100);
+      playerRef.current.unMute();
+    } catch {}
+  }, []);
+
+  const resumeRoomPlayback = useCallback(() => {
+    if (!playerRef.current) return;
+    ensureUnmuted();
+    const shouldPlay = Boolean(roomStateRef.current?.isPlaying || isPlayingRef.current);
+    if (!shouldPlay) return;
+    try {
+      const YTState = window.YT?.PlayerState;
+      const playerState = playerRef.current.getPlayerState?.();
+      if (!YTState || playerState !== YTState.PLAYING) {
+        // Track ended naturally — wait for auto-next; don't restart the same track.
+        if (YTState && playerState === YTState.ENDED) return;
+        const state = roomStateRef.current;
+        if (state?.isPlaying && typeof state.position === "number") {
+          const elapsed = Date.now() - (state.updatedAt || Date.now());
+          playerRef.current.seekTo?.(
+            Math.max(0, state.position + elapsed) / 1000,
+            true,
+          );
+        }
+        playerRef.current.playVideo();
+      }
+      setIsPlaying(true);
+    } catch {}
+  }, [ensureUnmuted]);
+
+  const getActiveRoomState = useCallback(
+    () => roomStateRef.current || externalRoomState || null,
+    [externalRoomState],
+  );
+
+  const applyUnlockedAudio = useCallback(() => {
+    _audioUnlocked = true;
+    if (isMutedRef.current) return;
+    ensureUnmuted();
+    resumeRoomPlayback();
+    const activeState = getActiveRoomState();
+    if ((!playerRef.current || !playerReady) && activeState?.isPlaying) {
+      pendingPlayRef.current = {
+        position: activeState.position || 0,
+        updatedAt: activeState.updatedAt || Date.now(),
+      };
+    }
+  }, [ensureUnmuted, getActiveRoomState, playerReady, resumeRoomPlayback]);
 
   const {
     roomState,
@@ -102,11 +159,17 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     emitPlay,
     emitPause,
     emitSeek,
-  } = useMusicSync(socket);
+  } = useMusicSync(socket, syncReady);
+
+  const effectiveRoomState = roomState?.trackUri ? roomState : externalRoomState;
 
   useEffect(() => {
     onRoomStateChange?.(roomState || null);
   }, [roomState, onRoomStateChange]);
+
+  useEffect(() => {
+    roomStateRef.current = effectiveRoomState || null;
+  }, [effectiveRoomState]);
 
   useEffect(() => {
     return () => {
@@ -122,9 +185,28 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     nowPlayingRef.current = nowPlaying;
   }, [nowPlaying]);
 
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
+
+  useEffect(() => {
+    if (!forceUnlocked) return;
+    applyUnlockedAudio();
+  }, [forceUnlocked, playerReady, videoId, applyUnlockedAudio]);
+
+  useEffect(() => {
+    if (!playerReady || !videoId || !effectiveRoomState?.isPlaying) return;
+    resumeRoomPlayback();
+    const id = setInterval(resumeRoomPlayback, 1200);
+    return () => clearInterval(id);
+  }, [playerReady, videoId, effectiveRoomState?.isPlaying, resumeRoomPlayback]);
+
   // ── Create / recreate YT player when videoId changes ─────────────────────
   useEffect(() => {
-    if (!videoId) return;
+    if (!videoId) {
+      setPlayerReady(false);
+      return;
+    }
     let cancelled = false;
     setPlayerReady(false);
     setIsPlaying(false);
@@ -161,6 +243,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
               }
               // else: keep muted — unlock happens on first click via the effect below
               setPlayerReady(true);
+              setTimeout(resumeRoomPlayback, 0);
               const tryDuration = () => {
                 const d = e.target.getDuration();
                 if (d > 0) {
@@ -213,7 +296,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
       playerRef.current?.destroy();
       playerRef.current = null;
     };
-  }, [videoId]);
+  }, [videoId, resumeRoomPlayback, socket]);
 
   // ── Poll position ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -254,13 +337,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     const unlock = () => {
       if (done) return;
       done = true;
-      _audioUnlocked = true;
-      try {
-        if (!isMutedRef.current) {
-          playerRef.current?.setVolume(100);
-          playerRef.current?.unMute();
-        }
-      } catch {}
+      applyUnlockedAudio();
       document.removeEventListener('click', unlock, true);
       document.removeEventListener('keydown', unlock, true);
     };
@@ -270,7 +347,21 @@ const MusicPlayer = forwardRef(function MusicPlayer({
       document.removeEventListener('click', unlock, true);
       document.removeEventListener('keydown', unlock, true);
     };
-  }, [playerReady]);
+  }, [playerReady, applyUnlockedAudio]);
+
+  // Resume playback the moment the user returns to this tab.
+  // YouTube's IFrame player pauses itself when the hosting page becomes hidden;
+  // the 1200ms poll interval would eventually fix this, but waiting up to 1.2s
+  // is audibly noticeable. visibilitychange fires synchronously on tab focus.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        resumeRoomPlayback();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [resumeRoomPlayback]);
 
   useEffect(() => {
     window.dispatchEvent(
@@ -305,12 +396,6 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     } catch {}
 
     const enqueueOrHandle = (evt) => {
-      // if player not ready, store for later drain
-      if (!playerReady) {
-        pendingRemoteQueueRef.current.push(evt);
-        return;
-      }
-      // handle immediately
       const { t, p } = evt;
       if (t === "load") {
         setVideoId(p.trackUri);
@@ -329,6 +414,8 @@ const MusicPlayer = forwardRef(function MusicPlayer({
             ? { position: p.position, updatedAt: p.updatedAt }
             : null;
           setVideoId(p.trackUri);
+        } else if (!playerReady) {
+          pendingRemoteQueueRef.current.push(evt);
         } else {
           try {
             playerRef.current?.seekTo(seekSec, true);
@@ -338,6 +425,10 @@ const MusicPlayer = forwardRef(function MusicPlayer({
           } catch (err) {}
         }
       } else if (t === "play") {
+        if (!playerReady) {
+          pendingRemoteQueueRef.current.push(evt);
+          return;
+        }
         try {
           const elapsed = Date.now() - (p.updatedAt || Date.now());
           playerRef.current?.seekTo(
@@ -348,6 +439,10 @@ const MusicPlayer = forwardRef(function MusicPlayer({
           setIsPlaying(true);
         } catch (err) {}
       } else if (t === "pause") {
+        if (!playerReady) {
+          pendingRemoteQueueRef.current.push(evt);
+          return;
+        }
         try {
           playerRef.current?.pauseVideo();
           playerRef.current?.seekTo(p.position / 1000, true);
@@ -355,6 +450,10 @@ const MusicPlayer = forwardRef(function MusicPlayer({
           setPosition(p.position);
         } catch (err) {}
       } else if (t === "seek") {
+        if (!playerReady) {
+          pendingRemoteQueueRef.current.push(evt);
+          return;
+        }
         try {
           playerRef.current?.seekTo(p.position / 1000, true);
           setPosition(p.position);
@@ -413,20 +512,20 @@ const MusicPlayer = forwardRef(function MusicPlayer({
 
   // ── Auto-load room track on open ──────────────────────────────────────────
   useEffect(() => {
-    if (!roomState?.trackUri) return;
+    if (!effectiveRoomState?.trackUri) return;
     if (!videoId) {
       // If music is already playing when we join, queue a pending play so the
       // player starts audio immediately once the YouTube player is ready.
-      if (roomState.isPlaying) {
+      if (effectiveRoomState.isPlaying) {
         pendingPlayRef.current = {
-          position: roomState.position || 0,
-          updatedAt: roomState.updatedAt || Date.now(),
+          position: effectiveRoomState.position || 0,
+          updatedAt: effectiveRoomState.updatedAt || Date.now(),
         };
       }
-      setVideoId(roomState.trackUri);
+      setVideoId(effectiveRoomState.trackUri);
     }
-    if (roomState.trackMeta) setNowPlaying(roomState.trackMeta);
-  }, [roomState, videoId]);
+    if (effectiveRoomState.trackMeta) setNowPlaying(effectiveRoomState.trackMeta);
+  }, [effectiveRoomState, videoId]);
 
   // ── Search ────────────────────────────────────────────────────────────────
   const handleSearch = useCallback(async () => {
@@ -483,34 +582,44 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     }
   }, [playerReady, isPlaying, position, emitPlay, emitPause]);
 
+  const ensurePlay = useCallback(() => {
+    if (!videoId || isPlayingRef.current) return;
+    if (!playerReady) {
+      pendingPlayRef.current = {
+        position: roomStateRef.current?.position || 0,
+        updatedAt: Date.now(),
+        autoEmitPlay: true,
+      };
+      return;
+    }
+    try {
+      playerRef.current?.playVideo();
+      emitPlay(position || 0);
+      setIsPlaying(true);
+    } catch {}
+  }, [playerReady, videoId, emitPlay, position]);
+
   const toggleMute = useCallback(() => {
     const next = !isMuted;
     isMutedRef.current = next;
     if (next) {
       playerRef.current?.mute();
     } else {
-      playerRef.current?.unMute();
+      applyUnlockedAudio();
     }
     setIsMuted(next);
     onMuteChange?.(next);
-  }, [isMuted, onMuteChange]);
+  }, [isMuted, onMuteChange, applyUnlockedAudio]);
 
   useImperativeHandle(ref, () => ({
     handlePlayPause,
+    ensurePlay,
     toggleMute,
     isMuted,
     isPlaying,
     // Called by LobbyPage's first-click handler so audio unlocks even when the
     // YT player isn't ready yet at the time of the click.
-    unlockAudio: () => {
-      _audioUnlocked = true;
-      if (!isMutedRef.current) {
-        try {
-          playerRef.current?.setVolume(100);
-          playerRef.current?.unMute();
-        } catch {}
-      }
-    },
+    unlockAudio: applyUnlockedAudio,
     loadAndPlay: (trackUri, meta) => {
       if (!trackUri) return;
       setNowPlaying(meta || null);
@@ -521,7 +630,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
       setVideoId(trackUri);
       emitLoad(trackUri, meta);
     },
-  }), [handlePlayPause, toggleMute, isMuted, isPlaying, emitLoad]);
+  }), [handlePlayPause, ensurePlay, toggleMute, isMuted, isPlaying, emitLoad, applyUnlockedAudio]);
 
   const handleSeek = useCallback(
     (e) => {
@@ -917,23 +1026,37 @@ const MusicPlayer = forwardRef(function MusicPlayer({
                         }
                         alt=""
                         className="w-full block object-cover"
-                        style={{
-                          aspectRatio: "16/9",
-                        }}
+                        style={{ aspectRatio: "16/9" }}
                       />
                       {/* Gradient overlay */}
                       <div
                         className="absolute inset-0"
                         style={{
                           background:
-                            "linear-gradient(to top, rgba(0,0,0,0.4) 0%, transparent 50%)",
+                            "linear-gradient(to top, rgba(0,0,0,0.45) 0%, transparent 55%)",
                         }}
                       />
+                      {/* Loading bar when player not ready */}
+                      {!playerReady && (
+                        <div className="absolute bottom-0 left-0 right-0 h-1 bg-ink/30 overflow-hidden">
+                          <div
+                            className="h-full bg-action animate-pulse"
+                            style={{ width: "60%" }}
+                          />
+                        </div>
+                      )}
+                      {/* Playing indicator badge */}
+                      {playerReady && isPlaying && (
+                        <div className="absolute top-2 left-2 flex items-center gap-1 bg-ink/70 px-1.5 py-0.5 border border-white/20">
+                          <div className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+                          <span className="font-pixel text-[6px] text-cloud uppercase">Live</span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Info + controls */}
                     <div className="p-4">
-                      <div className="text-ink font-pixel text-[10px] leading-relaxed whitespace-nowrap overflow-hidden text-ellipsis">
+                      <div className="text-ink font-pixel text-xs leading-relaxed whitespace-nowrap overflow-hidden text-ellipsis">
                         {nowPlaying?.title || "Loading…"}
                       </div>
                       <div className="text-ink/50 font-sans text-xs mt-1">
@@ -942,24 +1065,34 @@ const MusicPlayer = forwardRef(function MusicPlayer({
 
                       {/* Seek bar */}
                       <div className="mt-4">
-                        <input
-                          type="range"
-                          min={0}
-                          max={duration || 1}
-                          step={500}
-                          value={position}
-                          onChange={handleSeek}
-                          disabled={!playerReady}
-                          className="w-full h-2 accent-action"
-                          style={{
-                            cursor: playerReady ? "pointer" : "default",
-                          }}
-                        />
-                        <div className="flex justify-between mt-1">
-                          <span className="text-ink/40 font-retro text-xs">
+                        <div
+                          className="relative border-4 border-ink bg-ink/10 overflow-hidden"
+                          style={{ height: 18 }}
+                        >
+                          <div
+                            className="absolute inset-y-0 left-0 bg-action"
+                            style={{
+                              width: duration > 0 ? `${(position / duration) * 100}%` : "0%",
+                              transition: "width 0.5s linear",
+                            }}
+                          />
+                          <input
+                            type="range"
+                            min={0}
+                            max={duration || 1}
+                            step={500}
+                            value={position}
+                            onChange={handleSeek}
+                            disabled={!playerReady}
+                            className="absolute inset-0 w-full h-full opacity-0 m-0 p-0"
+                            style={{ cursor: playerReady ? "pointer" : "default" }}
+                          />
+                        </div>
+                        <div className="flex justify-between mt-1.5 px-0.5">
+                          <span className="text-ink/50 font-retro text-sm leading-none">
                             {fmtMs(position)}
                           </span>
-                          <span className="text-ink/40 font-retro text-xs">
+                          <span className="text-ink/50 font-retro text-sm leading-none">
                             {fmtMs(duration)}
                           </span>
                         </div>
@@ -1030,15 +1163,13 @@ const MusicPlayer = forwardRef(function MusicPlayer({
                   </div>
                 </>
               ) : (
-                <div className="text-center py-12">
-                  <div className="mb-3 flex justify-center">
-                    <Music2
-                      className="w-12 h-12 text-ink/50"
-                      strokeWidth={2}
-                    />
+                <div className="text-center py-10">
+                  <div className="w-16 h-16 border-4 border-ink shadow-neo mx-auto mb-4 flex items-center justify-center bg-cloud">
+                    <Music2 className="w-8 h-8 text-ink/25" strokeWidth={2} />
                   </div>
-                  <div className="text-ink/50 font-sans text-sm">
-                    Nothing playing yet — search for a song
+                  <div className="font-pixel text-[9px] text-ink/35 uppercase">Nothing playing</div>
+                  <div className="text-ink/40 font-sans text-sm mt-2">
+                    Search for a song to get started
                   </div>
                 </div>
               )}

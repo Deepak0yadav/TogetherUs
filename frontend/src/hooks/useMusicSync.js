@@ -8,8 +8,13 @@ import { useCallback, useEffect, useState } from 'react';
  *
  * remoteEvent: { type: 'sync'|'load'|'play'|'pause'|'seek', payload }
  *   consumed by MusicPlayer to drive the Spotify player
+ *
+ * readyFlag – optional boolean (default true). When false, the initial
+ *   music:sync hydration is deferred until it becomes true. Use this in
+ *   lobby context by passing `lobbyJoined` so the sync only fires after
+ *   socket.roomId is guaranteed to be set on the server.
  */
-export function useMusicSync(socket) {
+export function useMusicSync(socket, readyFlag = true) {
   const [roomState, setRoomState] = useState(null);
   const [remoteEvent, setRemoteEvent] = useState(null);
   const [syncInitialized, setSyncInitialized] = useState(false);
@@ -17,15 +22,29 @@ export function useMusicSync(socket) {
   const clearRemoteEvent = useCallback(() => setRemoteEvent(null), []);
 
   useEffect(() => {
-    if (!socket) return;
+    if (!socket || !readyFlag) return;
 
-    // Hydrate on mount — catch up if a track is already playing
-    socket.emit('music:sync', null, (state) => {
-      if (state) {
+    // Hydrate — catch up if a track is already playing.
+    // Guard: only apply state when the server returned a valid track object,
+    // not an error response (e.g. when socket.roomId wasn't set yet).
+    let settled = false;
+    const settle = (state) => {
+      if (settled) return;
+      settled = true;
+      if (state && !state.error && state.trackUri) {
         setRoomState(state);
         setRemoteEvent({ type: 'sync', payload: state });
       }
       setSyncInitialized(true);
+    };
+
+    // Fallback: if the server never ACKs (Redis timeout, disconnect), don't
+    // block the auto-play effect forever.
+    const timeout = setTimeout(() => settle(null), 5000);
+
+    socket.emit('music:sync', null, (state) => {
+      clearTimeout(timeout);
+      settle(state);
     });
 
     const onLoad = ({ trackUri, trackMeta }) => {
@@ -58,13 +77,14 @@ export function useMusicSync(socket) {
     socket.on('music:seek', onSeek);
 
     return () => {
+      clearTimeout(timeout);
       socket.off('music:load', onLoad);
       socket.off('music:play', onPlay);
       socket.off('music:pause', onPause);
       socket.off('music:seek', onSeek);
       setSyncInitialized(false);
     };
-  }, [socket]);
+  }, [socket, readyFlag]);
 
   // ── Emitters ────────────────────────────────────────────────────────────
   const emitLoad = useCallback((trackUri, trackMeta = null) => {

@@ -354,11 +354,17 @@ class OverlayErrorBoundary extends React.Component {
 export default function Apartment() {
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
+  const autoJoinRequested =
+    location.state?.autoJoin === true ||
+    searchParams.get("autoJoin") === "1";
+  const isLobbyInviteRoom =
+    location.state?.lobbyInviteRoom === true ||
+    searchParams.get("inviteSession") === "1";
   const [showCreateFlow, setShowCreateFlow] = useState(
     searchParams.get("forceNew") === "true",
   );
   const [showSelectionScreen, setShowSelectionScreen] = useState(() => {
-    if (location.state?.autoJoin) return false;
+    if (autoJoinRequested) return false;
     try {
       return sessionStorage.getItem("togetherus-in-room") !== "true";
     } catch {
@@ -1347,6 +1353,23 @@ export default function Apartment() {
     if (previousPartnerId && !currentPartnerId && socketConnected && room?.id) {
       const partnerName = previousLivePartner.name || "Your partner";
       showRoomPresenceNotice(`${partnerName} left the room.`, "left");
+
+      if (isLobbyInviteRoom) {
+        hasLeftIntentionallyRef.current = true;
+        try {
+          socketRef.current?.emit("room:leave");
+          socketRef.current?.disconnect();
+        } catch {}
+        closeAllOverlays();
+        setChatOpen(false);
+        setRoomJoined(false);
+        setRoomPresence([]);
+        setActiveInteractableZone(null);
+        setActiveFeature(null);
+        setIncomingSharedPdf(null);
+        navigate("/lobby", { replace: true, state: { reason: "partner_left" } });
+        return;
+      }
     }
 
     previousLivePartnerRef.current = liveRoomPartner;
@@ -1355,6 +1378,11 @@ export default function Apartment() {
     liveRoomPartner?.name,
     liveRoomPartner?.userId,
     room?.id,
+    isLobbyInviteRoom,
+    navigate,
+    closeAllOverlays,
+    setChatOpen,
+    setIncomingSharedPdf,
     showRoomPresenceNotice,
     socketConnected,
   ]);
@@ -1747,6 +1775,10 @@ export default function Apartment() {
       setPartner(null);
       setError(null);
       setNotice(null);
+      if (isLobbyInviteRoom) {
+        navigate("/lobby", { replace: true, state: { reason: "left_private_room" } });
+        return;
+      }
       setShowSelectionScreen(true);
       setShowCreateFlow(false);
       setJoinCodeInput("");

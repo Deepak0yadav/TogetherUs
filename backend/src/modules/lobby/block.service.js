@@ -1,10 +1,12 @@
 import { query } from '../../db/client.js';
 
-export async function blockUser(blockerId, blockedId) {
+export async function blockUser(blockerId, blockedId, { roomId = null } = {}) {
   if (blockerId === blockedId) throw new Error('Cannot block yourself');
   await query(
-    `INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-    [blockerId, blockedId]
+    `INSERT INTO blocks (blocker_id, blocked_id, room_id)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (blocker_id, blocked_id) DO NOTHING`,
+    [blockerId, blockedId, roomId || null]
   );
 }
 
@@ -27,7 +29,7 @@ export async function getBlockList(blockerId) {
 // Returns block list with profile data — used by the REST "my blocks" endpoint
 export async function getMyBlocks(blockerId) {
   const { rows } = await query(
-    `SELECT b.blocked_id, b.created_at, pp.display_name, pp.avatar_url
+    `SELECT b.blocked_id, b.created_at, b.room_id, pp.display_name, pp.avatar_url
      FROM blocks b
      LEFT JOIN public_profiles pp ON pp.user_id = b.blocked_id
      WHERE b.blocker_id = $1

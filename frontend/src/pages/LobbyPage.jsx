@@ -29,6 +29,7 @@ import ExitFeedbackModal from "../components/ExitFeedbackModal";
 import FeedbackWidget from "../components/FeedbackWidget";
 import SupportPayment from "../components/SupportPayment";
 import MusicPlayer from "../components/MusicPlayer";
+import { FaMars, FaVenus } from "react-icons/fa";
 import { Users, Copy, Share2, Loader2 } from "lucide-react";
 
 
@@ -129,6 +130,9 @@ export default function LobbyPage() {
   const [cardLoading, setCardLoading] = useState(false);
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState('');
+  const [blockedInviteToast, setBlockedInviteToast] = useState('');
+  const [blockedInviteUserIds, setBlockedInviteUserIds] = useState(() => new Set());
+  const [blockedInviteSenderIds, setBlockedInviteSenderIds] = useState(() => new Set());
   const [selectedFullProfileId, setSelectedFullProfileId] = useState(null);
   const [selectedFullProfile, setSelectedFullProfile] = useState(null);
 
@@ -174,6 +178,7 @@ export default function LobbyPage() {
   const [linkInvite, setLinkInvite] = useState(null);
   const [linkInviteLoading, setLinkInviteLoading] = useState(false);
   const copyNoticeTimeoutRef = useRef(null);
+  const blockedInviteToastTimeoutRef = useRef(null);
   const profileMenuRef = useRef(null);
 
   const [mapReady, setMapReady] = useState(false);
@@ -196,6 +201,10 @@ export default function LobbyPage() {
     if (copyNoticeTimeoutRef.current) {
       clearTimeout(copyNoticeTimeoutRef.current);
       copyNoticeTimeoutRef.current = null;
+    }
+    if (blockedInviteToastTimeoutRef.current) {
+      clearTimeout(blockedInviteToastTimeoutRef.current);
+      blockedInviteToastTimeoutRef.current = null;
     }
   }, []);
 
@@ -411,17 +420,20 @@ export default function LobbyPage() {
   );
 
   const handleInviteReceived = useCallback((data) => {
+    const senderId = String(data?.fromUserId || '').trim();
+    if (senderId && blockedInviteSenderIds.has(senderId)) return;
     setIncomingInvite(data);
-  }, []);
+  }, [blockedInviteSenderIds]);
 
   const handleInviteAccepted = useCallback((roomId) => {
-    // Grab name before clearing pendingInvite
-    setPendingInvite((prev) => {
-      const displayName = prev?.displayName || "them";
-      setPendingTrialRoom({ roomId, displayName });
-      return null;
+    if (!roomId) return;
+    setPendingInvite(null);
+    setPendingTrialRoom(null);
+    setIncomingInvite(null);
+    navigate(`/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(roomId))}`, {
+      state: { autoJoin: true, lobbyInviteRoom: true },
     });
-  }, []);
+  }, [navigate]);
 
   const handleInviteDeclined = useCallback(() => {
     setPendingInvite(null);
@@ -435,24 +447,102 @@ export default function LobbyPage() {
     setTimeout(() => setInviteStatus(null), 3500);
   }, []);
 
+  const handleInviteFailed = useCallback((payload = {}) => {
+    const reason = String(payload?.reason || '').trim();
+    setPendingInvite(null);
+    if (reason === 'user_offline') {
+      setInviteError('Invite could not be delivered - user is offline');
+      return;
+    }
+    if (reason === 'not_delivered') {
+      setInviteError('Invite could not be delivered - user may be away');
+      return;
+    }
+    setInviteError('Invite failed');
+  }, []);
+
+  const handlePrivateRoomJoinFailed = useCallback((payload = {}) => {
+    const reason = String(payload?.reason || '').trim();
+    setIncomingInvite(null);
+    setPendingInvite(null);
+    if (reason === 'sender_left') {
+      setInviteError('User left before you could join');
+      return;
+    }
+    setInviteError('Could not join private room');
+  }, []);
+
+  const handleInviteBlocked = useCallback((payload = {}) => {
+    const blockedById = String(payload?.blockedBy || '').trim();
+    if (!blockedById) return;
+
+    setPendingInvite(null);
+    setInviteStatus(null);
+    setBlockedInviteUserIds((prev) => {
+      const next = new Set(prev);
+      next.add(blockedById);
+      return next;
+    });
+    setCardProfile((current) => {
+      if (!current) return current;
+      const currentUserId = String(current.user_id || current.userId || current.id || '').trim();
+      if (!currentUserId || currentUserId !== blockedById) return current;
+      return {
+        ...current,
+        invites_disabled: true,
+        invitesDisabled: true,
+      };
+    });
+    setInviteError('');
+    setBlockedInviteToast('User has chosen not to receive invites from you');
+    if (blockedInviteToastTimeoutRef.current) {
+      clearTimeout(blockedInviteToastTimeoutRef.current);
+    }
+    blockedInviteToastTimeoutRef.current = setTimeout(() => {
+      setBlockedInviteToast('');
+      blockedInviteToastTimeoutRef.current = null;
+    }, 3800);
+  }, []);
+
   const handleStartTrialRoom = useCallback(async () => {
     if (!pendingTrialRoom || startingRoom) return;
     setStartingRoom(true);
     try {
       await startTrialRoom(pendingTrialRoom.roomId);
-      navigate(`/trial-room/${pendingTrialRoom.roomId}`);
+      navigate(
+        `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(pendingTrialRoom.roomId))}`,
+        { state: { autoJoin: true, lobbyInviteRoom: true } },
+      );
     } catch {
       setStartingRoom(false);
     }
   }, [navigate, pendingTrialRoom, startingRoom]);
 
   const handleTrialRoomStarted = useCallback(
-    (roomId) => {
+    (roomId, roomUrl) => {
+      const targetPath = roomUrl || (roomId
+        ? `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(roomId))}`
+        : null);
+      if (!targetPath) return;
       setPendingTrialRoom(null);
-      navigate(`/trial-room/${roomId}`);
+      setPendingInvite(null);
+      setIncomingInvite(null);
+      if (String(targetPath).startsWith('/home')) {
+        navigate(targetPath, { state: { autoJoin: true, lobbyInviteRoom: true } });
+        return;
+      }
+      navigate(targetPath);
     },
     [navigate],
   );
+
+  useEffect(() => {
+    if (!pendingTrialRoom?.roomId) return;
+    navigate(
+      `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(pendingTrialRoom.roomId))}`,
+      { state: { autoJoin: true, lobbyInviteRoom: true } },
+    );
+  }, [navigate, pendingTrialRoom?.roomId]);
 
   const handleProfileLikeUpdated = useCallback((data = {}) => {
     const likedUserId = data.userId || data.likedUserId;
@@ -518,6 +608,7 @@ export default function LobbyPage() {
     getProfile,
     sendInvite,
     respondToInvite,
+    blockInviteSender,
     getLobbyPositions,
     socket,
   } = useLobbySocket({
@@ -529,14 +620,25 @@ export default function LobbyPage() {
     onInviteAccepted: handleInviteAccepted,
     onInviteDeclined: handleInviteDeclined,
     onInviteExpired: handleInviteExpired,
+    onInviteFailed: handleInviteFailed,
+    onInviteBlocked: handleInviteBlocked,
+    onPrivateRoomJoinFailed: handlePrivateRoomJoinFailed,
     onTrialRoomStarted: handleTrialRoomStarted,
     onProfileLikeUpdated: handleProfileLikeUpdated,
   });
 
-  const { roomState: lobbyMusicState, syncInitialized: musicSyncDone } = useMusicSync(socket);
-  const activeMusicState = lobbyMusicState?.trackUri
-    ? lobbyMusicState
-    : localMusicState;
+  const { roomState: lobbyMusicState, syncInitialized: musicSyncDone } = useMusicSync(socket, lobbyJoined);
+  // lobbyMusicState tracks server-side events (load/play/pause from remote clients).
+  // localMusicState tracks MusicPlayer's own state, which IS updated by the local
+  // emitPlay/emitPause calls — the server uses socket.to() which excludes the sender,
+  // so lobbyMusicState.isPlaying is never flipped for the client who initiated playback.
+  // Use localMusicState as the authoritative source for isPlaying so the mini-player
+  // and the queue auto-play guard both reflect the actual player state.
+  const activeMusicState = (() => {
+    const base = lobbyMusicState?.trackUri ? lobbyMusicState : localMusicState;
+    if (!base) return null;
+    return { ...base, isPlaying: localMusicState?.isPlaying ?? base.isPlaying };
+  })();
 
   const { queue, queueError, addToQueue, upvote, clearQueueError } = useLobbyMusicQueue(socket, lobbyJoined);
 
@@ -616,9 +718,12 @@ export default function LobbyPage() {
     musicPlayerRef.current?.toggleMute();
   }, []);
 
-  // Auto-play the top queue item when there is no active track.
-  // Sort: highest votes first; ties broken by addedAt ascending (first added wins).
-  // When all songs have equal votes (e.g. all = 1), the first song added plays.
+  // Auto-play the top queue item when no track is loaded yet.
+  // Once any track is loading or playing (trackUri set), this effect is suppressed —
+  // further queue advancement is handled server-side via music:auto-next when the
+  // track ends. Guarding on trackUri (not isPlaying) prevents a re-fire loop:
+  // loadAndPlay sets isPlaying=false briefly while the YT player is initialising,
+  // which would retrigger the effect and chain-load every queued song at once.
   // Guard: wait for music:sync to complete so we don't race against an already-playing track.
   useEffect(() => {
     if (!socket || !musicSyncDone) return;
@@ -647,16 +752,22 @@ export default function LobbyPage() {
   }, [activeMusicState?.trackUri, activeMusicState?.isPlaying, mapReady]);
 
   // Track whether the user has clicked since music started so we know audio is unlocked.
+  // Keep listening while a track exists: if the YT iframe misses the first
+  // gesture during load/reconnect/HMR, the next real gesture can recover audio.
   useEffect(() => {
-    if (!activeMusicState?.trackUri || audioUnlocked) return;
+    if (!activeMusicState?.trackUri) return;
     const onUnlock = () => {
-      setAudioUnlocked(true);
+      const wasUnlocked = audioUnlocked;
+      if (!wasUnlocked) setAudioUnlocked(true);
       // Also tell the MusicPlayer to unmute regardless of whether its own
       // playerReady-gated listener has registered yet (race condition fix).
       musicPlayerRef.current?.unlockAudio?.();
+      if (!wasUnlocked && !activeMusicState?.isPlaying) {
+        musicPlayerRef.current?.ensurePlay?.();
+      }
     };
-    document.addEventListener('click', onUnlock, { once: true, capture: true });
-    document.addEventListener('keydown', onUnlock, { once: true, capture: true });
+    document.addEventListener('click', onUnlock, { capture: true });
+    document.addEventListener('keydown', onUnlock, { capture: true });
     return () => {
       document.removeEventListener('click', onUnlock, true);
       document.removeEventListener('keydown', onUnlock, true);
@@ -921,10 +1032,15 @@ export default function LobbyPage() {
       setInviteError("");
       try {
         const profile = await getProfile(targetUserId);
+        const profileUserId = String(profile?.user_id || profile?.id || targetUserId || '').trim();
+        const isSessionBlocked = profileUserId ? blockedInviteUserIds.has(profileUserId) : false;
+        const invitesDisabled = Boolean(profile?.invites_disabled ?? profile?.invitesDisabled ?? isSessionBlocked);
         // normalise to user_id so invite handler has a consistent field
         setCardProfile({
           ...profile,
           user_id: profile.user_id || targetUserId,
+          invites_disabled: invitesDisabled,
+          invitesDisabled,
         });
       } catch {
         // avatar no longer in lobby
@@ -932,7 +1048,7 @@ export default function LobbyPage() {
         setCardLoading(false);
       }
     },
-    [getProfile, myProfile, user?.id],
+    [blockedInviteUserIds, getProfile, myProfile, user?.id],
   );
 
   const handleToggleFollow = useCallback(async () => {
@@ -1022,6 +1138,16 @@ export default function LobbyPage() {
 
   const handleSendInvite = useCallback(async () => {
     if (!cardProfile) return;
+    const targetUserId = String(cardProfile.user_id || cardProfile.userId || cardProfile.id || '').trim();
+    const inviteDisabled = Boolean(
+      cardProfile.invites_disabled ||
+      cardProfile.invitesDisabled ||
+      (targetUserId ? blockedInviteUserIds.has(targetUserId) : false)
+    );
+    if (inviteDisabled) {
+      setInviteError('This user is not accepting invites');
+      return;
+    }
     setInviteLoading(true);
     setInviteError("");
     try {
@@ -1038,16 +1164,27 @@ export default function LobbyPage() {
     } finally {
       setInviteLoading(false);
     }
-  }, [cardProfile, sendInvite]);
+  }, [blockedInviteUserIds, cardProfile, sendInvite]);
 
   const handleAcceptInvite = useCallback(async () => {
     if (!incomingInvite) return;
     try {
       const res = await respondToInvite(incomingInvite.roomId, true);
       setIncomingInvite(null);
-      if (res?.roomId) navigate(`/trial-room/${res.roomId}`);
-    } catch {
+      if (res?.roomUrl) {
+        if (String(res.roomUrl).startsWith('/home')) {
+          navigate(res.roomUrl, { state: { autoJoin: true, lobbyInviteRoom: true } });
+        } else {
+          navigate(res.roomUrl);
+        }
+      } else if (res?.roomId) {
+        navigate(`/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(res.roomId))}`, {
+          state: { autoJoin: true, lobbyInviteRoom: true },
+        });
+      }
+    } catch (err) {
       setIncomingInvite(null);
+      setInviteError(err?.message || "Could not accept invite");
     }
   }, [incomingInvite, respondToInvite, navigate]);
 
@@ -1056,6 +1193,20 @@ export default function LobbyPage() {
     await respondToInvite(incomingInvite.roomId, false).catch(() => {});
     setIncomingInvite(null);
   }, [incomingInvite, respondToInvite]);
+
+  const handleBlockInvite = useCallback(async () => {
+    if (!incomingInvite) return;
+    const senderId = String(incomingInvite.fromUserId || '').trim();
+    if (senderId) {
+      setBlockedInviteSenderIds((prev) => {
+        const next = new Set(prev);
+        next.add(senderId);
+        return next;
+      });
+    }
+    setIncomingInvite(null);
+    await blockInviteSender(incomingInvite.roomId, senderId).catch(() => {});
+  }, [blockInviteSender, incomingInvite]);
 
   const ensureLobbyInviteUrl = useCallback(async () => {
     if (linkInvite?.inviteCode) {
@@ -1152,6 +1303,25 @@ export default function LobbyPage() {
       .map((entry) => {
         const overallTimeSeconds = getOverallTimeSeconds(entry);
         const likes = getLikeCount(entry);
+        // Prefer the profile's main photo (avatar_url or first additional photo) when available.
+        // Look for any likely "main photo" fields that may come from the server
+        const firstPhoto =
+          (entry.avatar_url || entry.avatarUrl || entry.avatar || entry.photo_url || entry.photoUrl || entry.profile_photo || entry.profile_photo_url || entry.profilePhoto) ||
+          (entry.profile && (entry.profile.avatar_url || entry.profile.photo_url || entry.profile.photo || entry.profile.profile_photo || entry.profile.profilePhoto)) ||
+          (entry.public_profile && (entry.public_profile.avatar_url || entry.public_profile.photo_url || entry.public_profile.photo)) ||
+          (Array.isArray(entry.additional_photo_urls) && entry.additional_photo_urls[0]) ||
+          (Array.isArray(entry.additionalPhotoUrls) && entry.additionalPhotoUrls[0]) ||
+          (Array.isArray(entry.photos) && entry.photos[0]) ||
+          (entry.profile && Array.isArray(entry.profile.photos) && entry.profile.photos[0]) ||
+          (entry.photos && entry.photos[0]) ||
+          null;
+
+        const avatarSrc = firstPhoto || resolvePublicProfileAvatarSrc({
+          customAvatarUrl: entry.custom_avatar_url || entry.customAvatarUrl,
+          avatarSelection: entry.avatar_selection || entry.avatarSelection,
+          gender: entry.gender,
+        });
+
         return {
           id: entry.userId || entry.user_id || entry.id,
           name: entry.displayName || entry.display_name || (entry.userId === user?.id ? displayName : "Wanderer"),
@@ -1160,6 +1330,9 @@ export default function LobbyPage() {
           overallTimeSeconds,
           score: Math.floor(overallTimeSeconds / 180) + likes * 10,
           isSelf: (entry.userId || entry.user_id || entry.id) === user?.id,
+          avatarSrc,
+          // Keep the original entry for fallbacks during render
+          raw: entry,
         };
       })
       .sort((a, b) => b.score - a.score || b.overallTimeSeconds - a.overallTimeSeconds || b.likes - a.likes || a.name.localeCompare(b.name));
@@ -1224,15 +1397,32 @@ export default function LobbyPage() {
                       const uid = entry?.userId || entry?.user_id || entry?.id;
                       const name = entry?.displayName || entry?.display_name || uid || 'Wanderer';
                       const isSelf = uid === user?.id;
+                      const gender = String(entry?.gender || entry?.profileGender || entry?.avatarId || '').toLowerCase();
+                      const isFemale = gender.includes('female') || gender.includes('girl');
+                      const avatarSrc = isSelf
+                        ? profileAvatarSrc
+                        : resolvePublicProfileAvatarSrc({
+                            gender: isFemale ? 'female' : 'male',
+                          });
+                      const GenderIcon = isFemale ? FaVenus : FaMars;
                       return (
                         <div
                           key={uid}
                           className={`flex items-center gap-2 px-3 py-2 border-b-2 border-ink/10 ${isSelf ? 'bg-[#FFE28A]' : 'hover:bg-sky/10'}`}
                         >
-                          <div className="w-1.5 h-1.5 rounded-full bg-green-500 flex-shrink-0" />
+                          <img
+                            src={avatarSrc}
+                            alt=""
+                            className="w-6 h-6 pixelated object-contain border-2 border-ink bg-cloud flex-shrink-0"
+                          />
                           <span className="font-pixel text-[8px] text-ink truncate flex-1">
                             {name}{isSelf ? ' (You)' : ''}
                           </span>
+                          <GenderIcon
+                            className={`w-3.5 h-3.5 flex-shrink-0 ${isFemale ? 'text-pink-500' : 'text-blue-500'}`}
+                            title={isFemale ? 'Female' : 'Male'}
+                            aria-label={isFemale ? 'Female' : 'Male'}
+                          />
                         </div>
                       );
                     })
@@ -1363,7 +1553,7 @@ export default function LobbyPage() {
       {/* Main area: left music panel | center canvas | right chat */}
       <div className="flex-1 min-h-0 flex pb-[76px]">
         {/* Left sidebar: Music mini player */}
-        <aside className="w-[316px] shrink-0 border-r-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-y-auto">
+        <aside className="w-[220px] shrink-0 border-r-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-hidden">
           <div className="pointer-events-auto flex flex-col gap-3">
             <AnimatePresence>
               {activeMusicState?.trackUri ? (
@@ -1379,22 +1569,35 @@ export default function LobbyPage() {
               ) : (
                 <motion.div
                   key="mini-player-idle"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="border-4 border-ink bg-[#080f1e] px-4 py-4 flex flex-col items-center gap-2 select-none"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 8 }}
+                  className="border-4 border-ink bg-cloud shadow-neo-lg overflow-hidden select-none"
                 >
-                  <span className="font-pixel text-[7px] uppercase tracking-widest text-white/25">♪ Jukebox</span>
-                  <span className="font-pixel text-[8px] text-white/40 text-center leading-relaxed">
-                    No music playing.<br />Visit the music zone to queue a track.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setJukeboxOpen(true)}
-                    className="mt-1 font-pixel text-[7px] uppercase px-3 py-1.5 border-2 border-white/20 text-white/40 hover:border-white/50 hover:text-white/70 transition-colors"
-                  >
-                    Open Jukebox
-                  </button>
+                  {/* Header */}
+                  <div className="flex items-center gap-2 px-3 py-1.5 border-b-4 border-ink bg-cloud">
+                    <div className="w-5 h-5 border-2 border-ink/20 bg-ink/5 flex items-center justify-center flex-shrink-0">
+                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" className="text-ink/30">
+                        <path d="M3 2h5v5.5a1.5 1.5 0 1 1-1-1.4V3.5H3V2z" fill="currentColor" />
+                      </svg>
+                    </div>
+                    <span className="font-pixel text-[8px] text-ink/30 uppercase tracking-wider flex-1">♪ Jukebox</span>
+                  </div>
+
+                  {/* Body */}
+                  <div className="px-4 py-4 flex flex-col items-center gap-3 bg-[#FFFDF7]">
+                    <span className="font-sans text-[11px] text-ink/50 text-center leading-relaxed">
+                      No music playing.<br />
+                      <span className="text-ink/40">Visit the music zone to queue a track.</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setJukeboxOpen(true)}
+                      className="w-full font-pixel text-[8px] uppercase py-2 bg-sunny border-4 border-ink shadow-neo-sm text-ink hover:-translate-y-0.5 hover:shadow-neo active:translate-y-0.5 active:shadow-none transition-all"
+                    >
+                      Open Jukebox
+                    </button>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -1502,6 +1705,24 @@ export default function LobbyPage() {
       </AnimatePresence>
 
       <AnimatePresence>
+        {blockedInviteToast && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="absolute bottom-24 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-lg text-sm"
+            style={{
+              background: 'rgba(0,0,0,0.86)',
+              color: '#ffffff',
+              border: '1px solid rgba(255,255,255,0.12)',
+            }}
+          >
+            {blockedInviteToast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {leaderboardOpen && (
           <motion.div
             className="absolute inset-0 z-[95] bg-ink/45 backdrop-blur-md flex items-center justify-center px-3 py-6"
@@ -1562,12 +1783,27 @@ export default function LobbyPage() {
                         {index < 3 ? <Medal size={13} /> : null}
                         #{index + 1}
                       </div>
-                      <div className="min-w-0">
-                        <div className="font-pixel text-[9px] sm:text-[10px] uppercase text-ink truncate">
-                          {row.name}{row.isSelf ? " (You)" : ""}
-                        </div>
-                        <div className="mt-1 text-[11px] text-ink/60 truncate">
-                          {row.vibe || "Exploring the lobby"}
+                      <div className="min-w-0 flex items-center gap-2">
+                        <img
+                          src={row.avatarSrc}
+                          alt={`${row.name} avatar`}
+                          data-profile-info={JSON.stringify({ id: row.id, avatarSrc: row.avatarSrc, rawKeys: Object.keys(row.raw || {}).slice(0,10) })}
+                          className="h-7 w-7 sm:h-9 sm:w-9 pixelated object-cover border-2 border-ink bg-cloud flex-shrink-0"
+                          onError={(e) => {
+                            const raw = row.raw || {};
+                            const fallback = (typeof resolvePublicProfileAvatarSrc === 'function')
+                              ? resolvePublicProfileAvatarSrc({ customAvatarUrl: raw.custom_avatar_url || raw.customAvatarUrl, avatarSelection: raw.avatar_selection || raw.avatarSelection, gender: raw.gender })
+                              : '';
+                            if (fallback && e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                          }}
+                        />
+                        <div className="min-w-0">
+                          <div className="font-pixel text-[9px] sm:text-[10px] uppercase text-ink truncate">
+                            {row.name}{row.isSelf ? " (You)" : ""}
+                          </div>
+                          <div className="mt-1 text-[11px] text-ink/60 truncate">
+                            {row.vibe || "Exploring the lobby"}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center justify-center gap-1 text-ink">
@@ -1611,6 +1847,11 @@ export default function LobbyPage() {
             profile={cardProfile}
             myProfile={myProfile}
             loading={inviteLoading}
+            inviteDisabled={Boolean(
+              cardProfile?.invites_disabled ||
+              cardProfile?.invitesDisabled ||
+              blockedInviteUserIds.has(String(cardProfile?.user_id || cardProfile?.userId || cardProfile?.id || ''))
+            )}
             onInvite={handleSendInvite}
             onToggleLike={handleToggleLike}
             onDoubleTapLike={handleEnsureLike}
@@ -1638,6 +1879,7 @@ export default function LobbyPage() {
             invite={incomingInvite}
             onAccept={handleAcceptInvite}
             onDecline={handleDeclineInvite}
+            onBlock={handleBlockInvite}
           />
         )}
       </AnimatePresence>
@@ -1727,6 +1969,9 @@ export default function LobbyPage() {
             embedded
             onRoomStateChange={setLocalMusicState}
             onMuteChange={setMusicIsMuted}
+            forceUnlocked={audioUnlocked}
+            syncReady={lobbyJoined}
+            externalRoomState={lobbyMusicState}
           />
         </div>
       )}

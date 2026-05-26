@@ -663,12 +663,14 @@ CREATE TABLE IF NOT EXISTS blocks (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   blocker_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   blocked_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  room_id TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   UNIQUE (blocker_id, blocked_id)
 );
 
 ALTER TABLE blocks ADD COLUMN IF NOT EXISTS blocker_id UUID;
 ALTER TABLE blocks ADD COLUMN IF NOT EXISTS blocked_id UUID;
+ALTER TABLE blocks ADD COLUMN IF NOT EXISTS room_id TEXT;
 ALTER TABLE blocks ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 
 DO $$
@@ -682,6 +684,7 @@ END $$;
 
 CREATE INDEX IF NOT EXISTS idx_blocks_blocker ON blocks(blocker_id);
 CREATE INDEX IF NOT EXISTS idx_blocks_blocked ON blocks(blocked_id);
+CREATE INDEX IF NOT EXISTS idx_blocks_room_id ON blocks(room_id);
 
 -- User reports
 CREATE TABLE IF NOT EXISTS reports (
