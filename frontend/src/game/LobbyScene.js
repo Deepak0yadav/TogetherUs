@@ -214,6 +214,8 @@ export class LobbyScene extends Phaser.Scene {
     this._keyZoomOutNum = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NUMPAD_SUBTRACT);
     this._interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X, false);
     this.input.keyboard.removeCapture(Phaser.Input.Keyboard.KeyCodes.X);
+    this._eKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E, false);
+    this.input.keyboard.removeCapture(Phaser.Input.Keyboard.KeyCodes.E);
 
     // Wheel zoom is handled by the DOM-level non-passive listener in LobbyPage.jsx
     // (via adjustZoomFromWheel). Do NOT register input.on('wheel') here — Phaser's
