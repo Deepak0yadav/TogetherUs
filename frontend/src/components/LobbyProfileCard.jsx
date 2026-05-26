@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, MapPin, Sparkles, X } from 'lucide-react';
 import { DotLottieReact } from '@lottiefiles/dotlottie-react';
+import { getProfileInitial } from '../lib/profileAvatar';
 
 const PIXEL = "'Press Start 2P', monospace";
 
@@ -131,7 +132,7 @@ function resolvePlayableAudioUrl(value) {
   }
 }
 
-function PhotoSlider({ photos, onDoubleTapLike }) {
+function PhotoSlider({ photos, onDoubleTapLike, fallbackName }) {
   const [idx, setIdx] = useState(0);
   const [hoverSide, setHoverSide] = useState(null); // 'left' | 'right' | null
   const lastTapRef = useRef(0);
@@ -146,8 +147,8 @@ function PhotoSlider({ photos, onDoubleTapLike }) {
 
   if (!photos?.length) {
     return (
-      <div className="w-full h-full bg-gradient-to-br from-purple-900 to-pink-900 flex items-center justify-center">
-        <span className="text-7xl">🧑</span>
+      <div className="flex h-full w-full items-center justify-center bg-[#111] font-pixel text-4xl uppercase text-white">
+        <span>{getProfileInitial({ display_name: fallbackName })}</span>
       </div>
     );
   }
@@ -394,6 +395,7 @@ export default function LobbyProfileCard({
   const allPhotos = normalizePhotoList(
     sourceProfile.avatarUrl,
     sourceProfile.avatar_url,
+    sourceProfile.photos,
     sourceProfile.additionalPhotoUrls,
     sourceProfile.additional_photo_urls,
   );
@@ -634,6 +636,7 @@ export default function LobbyProfileCard({
           <div className="relative h-80 sm:h-96">
             <PhotoSlider
               photos={allPhotos}
+              fallbackName={displayName}
               onDoubleTapLike={canLike ? handleDoubleTapLike : undefined}
             />
 

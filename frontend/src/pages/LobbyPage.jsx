@@ -23,7 +23,7 @@ import {
 import { AnimatePresence, motion } from "framer-motion";
 import { Heart, LogOut, Medal, Trophy, X, Volume2, VolumeX, Menu } from "lucide-react";
 import { PixelButton } from "../components/PixelUIComponents";
-import { resolvePublicProfileAvatarSrc } from "../constants/publicProfileAvatars";
+import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
 import ExitFeedbackModal from "../components/ExitFeedbackModal";
 import FeedbackWidget from "../components/FeedbackWidget";
 import SupportPayment from "../components/SupportPayment";
@@ -37,6 +37,28 @@ import { Users, Copy, Share2, Loader2 } from "lucide-react";
 const LOBBY_W = 1216;
 const LOBBY_H = 768;
 const LOBBY_POSITION_PREFIX = "togetherus-lobby-position-";
+
+function PhotoAvatar({ src, name, className = "" }) {
+  const [failed, setFailed] = useState(false);
+  const initial = getProfileInitial({ display_name: name });
+
+  if (src && !failed) {
+    return (
+      <img
+        src={src}
+        alt={name ? `${name} avatar` : "Profile avatar"}
+        className={className}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+
+  return (
+    <div className={`flex items-center justify-center bg-[#111] font-pixel uppercase text-white ${className}`}>
+      {initial}
+    </div>
+  );
+}
 
 function getPixelPerfectZoom() {
   if (typeof window === "undefined") return 1;
@@ -1246,11 +1268,7 @@ export default function LobbyPage() {
     'Explorer'
   ).split(' ')[0];
 
-  const profileAvatarSrc = resolvePublicProfileAvatarSrc({
-    customAvatarUrl: myProfile?.custom_avatar_url,
-    avatarSelection: myProfile?.avatar_selection,
-    gender: myProfile?.gender,
-  });
+  const profileAvatarSrc = getProfileAvatarSrc(myProfile) || getProfileAvatarSrc(user);
 
   // Always mount the audio engine once the socket is ready so every lobby
   // member receives music:load / music:play events from the moment they join,
@@ -1268,24 +1286,10 @@ export default function LobbyPage() {
       .map((entry) => {
         const overallTimeSeconds = getOverallTimeSeconds(entry);
         const likes = getLikeCount(entry);
-        // Prefer the profile's main photo (avatar_url or first additional photo) when available.
-        // Look for any likely "main photo" fields that may come from the server
-        const firstPhoto =
-          (entry.avatar_url || entry.avatarUrl || entry.avatar || entry.photo_url || entry.photoUrl || entry.profile_photo || entry.profile_photo_url || entry.profilePhoto) ||
-          (entry.profile && (entry.profile.avatar_url || entry.profile.photo_url || entry.profile.photo || entry.profile.profile_photo || entry.profile.profilePhoto)) ||
-          (entry.public_profile && (entry.public_profile.avatar_url || entry.public_profile.photo_url || entry.public_profile.photo)) ||
-          (Array.isArray(entry.additional_photo_urls) && entry.additional_photo_urls[0]) ||
-          (Array.isArray(entry.additionalPhotoUrls) && entry.additionalPhotoUrls[0]) ||
-          (Array.isArray(entry.photos) && entry.photos[0]) ||
-          (entry.profile && Array.isArray(entry.profile.photos) && entry.profile.photos[0]) ||
-          (entry.photos && entry.photos[0]) ||
-          null;
-
-        const avatarSrc = firstPhoto || resolvePublicProfileAvatarSrc({
-          customAvatarUrl: entry.custom_avatar_url || entry.customAvatarUrl,
-          avatarSelection: entry.avatar_selection || entry.avatarSelection,
-          gender: entry.gender,
-        });
+        const avatarSrc =
+          getProfileAvatarSrc(entry) ||
+          getProfileAvatarSrc(entry.profile) ||
+          getProfileAvatarSrc(entry.public_profile);
 
         return {
           id: entry.userId || entry.user_id || entry.id,
@@ -1366,19 +1370,17 @@ export default function LobbyPage() {
                       const isFemale = gender.includes('female') || gender.includes('girl');
                       const avatarSrc = isSelf
                         ? profileAvatarSrc
-                        : resolvePublicProfileAvatarSrc({
-                            gender: isFemale ? 'female' : 'male',
-                          });
+                        : getProfileAvatarSrc(entry) || getProfileAvatarSrc(entry?.profile) || getProfileAvatarSrc(entry?.public_profile);
                       const GenderIcon = isFemale ? FaVenus : FaMars;
                       return (
                         <div
                           key={uid}
                           className={`flex items-center gap-2 px-3 py-2 border-b-2 border-ink/10 ${isSelf ? 'bg-[#FFE28A]' : 'hover:bg-sky/10'}`}
                         >
-                          <img
+                          <PhotoAvatar
                             src={avatarSrc}
-                            alt=""
-                            className="w-6 h-6 pixelated object-contain border-2 border-ink bg-cloud flex-shrink-0"
+                            name={name}
+                            className="w-6 h-6 object-cover border-2 border-ink bg-cloud flex-shrink-0 text-[8px]"
                           />
                           <span className="font-pixel text-[8px] text-ink truncate flex-1">
                             {name}{isSelf ? ' (You)' : ''}
@@ -1477,10 +1479,10 @@ export default function LobbyPage() {
               aria-haspopup="menu"
               aria-expanded={profileMenuOpen}
             >
-              <img
+              <PhotoAvatar
                 src={profileAvatarSrc}
-                alt={`${displayName} avatar`}
-                className="h-6 w-6 pixelated object-contain border border-ink bg-cloud"
+                name={displayName}
+                className="h-6 w-6 object-cover border border-ink bg-cloud text-[8px]"
               />
               <Menu size={10} />
             </button>
@@ -1767,18 +1769,10 @@ export default function LobbyPage() {
                         #{index + 1}
                       </div>
                       <div className="min-w-0 flex items-center gap-2">
-                        <img
+                        <PhotoAvatar
                           src={row.avatarSrc}
-                          alt={`${row.name} avatar`}
-                          data-profile-info={JSON.stringify({ id: row.id, avatarSrc: row.avatarSrc, rawKeys: Object.keys(row.raw || {}).slice(0,10) })}
-                          className="h-7 w-7 sm:h-9 sm:w-9 pixelated object-cover border-2 border-ink bg-cloud flex-shrink-0"
-                          onError={(e) => {
-                            const raw = row.raw || {};
-                            const fallback = (typeof resolvePublicProfileAvatarSrc === 'function')
-                              ? resolvePublicProfileAvatarSrc({ customAvatarUrl: raw.custom_avatar_url || raw.customAvatarUrl, avatarSelection: raw.avatar_selection || raw.avatarSelection, gender: raw.gender })
-                              : '';
-                            if (fallback && e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
-                          }}
+                          name={row.name}
+                          className="h-7 w-7 sm:h-9 sm:w-9 object-cover border-2 border-ink bg-cloud flex-shrink-0 text-[8px]"
                         />
                         <div className="min-w-0">
                           <div className="font-pixel text-[9px] sm:text-[10px] uppercase text-ink truncate">

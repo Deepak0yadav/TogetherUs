@@ -29,8 +29,10 @@ import AdminDashboard from './pages/AdminDashboard';
 import AdminRoute from './components/AdminRoute';
 import AppErrorBoundary from './components/AppErrorBoundary';
 import RequireProfile from './components/RequireProfile';
+import PixelLoadingScreen from './components/PixelLoadingScreen';
 import { OverlayProvider } from './context/OverlayContext';
 import { initializeAnalytics, trackPageView } from './lib/analytics';
+import { authMe } from './api/client';
 
 function RouteLoader() {
   return (
@@ -63,7 +65,13 @@ function RouteLoader() {
 function ProtectedRoute({ children }) {
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
-  if (!user) {
+  const authConfirmed = useAuthStore((s) => s.confirmed);
+
+  if (!authConfirmed) {
+    return <PixelLoadingScreen message="Checking your session" />;
+  }
+
+  if (authConfirmed && !user) {
     const from = `${location.pathname}${location.search}${location.hash}`;
     return <Navigate to="/login" replace state={{ from }} />;
   }
@@ -72,7 +80,13 @@ function ProtectedRoute({ children }) {
 
 function GuestRoute({ children }) {
   const user = useAuthStore((s) => s.user);
-  if (user) {
+  const authConfirmed = useAuthStore((s) => s.confirmed);
+
+  if (!authConfirmed) {
+    return <PixelLoadingScreen message="Checking your session" />;
+  }
+
+  if (authConfirmed && user) {
     return <Navigate to="/home" replace />;
   }
   return children;
@@ -81,14 +95,15 @@ function GuestRoute({ children }) {
 function CreateProfileRoute() {
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
+  const authConfirmed = useAuthStore((s) => s.confirmed);
 
-  if (!user) {
-    const from = `${location.pathname}${location.search}${location.hash}`;
-    return <Navigate to="/login" replace state={{ from }} />;
+  if (!authConfirmed) {
+    return <PixelLoadingScreen message="Setting up your profile" />;
   }
 
-  if (user?.hasProfile === true) {
-    return <Navigate to="/profile" replace />;
+  if (authConfirmed && !user) {
+    const from = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to="/login" replace state={{ from }} />;
   }
 
   return <CreateProfilePage />;
@@ -110,6 +125,45 @@ export default function App() {
   const user = useAuthStore((s) => s.user);
   const backgroundLocation = location.state?.backgroundLocation;
   const lastTrackedPathRef = useRef('');
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function hydrateAuth() {
+      const { token, finishLoading, setAuth } = useAuthStore.getState();
+      if (!token) {
+        finishLoading();
+        return;
+      }
+
+      try {
+        const data = await authMe();
+        if (cancelled) return;
+        const { token: nextToken, ...nextUser } = data;
+        const currentState = useAuthStore.getState();
+        const currentUser = currentState.user;
+        const currentToken = currentState.token;
+        const resolvedToken = nextToken || token;
+
+        if (nextUser?.id !== currentUser?.id) {
+          setAuth({ ...(currentUser || {}), ...nextUser }, resolvedToken);
+        } else if (resolvedToken !== currentToken) {
+          setAuth(currentUser || nextUser, resolvedToken);
+        } else {
+          finishLoading();
+        }
+      } catch {
+        if (!cancelled) {
+          useAuthStore.getState().finishLoading();
+        }
+      }
+    }
+
+    hydrateAuth();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     initializeAnalytics();

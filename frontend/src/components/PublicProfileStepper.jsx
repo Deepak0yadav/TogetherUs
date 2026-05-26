@@ -14,10 +14,6 @@ import {
   verifySelfieForProfile,
 } from '../api/client';
 import ProfileAnthemMiniPlayer from './ProfileAnthemMiniPlayer';
-import {
-  PUBLIC_PROFILE_AVATAR_OPTIONS,
-  normalizePublicProfileAvatarSelection,
-} from '../constants/publicProfileAvatars';
 
 
 const INTEREST_OPTIONS = [
@@ -48,7 +44,6 @@ const RELATIONSHIP_INTENT_OPTIONS = [
   { value: 'New friends first', label: 'Friends' },
   { value: 'Open to see where it goes', label: 'Open' },
 ];
-const AVATAR_PAGE_SIZE = 10;
 const VIBE_TAG_OPTIONS = [
   'Night Owl',
   'Study Dates',
@@ -466,6 +461,11 @@ function normalizePhotoList(...values) {
 
 export default function PublicProfileStepper({ onComplete, onClose, initialProfile = null }) {
   const isEditMode = Boolean(initialProfile?.id);
+  useEffect(() => {
+    console.log('[Stepper] MOUNTED');
+    return () => console.log('[Stepper] UNMOUNTED — check call stack');
+  }, []);
+
   const [step, setStep] = useState(0);
   const [displayName, setDisplayName] = useState(initialProfile?.display_name ?? '');
   const [ageInput, setAgeInput] = useState(
@@ -503,13 +503,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     return [0, 1, 2].map((idx) => String(caps[idx] || ''));
   });
   const [bio, setBio] = useState(initialProfile?.bio ?? '');
-  const [selectedAvatar, setSelectedAvatar] = useState(() => (
-    normalizePublicProfileAvatarSelection(initialProfile?.avatar_selection, initialProfile?.gender)
-  ));
-  const [avatarGenderFilter, setAvatarGenderFilter] = useState(() => (
-    initialProfile?.gender === 'female' ? 'female' : 'male'
-  ));
-  const [avatarPage, setAvatarPage] = useState(0);
   const [relationshipIntent, setRelationshipIntent] = useState(initialProfile?.relationship_intent ?? '');
   const [interests, setInterests] = useState(initialProfile?.interests ?? []);
   const [vibeTagQuery, setVibeTagQuery] = useState('');
@@ -601,32 +594,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     () => getInterestedInDropdownValue(interestedIn),
     [interestedIn],
   );
-  const avatarGridOptions = useMemo(() => {
-    if (avatarGenderFilter === 'all') return PUBLIC_PROFILE_AVATAR_OPTIONS;
-    return PUBLIC_PROFILE_AVATAR_OPTIONS.filter((avatar) => avatar.gender === avatarGenderFilter);
-  }, [avatarGenderFilter]);
-  const avatarPageCount = Math.max(1, Math.ceil(avatarGridOptions.length / AVATAR_PAGE_SIZE));
-  const avatarVisibleOptions = useMemo(() => {
-    const start = avatarPage * AVATAR_PAGE_SIZE;
-    return avatarGridOptions.slice(start, start + AVATAR_PAGE_SIZE);
-  }, [avatarGridOptions, avatarPage]);
-
-  useEffect(() => {
-    if (gender === 'male' || gender === 'female') {
-      setAvatarGenderFilter(gender);
-    } else {
-      setAvatarGenderFilter('all');
-    }
-    setAvatarPage(0);
-  }, [gender]);
-
-  useEffect(() => {
-    if (!avatarVisibleOptions.length) return;
-    if (!avatarVisibleOptions.some((avatar) => avatar.id === selectedAvatar)) {
-      setSelectedAvatar(avatarVisibleOptions[0].id);
-    }
-  }, [avatarVisibleOptions, selectedAvatar]);
-
   useEffect(() => {
     if (!cropModalOpen) return;
     const box = cropBoxRef.current;
@@ -981,7 +948,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       }
     }
     if (currentStep === 2) {
-      if (!selectedAvatar) return 'Please choose an avatar.';
       if (!relationshipIntent) return 'Choose your relationship intent.';
       if (interests.length < 3) return 'Select at least 3 vibe tags.';
     }
@@ -1009,7 +975,9 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       formData.append('interestedIn', JSON.stringify(getInterestedInValues()));
       formData.append('city', cityRegion.trim());
       formData.append('quest', currentQuest.trim());
-      formData.append('avatarSelection', selectedAvatar || '');
+      const mainPhoto = photos[0];
+      const mainPhotoUrl = typeof mainPhoto === 'string' ? mainPhoto : mainPhoto?.url ?? '';
+      formData.append('avatarUrl', mainPhotoUrl);
       formData.append('bio', bio.trim());
       formData.append('relationshipIntent', relationshipIntent || '');
       formData.append('vibeTags', JSON.stringify(interests));
@@ -2069,46 +2037,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
             {step === 2 && (
               <motion.div key="step2" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
                 <div className="grid gap-5">
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <PixelLabel>Choose Your Avatar *</PixelLabel>
-                    </div>
-                    <div className="mt-1 grid grid-cols-2 place-items-center gap-3 sm:grid-cols-4 lg:grid-cols-5">
-                      {avatarVisibleOptions.map((avatar) => {
-                        const active = selectedAvatar === avatar.id;
-                        return (
-                          <button
-                            key={avatar.id}
-                            type="button"
-                            onClick={() => setSelectedAvatar(avatar.id)}
-                            className={`group flex w-full max-w-[132px] flex-col items-center gap-2 border-4 p-2 transition-all rounded-none                               ${active
-                                ? 'border-[#FFD12B] bg-[#fff7cf] shadow-none translate-x-[2px] translate-y-[2px]'
-                                : 'border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:border-[#FFD12B] hover:bg-[#fffdf0]'}`}
-                          >
-                            <div className={`flex h-16 w-full items-center justify-center border-2 border-black ${avatar.panel}`}>
-                              <img
-                                src={avatar.src}
-                                alt=""
-                                className="h-14 w-14 rounded-full border border-black/15 object-cover pixelated"
-                              />
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {avatarGridOptions.length > 10 && (
-                      <div className="mt-3 flex justify-center">
-                        <button
-                          type="button"
-                          onClick={() => setAvatarPage((prev) => (prev + 1) % avatarPageCount)}
-                          className="border-4 border-black bg-white px-3 py-1.5 font-pixel text-[8px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]"
-                        >
-                          Next {avatarPage + 1}/{avatarPageCount}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
                   <div>
                     <PixelLabel>Relationship Intent *</PixelLabel>
                     <PixelSelectField
