@@ -222,46 +222,45 @@ function QueueList({ queue, myUserId, onUpvote }) {
   const sorted = [...queue].sort((a, b) => b.votes - a.votes || a.addedAt - b.addedAt);
 
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-1.5 sm:gap-2">
       {sorted.map((item, idx) => {
         const hasVoted = Array.isArray(item.voters) && item.voters.includes(myUserId);
         return (
           <div
             key={item.id}
-            className="flex gap-2 items-center bg-cloud border-4 border-ink p-2 shadow-neo-sm"
+            className="flex min-w-0 items-center gap-1.5 overflow-hidden border-4 border-ink bg-cloud p-1.5 shadow-neo-sm sm:gap-2 sm:p-2"
           >
-            <span className="font-pixel text-[8px] text-ink/50 w-4 flex-shrink-0">#{idx + 1}</span>
+            <span className="w-3 flex-shrink-0 font-pixel text-[7px] text-ink/50 sm:w-4 sm:text-[8px]">#{idx + 1}</span>
             {item.thumbnail ? (
               <img
                 src={item.thumbnail}
                 alt=""
-                className="block object-cover border-2 border-ink flex-shrink-0"
-                style={{ width: 48, height: 27 }}
+                className="block h-6 w-10 flex-shrink-0 border-2 border-ink object-cover sm:h-[27px] sm:w-12"
               />
             ) : (
-              <div className="w-12 h-7 bg-ink/10 border-2 border-ink flex-shrink-0 flex items-center justify-center">
+              <div className="flex h-6 w-10 flex-shrink-0 items-center justify-center border-2 border-ink bg-ink/10 sm:h-7 sm:w-12">
                 <Music2 className="w-3 h-3 text-ink/30" strokeWidth={2} />
               </div>
             )}
             <div className="flex-1 min-w-0">
-              <div className="text-ink font-sans text-[10px] font-semibold truncate">{item.title}</div>
-              <div className="text-ink/50 font-sans text-[9px] truncate">{item.channel}</div>
+              <div className="truncate font-sans text-[9px] font-semibold leading-tight text-ink sm:text-[10px]">{item.title}</div>
+              <div className="truncate font-sans text-[8px] leading-tight text-ink/50 sm:text-[9px]">{item.channel}</div>
             </div>
-            <div className="flex flex-col items-center gap-0.5 flex-shrink-0">
+            <div className="flex flex-shrink-0 flex-col items-center gap-0.5">
               <button
                 type="button"
                 disabled={hasVoted}
                 onClick={() => onUpvote(item.id)}
                 title={hasVoted ? "Already voted" : "Upvote"}
-                className={`w-7 h-7 border-2 border-ink flex items-center justify-center transition-all ${
+                className={`flex h-6 w-6 items-center justify-center border-2 border-ink transition-all sm:h-7 sm:w-7 ${
                   hasVoted
                     ? "bg-action/20 text-action cursor-default"
                     : "bg-cloud text-ink hover:-translate-y-0.5 hover:bg-sunny active:translate-y-0.5 cursor-pointer"
                 }`}
               >
-                <ChevronUp className="w-3.5 h-3.5" strokeWidth={2.5} />
+                <ChevronUp className="h-3 w-3 sm:h-3.5 sm:w-3.5" strokeWidth={2.5} />
               </button>
-              <span className="font-pixel text-[7px] text-ink/60 text-center leading-none">
+              <span className="text-center font-pixel text-[6px] leading-none text-ink/60 sm:text-[7px]">
                 {item.votes}
               </span>
             </div>

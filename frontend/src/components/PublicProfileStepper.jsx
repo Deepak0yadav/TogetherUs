@@ -540,6 +540,9 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [challengeIndex, setChallengeIndex] = useState(0);
+  const [mobileContentScale, setMobileContentScale] = useState(1);
+  const contentViewportRef = useRef(null);
+  const contentInnerRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const faceModelsPromiseRef = useRef(null);
@@ -594,6 +597,77 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     () => getInterestedInDropdownValue(interestedIn),
     [interestedIn],
   );
+
+  useEffect(() => {
+    if (cropModalOpen || cameraOpen) {
+      setMobileContentScale(1);
+      return undefined;
+    }
+
+    let secondPassId = 0;
+
+    const updateMobileScale = () => {
+      if (typeof window === 'undefined') return;
+      const viewport = contentViewportRef.current;
+      const inner = contentInnerRef.current;
+      if (!viewport || !inner) return;
+
+      const viewportWidth = Math.min(
+        window.innerWidth || Number.MAX_SAFE_INTEGER,
+        window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
+      );
+      if (viewportWidth >= 640) {
+        setMobileContentScale(1);
+        return;
+      }
+
+      const availableHeight = viewport.clientHeight;
+      const availableWidth = viewport.clientWidth;
+      const contentHeight = inner.scrollHeight;
+      const contentWidth = inner.scrollWidth;
+      if (!availableHeight || !availableWidth || !contentHeight || !contentWidth) return;
+
+      const nextScale = Math.min(
+        1,
+        availableHeight / contentHeight,
+        availableWidth / contentWidth,
+      );
+      setMobileContentScale(nextScale > 0 ? nextScale : 1);
+    };
+
+    const rafId = window.requestAnimationFrame(updateMobileScale);
+    secondPassId = window.setTimeout(updateMobileScale, 120);
+    const observer = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(updateMobileScale)
+      : null;
+    if (observer && contentInnerRef.current) {
+      observer.observe(contentInnerRef.current);
+    }
+    window.addEventListener('resize', updateMobileScale);
+    window.visualViewport?.addEventListener('resize', updateMobileScale);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(secondPassId);
+      observer?.disconnect();
+      window.removeEventListener('resize', updateMobileScale);
+      window.visualViewport?.removeEventListener('resize', updateMobileScale);
+    };
+  }, [
+    anthemPickerOpen,
+    cameraOpen,
+    cropModalOpen,
+    error,
+    interests.length,
+    photos.length,
+    profileAnthemUrl,
+    requiresLiveVerification,
+    selfieVerified,
+    showAnthemResults,
+    step,
+    verificationLoading,
+    verificationPhoto,
+  ]);
   useEffect(() => {
     if (!cropModalOpen) return;
     const box = cropBoxRef.current;
@@ -1660,36 +1734,35 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   ]);
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#3B82F6] p-3 sm:p-5">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-[#3B82F6] p-0 sm:p-5">
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 20 }}
-        className="relative flex w-full max-w-3xl flex-col overflow-hidden border-4 border-black bg-[#FFF9E6] shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
-        style={{ height: 'min(92vh, 900px)' }}
+        className="relative flex h-[100dvh] w-full max-w-3xl flex-col overflow-hidden border-4 border-black bg-[#FFF9E6] shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] sm:h-[min(92dvh,900px)]"
       >
         <button
           type="button"
           onClick={handleCancel}
           aria-label="Cancel profile setup"
-          className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center border-4 border-black bg-white font-pixel text-[10px] font-black text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#FFD12B]"
+          className="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center border-4 border-black bg-white font-pixel text-[9px] font-black text-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#FFD12B] sm:right-3 sm:top-3 sm:h-9 sm:w-9 sm:text-[10px] sm:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
         >
           X
         </button>
 
         {/* Header */}
-        <div className="shrink-0 border-b-4 border-black bg-[#FFF9E6] px-5 py-4">
-          <div className="flex items-center justify-between mb-3">
+        <div className="shrink-0 border-b-4 border-black bg-[#FFF9E6] px-3 py-2 sm:px-5 sm:py-4">
+          <div className="mb-1.5 flex items-center justify-between sm:mb-3">
             <div className="flex items-center gap-1.5">
               {STEPS.map((_, i) => (
                 <div
                   key={i}
                   className={`border-2 flex items-center justify-center transition-all duration-300 ${
                     i < step
-                      ? 'w-5 h-5 border-black bg-[#10b981]'
+                      ? 'h-4 w-4 border-black bg-[#10b981] sm:h-5 sm:w-5'
                       : i === step
-                        ? 'w-6 h-6 border-black bg-[#FFD12B]'
-                        : 'w-4 h-4 border-black/25 bg-white'
+                        ? 'h-5 w-5 border-black bg-[#FFD12B] sm:h-6 sm:w-6'
+                        : 'h-3.5 w-3.5 border-black/25 bg-white sm:h-4 sm:w-4'
                   }`}
                 >
                   {i < step && <Check size={9} strokeWidth={3} className="text-ink" />}
@@ -1701,8 +1774,8 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
               {step + 1} / {STEPS.length}
             </span>
           </div>
-          <h2 className="font-pixel text-sm leading-snug text-black sm:text-base">{STEPS[step]}</h2>
-          <div className="mt-2.5 h-2 overflow-hidden border-2 border-black bg-white">
+          <h2 className="pr-8 font-pixel text-[10px] leading-snug text-black sm:pr-0 sm:text-base">{STEPS[step]}</h2>
+          <div className="mt-1.5 h-1.5 overflow-hidden border-2 border-black bg-white sm:mt-2.5 sm:h-2">
             <motion.div
               className="h-full bg-[#FFD12B]"
               animate={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
@@ -1716,18 +1789,26 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
             browser's compositor thread can process scroll events independently of the JS
             main thread — which is busy running faceapi ML inference every 200ms. */}
         <div
-          className={`px-4 sm:px-6 py-4 flex-1 min-h-0 ${cropModalOpen || cameraOpen ? 'overflow-hidden' : 'overflow-y-auto'}`}
+          ref={contentViewportRef}
+          className={`flex-1 min-h-0 px-2 py-2 sm:px-6 sm:py-4 ${cropModalOpen || cameraOpen ? 'overflow-hidden' : 'overflow-hidden sm:overflow-y-auto'}`}
           style={{ willChange: 'transform' }}
         >
+          <div
+            ref={contentInnerRef}
+            style={{
+              transform: mobileContentScale === 1 ? undefined : `scale(${mobileContentScale})`,
+              transformOrigin: 'top center',
+            }}
+          >
           <AnimatePresence mode="wait">
 
             {/* Step 0 - The Basics */}
             {step === 0 && (
               <motion.div key="step0" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
-                <div className="grid gap-4">
-                  <p className="font-sans text-xs text-ink/60">The essentials before entering TogetherUs.</p>
+                <div className="grid gap-2.5 sm:gap-4">
+                  <p className="font-sans text-[10px] leading-tight text-ink/60 sm:text-xs">The essentials before entering TogetherUs.</p>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-3">
                     <div>
                       <PixelLabel>Display Name *</PixelLabel>
                       <PixelInput
@@ -1753,7 +1834,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                     </div>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-3">
                     <div>
                       <PixelLabel>Gender *</PixelLabel>
                       <PixelSelectField
@@ -1785,7 +1866,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                     </div>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-3">
                     <div>
                       <PixelLabel>City / Region *</PixelLabel>
                       <div className="relative">
@@ -1825,7 +1906,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                           </div>
                         )}
                       </div>
-                      <p className="mt-1 font-sans text-[11px] text-ink/55">
+                      <p className="mt-1 hidden font-sans text-[11px] text-ink/55 sm:block">
                         Select a city and country to avoid duplicate city names.
                       </p>
                     </div>
@@ -1839,7 +1920,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         maxLength={120}
                         className={`${RETRO_FIELD_CLASS} rounded-none`}
                       />
-                      <p className="mt-1 font-sans text-[11px] text-ink/55">
+                      <p className="mt-1 hidden font-sans text-[11px] text-ink/55 sm:block">
                         Share your current focus so people know your intent.
                       </p>
                     </div>
@@ -1849,7 +1930,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                     <div className="mb-1 flex items-center justify-between">
                       <div>
                         <PixelLabel className="mb-1">Short Bio *</PixelLabel>
-                        <p className="font-sans text-[11px] text-ink/55">Max 3 lines. Keep it real.</p>
+                        <p className="hidden font-sans text-[11px] text-ink/55 sm:block">Max 3 lines. Keep it real.</p>
                       </div>
                       <span className="font-sans text-[10px] text-ink/35">{bio.length}/120</span>
                     </div>
@@ -1858,8 +1939,8 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                       onChange={(e) => setBio(e.target.value.slice(0, 120))}
                       placeholder="Tell people your vibe in 3 lines."
                       maxLength={120}
-                      rows={3}
-                      className="rounded-none border-4 border-black bg-white text-xs shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] sm:text-sm"
+                      rows={2}
+                      className="rounded-none border-4 border-black bg-white px-2 py-1.5 text-[11px] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] sm:px-4 sm:py-3 sm:text-sm sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
                     />
                   </div>
                 </div>
@@ -1869,7 +1950,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
             {/* Step 1 - Your Look & Verification */}
             {step === 1 && (
               <motion.div key="step1" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
-                <div className="grid gap-4">
+                <div className="grid gap-2.5 sm:gap-4">
                   {/* 3-photo grid with captions */}
                   <div>
                     <div className="mb-2 flex items-center justify-between">
@@ -1885,18 +1966,18 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         </label>
                       )}
                     </div>
-                    <p className="mb-2 font-sans text-[11px] text-ink/70">
+                    <p className="mb-2 hidden font-sans text-[11px] text-ink/70 sm:block">
                       These photos are used for face verification. Please make sure your face is clearly visible.
                     </p>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
                       {[0, 1, 2].map((slot) => {
                         const photo = photos[slot];
                         return (
-                          <div key={`photo-slot-${slot}`} className="grid gap-2">
+                          <div key={`photo-slot-${slot}`} className="grid gap-1.5 sm:gap-2">
                             {photo ? (
                               <div
-                                className="group relative overflow-hidden border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
+                                className="group relative overflow-hidden border-4 border-black bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
                                 style={{ aspectRatio: CARD_PHOTO_RATIO }}
                               >
                                 <img src={photo} alt={`Photo ${slot + 1}`} className="h-full w-full object-cover" />
@@ -1934,12 +2015,12 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                               </div>
                             ) : (
                               <label
-                                className="relative flex cursor-pointer flex-col items-center justify-center gap-2 border-4 border-dashed border-black/30 bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all hover:bg-[#f3f7ff]"
+                                className="relative flex cursor-pointer flex-col items-center justify-center gap-1 border-4 border-dashed border-black/30 bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] transition-all hover:bg-[#f3f7ff] sm:gap-2 sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
                                 style={{ aspectRatio: CARD_PHOTO_RATIO }}
                               >
-                                <span className="font-pixel text-3xl text-ink/20">{slot + 1}</span>
-                                <ImagePlus size={20} className="text-ink/30" />
-                                <span className="font-pixel text-[7px] uppercase text-ink/40">Upload</span>
+                                <span className="font-pixel text-lg text-ink/20 sm:text-3xl">{slot + 1}</span>
+                                <ImagePlus size={16} className="text-ink/30 sm:h-5 sm:w-5" />
+                                <span className="font-pixel text-[6px] uppercase text-ink/40 sm:text-[7px]">Upload</span>
                                 <input type="file" accept="image/*" multiple className="hidden" onChange={handlePrimaryPhotoChange} />
                               </label>
                             )}
@@ -1952,7 +2033,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                                 return next;
                               })}
                               placeholder="Add a caption, e.g., Me in my element..."
-                              className="border-2 border-black bg-white px-2 py-1 text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] rounded-none"
+                              className="rounded-none border-2 border-black bg-white px-1 py-0.5 text-[9px] shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] sm:px-2 sm:py-1 sm:text-xs sm:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
                             />
                           </div>
                         );
@@ -1961,17 +2042,17 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                   </div>
 
                   {/* Live Face Check (moved below photos, logic unchanged) */}
-                  <div className={`border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors rounded-none ${selfieVerified ? 'bg-[#eafff5]' : 'bg-white'}`}>
-                    <div className="flex items-center justify-between gap-3 px-3.5 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className={`flex h-9 w-9 shrink-0 items-center justify-center border-2 border-black transition-colors ${selfieVerified ? 'bg-[#10b981]' : 'bg-white'}`}>
+                  <div className={`border-4 border-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] transition-colors rounded-none sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] ${selfieVerified ? 'bg-[#eafff5]' : 'bg-white'}`}>
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-2 sm:gap-3 sm:px-3.5 sm:py-3">
+                      <div className="flex items-center gap-2 sm:gap-3">
+                        <div className={`flex h-7 w-7 shrink-0 items-center justify-center border-2 border-black transition-colors sm:h-9 sm:w-9 ${selfieVerified ? 'bg-[#10b981]' : 'bg-white'}`}>
                           {selfieVerified ? <Check size={17} strokeWidth={3} className="text-black" /> : <Camera size={16} className="text-ink/60" />}
                         </div>
                         <div>
-                          <p className="font-pixel text-[9px] uppercase text-ink">
+                          <p className="font-pixel text-[7px] uppercase text-ink sm:text-[9px]">
                             Live Face Check {requiresLiveVerification ? '*' : '(optional)'}
                           </p>
-                          <p className="mt-0.5 font-sans text-[10px] leading-tight text-ink/55">
+                          <p className="mt-0.5 font-sans text-[9px] leading-tight text-ink/55 sm:text-[10px]">
                             {!requiresLiveVerification
                               ? 'Already verified. Re-check is only needed if all 3 verification photos are replaced.'
                               : selfieVerified
@@ -1985,7 +2066,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                       {requiresLiveVerification && !selfieVerified && !cameraOpen && (
                         <PixelButton
                           variant="action"
-                          className="shrink-0 px-3 py-1.5 text-[8px]"
+                          className="shrink-0 px-2 py-1 text-[7px] sm:px-3 sm:py-1.5 sm:text-[8px]"
                           onClick={openCamera}
                           disabled={verificationLoading}
                         >
@@ -2036,7 +2117,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
             {/* Step 2 - Your Vibe */}
             {step === 2 && (
               <motion.div key="step2" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
-                <div className="grid gap-5">
+                <div className="grid gap-2.5 sm:gap-5">
                   <div>
                     <PixelLabel>Relationship Intent *</PixelLabel>
                     <PixelSelectField
@@ -2048,14 +2129,14 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                   </div>
 
                   <div>
-                    <div className="mb-2 flex items-center justify-between">
+                    <div className="mb-1.5 flex items-center justify-between sm:mb-2">
                       <PixelLabel>Vibe Tags *</PixelLabel>
-                      <span className="border-4 border-black bg-white px-2 py-1 font-pixel text-[9px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                      <span className="border-2 border-black bg-white px-1.5 py-0.5 font-pixel text-[7px] uppercase text-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] sm:border-4 sm:px-2 sm:py-1 sm:text-[9px] sm:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
                         {interests.length}/5 selected
                       </span>
                     </div>
                     <div className="relative">
-                      <Search size={14} className="pointer-events-none absolute left-3 top-3.5 text-black/45" />
+                      <Search size={13} className="pointer-events-none absolute left-2.5 top-2.5 text-black/45 sm:left-3 sm:top-3.5 sm:h-[14px] sm:w-[14px]" />
                       <input
                         value={vibeTagQuery}
                         onChange={(event) => {
@@ -2065,7 +2146,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         onFocus={handleVibeTagInputFocus}
                         onBlur={handleVibeTagInputBlur}
                         placeholder={interests.length >= 5 ? 'Maximum 5 tags selected' : 'Search and add vibe tags'}
-                        className={`${RETRO_FIELD_CLASS} pl-8 ${interests.length >= 5 ? 'cursor-not-allowed bg-black/5' : ''}`}
+                        className={`${RETRO_FIELD_CLASS} pl-7 sm:pl-8 ${interests.length >= 5 ? 'cursor-not-allowed bg-black/5' : ''}`}
                         disabled={interests.length >= 5}
                       />
                       {vibeTagMenuOpen && filteredVibeTagOptions.length > 0 && interests.length < 5 && (
@@ -2086,22 +2167,22 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                       )}
                     </div>
                     {!!interests.length && (
-                      <div className="mt-2 flex flex-wrap gap-2">
+                      <div className="mt-1.5 flex flex-wrap gap-1.5 sm:mt-2 sm:gap-2">
                         {interests.map((tag) => (
                           <button
                             key={tag}
                             type="button"
                             onClick={() => toggleVibeTag(tag)}
-                            className="inline-flex items-center gap-1.5 border-4 border-black bg-[#FFD12B] px-2.5 py-1.5 font-pixel text-[8px] uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
+                            className="inline-flex items-center gap-1 border-2 border-black bg-[#FFD12B] px-1.5 py-0.5 font-pixel text-[6px] uppercase text-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] sm:gap-1.5 sm:border-4 sm:px-2.5 sm:py-1.5 sm:text-[8px] sm:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
                           >
                             {tag}
-                            <X size={11} className="text-black" />
+                            <X size={9} className="text-black sm:h-[11px] sm:w-[11px]" />
                           </button>
                         ))}
                       </div>
                     )}
                     {interests.length >= 5 && (
-                      <p className="mt-2 font-sans text-[11px] text-ink/60">
+                      <p className="mt-1.5 font-sans text-[10px] text-ink/60 sm:mt-2 sm:text-[11px]">
                         You can select up to 5 vibe tags.
                       </p>
                     )}
@@ -2113,7 +2194,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                       <button
                         type="button"
                         onClick={handleOpenAnthemPicker}
-                        className="mt-1 flex w-full items-center justify-center gap-2 border-4 border-black bg-white px-3 py-3 font-pixel text-[9px] uppercase text-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]"
+                        className="mt-1 flex w-full items-center justify-center gap-1.5 border-4 border-black bg-white px-2 py-2 font-pixel text-[7px] uppercase text-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4] sm:gap-2 sm:px-3 sm:py-3 sm:text-[9px] sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
                       >
                         <Plus size={13} />
                         Add Profile Anthem
@@ -2121,9 +2202,9 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                     )}
 
                     {anthemPickerOpen && (
-                      <div className="mt-1 grid gap-2 border-4 border-black bg-white p-3 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+                      <div className="mt-1 grid gap-1.5 border-4 border-black bg-white p-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] sm:gap-2 sm:p-3 sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
                         <div className="relative">
-                          <Search size={14} className="pointer-events-none absolute left-3 top-3.5 text-black/45" />
+                          <Search size={13} className="pointer-events-none absolute left-2.5 top-2.5 text-black/45 sm:left-3 sm:top-3.5 sm:h-[14px] sm:w-[14px]" />
                           <input
                             value={anthemSearchQuery}
                             onChange={(event) => handleAnthemInputChange(event.target.value)}
@@ -2136,12 +2217,12 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                             onFocus={handleAnthemInputFocus}
                             onBlur={handleAnthemInputBlur}
                             placeholder="Search iTunes songs"
-                            className={`${RETRO_FIELD_CLASS} pl-8 pr-24`}
+                            className={`${RETRO_FIELD_CLASS} pl-7 pr-20 sm:pl-8 sm:pr-24`}
                           />
                           <button
                             type="button"
                             onClick={handleCloseAnthemPicker}
-                            className="absolute right-2 top-2.5 border-2 border-black bg-white p-0.5 transition-colors hover:bg-[#fff3c4]"
+                            className="absolute right-1.5 top-1.5 border-2 border-black bg-white p-0.5 transition-colors hover:bg-[#fff3c4] sm:right-2 sm:top-2.5"
                             aria-label="Close anthem search"
                           >
                             <X size={12} className="text-black" />
@@ -2150,7 +2231,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                             type="button"
                             onClick={handleAnthemSearchSubmit}
                             disabled={anthemSearchLoading}
-                            className={`absolute right-9 top-2 border-2 border-black px-2 py-1 font-pixel text-[7px] uppercase transition-colors ${
+                            className={`absolute right-8 top-1.5 border-2 border-black px-1.5 py-1 font-pixel text-[6px] uppercase transition-colors sm:right-9 sm:top-2 sm:px-2 sm:text-[7px] ${
                               anthemSearchLoading
                                 ? 'bg-white text-ink/40'
                                 : 'bg-[#FFD12B] text-black hover:bg-[#ffe070]'
@@ -2161,15 +2242,15 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         </div>
 
                         {anthemSearchLoading && (
-                          <p className="font-sans text-[11px] text-ink/65">Searching tracks...</p>
+                          <p className="font-sans text-[10px] text-ink/65 sm:text-[11px]">Searching tracks...</p>
                         )}
 
                         {anthemSearchError && (
-                          <p className="font-sans text-[11px] text-alert">{anthemSearchError}</p>
+                          <p className="font-sans text-[10px] text-alert sm:text-[11px]">{anthemSearchError}</p>
                         )}
 
                         {showAnthemResults && (
-                          <div className="max-h-56 overflow-y-auto border-4 border-black bg-white">
+                          <div className="max-h-32 overflow-y-auto border-4 border-black bg-white sm:max-h-56">
                             {!anthemSearchLoading && !anthemResults.length && !anthemSearchError && (
                               <p className="px-3 py-3 font-pixel text-[8px] uppercase text-black/60">
                                 No songs found. Try another search.
@@ -2236,33 +2317,34 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
               {error}
             </div>
           )}
+          </div>
         </div>
 
         {/* Footer */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t-4 border-ink bg-[#FFF9E6] px-4 py-3 sm:px-6">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t-4 border-ink bg-[#FFF9E6] px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:gap-3 sm:px-6 sm:py-3 sm:pb-3">
           {step > 0 ? (
             <PixelButton
               variant="secondary"
-              className="min-w-[100px]"
+              className="min-w-[82px] px-3 py-2 text-[8px] sm:min-w-[100px] sm:text-xs"
               onClick={() => { setError(''); setStep((current) => current - 1); }}
             >
               Back
             </PixelButton>
           ) : (
-            <div className="min-w-[100px]" />
+            <div className="min-w-[82px] sm:min-w-[100px]" />
           )}
 
           {step < STEPS.length - 1 ? (
             <PixelButton
               variant="primary"
-              className="min-w-[100px]"
+              className="min-w-[82px] px-3 py-2 text-[8px] sm:min-w-[100px] sm:text-xs"
               onClick={handleNext}
               disabled={step === 1 && (verificationLoading || (requiresLiveVerification && (!verificationPhoto || !selfieVerified)))}
             >
               Next
             </PixelButton>
           ) : (
-            <PixelButton variant="primary" className="min-w-[100px]" onClick={handleFinish} disabled={loading}>
+            <PixelButton variant="primary" className="min-w-[82px] px-3 py-2 text-[8px] sm:min-w-[100px] sm:text-xs" onClick={handleFinish} disabled={loading}>
               {loading ? 'Saving...' : (isEditMode ? 'Save Changes' : 'Enter Lobby')}
             </PixelButton>
           )}

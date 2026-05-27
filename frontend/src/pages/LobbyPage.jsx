@@ -23,7 +23,7 @@ import {
   toggleLikeUser,
 } from "../api/client";
 import { AnimatePresence, motion } from "framer-motion";
-import { Heart, LogOut, Medal, Trophy, X, Volume2, VolumeX, Menu } from "lucide-react";
+import { Heart, LogOut, Medal, Trophy, X, Volume2, VolumeX, Menu, MessageSquare, Maximize, Minimize, Music2, GripHorizontal } from "lucide-react";
 import { PixelButton } from "../components/PixelUIComponents";
 import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
 import ExitFeedbackModal from "../components/ExitFeedbackModal";
@@ -151,6 +151,66 @@ function getLiveOverallTimeSeconds(source, nowMs = Date.now()) {
   return baseSeconds + elapsedSeconds;
 }
 
+function useDraggableLobbyDock() {
+  const [position, setPosition] = useState({ left: null, top: null });
+  const [dragging, setDragging] = useState(false);
+  const dockRef = useRef(null);
+  const dragStartRef = useRef({ x: 0, y: 0, left: 0, top: 0 });
+
+  const onGripDown = useCallback((event) => {
+    event.preventDefault();
+    const point = event.touches?.[0] || event;
+    const dock = dockRef.current;
+    if (!dock) return;
+    const rect = dock.getBoundingClientRect();
+    dragStartRef.current = {
+      x: point.clientX || 0,
+      y: point.clientY || 0,
+      left: rect.left,
+      top: rect.top,
+    };
+    setDragging(true);
+  }, []);
+
+  useEffect(() => {
+    if (!dragging) return undefined;
+
+    const getPoint = (event) => event.touches?.[0] || event;
+    const handleMove = (event) => {
+      event.preventDefault?.();
+      const point = getPoint(event);
+      const dock = dockRef.current;
+      if (!dock) return;
+      const nextLeft = dragStartRef.current.left + (point.clientX || 0) - dragStartRef.current.x;
+      const nextTop = dragStartRef.current.top + (point.clientY || 0) - dragStartRef.current.y;
+      const maxLeft = Math.max(0, window.innerWidth - dock.offsetWidth);
+      const maxTop = Math.max(44, window.innerHeight - dock.offsetHeight);
+      setPosition({
+        left: Math.min(Math.max(0, nextLeft), maxLeft),
+        top: Math.min(Math.max(44, nextTop), maxTop),
+      });
+    };
+    const handleUp = () => setDragging(false);
+
+    document.addEventListener("mousemove", handleMove);
+    document.addEventListener("mouseup", handleUp);
+    document.addEventListener("touchmove", handleMove, { passive: false });
+    document.addEventListener("touchend", handleUp);
+    return () => {
+      document.removeEventListener("mousemove", handleMove);
+      document.removeEventListener("mouseup", handleUp);
+      document.removeEventListener("touchmove", handleMove);
+      document.removeEventListener("touchend", handleUp);
+    };
+  }, [dragging]);
+
+  const dockStyle = position.left == null
+    ? { left: "50%", bottom: "18px", transform: "translateX(-50%)" }
+    : { left: `${position.left}px`, top: `${position.top}px` };
+
+  return { dockRef, dockStyle, onGripDown, dragging };
+}
+
 export default function LobbyPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -199,7 +259,11 @@ export default function LobbyPage() {
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [mobileMapAction, setMobileMapAction] = useState(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const membersRef = useRef(null);
+  const lobbyDock = useDraggableLobbyDock();
 
   // Pending outgoing invite: { roomId, displayName }
   const [pendingInvite, setPendingInvite] = useState(null);
@@ -361,6 +425,23 @@ export default function LobbyPage() {
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
   }, [jukeboxOpen]);
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    handleFullscreenChange();
+    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.();
+      return;
+    }
+    document.exitFullscreen?.();
+  }, []);
 
   useEffect(() => {
     if (!membersOpen) return;
@@ -800,6 +881,10 @@ export default function LobbyPage() {
     }
   }, []);
 
+  const handleMobileMapAction = useCallback((action) => {
+    sceneRef.current?.requestMobileAction?.(action);
+  }, []);
+
   const {
     connected,
     joinLobby,
@@ -1142,6 +1227,7 @@ export default function LobbyPage() {
         onProximityChat: (uid) => initiateDmRequestRef.current(uid),
         onZoneChange: handleZoneChange,
         onFeatureInteract: handleFeatureInteract,
+        onMobileActionChange: setMobileMapAction,
         // Gate moves: don't emit to socket until lobby:join ACK has returned
         onMove: (pos) => {
           if (!lobbyJoinedRef.current) return;
@@ -1312,6 +1398,20 @@ export default function LobbyPage() {
 
   const handleAvatarClick = useCallback(
     async (targetUserId) => {
+      const overlayActive = Boolean(
+        jukeboxOpen ||
+        leaderboardOpen ||
+        mobileChatOpen ||
+        exitModalOpen ||
+        cardProfile ||
+        selectedFullProfile ||
+        incomingInvite ||
+        incomingDmRequest ||
+        pendingInvite ||
+        inviteStatus
+      );
+      if (overlayActive) return;
+
       // Show own profile card directly without a network request
       if (targetUserId === user?.id && myProfile) {
         setCardProfile({ ...myProfile, user_id: user.id });
@@ -1337,7 +1437,22 @@ export default function LobbyPage() {
         setCardLoading(false);
       }
     },
-    [blockedInviteUserIds, getProfile, myProfile, user?.id],
+    [
+      blockedInviteUserIds,
+      cardProfile,
+      exitModalOpen,
+      getProfile,
+      incomingDmRequest,
+      incomingInvite,
+      inviteStatus,
+      jukeboxOpen,
+      leaderboardOpen,
+      mobileChatOpen,
+      myProfile,
+      pendingInvite,
+      selectedFullProfile,
+      user?.id,
+    ],
   );
 
   const handleToggleFollow = useCallback(async () => {
@@ -1632,6 +1747,17 @@ export default function LobbyPage() {
   ).split(' ')[0];
 
   const profileAvatarSrc = getProfileAvatarSrc(myProfile) || getProfileAvatarSrc(user);
+  const mobileMiniTitle =
+    activeMusicState?.trackMeta?.title ||
+    activeMusicState?.trackMeta?.videoId ||
+    activeMusicState?.trackUri ||
+    'Unknown track';
+  const mobileMiniArtist =
+    activeMusicState?.trackMeta?.channel ||
+    activeMusicState?.trackMeta?.artist ||
+    'TogetherUs Radio';
+  const mobileMiniThumbnail = activeMusicState?.trackMeta?.thumbnail;
+  const mobileMiniIsPlaying = Boolean(activeMusicState?.isPlaying);
 
   // Always mount the audio engine once the socket is ready so every lobby
   // member receives music:load / music:play events from the moment they join,
@@ -1671,39 +1797,39 @@ export default function LobbyPage() {
   })();
 
   const navButtonClass =
-    'h-8 px-2 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[8px] uppercase inline-flex items-center gap-1 whitespace-nowrap transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    'h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
   const navInviteButtonClass =
-    'h-8 px-2 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[8px] uppercase inline-flex items-center gap-1 whitespace-nowrap transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    'h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
   const navAudioButtonClass =
-    'h-8 px-2 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[8px] uppercase inline-flex items-center gap-1 whitespace-nowrap transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    'h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
   const navLeaveButtonClass =
-    'h-8 px-2 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[8px] uppercase inline-flex items-center gap-1 whitespace-nowrap transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    'h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
 
   return (
     <div className="w-screen h-screen bg-[rgb(92,185,255)] overflow-hidden flex flex-col relative">
       {/* Pixel-art top bar */}
-      <div className="flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-2 sm:px-3 md:px-4 box-border relative z-50 gap-2 overflow-visible">
+        <div className="flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-0.5 sm:px-3 md:px-4 box-border relative z-50 gap-0.5 sm:gap-2 overflow-visible">
         {/* Left: Lobby + Online */}
-        <div className="flex items-center gap-2 flex-shrink-0 min-w-0">
-          <span className="w-2 h-2 bg-grass border-2 border-ink flex-shrink-0" />
-          <span className="font-pixel text-[10px] sm:text-[11px] md:text-[12px] text-ink whitespace-nowrap">
+        <div className="flex h-full items-center gap-0.5 flex-shrink-0 min-w-0 sm:gap-2">
+          <span className="h-1.5 w-1.5 flex-shrink-0 border border-ink bg-grass sm:h-2 sm:w-2 sm:border-2" />
+          <span className="font-pixel text-[8px] sm:text-[11px] md:text-[12px] text-ink whitespace-nowrap">
             Lobby
           </span>
-          <div ref={membersRef} className="hidden sm:block relative">
+          <div ref={membersRef} className="relative">
             <button
               type="button"
               onClick={() => setMembersOpen((v) => !v)}
               aria-label="Show lobby members"
               title="Show lobby members"
-              className={`flex items-center gap-1.5 px-2 py-1 border-2 border-ink bg-cloud shadow-neo-sm transition-all hover:-translate-y-px active:translate-y-px ${membersOpen ? 'bg-sunny' : ''}`}
+              className={`flex h-6 items-center gap-0.5 border-2 border-ink bg-cloud px-0.5 shadow-neo-sm transition-all hover:-translate-y-px active:translate-y-px sm:h-auto sm:gap-1 sm:px-2 sm:py-1 ${membersOpen ? 'bg-sunny' : ''}`}
             >
               <div
-                className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                className={`h-1.5 w-1.5 rounded-full flex-shrink-0 sm:h-2 sm:w-2 ${
                   connected ? 'bg-green-500' : 'bg-red-500'
                 }`}
               />
-              <Users size={10} className="text-ink/70" />
-              <span className="font-pixel text-[8px] md:text-[9px] text-ink leading-none">
+              <Users size={8} className="text-ink/70 sm:h-[10px] sm:w-[10px]" />
+              <span className="font-pixel text-[6px] text-ink leading-none sm:text-[8px] md:text-[9px]">
                 {onlineCount}
               </span>
             </button>
@@ -1764,15 +1890,15 @@ export default function LobbyPage() {
         </div>
 
         {/* Center: Invite actions */}
-        <div className="flex-1 min-w-0 flex items-center justify-center">
-          <div className="flex items-center gap-1.5">
+        <div className="flex h-full flex-shrink-0 min-w-0 items-center justify-center md:flex-1">
+          <div className="flex items-center gap-0.5 sm:gap-1.5">
             <button
               type="button"
               onClick={handleCopyLobbyInvite}
               className={navButtonClass}
               title="Copy lobby invite link"
             >
-              <Copy size={10} />
+              <Copy size={9} className="sm:h-[10px] sm:w-[10px]" />
               {codeCopied ? 'Copied' : 'Copy'}
             </button>
             <button
@@ -1781,14 +1907,14 @@ export default function LobbyPage() {
               className={navInviteButtonClass}
               title="Share lobby invite link"
             >
-              <Share2 size={10} />
+              <Share2 size={9} className="sm:h-[10px] sm:w-[10px]" />
               Invite
             </button>
           </div>
         </div>
 
         {/* Right: Controls */}
-        <div className="flex-shrink-0 flex items-center gap-1.5 relative overflow-visible">
+        <div className="flex h-full flex-shrink-0 items-center gap-0.5 sm:gap-1.5 relative overflow-visible">
           <button
             type="button"
             onClick={() => {
@@ -1806,8 +1932,8 @@ export default function LobbyPage() {
             }
           >
             {(activeMusicState?.trackUri ? musicIsMuted : !audioEnabled)
-              ? <VolumeX size={11} />
-              : <Volume2 size={11} />
+              ? <VolumeX size={9} className="sm:h-[11px] sm:w-[11px]" />
+              : <Volume2 size={9} className="sm:h-[11px] sm:w-[11px]" />
             }
             <span className="hidden sm:inline">Audio</span>
           </button>
@@ -1815,10 +1941,10 @@ export default function LobbyPage() {
           <button
             type="button"
             onClick={() => {}}
-            className={navButtonClass}
+            className={`${navButtonClass} hidden min-[420px]:inline-flex`}
             title="Info (coming soon)"
           >
-            ? INFO
+            ? <span className="hidden sm:inline">INFO</span>
           </button>
 
           <button
@@ -1827,11 +1953,11 @@ export default function LobbyPage() {
             className={navLeaveButtonClass}
             title="Leave lobby"
           >
-            <LogOut size={10} />
-            Leave
+            <LogOut size={9} className="sm:h-[10px] sm:w-[10px]" />
+            <span className="hidden sm:inline">Leave</span>
           </button>
 
-          <div className="relative" ref={profileMenuRef}>
+          <div className="relative flex h-full items-center" ref={profileMenuRef}>
             <button
               type="button"
               className={navButtonClass}
@@ -1843,9 +1969,9 @@ export default function LobbyPage() {
               <PhotoAvatar
                 src={profileAvatarSrc}
                 name={displayName}
-                className="h-6 w-6 object-cover border border-ink bg-cloud text-[8px]"
+                className="block h-5 w-5 shrink-0 object-cover border border-ink bg-cloud text-[7px] sm:h-6 sm:w-6 sm:text-[8px]"
               />
-              <Menu size={10} />
+              <Menu size={8} className="sm:h-[10px] sm:w-[10px]" />
             </button>
 
             {profileMenuOpen && (
@@ -1881,7 +2007,7 @@ export default function LobbyPage() {
       {/* Main area: left music panel | center canvas | right chat */}
       <div className="flex-1 min-h-0 flex pb-[76px]">
         {/* Left sidebar: Music mini player */}
-        <aside className="w-[220px] shrink-0 border-r-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-hidden">
+        <aside className="hidden xl:flex w-[220px] shrink-0 border-r-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex-col gap-3 overflow-hidden">
           <div className="pointer-events-auto flex flex-col gap-3">
             <AnimatePresence>
               {activeMusicState?.trackUri ? (
@@ -1933,10 +2059,64 @@ export default function LobbyPage() {
         </aside>
 
         {/* Game canvas — center, takes remaining horizontal space */}
-        <div ref={canvasRef} className="flex-1 min-w-0 min-h-0 h-full relative" />
+        <div ref={canvasRef} className="flex-1 min-w-0 min-h-0 h-full relative touch-none overflow-hidden">
+          <div className="lobby-responsive-water-band lobby-responsive-water-band--top" />
+          <div className="lobby-responsive-water-band lobby-responsive-water-band--bottom" />
+          {activeMusicState?.trackUri && !jukeboxOpen && (
+            <div className="xl:hidden pointer-events-none absolute inset-x-2 top-2 z-30 flex justify-center">
+              <div
+                className="pointer-events-auto flex h-11 w-[min(340px,calc(100vw-16px))] items-center gap-2 overflow-hidden border-4 border-ink bg-cloud px-2 shadow-neo"
+                onClick={() => setJukeboxOpen(true)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setJukeboxOpen(true);
+                  }
+                }}
+                title="Open Jukebox"
+              >
+                <div className={`flex h-7 w-7 shrink-0 items-center justify-center border-2 border-ink ${mobileMiniIsPlaying ? 'bg-sunny' : 'bg-cloud'}`}>
+                  {mobileMiniThumbnail ? (
+                    <img src={mobileMiniThumbnail} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <Music2 size={13} className="text-ink/60" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 pr-1">
+                  <div className="truncate font-pixel text-[6px] uppercase leading-[1.25] text-ink min-[380px]:text-[7px]">
+                    {mobileMiniTitle}
+                  </div>
+                  <div className="truncate font-sans text-[8px] leading-[1.15] text-ink/55 min-[380px]:text-[9px]">
+                    {mobileMiniIsPlaying ? 'Now playing' : 'Paused'} - {mobileMiniArtist}
+                  </div>
+                </div>
+                {!audioUnlocked && (
+                  <span className="shrink-0 border-2 border-ink bg-sunny px-1 py-0.5 font-pixel text-[5px] uppercase text-ink">
+                    Tap
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleMuteToggle();
+                  }}
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center border-2 border-ink ${
+                    musicIsMuted ? 'bg-alert/10 text-alert' : 'bg-cloud text-ink/65'
+                  }`}
+                  title={musicIsMuted ? 'Unmute' : 'Mute'}
+                >
+                  {musicIsMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Right sidebar: Chat */}
-        <aside className="w-[300px] xl:w-[360px] shrink-0 border-l-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-y-auto">
+        <aside className="hidden xl:flex w-[300px] xl:w-[360px] shrink-0 border-l-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex-col gap-3 overflow-y-auto">
           <div className="pointer-events-auto flex flex-col gap-3 h-full">
             {/* Ephemeral public lobby chat — messages auto-delete after 6 s */}
             <LobbyChatPanel
@@ -1950,7 +2130,7 @@ export default function LobbyPage() {
 
       {/* Loading overlay */}
       {!mapReady && (
-        <div className="absolute inset-x-0 top-[48px] bottom-0 bg-[rgb(92,185,255)] flex flex-col items-center justify-center z-20 pointer-events-none">
+        <div className="absolute inset-x-0 top-11 sm:top-12 bottom-[76px] bg-[rgb(92,185,255)] flex flex-col items-center justify-center z-20 pointer-events-none">
           <div className="text-white/70 text-sm font-mono mb-2">
             Building lobby map...
           </div>
@@ -2325,6 +2505,83 @@ export default function LobbyPage() {
       />
 
       {/* Support + Feedback — float over the white strip, same as private room */}
+      {mobileMapAction && !leaderboardOpen && !mobileChatOpen && !jukeboxOpen && (
+        <div className="xl:hidden fixed left-0 right-0 bottom-[96px] z-[1001] flex justify-center px-3 pointer-events-none">
+          <div className="pointer-events-none flex max-w-[calc(100vw-24px)] flex-row items-center justify-center gap-2">
+            {(Array.isArray(mobileMapAction) ? mobileMapAction : [mobileMapAction]).map((action) => (
+              <button
+                key={`${action.type}-${action.action || action.userId || action.label}`}
+                type="button"
+                onClick={() => handleMobileMapAction(action)}
+                className="pointer-events-auto min-h-[40px] w-[136px] max-w-[44vw] border-4 border-ink bg-sunny shadow-neo px-1.5 py-1 flex items-center justify-center active:translate-y-0.5 active:shadow-none"
+              >
+                <span className="font-pixel text-[7px] text-ink uppercase tracking-[0.06em] text-center leading-[1.3] whitespace-pre-line">
+                  {action.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div
+        ref={lobbyDock.dockRef}
+        className="xl:hidden fixed z-[1001] pointer-events-auto border-4 border-ink bg-cloud shadow-neo flex items-center gap-1.5 px-2 py-2 select-none"
+        style={lobbyDock.dockStyle}
+      >
+        <div
+          onMouseDown={lobbyDock.onGripDown}
+          onTouchStart={lobbyDock.onGripDown}
+          className="flex h-9 w-5 items-center justify-center border-r-2 border-ink pr-1 text-ink/30"
+          style={{ cursor: lobbyDock.dragging ? "grabbing" : "grab" }}
+          title="Drag controls"
+          aria-label="Drag controls"
+        >
+          <GripHorizontal size={15} />
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileChatOpen((open) => !open)}
+          className={`hud-btn${mobileChatOpen ? " active" : ""}`}
+          title="Lobby chat"
+          aria-label="Lobby chat"
+          style={{ width: 40, height: 40, borderWidth: 3 }}
+        >
+          <span className="tooltip">Chat</span>
+          <MessageSquare size={18} />
+        </button>
+        <div className="h-8 w-[3px] bg-ink mx-0.5" />
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          className="hud-btn"
+          title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          style={{ width: 40, height: 40, borderWidth: 3 }}
+        >
+          <span className="tooltip">{isFullscreen ? "Exit fullscreen" : "Fullscreen"}</span>
+          {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+        </button>
+      </div>
+
+      <AnimatePresence>
+        {mobileChatOpen && (
+          <motion.div
+            key="mobile-lobby-chat"
+            initial={{ opacity: 0, y: 18, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.98 }}
+            className="xl:hidden fixed inset-x-3 bottom-[88px] z-[1000] pointer-events-auto max-h-[52dvh] border-4 border-ink bg-[rgb(78,164,235)] p-2 shadow-neo overflow-hidden"
+          >
+            <LobbyChatPanel
+              socket={socket}
+              lobbyId={activeLobbyId}
+              connected={connected}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <SupportPayment chatOpen={false} />
       <FeedbackWidget />
 
