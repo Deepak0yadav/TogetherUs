@@ -12,6 +12,7 @@ import LobbyDmRequestPopup from "../components/LobbyDmRequestPopup";
 import LobbyJukeboxPanel, { LobbyMiniPlayer } from "../components/LobbyJukeboxPanel";
 import LobbyChatPanel from "../components/LobbyChatPanel";
 import LobbyDirectChatPanel from "../components/LobbyDirectChatPanel";
+import LobbyInfoModal from "../components/LobbyInfoModal";
 import FullProfileModal from "../components/FullProfileModal";
 import CharacterSelect from "../components/CharacterSelect";
 import { useAuthStore } from "../store/authStore";
@@ -202,6 +203,7 @@ export default function LobbyPage() {
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const membersRef = useRef(null);
 
   // Pending outgoing invite: { roomId, displayName }
@@ -1852,9 +1854,9 @@ export default function LobbyPage() {
 
           <button
             type="button"
-            onClick={() => {}}
+            onClick={() => setInfoOpen(true)}
             className={navButtonClass}
-            title="Info (coming soon)"
+            title="How to use the lobby"
           >
             ? INFO
           </button>
@@ -2336,6 +2338,8 @@ export default function LobbyPage() {
           />
         )}
       </AnimatePresence>
+
+      <LobbyInfoModal open={infoOpen} onClose={() => setInfoOpen(false)} />
 
       <AnimatePresence>
         {incomingInvite && (
