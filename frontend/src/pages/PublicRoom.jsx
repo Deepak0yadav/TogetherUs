@@ -7,6 +7,7 @@ import {
   joinPublicEventLive,
   leavePublicEvent,
   getMyPublicEventParticipation,
+  checkPublicRoomEligibility,
 } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import {
@@ -346,6 +347,27 @@ export default function PublicRoom() {
   const [feedback, setFeedback] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const loadingEventsRef = useRef(false);
+
+  // Check profile eligibility on mount
+  useEffect(() => {
+    if (!user?.id) return;
+    
+    // If profile status is not yet determined, check it
+    if (user?.hasProfile === undefined || user?.hasProfile === null) {
+      checkPublicRoomEligibility()
+        .then(({ eligible }) => {
+          if (!eligible) {
+            navigate('/create-profile', { replace: true, state: { from: '/events' } });
+          }
+        })
+        .catch(() => {
+          // On error, allow user to proceed (they can create profile later if needed)
+        });
+    } else if (!user?.hasProfile) {
+      // If we know they don't have a profile, redirect
+      navigate('/create-profile', { replace: true, state: { from: '/events' } });
+    }
+  }, [user?.id, user?.hasProfile, navigate]);
 
   useEffect(() => {
     const timerId = window.setInterval(() => setNowMs(Date.now()), 1000);

@@ -94,7 +94,6 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
       setError(`Max ${MAX_TEXT_LENGTH} characters`);
       return;
     }
-
     setError("");
     setText("");
 

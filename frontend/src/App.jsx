@@ -218,12 +218,12 @@ export default function App() {
           <Route path="reset-password" element={<ResetPassword />} />
           <Route path="invite/:inviteCode" element={<InviteRedirect />} />
           <Route path="home" element={<ApartmentRoute />} />
-          <Route path="public-space" element={<ProtectedRoute><RequireProfile><EventsHub /></RequireProfile></ProtectedRoute>} />
+          <Route path="public-space" element={<ProtectedRoute><EventsHub /></ProtectedRoute>} />
           <Route path="public-space/list" element={<Navigate to="/events" replace />} />
           <Route path="public-space/profile" element={<Navigate to="/profile" replace />} />
           <Route path="profile" element={<ProtectedRoute><RequireProfile><PublicProfile /></RequireProfile></ProtectedRoute>} />
           <Route path="create-profile" element={<CreateProfileRoute />} />
-          <Route path="events" element={<ProtectedRoute><RequireProfile><PublicRoom /></RequireProfile></ProtectedRoute>} />
+          <Route path="events" element={<ProtectedRoute><PublicRoom /></ProtectedRoute>} />
           <Route path="find-match" element={<Navigate to="/public-space" replace />} />
           <Route path="lobby/invite/:inviteCode" element={<ProtectedRoute><LobbyInviteRedirect /></ProtectedRoute>} />
           <Route path="lobby" element={<ProtectedRoute><RequireProfile><LobbyPage /></RequireProfile></ProtectedRoute>} />

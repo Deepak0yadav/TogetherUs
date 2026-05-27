@@ -33,9 +33,10 @@ export default function RequireProfile({ children }) {
         return;
       }
 
-      if (user?.hasProfile === true) {
+      // If we already know the profile status, use it immediately without checking
+      if (user?.hasProfile !== undefined && user?.hasProfile !== null) {
         if (!cancelled) {
-          setHasProfile(true);
+          setHasProfile(Boolean(user.hasProfile));
           setChecking(false);
         }
         return;
