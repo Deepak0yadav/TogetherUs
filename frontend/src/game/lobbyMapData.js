@@ -32,9 +32,11 @@ const TILESET_IMAGE_BY_SOURCE = {
   'Wall.tsx': new URL('../../assets/tilesets/Wall.png', import.meta.url).href,
 };
 
-// Feature zones named in the TMX Zones objectgroup
+// Feature zones named in the TMX Zones objectgroup.
+// disabled:true zones are visually outlined red, block character entry, and
+// show an "In Progress" popup instead of triggering normal zone actions.
 const FEATURE_ZONE_DEFINITIONS = {
-  canva: { id: 'canva', feature: 'canva' },
+  canva: { id: 'canva', feature: 'canva', disabled: true },
   leaderboard: { id: 'leaderboard', feature: 'leaderboard' },
   music: { id: 'music', feature: 'music' },
 };

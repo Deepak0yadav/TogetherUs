@@ -96,6 +96,10 @@ export class LobbyScene extends Phaser.Scene {
     this._proxHintLabel = null;
     this._proxAvatar = null;
     this._movementLocked = false;
+    this._onDisabledZoneEnter = null;   // callback() fired when player enters a disabled zone
+    this._disabledZoneOutline = null;   // subtle static red border (always visible)
+    this._disabledZoneHighlight = null; // bright red glow shown while player is inside
+    this._activeDisabledZone = null;    // currently occupied disabled zone id (edge-detect)
     this._musicDanceFloorGlow = null;
     this._musicDanceFloorActive = false;
     this._musicDanceFloorBounds = null;
@@ -109,17 +113,19 @@ export class LobbyScene extends Phaser.Scene {
     this._waterStripW = 0;
   }
 
-  init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract, onProximityChat } = {}) {
+  init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract, onProximityChat, onDisabledZoneEnter } = {}) {
     this._myUserId = userId;
     this._onAvatarClick = onAvatarClick;
     this._onProximityChat = onProximityChat || null;
     this._onMove = onMove;
     this._onZoneChange = onZoneChange;
     this._onFeatureInteract = onFeatureInteract;
+    this._onDisabledZoneEnter = onDisabledZoneEnter ?? null;
     // Reset readiness flag on every restart so pre-create calls are queued
     this._mapReady = false;
     this._pendingAvatars = [];
     this._activeZone = null;
+    this._activeDisabledZone = null;
     this._zonePrompt = null;
     this._movementLocked = false;
     this._musicDanceFloorActive = false;
@@ -242,6 +248,7 @@ export class LobbyScene extends Phaser.Scene {
     this._setupMusicDanceFloorGlow();
     this._setupMusicDanceFloorSpotlight(worldW, worldH);
     this._setupLeaderboardSpotlight(worldW, worldH);
+    this._setupDisabledZoneOverlay();
 
     // ── Modal input isolation (profile card, invite popup, etc.) ──────────
     // Use a counter so overlapping modals don't accidentally re-enable input.
@@ -280,7 +287,17 @@ export class LobbyScene extends Phaser.Scene {
       const zones = getLobbyMapData().featureZones || [];
       const tx = Math.floor(this._myContainer.x / this._tileSize);
       const ty = Math.floor(this._myContainer.y / this._tileSize);
-      const active = zones.find((zone) => this._isInsideFeatureActivationTile(zone, tx, ty)) || null;
+      // ── Disabled zones: highlight on entry, skip normal zone actions ────────
+      const disabledZone = zones.find((zone) => zone.disabled && this._isInsideFeatureActivationTile(zone, tx, ty)) || null;
+      const disabledId = disabledZone?.id ?? null;
+      if (disabledId !== this._activeDisabledZone) {
+        this._activeDisabledZone = disabledId;
+        this._disabledZoneHighlight?.setVisible(Boolean(disabledZone));
+        if (disabledZone) this._onDisabledZoneEnter?.();
+      }
+
+      // ── Normal (enabled) zones ────────────────────────────────────────────
+      const active = zones.find((zone) => !zone.disabled && this._isInsideFeatureActivationTile(zone, tx, ty)) || null;
       const nextZoneId = active?.id || null;
       if (nextZoneId !== this._activeZone) {
         this._activeZone = nextZoneId;
@@ -442,6 +459,29 @@ export class LobbyScene extends Phaser.Scene {
       width: Math.max(ts, (x2 - x1 + 1) * ts),
       height: Math.max(ts, (y2 - y1 + 1) * ts),
     };
+  }
+
+  // Draws two graphic layers for every disabled zone:
+  //  • _disabledZoneOutline  — faint dashed border, always visible (passive hint)
+  //  • _disabledZoneHighlight — bright red glow, shown only while the player is inside
+  _setupDisabledZoneOverlay() {
+    const zones = getLobbyMapData().featureZones?.filter((z) => z.disabled) ?? [];
+    if (!zones.length) return;
+
+    const pixelBounds = zones.map((z) => this._getFeatureZonePixelBounds(z.feature)).filter(Boolean);
+    if (!pixelBounds.length) return;
+
+    // ── Active highlight (hidden until player enters) ────────────────────────
+    const highlight = this.add.graphics().setDepth(3).setVisible(false);
+    for (const { x, y, width, height } of pixelBounds) {
+      highlight.fillStyle(0xff2222, 0.18);
+      highlight.fillRect(x, y, width, height);
+      highlight.lineStyle(3, 0xff2222, 0.95);
+      highlight.strokeRect(x, y, width, height);
+      highlight.lineStyle(1, 0xff6666, 0.55);
+      highlight.strokeRect(x + 3, y + 3, width - 6, height - 6);
+    }
+    this._disabledZoneHighlight = highlight;
   }
 
   _updateMusicDanceFloorGlow(time = 0) {
