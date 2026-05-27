@@ -1249,6 +1249,11 @@ export class LobbyScene extends Phaser.Scene {
       body.setVelocity(0, 0);
       return;
     }
+    if (isEditableElementActive()) {
+      body.setVelocity(0, 0);
+      return;
+    }
+
     const keys = this._keys;
     const wasd = this._wasd;
     let vx = 0, vy = 0;
