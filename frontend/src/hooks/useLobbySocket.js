@@ -262,6 +262,12 @@ export function useLobbySocket({
     });
   }, []);
 
+  // Notify backend of an avatar (character) change so Redis posData and
+  // other clients' displays update without requiring a full lobby rejoin.
+  const updateAvatar = useCallback((avatarId) => {
+    socketRef.current?.emit('lobby:update_avatar', { avatarId });
+  }, []);
+
   return {
     connected,
     joinLobby,
@@ -277,6 +283,7 @@ export function useLobbySocket({
     respondToDmRequest,
     blockDmRequester,
     sendDmBlock,
+    updateAvatar,
     socket: socketRef.current,
   };
 }

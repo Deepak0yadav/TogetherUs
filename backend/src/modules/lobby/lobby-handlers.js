@@ -196,7 +196,7 @@ function getFallbackLobbyTimeSeconds(user = {}) {
 
 async function createNewLobbyId(redis) {
   for (let i = 0; i < 8; i++) {
-    const candidate = `main-${crypto.randomBytes(4).toString('hex')}`;
+    const candidate = crypto.randomBytes(6).toString('hex');
     if (!(await lobbyExists(redis, candidate))) {
       return candidate;
     }
@@ -617,6 +617,31 @@ export function registerLobbyHandlers(io, socket) {
         x: updated.x,
         y: updated.y,
         direction: updated.direction,
+        updatedAt: updated.updatedAt,
+      });
+    } catch {
+      // best effort
+    }
+  });
+
+  socket.on('lobby:update_avatar', async ({ avatarId } = {}) => {
+    if (!socket.lobbyUserId || !socket.lobbyId || !avatarId) return;
+    try {
+      const redis = getRedis();
+      const key = lobbyInstancePositionKey(socket.lobbyId, userId);
+      const raw = await redis.get(key);
+      if (!raw) return;
+      const current = JSON.parse(raw);
+      const updated = { ...current, avatarId: String(avatarId), updatedAt: Date.now() };
+      await redis.setex(key, POSITION_TTL, JSON.stringify(updated));
+      socket.to(socket.lobbyRoomName).emit('lobby:user_moved', {
+        userId,
+        avatarId: updated.avatarId,
+        displayName: updated.displayName,
+        vibeTag: updated.vibeTag,
+        x: updated.x,
+        y: updated.y,
+        direction: updated.direction || 'down',
         updatedAt: updated.updatedAt,
       });
     } catch {

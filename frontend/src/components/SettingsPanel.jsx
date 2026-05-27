@@ -8,6 +8,46 @@ import {
 } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 import { PixelButton, PixelPanel } from "./PixelUIComponents";
+import { CHARACTERS, getCharactersByGender, getDistinctGenders } from "../game/characters.config";
+import boySpriteSheet from "../../assets/characters/character_boy.png";
+import boy2SpriteSheet from "../../assets/characters/character_boy2.png";
+import girlSpriteSheet from "../../assets/characters/character_girl.png";
+import girl2SpriteSheet from "../../assets/characters/character_girl2.png";
+
+const SPRITE_SRCS_SETTINGS = {
+  "character-sheet-boy":   boySpriteSheet,
+  "character-sheet-boy2":  boy2SpriteSheet,
+  "character-sheet-girl":  girlSpriteSheet,
+  "character-sheet-girl2": girl2SpriteSheet,
+};
+const FRAME_SIZE_S = 64;
+const STANDING_ROW_S = 2;
+const SHEET_COLS_S = 13;
+const SETTINGS_SCALE = 1.5;
+
+function MiniCharPreview({ sheetKey }) {
+  const src = SPRITE_SRCS_SETTINGS[sheetKey];
+  const w = FRAME_SIZE_S * SETTINGS_SCALE;
+  const h = FRAME_SIZE_S * SETTINGS_SCALE;
+  const totalW = SHEET_COLS_S * FRAME_SIZE_S * SETTINGS_SCALE;
+  const offsetY = -(STANDING_ROW_S * FRAME_SIZE_S * SETTINGS_SCALE);
+  return (
+    <div
+      style={{
+        width: w,
+        height: h,
+        backgroundImage: `url(${src})`,
+        backgroundSize: `${totalW}px auto`,
+        backgroundPosition: `0px ${offsetY}px`,
+        backgroundRepeat: "no-repeat",
+        imageRendering: "pixelated",
+        flexShrink: 0,
+      }}
+    />
+  );
+}
+
+const GENDER_SECTION_LABELS = { male: "Boys", female: "Girls" };
 
 export default function SettingsPanel({
   open,
@@ -25,6 +65,9 @@ export default function SettingsPanel({
     character?.name || user?.name || user?.email?.split("@")[0] || "",
   );
   const [gender, setGender] = useState(character?.gender || "male");
+  const [selectedCharId, setSelectedCharId] = useState(
+    character?.selectedCharacterId || user?.selectedCharacterId || null,
+  );
   const [saved, setSaved] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -55,6 +98,12 @@ export default function SettingsPanel({
   }, [character?.gender]);
 
   useEffect(() => {
+    setSelectedCharId(
+      character?.selectedCharacterId || user?.selectedCharacterId || null,
+    );
+  }, [character?.selectedCharacterId, user?.selectedCharacterId]);
+
+  useEffect(() => {
     if (!open) {
       setCurrentPassword("");
       setNewPassword("");
@@ -74,24 +123,37 @@ export default function SettingsPanel({
       user?.name ||
       user?.email?.split("@")[0] ||
       "Adventurer";
+
+    // Derive gender from the selected character so the two stay in sync
+    const resolvedGender =
+      (selectedCharId
+        ? CHARACTERS.find((ch) => ch.id === selectedCharId)?.gender
+        : null) ||
+      gender;
+
     const c = {
-      gender,
+      gender: resolvedGender,
       palette: character?.palette || "amber",
       name: trimmedName,
+      selectedCharacterId: selectedCharId || null,
     };
 
     setProfileError("");
 
     try {
-      const profile = await updateProfile({ name: trimmedName, gender });
+      const profile = await updateProfile({
+        name: trimmedName,
+        gender: resolvedGender,
+        selectedCharacterId: selectedCharId || null,
+      });
       const { token: nextToken, ...nextUser } = profile || {};
       if (nextUser?.id) {
         setAuth(nextUser, nextToken || token);
       } else {
-        updateUser({ name: trimmedName, gender });
+        updateUser({ name: trimmedName, gender: resolvedGender, selectedCharacterId: selectedCharId || null });
       }
       // Tell the backend to refresh socket.user and re-broadcast room:presence
-      // so other users in the room see the new display name immediately.
+      // so other users in the room see the new display name/character immediately.
       socket?.emit("profile:sync");
     } catch (error) {
       setProfileError(error?.message || "Failed to update profile.");
@@ -220,49 +282,43 @@ export default function SettingsPanel({
               />
             </div>
 
-            <div className="mb-4 border-4 border-ink bg-cloud p-4">
-              <div className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest mb-3">
-                Avatar Preview
+            {/* Character selection grid */}
+            <div className="mb-4">
+              <div className="font-pixel text-[8px] text-ink/60 uppercase tracking-widest mb-2">
+                Character
               </div>
-              <div className="flex items-center gap-4">
-                <div className="w-20 h-20 border-4 border-ink bg-cloud flex items-center justify-center shrink-0">
-                  <img
-                    src={
-                      gender === "male"
-                        ? "/boy_character.png"
-                        : "/girl_character.png"
-                    }
-                    alt="Avatar preview"
-                    className="max-w-[56px] max-h-[56px] object-contain pixelated"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="font-pixel text-[10px] text-ink uppercase mb-2 truncate">
-                    {username.trim().split(" ")[0] || "ADVENTURER"}
+              {getDistinctGenders().map((g) => (
+                <div key={g} className="mb-3">
+                  <div className="font-pixel text-[7px] text-ink/40 uppercase tracking-widest mb-2">
+                    {GENDER_SECTION_LABELS[g] || g}
                   </div>
-                  <div className="font-sans text-xs text-ink/60 mb-2">
-                    {gender === "male" ? "Guy avatar" : "Girl avatar"} synced
-                    with your room character
+                  <div className="flex gap-2 flex-wrap">
+                    {getCharactersByGender(g).map((char) => {
+                      const isChosen = selectedCharId === char.id;
+                      return (
+                        <button
+                          key={char.id}
+                          onClick={() => setSelectedCharId(char.id)}
+                          className={`relative flex flex-col items-center p-2 border-4 cursor-pointer transition-none
+                            ${isChosen
+                              ? "border-sunny bg-sunny/20 shadow-neo-sm"
+                              : "border-ink/20 bg-cloud hover:border-ink/60"
+                            }`}
+                        >
+                          {isChosen && (
+                            <span className="absolute top-0.5 right-0.5 font-pixel text-[7px] text-sunny">
+                              ✓
+                            </span>
+                          )}
+                          <MiniCharPreview sheetKey={char.sheetKey} />
+                          <span className="mt-1 font-pixel text-[7px] uppercase text-ink/60">
+                            {char.name}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              </div>
-            </div>
-
-            <div className="flex gap-3 mb-4">
-              {[
-                ["male", "Guy"],
-                ["female", "Girl"],
-              ].map(([g, label]) => (
-                <button
-                  key={g}
-                  onClick={() => setGender(g)}
-                  className={`flex-1 border-4 py-2 font-pixel text-[10px] uppercase cursor-pointer transition-none ${
-                    gender === g
-                      ? "bg-sunny border-ink text-ink shadow-neo-sm"
-                      : "bg-cloud border-ink/30 text-ink/50 hover:bg-sky/20"
-                  }`}>
-                  {label}
-                </button>
               ))}
             </div>
 

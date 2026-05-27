@@ -39,6 +39,8 @@ async function ensureUsersAuthSchema() {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_sent_at TIMESTAMPTZ;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS selected_character_id TEXT;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS has_selected_character BOOLEAN NOT NULL DEFAULT FALSE;
 
         DO $$
         BEGIN
@@ -107,7 +109,7 @@ export async function findUserByEmail(email) {
     `SELECT id, email, name, gender, password_hash, google_id, is_verified,
             verification_token_hash, verification_expires_at, verification_sent_at,
             reset_token_hash, reset_expires_at, reset_sent_at,
-            token_version
+            token_version, selected_character_id, has_selected_character
      FROM users
      WHERE email = $1`,
     [email]
@@ -120,7 +122,7 @@ export async function findUserByGoogleId(google_id) {
     `SELECT id, email, name, gender, password_hash, google_id, is_verified,
             verification_token_hash, verification_expires_at, verification_sent_at,
             reset_token_hash, reset_expires_at, reset_sent_at,
-            token_version
+            token_version, selected_character_id, has_selected_character
      FROM users
      WHERE google_id = $1`,
     [google_id]
@@ -133,7 +135,7 @@ export async function findUserById(id) {
     `SELECT id, email, name, gender, password_hash, google_id, is_verified,
             verification_token_hash, verification_expires_at, verification_sent_at,
             reset_token_hash, reset_expires_at, reset_sent_at,
-            token_version
+            token_version, selected_character_id, has_selected_character
      FROM users
      WHERE id = $1`,
     [id]
@@ -146,7 +148,7 @@ export async function findUserByVerificationTokenHash(tokenHash) {
     `SELECT id, email, name, gender, password_hash, google_id, is_verified,
             verification_token_hash, verification_expires_at, verification_sent_at,
             reset_token_hash, reset_expires_at, reset_sent_at,
-            token_version
+            token_version, selected_character_id, has_selected_character
      FROM users
      WHERE verification_token_hash = $1`,
     [tokenHash]
@@ -159,7 +161,7 @@ export async function findUserByResetTokenHash(tokenHash) {
     `SELECT id, email, name, gender, password_hash, google_id, is_verified,
             verification_token_hash, verification_expires_at, verification_sent_at,
             reset_token_hash, reset_expires_at, reset_sent_at,
-            token_version
+            token_version, selected_character_id, has_selected_character
      FROM users
      WHERE reset_token_hash = $1`,
     [tokenHash]
@@ -195,14 +197,18 @@ export async function updateUserPassword(userId, password_hash) {
   return rows[0];
 }
 
-export async function updateUserProfile(userId, { name, gender }) {
+export async function updateUserProfile(userId, { name, gender, selectedCharacterId }) {
+  const hasCharacterId = selectedCharacterId !== undefined && selectedCharacterId !== null;
   const { rows } = await withUsersSchemaRepair(() => query(
     `UPDATE users
      SET name = $2,
-         gender = $3
+         gender = $3,
+         selected_character_id = COALESCE($4, selected_character_id),
+         has_selected_character = CASE WHEN $4 IS NOT NULL THEN TRUE ELSE has_selected_character END
      WHERE id = $1
-     RETURNING id, email, name, gender, password_hash, google_id, is_verified, token_version`,
-    [userId, name, gender ?? null]
+     RETURNING id, email, name, gender, password_hash, google_id, is_verified, token_version,
+               selected_character_id, has_selected_character`,
+    [userId, name, gender ?? null, hasCharacterId ? selectedCharacterId : null]
   ));
   return rows[0];
 }

@@ -4,7 +4,7 @@ const QUEUE_MAX = 5;
 const AUTO_PLAY_DELAY_MS = 350;
 
 /**
- * Returns the lobby ID from a room name like "lobby:main-c0dcb5db", or null
+ * Returns the lobby ID from a room name like "lobby:11f1221ec8a1", or null
  * if the socket is in a private/trial room instead of a lobby.
  */
 function getLobbyId(roomName) {

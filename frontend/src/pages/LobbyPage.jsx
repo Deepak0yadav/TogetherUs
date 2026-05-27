@@ -13,7 +13,9 @@ import LobbyJukeboxPanel, { LobbyMiniPlayer } from "../components/LobbyJukeboxPa
 import LobbyChatPanel from "../components/LobbyChatPanel";
 import LobbyDirectChatPanel from "../components/LobbyDirectChatPanel";
 import FullProfileModal from "../components/FullProfileModal";
+import CharacterSelect from "../components/CharacterSelect";
 import { useAuthStore } from "../store/authStore";
+import { getDefaultCharacterIdForGender } from "../game/characters.config";
 import {
   getLobbyEligibility,
   getMyPublicProfile,
@@ -21,6 +23,7 @@ import {
   startTrialRoom,
   toggleFollowUser,
   toggleLikeUser,
+  updateProfile,
 } from "../api/client";
 import { AnimatePresence, motion } from "framer-motion";
 import { Heart, LogOut, Medal, Trophy, X, Volume2, VolumeX, Menu } from "lucide-react";
@@ -245,6 +248,9 @@ export default function LobbyPage() {
   const [musicIsMuted, setMusicIsMuted] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [exitIntent, setExitIntent] = useState(null);
+  const [charSelectOpen, setCharSelectOpen] = useState(false);
+  const [charSaveToast, setCharSaveToast] = useState(false);
+  const charSaveToastTimerRef = useRef(null);
 
   const interceptExit = useCallback((intent) => {
     setExitIntent(intent);
@@ -264,6 +270,18 @@ export default function LobbyPage() {
       clearTimeout(sessionNoticeTimeoutRef.current);
       sessionNoticeTimeoutRef.current = null;
     }
+    if (charSaveToastTimerRef.current) {
+      clearTimeout(charSaveToastTimerRef.current);
+      charSaveToastTimerRef.current = null;
+    }
+  }, []);
+
+  // Fix 5A: Dispatch resize events after mount so Phaser reads correct
+  // container dimensions when navigating here programmatically.
+  useEffect(() => {
+    const t1 = setTimeout(() => window.dispatchEvent(new Event('resize')), 100);
+    const t2 = setTimeout(() => window.dispatchEvent(new Event('resize')), 500);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
   }, []);
 
   const showSessionNotice = useCallback((message, duration = 4200) => {
@@ -815,6 +833,7 @@ export default function LobbyPage() {
     respondToDmRequest,
     blockDmRequester,
     sendDmBlock,
+    updateAvatar,
     socket,
   } = useLobbySocket({
     onSnapshot: handleSnapshot,
@@ -1133,7 +1152,9 @@ export default function LobbyPage() {
       const scene = game.scene.getScene("LobbyScene");
       sceneRef.current = scene;
 
-      const avatarId = myProfile.gender === "female" ? "girl2" : "boy2";
+      const avatarId =
+        user?.selectedCharacterId ||
+        getDefaultCharacterIdForGender(myProfile.gender);
 
       // scene.scene.restart(data) triggers the full init→preload→create lifecycle with data
       scene.scene.restart({
@@ -1205,7 +1226,9 @@ export default function LobbyPage() {
       y: u.y,
     }));
     const { x: spawnX, y: spawnY } = pickLobbySpawnPoint(occupied);
-    const myAvatarId = myProfile?.gender === "female" ? "girl2" : "boy2";
+    const myAvatarId =
+      user?.selectedCharacterId ||
+      getDefaultCharacterIdForGender(myProfile?.gender);
     const requestedLobbyId = String(routeLobbyId || "").trim() || undefined;
     joinLobby({
       avatarId: myAvatarId,
@@ -1872,6 +1895,16 @@ export default function LobbyPage() {
                 >
                   Edit Profile
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setCharSelectOpen(true);
+                  }}
+                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5"
+                >
+                  🎮 Change Character
+                </button>
               </div>
             )}
           </div>
@@ -2275,6 +2308,66 @@ export default function LobbyPage() {
           setExitIntent(null);
         }}
       />
+
+      {/* ── Change Character modal ─────────────────────────────────────────── */}
+      {charSelectOpen && (
+        <CharacterSelect
+          isModal
+          gender={myProfile?.gender || user?.gender || null}
+          initialCharacterId={user?.selectedCharacterId}
+          initialName={user?.name || ''}
+          onClose={() => setCharSelectOpen(false)}
+          onSelect={async (c) => {
+            setCharSelectOpen(false);
+            try {
+              localStorage.setItem('togetheros-character', JSON.stringify(c));
+              const profile = await updateProfile({
+                name: c.name,
+                gender: c.gender,
+                selectedCharacterId: c.selectedCharacterId,
+              });
+              const { token: profileToken, ...nextUser } = profile || {};
+              if (nextUser?.id) {
+                useAuthStore.getState().setAuth(nextUser, profileToken || useAuthStore.getState().token);
+              } else {
+                useAuthStore.getState().updateUser({
+                  selectedCharacterId: c.selectedCharacterId,
+                  gender: c.gender,
+                  name: c.name,
+                });
+              }
+              // Update scene sprite immediately
+              sceneRef.current?.updateMyAvatarId?.(c.selectedCharacterId);
+              // Tell other lobby members about the change
+              updateAvatar(c.selectedCharacterId);
+              // Toast
+              setCharSaveToast(true);
+              if (charSaveToastTimerRef.current) clearTimeout(charSaveToastTimerRef.current);
+              charSaveToastTimerRef.current = setTimeout(() => {
+                setCharSaveToast(false);
+                charSaveToastTimerRef.current = null;
+              }, 2800);
+            } catch {
+              // best-effort
+            }
+          }}
+        />
+      )}
+
+      {/* Character updated toast */}
+      <AnimatePresence>
+        {charSaveToast && (
+          <motion.div
+            key="char-save-toast"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-4 py-2 border-4 border-ink bg-sunny shadow-neo font-pixel text-[9px] uppercase text-ink whitespace-nowrap"
+          >
+            Character updated! ✨
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ── Music zone modal ─────────────────────────────────────────────────
            Centered modal matching leaderboard pattern.

@@ -1129,6 +1129,16 @@ export class LobbyScene extends Phaser.Scene {
     this._syncFeatureZone?.();
   }
 
+  // Swap the local player's sprite texture to a different character sheet.
+  // Called when the user changes their character in the settings modal without
+  // leaving the lobby — avoids a full respawn.
+  updateMyAvatarId(avatarId) {
+    if (!this._myContainer?._sprite) return;
+    const sheetKey = getLobbyCharacterSheetKey(avatarId);
+    const standingFrame = getCharacterFrame('down', null, false, 0);
+    this._myContainer._sprite.setTexture(sheetKey, standingFrame);
+  }
+
   // Lerp all remote avatars toward their targets and animate walk frames.
   updateRemoteAvatarSmoothing(delta) {
     if (this._avatars.size === 0) return;

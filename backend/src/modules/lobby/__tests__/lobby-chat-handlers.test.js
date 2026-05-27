@@ -31,8 +31,8 @@ function makeSocket(overrides = {}) {
   const handlers = {};
   const sock = {
     user: { id: 'user-default', name: 'TestUser', email: 'test@example.com' },
-    lobbyId: 'main-abc123',
-    lobbyRoomName: 'lobby:main-abc123',
+    lobbyId: 'abc123def456',
+    lobbyRoomName: 'lobby:abc123def456',
     on: (event, fn) => { handlers[event] = fn; },
     once: (event, fn) => { handlers[`once:${event}`] = fn; },
     emit: mockFn(),
@@ -156,7 +156,7 @@ describe('registerLobbyChatHandlers', () => {
     const socket = makeSocket({ lobbyId: null, lobbyRoomName: null });
     registerLobbyChatHandlers(makeIo(), socket);
     let ack;
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: 'hi' }, (a) => { ack = a; });
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: 'hi' }, (a) => { ack = a; });
     assert.equal(ack.code, 403);
   });
 
@@ -177,7 +177,7 @@ describe('registerLobbyChatHandlers', () => {
     const socket = makeSocket({ user: { id: uid } });
     registerLobbyChatHandlers(makeIo(), socket);
     let ack;
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: '   ' }, (a) => { ack = a; });
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: '   ' }, (a) => { ack = a; });
     assert.equal(ack.code, 400);
     clearSlowmodeState(uid);
   });
@@ -188,7 +188,7 @@ describe('registerLobbyChatHandlers', () => {
     const socket = makeSocket({ user: { id: uid } });
     registerLobbyChatHandlers(makeIo(), socket);
     let ack;
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: 'x'.repeat(301) }, (a) => { ack = a; });
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: 'x'.repeat(301) }, (a) => { ack = a; });
     assert.equal(ack.code, 400);
     clearSlowmodeState(uid);
   });
@@ -205,14 +205,14 @@ describe('registerLobbyChatHandlers', () => {
     let ack;
     await invokeHandler(
       socket, 'lobby:chat:send',
-      { roomId: 'main-abc123', text: 'hello' },
+      { roomId: 'abc123def456', text: 'hello' },
       (a) => { ack = a; },
     );
 
     // Captured immediately — no setTimeout patching required
     const recv = captured.find((e) => e.event === 'lobby:chat:recv');
     assert.ok(recv, 'lobby:chat:recv must be emitted immediately');
-    assert.equal(recv.room, 'lobby:main-abc123');
+    assert.equal(recv.room, 'lobby:abc123def456');
     assert.equal(recv.data.message.text, 'hello');
     assert.equal(recv.data.message.user.id, uid);
     assert.equal(recv.data.message.id, ack.messageId);
@@ -227,7 +227,7 @@ describe('registerLobbyChatHandlers', () => {
     const socket = makeSocket({ user: { id: uid } });
     registerLobbyChatHandlers(makeIo(), socket);
     let ack;
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: 'hi' }, (a) => { ack = a; });
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: 'hi' }, (a) => { ack = a; });
     assert.equal(ack.ok, true);
     assert.ok(typeof ack.messageId === 'string');
     clearSlowmodeState(uid);
@@ -239,7 +239,7 @@ describe('registerLobbyChatHandlers', () => {
     const captured = [];
     const socket = makeSocket({ user: { id: uid } });
     registerLobbyChatHandlers(makeIo(captured), socket);
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: '  hi  ' }, () => {});
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: '  hi  ' }, () => {});
     const recv = captured.find((e) => e.event === 'lobby:chat:recv');
     assert.ok(recv);
     assert.equal(recv.data.message.text, 'hi');
@@ -251,7 +251,7 @@ describe('registerLobbyChatHandlers', () => {
     clearSlowmodeState(uid);
     const socket = makeSocket({ user: { id: uid } });
     registerLobbyChatHandlers(makeIo(), socket);
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: 'hi' }, () => {});
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: 'hi' }, () => {});
     const queued = socket.emit.calls.find(([ev]) => ev === 'lobby:chat:queued');
     assert.equal(queued, undefined, 'lobby:chat:queued must never be emitted');
     clearSlowmodeState(uid);
@@ -263,7 +263,7 @@ describe('registerLobbyChatHandlers', () => {
     const captured = [];
     const socket = makeSocket({ user: { id: uid } });
     registerLobbyChatHandlers(makeIo(captured), socket);
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: 'hi' }, () => {});
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: 'hi' }, () => {});
     const del = captured.find((e) => e.event === 'lobby:chat:delete');
     assert.equal(del, undefined, 'lobby:chat:delete must never be emitted');
     clearSlowmodeState(uid);
@@ -278,11 +278,11 @@ describe('registerLobbyChatHandlers', () => {
     registerLobbyChatHandlers(makeIo(), socket);
 
     // First send — allowed
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: 'msg1' }, () => {});
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: 'msg1' }, () => {});
 
     // Second send immediately — blocked by slowmode
     let ack;
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: 'msg2' }, (a) => { ack = a; });
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: 'msg2' }, (a) => { ack = a; });
 
     assert.equal(ack.code, 429);
     assert.ok(ack.retryAfterMs > 0);
@@ -301,8 +301,8 @@ describe('registerLobbyChatHandlers', () => {
     const socket = makeSocket({ user: { id: uid } });
     registerLobbyChatHandlers(makeIo(captured), socket);
 
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: 'msg1' }, () => {});
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: 'msg2' }, () => {});
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: 'msg1' }, () => {});
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: 'msg2' }, () => {});
 
     // Only the first message should have been broadcast
     const recvAll = captured.filter((e) => e.event === 'lobby:chat:recv');
@@ -327,11 +327,11 @@ describe('registerLobbyChatHandlers', () => {
     registerLobbyChatHandlers(io, socketB);
 
     // A sends first
-    await invokeHandler(socketA, 'lobby:chat:send', { roomId: 'main-abc123', text: 'from A' }, () => {});
+    await invokeHandler(socketA, 'lobby:chat:send', { roomId: 'abc123def456', text: 'from A' }, () => {});
 
     // B sends right after — different user, must be allowed
     let ackB;
-    await invokeHandler(socketB, 'lobby:chat:send', { roomId: 'main-abc123', text: 'from B' }, (a) => { ackB = a; });
+    await invokeHandler(socketB, 'lobby:chat:send', { roomId: 'abc123def456', text: 'from B' }, (a) => { ackB = a; });
 
     assert.equal(ackB.ok, true, 'User B must not be affected by User A slowmode');
     assert.equal(
@@ -357,7 +357,7 @@ describe('two-client simulation', () => {
     registerLobbyChatHandlers(makeIo(captured), socket);
 
     let ack;
-    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'main-abc123', text: 'hello' }, (a) => { ack = a; });
+    await invokeHandler(socket, 'lobby:chat:send', { roomId: 'abc123def456', text: 'hello' }, (a) => { ack = a; });
 
     // Message is in the room right away — both "clients" (via io.to) can see it
     const recvAll = captured.filter((e) => e.event === 'lobby:chat:recv');

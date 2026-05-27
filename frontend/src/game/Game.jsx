@@ -213,6 +213,7 @@ function GameComponent({
                 y: spawnPosition.y,
                 direction: spawnPosition.direction || "down",
                 gender,
+                selectedCharacterId: character?.selectedCharacterId || null,
               },
             };
           };
@@ -437,6 +438,7 @@ const Game = React.memo(GameComponent, (prevProps, nextProps) => {
     prevProps.roomId === nextProps.roomId &&
     prevProps.socket === nextProps.socket &&
     prevProps.character?.gender === nextProps.character?.gender &&
+    prevProps.character?.selectedCharacterId === nextProps.character?.selectedCharacterId &&
     prevProps.character?.palette === nextProps.character?.palette &&
     prevProps.lobbyInviteSpawn === nextProps.lobbyInviteSpawn &&
     prevProps.controlsLocked === nextProps.controlsLocked &&

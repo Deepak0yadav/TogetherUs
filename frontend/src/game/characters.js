@@ -21,8 +21,18 @@ const WALK_ROWS = {
   right: 3,
 };
 
-function getSheetKey(gender = 'male') {
-  return gender === 'female' ? SHEET_KEYS.female : SHEET_KEYS.male;
+// Maps a value that is either a character ID (e.g. 'boy_2') or a legacy
+// gender string ('male' / 'female') to the correct Phaser texture key.
+// Keeping this in one place means callers don't need to branch.
+function getSheetKey(genderOrCharacterId = 'male') {
+  switch (genderOrCharacterId) {
+    case 'boy_1':   return SHEET_KEYS.male;
+    case 'boy_2':   return SHEET_KEYS.boy2;
+    case 'girl_1':  return SHEET_KEYS.female;
+    case 'girl_2':  return SHEET_KEYS.girl2;
+    case 'female':  return SHEET_KEYS.female;
+    default:        return SHEET_KEYS.male;
+  }
 }
 
 function getFrameIndex(row, column = 0) {
@@ -101,10 +111,16 @@ export function preloadCharacterSprites(scene) {
   });
 }
 
-// Returns the sheet key for lobby avatars (character_boy2 / character_girl2).
-// avatarId is 'boy2' or 'girl2', as set in LobbyPage based on profile gender.
+// Returns the Phaser texture key for a lobby avatar.
+// Accepts both new character IDs ('boy_1', 'boy_2', 'girl_1', 'girl_2') and
+// legacy avatarIds ('boy2', 'girl2') so old sessions keep working.
 export function getLobbyCharacterSheetKey(avatarId) {
-  return avatarId === 'girl2' ? SHEET_KEYS.girl2 : SHEET_KEYS.boy2;
+  return getSheetKey(avatarId);
+}
+
+// Convenience alias: map a character ID directly to its sheet key.
+export function getCharacterSheetKeyById(characterId) {
+  return getSheetKey(characterId);
 }
 
 export function drawPixelCharacter(
@@ -113,12 +129,12 @@ export function drawPixelCharacter(
   y,
   paletteKey = 'default',
   direction = 'down',
-  gender = 'male',
+  genderOrCharacterId = 'male',
   walkFrame = 0,
   emote = null,
   isWalking = false
 ) {
-  const sheetKey = getCharacterSheetKey(gender);
+  const sheetKey = getSheetKey(genderOrCharacterId);
   const sprite = scene.add.sprite(x, y, sheetKey, getStandingFrame(direction));
   sprite.setOrigin(0.5, 1);
   sprite.setScale(SPRITE_SCALE);

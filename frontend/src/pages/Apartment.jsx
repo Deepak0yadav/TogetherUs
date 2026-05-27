@@ -15,6 +15,7 @@ import {
   updateProfile,
 } from "../api/client";
 import { useAuthStore } from "../store/authStore";
+import { getCharacterById } from "../game/characters.config";
 import { io } from "socket.io-client";
 import Game from "../game/Game";
 import GameHUD from "../components/GameHUD";
@@ -466,14 +467,29 @@ export default function Apartment() {
   const [lobbyInviteSpawn] = useState(() => readLobbyInviteSpawn());
   const [lobbyInviteCharacter] = useState(() => readLobbyInviteCharacter());
   const [character, setCharacter] = useState(() => {
-    if (lobbyInviteCharacter) {
-      return lobbyInviteCharacter;
-    }
+    if (lobbyInviteCharacter) return lobbyInviteCharacter;
     try {
-      return JSON.parse(localStorage.getItem("togetheros-character"));
-    } catch {
-      return null;
+      const stored = JSON.parse(localStorage.getItem("togetheros-character"));
+      if (stored) return stored;
+    } catch {}
+    // Fallback: reconstruct from auth store when localStorage was cleared.
+    // Prevents the character-select gate from re-appearing for users whose
+    // hasSelectedCharacter flag is true but whose local storage was wiped.
+    const storedUser = useAuthStore.getState().user;
+    if (storedUser?.selectedCharacterId) {
+      const charDef = getCharacterById(storedUser.selectedCharacterId);
+      if (charDef) {
+        const reconstructed = {
+          gender: charDef.gender,
+          palette: 'amber',
+          name: storedUser.name || '',
+          selectedCharacterId: charDef.id,
+        };
+        try { localStorage.setItem("togetheros-character", JSON.stringify(reconstructed)); } catch {}
+        return reconstructed;
+      }
     }
+    return null;
   });
   useEffect(() => {
     if (!lobbyInviteSpawn) return;
@@ -646,15 +662,25 @@ export default function Apartment() {
       typeof character?.gender === "string"
         ? character.gender.trim().toLowerCase()
         : "";
+    const desiredCharId = character?.selectedCharacterId || null;
     const currentName = typeof user?.name === "string" ? user.name.trim() : "";
     const currentGender =
       typeof user?.gender === "string" ? user.gender.trim().toLowerCase() : "";
+    const currentCharId = user?.selectedCharacterId || null;
 
     if (!token || !desiredName) return;
-    if (desiredName === currentName && desiredGender === currentGender) return;
+    if (
+      desiredName === currentName &&
+      desiredGender === currentGender &&
+      desiredCharId === currentCharId
+    ) return;
 
     let cancelled = false;
-    updateProfile({ name: desiredName, gender: desiredGender || null })
+    updateProfile({
+      name: desiredName,
+      gender: desiredGender || null,
+      selectedCharacterId: desiredCharId,
+    })
       .then((profile) => {
         if (cancelled) return;
         const { token: profileToken, ...nextUser } = profile || {};
@@ -663,13 +689,13 @@ export default function Apartment() {
         }
       })
       .catch(() => {
-        // Keep local name even if profile sync fails.
+        // Keep local character selection even if profile sync fails.
       });
 
     return () => {
       cancelled = true;
     };
-  }, [character?.name, user?.name, token, setAuth]);
+  }, [character?.name, character?.selectedCharacterId, user?.name, user?.selectedCharacterId, token, setAuth]);
 
   useEffect(() => {
     if (!user || !room || !character) {
@@ -2278,6 +2304,7 @@ export default function Apartment() {
             const profile = await updateProfile({
               name: c?.name || "",
               gender: c?.gender || null,
+              selectedCharacterId: c?.selectedCharacterId || null,
             });
             const { token: profileToken, ...nextUser } = profile || {};
             if (nextUser?.id) {

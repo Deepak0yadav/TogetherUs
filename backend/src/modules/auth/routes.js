@@ -20,6 +20,7 @@ const router = Router();
 const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
 const MAX_DISPLAY_NAME_LENGTH = 48;
 const ALLOWED_GENDERS = new Set(['male', 'female']);
+const ALLOWED_CHARACTER_IDS = new Set(['boy_1', 'boy_2', 'girl_1', 'girl_2']);
 
 function normalizeEmail(value) {
   if (typeof value !== 'string') return '';
@@ -108,6 +109,8 @@ function toPublicUser(user) {
     email: user.email,
     name: user.name,
     gender: user.gender || null,
+    selectedCharacterId: user.selected_character_id || null,
+    hasSelectedCharacter: Boolean(user.has_selected_character),
     hasPassword: Boolean(user.password_hash),
     isVerified: Boolean(user.is_verified),
     isAdmin: Boolean(user.isAdmin),
@@ -304,7 +307,8 @@ router.patch('/profile', requireAuth, async (req, res) => {
   try {
     const hasName = typeof req.body?.name === 'string';
     const hasGender = Object.prototype.hasOwnProperty.call(req.body || {}, 'gender');
-    if (!hasName && !hasGender) {
+    const hasCharacterId = Object.prototype.hasOwnProperty.call(req.body || {}, 'selectedCharacterId');
+    if (!hasName && !hasGender && !hasCharacterId) {
       return res.status(400).json({ error: 'No profile changes provided' });
     }
 
@@ -316,6 +320,12 @@ router.patch('/profile', requireAuth, async (req, res) => {
     );
     const nextGender = hasGender ? normalizeGender(req.body?.gender) : (req.user?.gender || null);
 
+    // Validate the incoming character ID if provided
+    const rawCharacterId = hasCharacterId ? req.body.selectedCharacterId : undefined;
+    const nextCharacterId = rawCharacterId && ALLOWED_CHARACTER_IDS.has(rawCharacterId)
+      ? rawCharacterId
+      : undefined;
+
     if (!nextName) {
       return res.status(400).json({ error: 'Name is required' });
     }
@@ -323,6 +333,7 @@ router.patch('/profile', requireAuth, async (req, res) => {
     const updatedUser = await authService.updateUserProfile(req.user.id, {
       name: nextName,
       gender: nextGender,
+      selectedCharacterId: nextCharacterId,
     });
     if (!updatedUser) {
       return res.status(404).json({ error: 'User not found' });

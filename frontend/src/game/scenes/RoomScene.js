@@ -416,6 +416,7 @@ class RoomScene extends Phaser.Scene {
                 y: this.myAvatar?.y,
                 direction: this.avatarDirection || 'down',
                 gender: this.myAvatar?.gender || 'male',
+                selectedCharacterId: this.myAvatar?.characterId || null,
               },
             }, (joinRes) => {
               if (joinRes?.ok && joinRes?.positions) {
@@ -1875,6 +1876,7 @@ class RoomScene extends Phaser.Scene {
       direction: this.avatarDirection,
       emote: this.avatarEmote,
       gender: this.myAvatar.gender || 'male',
+      selectedCharacterId: this.myAvatar.characterId || null,
     };
     const samePayload =
       !force &&
@@ -1899,12 +1901,15 @@ class RoomScene extends Phaser.Scene {
   createPlayer(worldX, worldY, character = {}) {
     const container = this.add.container(worldX, worldY);
     const palette = character.palette || 'default';
-    const gender = character.gender || 'male';
-    const g = drawPixelCharacter(this, 0, 0, palette, 'down', gender, 0, null, false);
+    // Prefer the unified character ID; fall back to legacy gender string
+    const characterId = character.selectedCharacterId || character.gender || 'male';
+    const g = drawPixelCharacter(this, 0, 0, palette, 'down', characterId, 0, null, false);
     container.add(g);
     container.characterGraphic = g;
     container.palette = palette;
-    container.gender = gender;
+    container.characterId = characterId;
+    // Keep gender for backward-compat payloads received from old clients
+    container.gender = character.gender || 'male';
     return container;
   }
 
@@ -1918,8 +1923,8 @@ class RoomScene extends Phaser.Scene {
     const g = this.myAvatar.characterGraphic;
     g.destroy();
     const palette = this.myAvatar.palette || 'default';
-    const gender = this.myAvatar.gender || 'male';
-    const newG = drawPixelCharacter(this, 0, 0, palette, direction, gender, isWalking ? frame : 0, emote, isWalking);
+    const characterId = this.myAvatar.characterId || this.myAvatar.gender || 'male';
+    const newG = drawPixelCharacter(this, 0, 0, palette, direction, characterId, isWalking ? frame : 0, emote, isWalking);
     this.myAvatar.add(newG);
     this.myAvatar.characterGraphic = newG;
   }
@@ -2104,7 +2109,9 @@ class RoomScene extends Phaser.Scene {
     const walkFrame = isWalking
       ? Math.floor((avatar._walkFrameCounter || 0) / REMOTE_WALK_FRAME_PERIOD_MS) % 2
       : 0;
-    const expectedTexture = getCharacterSheetKey(avatar.gender || 'male');
+    // Prefer the unified character ID; fall back to legacy gender string
+    const characterId = avatar.characterId || avatar.gender || 'male';
+    const expectedTexture = getCharacterSheetKey(characterId);
 
     if (!avatar.characterGraphic || avatar.characterGraphic.texture?.key !== expectedTexture) {
       const oldGraphic = avatar.characterGraphic;
@@ -2115,7 +2122,7 @@ class RoomScene extends Phaser.Scene {
         0,
         avatar.palette || 'default',
         direction,
-        avatar.gender || 'male',
+        characterId,
         walkFrame,
         emote,
         isWalking
@@ -2197,11 +2204,15 @@ class RoomScene extends Phaser.Scene {
     let avatar = this.remoteAvatars.get(avatarId);
     if (!avatar) {
       avatar = this.createPlayer(payload.x, payload.y, {
+        selectedCharacterId: payload.selectedCharacterId || null,
         gender: payload.gender || 'male',
         palette: 'default',
       });
       this.remoteAvatars.set(avatarId, avatar);
       avatar._avatarId = String(avatarId);
+    } else if (payload.selectedCharacterId && avatar.characterId !== payload.selectedCharacterId) {
+      // Character changed live (e.g. partner updated in Settings)
+      avatar.characterId = payload.selectedCharacterId;
     }
     avatar._userId = normalizedUserId;
     avatar._depthKey = normalizedUserId || String(avatarId);
