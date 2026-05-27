@@ -4,12 +4,20 @@ import boySpriteSheet from '../../assets/characters/character_boy.png';
 import boy2SpriteSheet from '../../assets/characters/character_boy2.png';
 import girlSpriteSheet from '../../assets/characters/character_girl.png';
 import girl2SpriteSheet from '../../assets/characters/character_girl2.png';
+import boy3SpriteSheet from '../../assets/characters/character_boy3.png';
+import boy4SpriteSheet from '../../assets/characters/character_boy4.png';
+import girl3SpriteSheet from '../../assets/characters/character_girl3.png';
+import girl4SpriteSheet from '../../assets/characters/character_girl4.png';
 
 const SPRITE_SRCS = {
   'character-sheet-boy':   boySpriteSheet,
   'character-sheet-boy2':  boy2SpriteSheet,
+  'character-sheet-boy3':  boy3SpriteSheet,
+  'character-sheet-boy4':  boy4SpriteSheet,
   'character-sheet-girl':  girlSpriteSheet,
   'character-sheet-girl2': girl2SpriteSheet,
+  'character-sheet-girl3': girl3SpriteSheet,
+  'character-sheet-girl4': girl4SpriteSheet,
 };
 
 const FRAME_SIZE = 64;

@@ -20,7 +20,16 @@ const router = Router();
 const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
 const MAX_DISPLAY_NAME_LENGTH = 48;
 const ALLOWED_GENDERS = new Set(['male', 'female']);
-const ALLOWED_CHARACTER_IDS = new Set(['boy_1', 'boy_2', 'girl_1', 'girl_2']);
+const ALLOWED_CHARACTER_IDS = new Set([
+  'boy_1',
+  'boy_2',
+  'boy_3',
+  'boy_4',
+  'girl_1',
+  'girl_2',
+  'girl_3',
+  'girl_4',
+]);
 
 function normalizeEmail(value) {
   if (typeof value !== 'string') return '';

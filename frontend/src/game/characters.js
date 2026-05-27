@@ -2,6 +2,10 @@ import boySpriteSheetUrl from '../../assets/characters/character_boy.png';
 import girlSpriteSheetUrl from '../../assets/characters/character_girl.png';
 import boy2SpriteSheetUrl from '../../assets/characters/character_boy2.png';
 import girl2SpriteSheetUrl from '../../assets/characters/character_girl2.png';
+import boy3SpriteSheetUrl from '../../assets/characters/character_boy3.png';
+import boy4SpriteSheetUrl from '../../assets/characters/character_boy4.png';
+import girl3SpriteSheetUrl from '../../assets/characters/character_girl3.png';
+import girl4SpriteSheetUrl from '../../assets/characters/character_girl4.png';
 
 const FRAME_SIZE = 64;
 const FRAME_COLUMNS = 13;
@@ -12,6 +16,10 @@ const SHEET_KEYS = {
   female: 'character-sheet-girl',
   boy2: 'character-sheet-boy2',
   girl2: 'character-sheet-girl2',
+  boy3: 'character-sheet-boy3',
+  boy4: 'character-sheet-boy4',
+  girl3: 'character-sheet-girl3',
+  girl4: 'character-sheet-girl4',
 };
 
 const WALK_ROWS = {
@@ -28,8 +36,12 @@ function getSheetKey(genderOrCharacterId = 'male') {
   switch (genderOrCharacterId) {
     case 'boy_1':   return SHEET_KEYS.male;
     case 'boy_2':   return SHEET_KEYS.boy2;
+    case 'boy_3':   return SHEET_KEYS.boy3;
+    case 'boy_4':   return SHEET_KEYS.boy4;
     case 'girl_1':  return SHEET_KEYS.female;
     case 'girl_2':  return SHEET_KEYS.girl2;
+    case 'girl_3':  return SHEET_KEYS.girl3;
+    case 'girl_4':  return SHEET_KEYS.girl4;
     case 'female':  return SHEET_KEYS.female;
     default:        return SHEET_KEYS.male;
   }
@@ -96,6 +108,10 @@ export function preloadCharacterSprites(scene) {
     { key: SHEET_KEYS.female, url: girlSpriteSheetUrl },
     { key: SHEET_KEYS.boy2,   url: boy2SpriteSheetUrl },
     { key: SHEET_KEYS.girl2,  url: girl2SpriteSheetUrl },
+    { key: SHEET_KEYS.boy3,   url: boy3SpriteSheetUrl },
+    { key: SHEET_KEYS.boy4,   url: boy4SpriteSheetUrl },
+    { key: SHEET_KEYS.girl3,  url: girl3SpriteSheetUrl },
+    { key: SHEET_KEYS.girl4,  url: girl4SpriteSheetUrl },
   ];
   sheets.forEach(({ key, url }) => {
     if (scene.textures.exists(key)) return;

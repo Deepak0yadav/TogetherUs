@@ -20,6 +20,18 @@ export const CHARACTERS = [
     sheetKey: 'character-sheet-boy2',
   },
   {
+    id: 'boy_3',
+    gender: 'male',
+    name: 'Arjun',
+    sheetKey: 'character-sheet-boy3',
+  },
+  {
+    id: 'boy_4',
+    gender: 'male',
+    name: 'Kabir',
+    sheetKey: 'character-sheet-boy4',
+  },
+  {
     id: 'girl_1',
     gender: 'female',
     name: 'Priya',
@@ -30,6 +42,18 @@ export const CHARACTERS = [
     gender: 'female',
     name: 'Aisha',
     sheetKey: 'character-sheet-girl2',
+  },
+  {
+    id: 'girl_3',
+    gender: 'female',
+    name: 'Anaya',
+    sheetKey: 'character-sheet-girl3',
+  },
+  {
+    id: 'girl_4',
+    gender: 'female',
+    name: 'Meera',
+    sheetKey: 'character-sheet-girl4',
   },
 ];
 
