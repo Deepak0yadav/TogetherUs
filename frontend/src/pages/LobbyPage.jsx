@@ -234,6 +234,10 @@ export default function LobbyPage() {
   const inviteErrorTimeoutRef = useRef(null);
   const profileMenuRef = useRef(null);
 
+  // "In Progress" popup shown when the player bumps the canvas (disabled) zone
+  const [disabledZonePopup, setDisabledZonePopup] = useState(false);
+  const disabledZoneTimerRef = useRef(null);
+
   const [mapReady, setMapReady] = useState(false);
   const [lobbyJoined, setLobbyJoined] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
@@ -263,6 +267,10 @@ export default function LobbyPage() {
     if (sessionNoticeTimeoutRef.current) {
       clearTimeout(sessionNoticeTimeoutRef.current);
       sessionNoticeTimeoutRef.current = null;
+    }
+    if (disabledZoneTimerRef.current) {
+      clearTimeout(disabledZoneTimerRef.current);
+      disabledZoneTimerRef.current = null;
     }
   }, []);
 
@@ -800,6 +808,12 @@ export default function LobbyPage() {
     }
   }, []);
 
+  const handleDisabledZoneEnter = useCallback(() => {
+    setDisabledZonePopup(true);
+    clearTimeout(disabledZoneTimerRef.current);
+    disabledZoneTimerRef.current = setTimeout(() => setDisabledZonePopup(false), 2000);
+  }, []);
+
   const {
     connected,
     joinLobby,
@@ -1142,6 +1156,7 @@ export default function LobbyPage() {
         onProximityChat: (uid) => initiateDmRequestRef.current(uid),
         onZoneChange: handleZoneChange,
         onFeatureInteract: handleFeatureInteract,
+        onDisabledZoneEnter: handleDisabledZoneEnter,
         // Gate moves: don't emit to socket until lobby:join ACK has returned
         onMove: (pos) => {
           if (!lobbyJoinedRef.current) return;
@@ -2106,6 +2121,41 @@ export default function LobbyPage() {
             }}
           >
             {blockedInviteToast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── Disabled-zone "In Progress" popup ── */}
+      <AnimatePresence>
+        {disabledZonePopup && (
+          <motion.div
+            key="disabled-zone-popup"
+            initial={{ opacity: 0, y: 12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ duration: 0.18 }}
+            className="absolute bottom-28 left-1/2 -translate-x-1/2 z-50 w-[260px] border-4 border-ink bg-cloud shadow-neo"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between border-b-4 border-ink bg-alert px-3 py-2">
+              <span className="font-pixel text-[9px] uppercase text-cloud tracking-wide">
+                In Progress
+              </span>
+              <button
+                type="button"
+                onClick={() => setDisabledZonePopup(false)}
+                className="h-5 w-5 border-2 border-ink bg-cloud text-ink grid place-items-center text-[9px] leading-none hover:-translate-y-[1px] active:translate-y-[1px]"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+            {/* Body */}
+            <div className="px-3 py-2.5">
+              <p className="font-pixel text-[7px] text-ink leading-relaxed">
+                Canvas Room is currently in progress.
+              </p>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
