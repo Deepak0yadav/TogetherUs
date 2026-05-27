@@ -111,6 +111,37 @@ body {
 }
 
 /* â”€â”€â”€ PAGE SCROLL â”€â”€â”€ */
+.lobby-responsive-water-band {
+  display: none;
+}
+
+@media (max-width: 1279px) {
+  .lobby-responsive-water-band {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 4;
+    display: block;
+    pointer-events: none;
+    background-color: #5cb8ff;
+    background-image:
+      radial-gradient(circle, rgba(255, 255, 255, 0.3) 1px, transparent 1px),
+      radial-gradient(circle, rgba(255, 255, 255, 0.16) 1px, transparent 1px);
+    background-size: 16px 16px;
+    background-position: 0 0, 8px 8px;
+  }
+
+  .lobby-responsive-water-band--top {
+    top: 0;
+    height: clamp(76px, 15dvh, 132px);
+  }
+
+  .lobby-responsive-water-band--bottom {
+    bottom: 0;
+    height: clamp(76px, 16dvh, 140px);
+  }
+}
+
 .page-scroll {
   overflow-y: auto;
   overflow-x: hidden;

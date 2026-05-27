@@ -11,7 +11,7 @@ export default function EventsHub() {
   const [error, setError] = useState('');
 
   return (
-    <div className="min-h-[100dvh] bg-sky relative overflow-x-hidden">
+    <div className="relative h-[100dvh] overflow-hidden bg-sky">
       <PixelNavBar />
       <FloatingHearts count={6} />
 
@@ -26,7 +26,7 @@ export default function EventsHub() {
         </button>
       </div>
 
-      <div className="relative z-10 flex min-h-[100dvh] flex-col items-center justify-center px-4 sm:px-8 pt-8 sm:pt-10">
+      <div className="relative z-10 flex h-[100dvh] flex-col items-center justify-start px-3 pb-3 pt-[106px] sm:justify-center sm:px-8 sm:pt-10">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}

@@ -34,6 +34,10 @@ const ZOOM_STEP = 0.003;  // zoom units per ms while key held
 const ZOOM_WHEEL_STEP = 0.12;
 const REMOTE_LERP_TIME_MS = 90;   // exponential smoothing window for remote avatars
 const SNAPSHOT_COOLDOWN_MS = 1500; // ignore snapshot updates when live events are fresher
+const MOBILE_JOYSTICK_RADIUS = 54;
+const MOBILE_JOYSTICK_KNOB_RADIUS = 20;
+const MOBILE_JOYSTICK_DEAD_ZONE = 12;
+const MOBILE_JOYSTICK_FADE_MS = 120;
 
 // Water framing strips rendered outside the playable area on both sides
 const WATER_STRIP_TILES = 0; // CSS panels in LobbyPage handle the water framing
@@ -68,6 +72,7 @@ export class LobbyScene extends Phaser.Scene {
     this._onAvatarClick = null;  // callback(userId)
     this._onProximityChat = null; // callback(userId) — E key near player
     this._onMove = null;         // callback({x, y, direction})
+    this._onMobileActionChange = null;
     this._moveThrottle = 0;
     this._walkFrameTimer = 0;
     this._walkFrame = 0;
@@ -111,9 +116,16 @@ export class LobbyScene extends Phaser.Scene {
     this._waterShimmer = null;
     this._waterShimmerState = null;
     this._waterStripW = 0;
+    this._virtualJoystick = null;
+    this._virtualInputState = { left: false, right: false, up: false, down: false };
+    this._isMobileDevice = false;
+    this._usesResponsiveActionUi = false;
+    this._mobileFeatureAction = null;
+    this._mobileProximityAction = null;
+    this._lastMobileActionKey = '';
   }
 
-  init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract, onProximityChat, onDisabledZoneEnter } = {}) {
+  init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract, onProximityChat, onDisabledZoneEnter,onMobileActionChange } = {}) {
     this._myUserId = userId;
     this._onAvatarClick = onAvatarClick;
     this._onProximityChat = onProximityChat || null;
@@ -121,6 +133,7 @@ export class LobbyScene extends Phaser.Scene {
     this._onZoneChange = onZoneChange;
     this._onFeatureInteract = onFeatureInteract;
     this._onDisabledZoneEnter = onDisabledZoneEnter ?? null;
+    this._onMobileActionChange = onMobileActionChange || null;
     // Reset readiness flag on every restart so pre-create calls are queued
     this._mapReady = false;
     this._pendingAvatars = [];
@@ -131,6 +144,10 @@ export class LobbyScene extends Phaser.Scene {
     this._musicDanceFloorActive = false;
     this._musicDanceFloorSpotlightActive = false;
     this._leaderboardSpotlightActive = false;
+    this._virtualInputState = { left: false, right: false, up: false, down: false };
+    this._mobileFeatureAction = null;
+    this._mobileProximityAction = null;
+    this._lastMobileActionKey = '';
   }
 
   preload() {
@@ -212,6 +229,18 @@ export class LobbyScene extends Phaser.Scene {
       down: Phaser.Input.Keyboard.KeyCodes.S,
       right: Phaser.Input.Keyboard.KeyCodes.D,
     });
+    const device = this.sys?.game?.device;
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+    const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    const mobileOs = Boolean(device?.os?.android || device?.os?.iOS);
+    const coarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
+    const touchCapable = typeof window !== 'undefined' &&
+      (('ontouchstart' in window) || (navigator.maxTouchPoints > 0));
+    this._isMobileDevice = Boolean(mobileUa || mobileOs || coarsePointer || touchCapable);
+    const viewportWidth = typeof window !== 'undefined'
+      ? Math.min(window.innerWidth || Number.MAX_SAFE_INTEGER, window.visualViewport?.width || Number.MAX_SAFE_INTEGER)
+      : Number.MAX_SAFE_INTEGER;
+    this._usesResponsiveActionUi = viewportWidth < 1280;
 
     // Zoom keys: + / = for zoom-in, - for zoom-out (both main keyboard and numpad)
     this._keyZoomIn = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.PLUS);
@@ -313,6 +342,8 @@ export class LobbyScene extends Phaser.Scene {
         this._onFeatureInteract?.(active);
       }
     };
+
+    this._setupMobileVirtualJoystick();
   }
 
   setMusicDanceFloorActive(active) {
@@ -621,10 +652,13 @@ export class LobbyScene extends Phaser.Scene {
 
   _syncZonePrompt(activeZone) {
     if (activeZone?.feature === 'leaderboard') {
+      this._setMobileFeatureAction(activeZone, 'leaderboard');
       this._showZonePrompt('Press X to Access');
     } else if (activeZone?.feature === 'music') {
+      this._setMobileFeatureAction(activeZone, 'music');
       this._showZonePrompt('Press X to Add Song');
     } else {
+      this._setMobileFeatureAction(null);
       this._hideZonePrompt();
     }
   }
@@ -632,6 +666,7 @@ export class LobbyScene extends Phaser.Scene {
   _showZonePrompt(text) {
     if (!this._myContainer || this._zonePrompt?.text === text) return;
     this._hideZonePrompt();
+    if (this._usesResponsiveActionUi) return;
     this._myContainer.setDepth(120);
 
     const cameraZoom = this.cameras?.main?.zoom || 1;
@@ -695,6 +730,67 @@ export class LobbyScene extends Phaser.Scene {
     this._zonePrompt.action?.destroy();
     this._zonePrompt = null;
     this._myContainer?.setDepth(10);
+  }
+
+  _setMobileFeatureAction(zone = null, action = '') {
+    const next = zone
+      ? {
+          type: 'feature',
+          feature: zone.feature,
+          action,
+          label: action === 'music'
+            ? 'ADD SONG'
+            : 'ACCESS LEADERBOARD',
+        }
+      : null;
+    const currentKey = this._mobileFeatureAction
+      ? `${this._mobileFeatureAction.type}:${this._mobileFeatureAction.action}`
+      : '';
+    const nextKey = next ? `${next.type}:${next.action}` : '';
+    if (currentKey === nextKey) return;
+    this._mobileFeatureAction = next;
+    this._emitMobileActionState();
+  }
+
+  _setMobileProximityAction(userId = null) {
+    const next = userId
+      ? {
+          type: 'proximity',
+          userId,
+          label: 'PERSONAL CHAT',
+        }
+      : null;
+    const currentKey = this._mobileProximityAction
+      ? `${this._mobileProximityAction.type}:${this._mobileProximityAction.userId}`
+      : '';
+    const nextKey = next ? `${next.type}:${next.userId}` : '';
+    if (currentKey === nextKey) return;
+    this._mobileProximityAction = next;
+    this._emitMobileActionState();
+  }
+
+  _emitMobileActionState() {
+    if (typeof this._onMobileActionChange !== 'function') return;
+    const actions = [this._mobileFeatureAction, this._mobileProximityAction].filter(Boolean);
+    const action = actions.length ? actions : null;
+    const key = actions.map((item) => `${item.type}:${item.action || item.userId || ''}`).join('|');
+    if (key === this._lastMobileActionKey) return;
+    this._lastMobileActionKey = key;
+    this._onMobileActionChange(action);
+  }
+
+  requestMobileAction(requestedAction = null) {
+    const action = requestedAction || this._mobileFeatureAction || this._mobileProximityAction || null;
+    if (!action) return;
+    if (action.type === 'feature') {
+      const zones = getLobbyMapData().featureZones || [];
+      const active = zones.find((zone) => zone.feature === action.feature) || null;
+      this._onFeatureInteract?.(active || { feature: action.feature });
+      return;
+    }
+    if (action.type === 'proximity' && action.userId) {
+      this._onProximityChat?.(action.userId);
+    }
   }
 
   // Returns the loaded Tileset object for a given GID, or null if the GID belongs
@@ -1365,6 +1461,135 @@ export class LobbyScene extends Phaser.Scene {
     cam.setZoom(cam.zoom + diff * alpha);
   }
 
+  _setupMobileVirtualJoystick() {
+    if (!this._isMobileDevice) return;
+
+    const base = this.add.circle(0, 0, MOBILE_JOYSTICK_RADIUS, 0x0f172a, 0.22);
+    base.setStrokeStyle(2, 0xffffff, 0.45);
+    const knob = this.add.circle(0, 0, MOBILE_JOYSTICK_KNOB_RADIUS, 0xffffff, 0.55);
+    knob.setStrokeStyle(2, 0x111827, 0.55);
+
+    const container = this.add.container(0, 0, [base, knob]);
+    container.setScrollFactor(0);
+    container.setDepth(1600);
+    container.setAlpha(0);
+    container.setVisible(false);
+
+    this._virtualJoystick = {
+      base,
+      knob,
+      container,
+      fadeTween: null,
+      pointerId: null,
+    };
+
+    this._handleJoystickPointerDown = (pointer) => {
+      if (pointer.pointerType === 'mouse') return;
+      if (!this._virtualJoystick || this._virtualJoystick.pointerId !== null) return;
+      if (this._movementLocked) return;
+      if (this._virtualJoystick.fadeTween) {
+        this._virtualJoystick.fadeTween.stop();
+        this._virtualJoystick.fadeTween = null;
+      }
+
+      this._virtualJoystick.container.setPosition(pointer.x, pointer.y);
+      this._virtualJoystick.container.setVisible(true);
+      this._virtualJoystick.container.setAlpha(0);
+      this._virtualJoystick.fadeTween = this.tweens.add({
+        targets: this._virtualJoystick.container,
+        alpha: 1,
+        duration: MOBILE_JOYSTICK_FADE_MS,
+      });
+      this._virtualJoystick.pointerId = pointer.id;
+      this._updateMobileVirtualJoystick(pointer);
+    };
+
+    this._handleJoystickPointerMove = (pointer) => {
+      if (!this._virtualJoystick || this._virtualJoystick.pointerId !== pointer.id) return;
+      this._updateMobileVirtualJoystick(pointer);
+    };
+
+    this._handleJoystickPointerUp = (pointer) => {
+      if (!this._virtualJoystick || this._virtualJoystick.pointerId !== pointer.id) return;
+      this._resetMobileVirtualJoystick();
+    };
+
+    this.input.on('pointerdown', this._handleJoystickPointerDown);
+    this.input.on('pointermove', this._handleJoystickPointerMove);
+    this.input.on('pointerup', this._handleJoystickPointerUp);
+    this.input.on('pointerupoutside', this._handleJoystickPointerUp);
+
+    this.events.once('shutdown', () => this._destroyMobileVirtualJoystick());
+    this.events.once('destroy', () => this._destroyMobileVirtualJoystick());
+  }
+
+  _updateMobileVirtualJoystick(pointer) {
+    if (!this._virtualJoystick?.container) return;
+
+    const centerX = this._virtualJoystick.container.x;
+    const centerY = this._virtualJoystick.container.y;
+    const dx = pointer.x - centerX;
+    const dy = pointer.y - centerY;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    const clampedDistance = Math.min(distance, MOBILE_JOYSTICK_RADIUS);
+    const angle = distance > 0 ? Math.atan2(dy, dx) : 0;
+    const joyX = Math.cos(angle) * clampedDistance;
+    const joyY = Math.sin(angle) * clampedDistance;
+
+    this._virtualJoystick.knob.setPosition(joyX, joyY);
+    this._virtualInputState = {
+      left: joyX < -MOBILE_JOYSTICK_DEAD_ZONE,
+      right: joyX > MOBILE_JOYSTICK_DEAD_ZONE,
+      up: joyY < -MOBILE_JOYSTICK_DEAD_ZONE,
+      down: joyY > MOBILE_JOYSTICK_DEAD_ZONE,
+    };
+  }
+
+  _resetMobileVirtualJoystick() {
+    if (!this._virtualJoystick) return;
+
+    this._virtualJoystick.pointerId = null;
+    this._virtualJoystick.knob?.setPosition(0, 0);
+    this._virtualInputState = { left: false, right: false, up: false, down: false };
+
+    if (this._virtualJoystick.fadeTween) {
+      this._virtualJoystick.fadeTween.stop();
+      this._virtualJoystick.fadeTween = null;
+    }
+    this._virtualJoystick.fadeTween = this.tweens.add({
+      targets: this._virtualJoystick.container,
+      alpha: 0,
+      duration: MOBILE_JOYSTICK_FADE_MS,
+      onComplete: () => {
+        if (!this._virtualJoystick?.container) return;
+        this._virtualJoystick.container.setVisible(false);
+      },
+    });
+  }
+
+  _destroyMobileVirtualJoystick() {
+    if (this.input && this._handleJoystickPointerDown) {
+      this.input.off('pointerdown', this._handleJoystickPointerDown);
+      this._handleJoystickPointerDown = null;
+    }
+    if (this.input && this._handleJoystickPointerMove) {
+      this.input.off('pointermove', this._handleJoystickPointerMove);
+      this._handleJoystickPointerMove = null;
+    }
+    if (this.input && this._handleJoystickPointerUp) {
+      this.input.off('pointerup', this._handleJoystickPointerUp);
+      this.input.off('pointerupoutside', this._handleJoystickPointerUp);
+      this._handleJoystickPointerUp = null;
+    }
+    if (this._virtualJoystick?.fadeTween) {
+      this._virtualJoystick.fadeTween.stop();
+      this._virtualJoystick.fadeTween = null;
+    }
+    this._virtualJoystick?.container?.destroy(true);
+    this._virtualJoystick = null;
+    this._virtualInputState = { left: false, right: false, up: false, down: false };
+  }
+
   _updateMyMovement(delta) {
     if (!this._myContainer?.body) return;
 
@@ -1382,11 +1607,13 @@ export class LobbyScene extends Phaser.Scene {
     const wasd = this._wasd;
     let vx = 0, vy = 0;
 
-    if (keys.left.isDown || wasd.left.isDown) { vx = -AVATAR_SPEED; this._lastDir = 'left'; }
-    else if (keys.right.isDown || wasd.right.isDown) { vx = AVATAR_SPEED; this._lastDir = 'right'; }
+    const virtual = this._virtualInputState || {};
 
-    if (keys.up.isDown || wasd.up.isDown) { vy = -AVATAR_SPEED; this._lastDir = 'up'; }
-    else if (keys.down.isDown || wasd.down.isDown) { vy = AVATAR_SPEED; this._lastDir = 'down'; }
+    if (keys.left.isDown || wasd.left.isDown || virtual.left) { vx = -AVATAR_SPEED; this._lastDir = 'left'; }
+    else if (keys.right.isDown || wasd.right.isDown || virtual.right) { vx = AVATAR_SPEED; this._lastDir = 'right'; }
+
+    if (keys.up.isDown || wasd.up.isDown || virtual.up) { vy = -AVATAR_SPEED; this._lastDir = 'up'; }
+    else if (keys.down.isDown || wasd.down.isDown || virtual.down) { vy = AVATAR_SPEED; this._lastDir = 'down'; }
 
     if (vx !== 0 && vy !== 0) { vx *= 0.707; vy *= 0.707; }
 
@@ -1503,6 +1730,7 @@ export class LobbyScene extends Phaser.Scene {
 
   _buildProxHint() {
     if (!this._myContainer) return;
+    if (this._usesResponsiveActionUi) return;
     const ts = this._tileSize || 32;
     const hintY = -(ts * 2.55);
     const keyW = 14; const keyH = 11; const gap = 5; const totalH = 18;
@@ -1553,6 +1781,7 @@ export class LobbyScene extends Phaser.Scene {
     if (!this._myContainer || !this._eKey || !this._avatars?.size) {
       if (this._proxAvatar) {
         this._proxAvatar = null;
+        this._setMobileProximityAction(null);
         if (hasHints) {
           hints.forEach((h) => this.tweens.killTweensOf(h));
           hints.forEach((h) => h.setAlpha(0));
@@ -1576,6 +1805,7 @@ export class LobbyScene extends Phaser.Scene {
     const nextId = nearest?.userId ?? null;
     if (prevId !== nextId) {
       this._proxAvatar = nearest;
+      this._setMobileProximityAction(nearest?.userId || null);
       if (hasHints) {
         hints.forEach((h) => this.tweens.killTweensOf(h));
         this.tweens.add({ targets: hints, alpha: nearest ? 1 : 0, duration: 150 });
@@ -1594,6 +1824,8 @@ export class LobbyScene extends Phaser.Scene {
     this._proxHintKey = null;
     this._proxHintLabel = null;
     this._proxAvatar = null;
+    this._setMobileFeatureAction(null);
+    this._setMobileProximityAction(null);
     this._hideZonePrompt();
     this._musicDanceFloorGlow?.destroy();
     this._musicDanceFloorGlow = null;

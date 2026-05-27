@@ -74,7 +74,7 @@ export default function LobbyDirectChatPanel({
   }
 
   return (
-    <div className="fixed right-[388px] bottom-[92px] z-[70] w-[320px] border-4 border-ink bg-cloud shadow-neo pointer-events-auto">
+    <div className="fixed inset-x-3 bottom-[88px] z-[1102] border-4 border-ink bg-cloud shadow-neo pointer-events-auto xl:inset-x-auto xl:right-[388px] xl:bottom-[92px] xl:z-[70] xl:w-[320px]">
       <div className="border-b-4 border-ink bg-sunny px-3 flex items-center justify-between min-h-[44px]">
         {confirmBlock ? (
           /* Inline block confirmation */
