@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { Gamepad2, Zap, ChevronLeft, ArrowRight } from 'lucide-react';
 import { PixelButton } from '../components/PixelUIComponents';
 import PixelNavBar from '../components/PixelNavBar';
 import FloatingHearts from '../components/FloatingHearts';
@@ -15,9 +16,14 @@ export default function EventsHub() {
       <FloatingHearts count={6} />
 
       <div className="absolute left-4 sm:left-8 top-14 sm:top-16 z-20">
-        <PixelButton variant="secondary" onClick={() => navigate('/home')}>
-          Back
-        </PixelButton>
+        <button
+          onClick={() => navigate('/home')}
+          className="bg-white border-4 border-[#111] shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[5px_5px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 font-pixel text-xs px-4 py-2 flex items-center gap-2"
+          style={{ fontFamily: 'var(--font-pixel)' }}
+        >
+          <ChevronLeft size={14} />
+          <span>BACK</span>
+        </button>
       </div>
 
       <div className="relative z-10 flex min-h-[100dvh] flex-col items-center justify-center px-4 sm:px-8 pt-8 sm:pt-10">
@@ -27,50 +33,77 @@ export default function EventsHub() {
           transition={{ duration: 0.4 }}
           className="w-full max-w-lg"
         >
-          <div className="border-4 border-ink bg-cloud shadow-neo px-6 sm:px-10 py-8 sm:py-12">
-            <p className="font-pixel text-[9px] sm:text-[10px] uppercase tracking-widest text-ink/50 mb-2">
-              Public Space
-            </p>
-            <h1 className="font-pixel text-xl sm:text-2xl text-ink leading-snug">
-              Where do you want to go?
-            </h1>
-            <p className="font-sans text-sm text-ink/55 mt-2 leading-relaxed">
-              Jump into the Lobby, explore live Events, or tweak your public profile.
-            </p>
+          <div className="border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
+            {/* Scanline overlay */}
+            <div className="scanline-overlay" />
+            
+            {/* Header */}
+            <div className="bg-white text-[#111] font-pixel text-xs px-5 py-2.5 border-b-4 border-[#111] flex items-center gap-2" style={{ fontFamily: 'var(--font-pixel)' }}>
+              <span>PUBLIC SPACE</span>
+            </div>
 
-            <div className="mt-8 grid gap-3">
-              <button
-                type="button"
-                onClick={() => navigate('/lobby')}
-                className="w-full border-4 border-ink bg-ink text-cloud px-5 py-4 text-left shadow-none translate-x-[3px] translate-y-[3px] hover:translate-x-0 hover:translate-y-0 hover:shadow-neo transition-all duration-100 cursor-pointer"
+            {/* Content */}
+            <div 
+              className="px-6 sm:px-10 py-8 sm:py-12"
+              style={{
+                backgroundImage: 'radial-gradient(circle, rgba(0,0,0,0.06) 1px, transparent 1px)',
+                backgroundSize: '16px 16px'
+              }}
+            >
+              <h1 className="font-pixel text-2xl sm:text-3xl text-[#111] leading-snug mb-2" style={{ fontFamily: 'var(--font-pixel)' }}>
+                Where do you
+              </h1>
+              <h1 
+                className="font-pixel text-2xl sm:text-3xl text-[#111] leading-snug mb-2" 
+                style={{ 
+                  fontFamily: 'var(--font-pixel)',
+                  textShadow: '3px 3px 0px rgba(0,0,0,0.8)',
+                  color: '#FFD12B'
+                }}
               >
-                <p className="font-pixel text-sm uppercase">Enter Lobby</p>
-                <p className="font-sans text-[12px] text-cloud/60 mt-1 leading-snug">
-                  Browse avatars, click to view profiles, and send trial room invites.
-                </p>
-              </button>
+                want to go?
+              </h1>
+              <p className="text-sm text-gray-500 mt-2 mb-8 leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
+                Meet people, join live experiences, or manage how others discover you
+              </p>
 
-              <button
-                type="button"
-                onClick={() => navigate('/events')}
-                className="w-full border-4 border-ink bg-cloud text-ink px-5 py-4 text-left shadow-neo hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none transition-all duration-100 cursor-pointer"
-              >
-                <p className="font-pixel text-sm uppercase">Live Events</p>
-                <p className="font-sans text-[12px] text-ink/50 mt-1 leading-snug">
-                  Join scheduled group sessions and upcoming social events.
-                </p>
-              </button>
+              <div className="grid gap-3">
+                {/* Enter Lobby */}
+                <button
+                  type="button"
+                  onClick={() => navigate('/lobby')}
+                  className="min-h-[80px] w-full border-4 border-[#111] border-l-8 border-l-[#111] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3"
+                >
+                  <div className="border-2 border-[#111] bg-purple-100 p-2 flex-shrink-0">
+                    <Gamepad2 size={28} color="#111" strokeWidth={2.5} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-pixel text-xs sm:text-sm uppercase mb-1" style={{ fontFamily: 'var(--font-pixel)' }}>ENTER LOBBY</p>
+                    <p className="text-[11px] sm:text-xs text-gray-600 leading-snug" style={{ fontFamily: 'var(--font-body)' }}>
+                      Walk around the live avatar world, view vibe cards and invite people into rooms
+                    </p>
+                  </div>
+                  <ArrowRight size={20} className="text-gray-400 flex-shrink-0" />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => navigate('/profile')}
-                className="w-full border-4 border-ink bg-[#FFD12B] text-ink px-5 py-4 text-left shadow-neo hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none transition-all duration-100 cursor-pointer"
-              >
-                <p className="font-pixel text-sm uppercase">My Public Profile</p>
-                <p className="font-sans text-[12px] text-ink/60 mt-1 leading-snug">
-                  Preview and update how your TogetherUs card looks.
-                </p>
-              </button>
+                {/* Live Events */}
+                <button
+                  type="button"
+                  onClick={() => navigate('/events')}
+                  className="min-h-[80px] w-full border-4 border-[#111] border-l-8 border-l-[#6B21A8] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3"
+                >
+                  <div className="border-2 border-[#111] bg-purple-100 p-2 flex-shrink-0">
+                    <Zap size={28} color="#6B21A8" strokeWidth={2.5} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-pixel text-xs sm:text-sm uppercase mb-1" style={{ fontFamily: 'var(--font-pixel)' }}>LIVE EVENTS</p>
+                    <p className="text-[11px] sm:text-xs text-gray-600 leading-snug" style={{ fontFamily: 'var(--font-body)' }}>
+                      Join shared social sessions, community activities and real-time group experiences
+                    </p>
+                  </div>
+                  <ArrowRight size={20} className="text-gray-400 flex-shrink-0" />
+                </button>
+              </div>
             </div>
           </div>
         </motion.div>

@@ -43,14 +43,12 @@ import { useOverlay } from "../context/OverlayContext";
 import { API_ORIGIN, SOCKET_ORIGIN } from "../lib/runtimeConfig";
 import { trackEvent } from "../lib/analytics";
 import { motion } from "framer-motion";
-import { Copy } from "lucide-react";
+import { Home, Users, Lock, Plus, LogIn, ArrowRight } from "lucide-react";
 import FloatingHearts from "../components/FloatingHearts";
 import PixelNavBar from "../components/PixelNavBar";
 import {
   PixelButton,
-  PixelInput,
   PixelPanel,
-  PixelDivider,
 } from "../components/PixelUIComponents";
 
 const WatchMode = lazy(() => import("../components/WatchMode"));
@@ -2170,109 +2168,199 @@ export default function Apartment() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
           className="w-full max-w-lg z-10">
-          <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center relative">
-            <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
-            <h2 className="font-pixel text-base text-ink mb-4 leading-relaxed my-3">
-              {!roomType
-                ? "Join or Create a Room"
-                : roomType === "private"
-                  ? "Private Room"
-                  : "Public Room"}
-            </h2>
-            {!roomType && (
-              <p className="font-sans text-ink/70 text-sm leading-relaxed mb-8">
-                Create a new shared world, or enter your partner's Room Code to
-                join theirs.
-              </p>
-            )}
-            {notice && (
-              <div className="bg-sunny/40 border-4 border-ink text-ink px-4 py-3 text-sm mb-4 font-sans text-left">
-                {notice}
-              </div>
-            )}
-            {error && (
-              <div className="bg-alert/15 border-4 border-alert text-alert px-4 py-3 text-sm mb-4 font-sans text-left">
-                {error}
-              </div>
-            )}
+          {!roomType ? (
+            <div className="border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
+              {/* Scanline overlay */}
+              <div className="scanline-overlay" />
 
-            <div className="flex flex-col gap-6">
-              {!roomType ? (
-                <div className="flex flex-col gap-3">
-                  {room && (
+              <div className="p-8 md:p-10 flex flex-col justify-center text-center relative">
+                {/* House icon box */}
+                <div className="flex justify-center mb-6">
+                  <div className="border-4 border-[#111] bg-[#FFD12B] p-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                    <Home size={64} color="#111111" strokeWidth={2} />
+                  </div>
+                </div>
+
+                {/* Title section */}
+                <div className="mb-6">
+                  <h2 className="font-pixel text-xl sm:text-2xl text-[#111] mb-3 leading-snug" style={{ fontFamily: 'var(--font-pixel)' }}>
+                    START YOUR CHAPTER
+                  </h2>
+                  <p className="text-sm text-gray-600 leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
+                    Meet someone, build a friendship, collaborate, or see where things go
+                  </p>
+                </div>
+
+                {notice && (
+                  <div className="bg-[#FFD12B]/40 border-4 border-[#111] text-[#111] px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
+                    {notice}
+                  </div>
+                )}
+                {error && (
+                  <div className="bg-red-100 border-4 border-red-500 text-red-700 px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
+                    {error}
+                  </div>
+                )}
+
+                {/* Card buttons */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 group">
+                  {/* Public Room Card */}
+                  <button
+                    onClick={() => navigate('/public-space')}
+                    className="relative min-h-[200px] border-4 border-[#111] bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[3px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left p-4 flex flex-col gap-2 overflow-hidden"
+                  >
+                    {/* Icon box */}
+                    <div className="border-2 border-[#111] bg-purple-100 p-2 w-fit">
+                      <Users size={28} color="#6B21A8" strokeWidth={2.5} />
+                    </div>
+                    <h3 className="font-pixel text-xs sm:text-sm uppercase text-[#111] mb-2" style={{ fontFamily: 'var(--font-pixel)' }}>
+                      PUBLIC ROOM
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-gray-700 leading-relaxed flex-1" style={{ fontFamily: 'var(--font-body)' }}>
+                      Walk into the live pixel lobby, discover people through avatars and vibe cards, and start real conversations naturally.
+                    </p>
+                    {/* Bottom strip */}
+                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#111]" />
+                    {/* Arrow on hover */}
+                    <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <ArrowRight size={16} color="#111" />
+                    </div>
+                  </button>
+
+                  {/* Private Room Card */}
+                  <button
+                    onClick={() => setRoomType("private")}
+                    className="relative min-h-[200px] border-4 border-[#111] bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[3px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left p-4 flex flex-col gap-2 overflow-hidden"
+                  >
+                    {/* Icon box */}
+                    <div className="border-2 border-[#111] bg-purple-100 p-2 w-fit">
+                      <Lock size={28} color="#6B21A8" strokeWidth={2.5} />
+                    </div>
+                    <h3 className="font-pixel text-xs sm:text-sm uppercase text-[#111] mb-2" style={{ fontFamily: 'var(--font-pixel)' }}>
+                      PRIVATE ROOM
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-gray-700 leading-relaxed flex-1" style={{ fontFamily: 'var(--font-body)' }}>
+                      Create your own persistent shared space for movies, music, games, studying, and spending time together.
+                    </p>
+                    {/* Bottom strip */}
+                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#111]" />
+                    {/* Arrow on hover */}
+                    <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <ArrowRight size={16} color="#111" />
+                    </div>
+                  </button>
+                </div>
+
+                {room && (
+                  <div className="mt-4">
                     <PixelButton
                       onClick={() => {
-                        // Clear the intentional-leave flag so the socket's onConnect
-                        // handler can call joinRoomForRealtime() again if needed, and
-                        // so Game.jsx's immediate joinRoom() can proceed normally.
                         hasLeftIntentionallyRef.current = false;
                         setShowSelectionScreen(false);
                         setShowCreateFlow(false);
                       }}
                       variant="action"
-                      className="w-full py-4 text-[10px] sm:text-[11px] uppercase tracking-wider mb-2">
+                      className="w-full py-3 text-[10px] sm:text-[11px] uppercase tracking-wider">
                       Join Existing Private Room
                     </PixelButton>
-                  )}
-                  <div className="flex flex-col sm:flex-row gap-3">
-                    <PixelButton
-                      onClick={() => navigate('/public-room')}
-                      variant="secondary"
-                      className="w-full sm:w-1/2 py-4 text-[10px] bg-cloud text-ink border-ink border-4 hover:bg-sky/50 uppercase">
-                      Public Room
-                    </PixelButton>
-                    <PixelButton
-                      onClick={() => setRoomType("private")}
-                      variant="primary"
-                      className="w-full sm:w-1/2 py-4 text-[10px] uppercase">
-                      Private Room
-                    </PixelButton>
                   </div>
-                </div>
-              ) : roomType === "public" ? (
-                <div className="text-center font-pixel p-4 bg-sunny border-4 border-ink shadow-neo-sm">
-                  <p className="text-sm text-ink mb-2 uppercase tracking-wide">
-                    Coming Soon!
-                  </p>
-                  <p className="text-[10px] text-ink/80">
-                    Public rooms are under construction.
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <div className="flex flex-col gap-2">
-                    <PixelButton
-                      onClick={handleCreateCouple}
-                      disabled={creating || joining}
-                      id="create-couple-btn"
-                      variant="action"
-                      className="w-full py-4 text-[10px]">
-                      {creating ? "✨ CREATING…" : "✨ CREATE A PRIVATE ROOM"}
-                    </PixelButton>
-                  </div>
-
-                  <PixelDivider label="OR" />
-
-                  <div className="flex flex-col sm:flex-row gap-3">
-                    <PixelInput
-                      type="text"
-                      placeholder="Enter Room Code..."
-                      value={joinCodeInput}
-                      onChange={(e) => setJoinCodeInput(e.target.value)}
-                      className="flex-1"
-                    />
-                    <PixelButton
-                      onClick={handleJoinSpace}
-                      disabled={joining || creating || !joinCodeInput.trim()}
-                      variant="primary"
-                      className="w-full sm:w-auto px-6 text-[10px]">
-                      {joining ? "JOINING…" : "JOIN ROOM"}
-                    </PixelButton>
-                  </div>
-                </>
-              )}
+                )}
+              </div>
             </div>
-          </PixelPanel>
+          ) : roomType === "public" ? (
+            <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center relative">
+              <div className="text-center font-pixel p-4 bg-[#FFD12B] border-4 border-[#111] shadow-neo-sm">
+                <p className="text-sm text-[#111] mb-2 uppercase tracking-wide">
+                  Coming Soon!
+                </p>
+                <p className="text-[10px] text-[#111]/80">
+                  Public rooms are under construction.
+                </p>
+              </div>
+            </PixelPanel>
+          ) : (
+            <div className="border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
+              {/* Scanline overlay */}
+              <div className="scanline-overlay" />
+              
+              {/* Dark header */}
+              <div className="bg-white text-[#111] font-pixel text-xs px-5 py-3 border-b-4 border-[#111] flex items-center gap-2" style={{ fontFamily: 'var(--font-pixel)' }}>
+                <span>PRIVATE ROOM</span>
+              </div>
+
+              <div className="p-8 md:p-10">
+                {notice && (
+                  <div className="bg-[#FFD12B]/40 border-4 border-[#111] text-[#111] px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
+                    {notice}
+                  </div>
+                )}
+                {error && (
+                  <div className="bg-red-100 border-4 border-red-500 text-red-700 px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
+                    {error}
+                  </div>
+                )}
+
+                {/* Create button */}
+                <button
+                  onClick={handleCreateCouple}
+                  disabled={creating || joining}
+                  id="create-couple-btn"
+                  className="group w-full min-h-[72px] border-4 border-[#111] bg-[#FFD12B] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left px-5 py-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
+                >
+                  {/* Icon */}
+                  <div className="border-2 border-[#111] bg-[#111] text-white p-1 flex-shrink-0">
+                    <Plus size={20} color="white" strokeWidth={3} />
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-pixel text-xs sm:text-sm uppercase text-[#111]" style={{ fontFamily: 'var(--font-pixel)' }}>
+                      CREATE A PRIVATE ROOM
+                    </p>
+                  </div>
+                  <ArrowRight size={20} color="#111" className="flex-shrink-0" />
+                </button>
+
+                {/* OR divider */}
+                <div className="flex items-center gap-3 my-6">
+                  <div className="flex-1 h-px bg-gray-300" />
+                  <span className="font-pixel text-[10px] text-gray-500 px-4" style={{ fontFamily: 'var(--font-pixel)' }}>OR</span>
+                  <div className="flex-1 h-px bg-gray-300" />
+                </div>
+
+                {/* Join section */}
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <input
+                    type="text"
+                    placeholder="ENTER ROOM CODE"
+                    value={joinCodeInput}
+                    onChange={(e) => setJoinCodeInput(e.target.value)}
+                    className="flex-1 border-4 border-[#111] bg-white font-mono text-sm h-12 px-3 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-shadow"
+                    style={{ fontFamily: 'var(--font-pixel)', fontSize: '11px' }}
+                  />
+                  <button
+                    onClick={handleJoinSpace}
+                    disabled={joining || creating || !joinCodeInput.trim()}
+                    className="bg-[#111] text-white border-4 border-[#111] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#222] active:translate-y-[2px] active:shadow-none transition-all duration-75 font-pixel text-xs uppercase px-6 h-12 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex items-center gap-2 justify-center"
+                    style={{ fontFamily: 'var(--font-pixel)' }}
+                  >
+                    <LogIn size={16} />
+                    <span>{joining ? "JOINING…" : "JOIN"}</span>
+                  </button>
+                </div>
+
+                {/* Tip */}
+                <div className="mt-6 border-2 border-gray-200 border-l-4 border-l-[#FFD12B] bg-white p-3 flex gap-2">
+                  <div className="flex-shrink-0 mt-0.5">
+                    <div className="w-4 h-4 border-2 border-[#111] bg-[#FFD12B] flex items-center justify-center">
+                      <div className="w-1.5 h-1.5 bg-[#111]" />
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-600 leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
+                    Share your room code or invite link so someone can enter your shared space instantly.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
         </motion.div>
       </div>
     );

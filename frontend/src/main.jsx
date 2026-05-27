@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import "./index.css";
+import "./retro-design.css";
 
 window.EXCALIDRAW_ASSET_PATH = "/excalidraw-assets/";
 if (typeof window.process === "undefined") {
