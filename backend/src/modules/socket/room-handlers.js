@@ -1,5 +1,5 @@
 import { getRoomById } from '../room/service.js';
-import { getRedis, roomPositionsKey, focusStateKey, chatHistoryVisibleSinceKey } from '../../db/redis.js';
+import { getRedis, roomPositionsKey, focusStateKey, chatHistoryVisibleSinceKey, lobbyPrivatePairsKey, privateRoomLobbyKey } from '../../db/redis.js';
 import { getSharedPdfState } from './feature-handlers.js';
 import { findUserById } from '../auth/service.js';
 import { markRoomEmptyIfVacant, markRoomOccupied } from '../room/lifecycle.service.js';
@@ -201,6 +201,20 @@ export function registerRoomHandlers(io, socket) {
     io.to(roomId).emit('room:positions', positions);
     await broadcastPresence(roomId);
     await markRoomEmptyIfVacant(roomId);
+
+    // Decrement lobby private-pairs count when a user leaves a lobby-originated room.
+    try {
+      const redis = getRedis();
+      const pairLobbyId = await redis.get(privateRoomLobbyKey(roomId));
+      if (pairLobbyId) {
+        const removed = await redis.srem(lobbyPrivatePairsKey(pairLobbyId), roomId);
+        if (removed > 0) {
+          const pairsCount = await redis.scard(lobbyPrivatePairsKey(pairLobbyId));
+          io.to(`lobby:${pairLobbyId}`).emit('lobby:pairs_count', { count: pairsCount });
+        }
+      }
+    } catch (_) {}
+
     socket.roomId = null;
     logRoomLifecycle(socket, 'leave:done', { leftRoomId: roomId });
   }

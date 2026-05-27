@@ -70,3 +70,9 @@ export const lobbyDmApprovedKey = (uid1, uid2) => {
   const [a, b] = [uid1, uid2].sort();
   return `lobby:dm:approved:${a}:${b}`;
 };
+
+// Private-pairs count keys — track how many couples are currently in private rooms per lobby.
+// lobbyPrivatePairsKey: Redis Set of active private roomIds for a lobby shard.
+// privateRoomLobbyKey: stores which lobbyId a private room originated from.
+export const lobbyPrivatePairsKey = (lobbyId) => `lobby:${lobbyId}:private_pairs`;
+export const privateRoomLobbyKey = (roomId) => `private_room:${roomId}:lobby`;

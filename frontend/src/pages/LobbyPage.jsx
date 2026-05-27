@@ -257,6 +257,7 @@ export default function LobbyPage() {
   const [charSelectOpen, setCharSelectOpen] = useState(false);
   const [charSaveToast, setCharSaveToast] = useState(false);
   const charSaveToastTimerRef = useRef(null);
+  const [connectedPairsCount, setConnectedPairsCount] = useState(0);
 
   const interceptExit = useCallback((intent) => {
     setExitIntent(intent);
@@ -870,6 +871,7 @@ export default function LobbyPage() {
     onDmRequestDeclined: handleDmRequestDeclined,
     onDmRequestBlocked: handleDmRequestBlocked,
     onDmBlocked: handleDmBlocked,
+    onPairsCountUpdated: setConnectedPairsCount,
   });
 
   // Called when the LOCAL user clicks Block inside the chat panel.
@@ -1851,6 +1853,10 @@ export default function LobbyPage() {
             }
             <span className="hidden sm:inline">Audio</span>
           </button>
+
+          <div className={`hidden sm:inline-flex ${navButtonClass} cursor-default pointer-events-none`}>
+            {connectedPairsCount === 1 ? '1 pair connected' : `${connectedPairsCount} pairs connected`}
+          </div>
 
           <button
             type="button"

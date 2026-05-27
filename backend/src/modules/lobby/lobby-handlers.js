@@ -9,6 +9,8 @@ import {
   lobbyInviteToKey,
   lobbyInviteCooldownKey,
   lobbyInviteCodeKey,
+  lobbyPrivatePairsKey,
+  privateRoomLobbyKey,
 } from '../../db/redis.js';
 import { query } from '../../db/client.js';
 import { blockUser, getBlockList } from './block.service.js';
@@ -568,6 +570,12 @@ export function registerLobbyHandlers(io, socket) {
       const filteredUsers = allUsers.filter((u) => !blockSet.has(u.userId));
       socket.emit('lobby:snapshot', { users: filteredUsers });
 
+      // Send current private-pairs count so the joining client starts with the correct value.
+      try {
+        const pairsCount = await redis.scard(lobbyPrivatePairsKey(lobbyId));
+        socket.emit('lobby:pairs_count', { count: pairsCount });
+      } catch (_) {}
+
       if (process.env.NODE_ENV !== 'production') {
         console.debug(`[lobby:user_joined] user=${userId} lobby=${lobbyId}`);
       }
@@ -934,6 +942,18 @@ export function registerLobbyHandlers(io, socket) {
 
       // Invite accepted -> both users join the 2-user private apartment room.
       emitPrivateRoomJoin(io, inviteParticipants, privateRoomId);
+
+      // Track connected pair count and broadcast to remaining lobby users.
+      try {
+        const pairLobbyId = inviteData.lobbyId;
+        if (pairLobbyId) {
+          await redis.set(privateRoomLobbyKey(privateRoomId), pairLobbyId, 'EX', 86400);
+          await redis.sadd(lobbyPrivatePairsKey(pairLobbyId), privateRoomId);
+          await redis.expire(lobbyPrivatePairsKey(pairLobbyId), 86400);
+          const pairsCount = await redis.scard(lobbyPrivatePairsKey(pairLobbyId));
+          io.to(`lobby:${pairLobbyId}`).emit('lobby:pairs_count', { count: pairsCount });
+        }
+      } catch (_) {}
 
       if (process.env.NODE_ENV !== 'production') {
         try {
