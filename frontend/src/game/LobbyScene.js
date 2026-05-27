@@ -1112,9 +1112,18 @@ export class LobbyScene extends Phaser.Scene {
       fontFamily: 'monospace',
       fontSize: '11px',
       color: '#ffffff',
-      backgroundColor: isMe ? '#9b59b6cc' : '#000000aa',
+      backgroundColor: isMe ? 'rgba(0, 0, 0, 0)' : '#000000aa',
       padding: { x: 5, y: 2 },
     }).setOrigin(0.5, 1).setDepth(100);
+    const nameBg = isMe ? this.add.graphics().setDepth(99) : null;
+    if (nameBg) {
+      const bgWidth = nameTxt.width + 12;
+      const pad = 3; // equal vertical padding so text is centred in the pill
+      nameBg.fillStyle(0x000000, 0.58);
+      nameBg.fillRoundedRect(-bgWidth / 2, -(nameTxt.height + pad), bgWidth, nameTxt.height + pad * 2, 6);
+      nameBg.setPosition(0, NAMETAG_OFFSET_Y);
+    }
+  container._nameBg = nameBg;
 
     // Vibe tag
     let vibeTxt = null;
@@ -1439,6 +1448,9 @@ export class LobbyScene extends Phaser.Scene {
   _syncNametags() {
     const syncContainer = (container) => {
       if (!container || !container._nameTxt) return;
+      if (container._nameBg) {
+        container._nameBg.setPosition(container.x, container.y + NAMETAG_OFFSET_Y);
+      }
       container._nameTxt.setPosition(container.x, container.y + NAMETAG_OFFSET_Y);
       if (container._vibeTxt) {
         container._vibeTxt.setPosition(container.x, container.y + NAMETAG_OFFSET_Y - 20);
