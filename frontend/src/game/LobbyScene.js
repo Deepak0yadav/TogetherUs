@@ -1050,6 +1050,23 @@ export class LobbyScene extends Phaser.Scene {
     container._sprite = sprite;
     container._avatarId = avatarId;
 
+    // Create a glowing hover effect with multiple layers
+    const glowGraphics = this.add.graphics();
+    glowGraphics.setDepth(-2);
+    glowGraphics.setVisible(false);
+    container.add(glowGraphics);
+    container._glowGraphics = glowGraphics;
+
+    // Create sparkle particles
+    const sparkles = [];
+    for (let i = 0; i < 6; i++) {
+      const sparkle = this.add.circle(0, 0, 2, 0xA855F7, 0); // Purple color
+      sparkle.setDepth(5);
+      container.add(sparkle);
+      sparkles.push(sparkle);
+    }
+    container._sparkles = sparkles;
+
     // Name tag
     const nameTxt = this.add.text(0, NAMETAG_OFFSET_Y, displayName, {
       fontFamily: 'monospace',
@@ -1072,21 +1089,68 @@ export class LobbyScene extends Phaser.Scene {
     }
 
     // Click to view profile (all avatars, including local player)
-    container.setInteractive(new Phaser.Geom.Rectangle(-16, -spriteH, 32, spriteH), Phaser.Geom.Rectangle.Contains);
+    // Expanded clickable area to cover the entire character body from head to feet
+    // Since sprite origin is (0.5, 1), Y=0 is at the feet, and Y=-spriteH is at the head
+    // We extend the area from above the head to well below the feet for easy clicking
+    container.setInteractive(new Phaser.Geom.Rectangle(-24, -spriteH - 8, 48, spriteH + 20), Phaser.Geom.Rectangle.Contains);
     container.on('pointerdown', () => this._onAvatarClick?.(userId));
     container.on('pointerover', () => {
       this.input.setDefaultCursor('pointer');
-      if (!isMe) sprite.setTint(0xddddff);
+      if (!isMe) {
+        sprite.setTint(0xddddff);
+        // Enable the glow effect
+        container._glowActive = true;
+        container._glowTime = 0;
+        if (container._glowGraphics) {
+          container._glowGraphics.setVisible(true);
+        }
+      }
     });
     container.on('pointerout', () => {
       this.input.setDefaultCursor('default');
-      if (!isMe) sprite.clearTint();
+      if (!isMe) {
+        sprite.clearTint();
+        // Disable the glow effect
+        container._glowActive = false;
+        if (container._glowGraphics) {
+          container._glowGraphics.clear();
+          container._glowGraphics.setVisible(false);
+        }
+        if (container._sparkles) {
+          container._sparkles.forEach(s => s.setAlpha(0));
+        }
+      }
     });
 
     nameTxt.setInteractive();
     nameTxt.on('pointerdown', () => this._onAvatarClick?.(userId));
-    nameTxt.on('pointerover', () => this.input.setDefaultCursor('pointer'));
-    nameTxt.on('pointerout', () => this.input.setDefaultCursor('default'));
+    nameTxt.on('pointerover', () => {
+      this.input.setDefaultCursor('pointer');
+      // Enable the glow effect when hovering over name
+      if (!isMe) {
+        sprite.setTint(0xddddff);
+        container._glowActive = true;
+        container._glowTime = 0;
+        if (container._glowGraphics) {
+          container._glowGraphics.setVisible(true);
+        }
+      }
+    });
+    nameTxt.on('pointerout', () => {
+      this.input.setDefaultCursor('default');
+      // Disable the glow effect when leaving name
+      if (!isMe) {
+        sprite.clearTint();
+        container._glowActive = false;
+        if (container._glowGraphics) {
+          container._glowGraphics.clear();
+          container._glowGraphics.setVisible(false);
+        }
+        if (container._sparkles) {
+          container._sparkles.forEach(s => s.setAlpha(0));
+        }
+      }
+    });
 
     container._nameTxt = nameTxt;
     container._vibeTxt = vibeTxt;
@@ -1193,6 +1257,7 @@ export class LobbyScene extends Phaser.Scene {
     this.updateRemoteAvatarSmoothing(delta);
     this._syncNametags();
     this._updatePlayerProximity();
+    this._updateLightBlinks(delta);
   }
 
   // Called by the non-passive DOM wheel listener in LobbyPage.jsx.
@@ -1327,6 +1392,44 @@ export class LobbyScene extends Phaser.Scene {
 
     syncContainer(this._myContainer);
     this._avatars.forEach(({ container }) => syncContainer(container));
+  }
+
+  _updateLightBlinks(delta) {
+    // Update glow effect for hovered avatars
+    const updateGlow = (container) => {
+      if (!container || !container._glowActive || !container._glowGraphics) return;
+      
+      container._glowTime = (container._glowTime || 0) + delta;
+      const time = container._glowTime;
+      const gfx = container._glowGraphics;
+      
+      gfx.clear();
+      
+      // Draw radial glow behind character (multiple circles with decreasing alpha) - Purple
+      const glowLayers = 5;
+      for (let i = glowLayers; i > 0; i--) {
+        const radius = 25 + (i * 8);
+        const alpha = (0.15 / i) * (0.8 + Math.sin(time * 0.003) * 0.2);
+        gfx.fillStyle(0xA855F7, alpha); // Purple color
+        gfx.fillCircle(0, -20, radius);
+      }
+      
+      // Animate sparkles
+      if (container._sparkles) {
+        container._sparkles.forEach((sparkle, i) => {
+          const angle = (time * 0.001 + i * Math.PI * 2 / 6);
+          const distance = 25 + Math.sin(time * 0.002 + i) * 5;
+          const x = Math.cos(angle) * distance;
+          const y = -25 + Math.sin(angle) * distance;
+          
+          sparkle.setPosition(x, y);
+          const sparkleAlpha = 0.6 + Math.sin(time * 0.005 + i) * 0.4;
+          sparkle.setAlpha(sparkleAlpha);
+        });
+      }
+    };
+
+    this._avatars.forEach(({ container }) => updateGlow(container));
   }
 
   // ── Proximity Chat ──────────────────────────────────────────────────────────
