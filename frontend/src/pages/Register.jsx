@@ -60,6 +60,13 @@ export default function Register() {
       return;
     }
 
+    // First-time users go to character selection before entering the app
+    const currentUser = useAuthStore.getState().user;
+    if (currentUser && !currentUser.hasSelectedCharacter && !currentUser.selectedCharacterId) {
+      navigate('/character-select');
+      return;
+    }
+
     const from = location.state?.from || '/home';
     navigate(from);
   }

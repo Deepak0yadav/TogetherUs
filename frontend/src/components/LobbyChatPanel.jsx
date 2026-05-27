@@ -94,7 +94,6 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
       setError(`Max ${MAX_TEXT_LENGTH} characters`);
       return;
     }
-
     setError("");
     setText("");
 
@@ -189,6 +188,7 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
               : error}
           </div>
         )}
+        
 
         <div className="flex gap-1.5 border-2 border-ink bg-cloud px-2 py-1">
           <input

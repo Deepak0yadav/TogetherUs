@@ -1966,7 +1966,16 @@ export default function LobbyPage() {
         </aside>
 
         {/* Game canvas — center, takes remaining horizontal space */}
-        <div ref={canvasRef} className="flex-1 min-w-0 min-h-0 h-full relative" />
+        <div
+          ref={canvasRef}
+          className="flex-1 min-w-0 min-h-0 h-full relative"
+          onMouseDown={() => {
+            const el = document.activeElement;
+            if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
+              el.blur();
+            }
+          }}
+        />
 
         {/* Right sidebar: Chat */}
         <aside className="w-[300px] xl:w-[360px] shrink-0 border-l-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex flex-col gap-3 overflow-y-auto">

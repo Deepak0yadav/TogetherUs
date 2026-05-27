@@ -86,7 +86,7 @@ const TERMS_SECTIONS = [
     title: "Contact Information",
     paragraphs: [
       "If you have questions about these Terms of Service, please contact TogetherUs through the official website, support email, or public brand channels.",
-      "Website: togetherus.in. Support email: togetherus.support@email.com. Official social links are also available through the TogetherUs About page and footer navigation.",
+      "Website: togetherus.in. Support email: togetherus.support@gmail.com. Official social links are also available through the TogetherUs About page and footer navigation.",
     ],
   },
 ];
@@ -103,3 +103,4 @@ export default function TermsOfService() {
     />
   );
 }
+

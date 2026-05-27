@@ -110,6 +110,24 @@ function CreateProfileRoute() {
   return <CreateProfilePage />;
 }
 
+function CharacterSelectRoute() {
+  const user = useAuthStore((s) => s.user);
+  const authConfirmed = useAuthStore((s) => s.confirmed);
+
+  if (!authConfirmed) return <PixelLoadingScreen message="Checking your session" />;
+  if (!user) return <Navigate to="/login" replace />;
+
+  // Already picked a character — send them home
+  const hasChar =
+    Boolean(user.hasSelectedCharacter) ||
+    Boolean(user.selectedCharacterId) ||
+    (() => { try { return Boolean(JSON.parse(localStorage.getItem('togetheros-character'))); } catch { return false; } })();
+
+  if (hasChar) return <Navigate to="/home" replace />;
+
+  return <CharacterSelectPage />;
+}
+
 function ApartmentRoute() {
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
@@ -239,12 +257,12 @@ export default function App() {
           <Route path="reset-password" element={<ResetPassword />} />
           <Route path="invite/:inviteCode" element={<InviteRedirect />} />
           <Route path="home" element={<ApartmentRoute />} />
-          <Route path="public-space" element={<ProtectedRoute><RequireProfile><EventsHub /></RequireProfile></ProtectedRoute>} />
+          <Route path="public-space" element={<ProtectedRoute><EventsHub /></ProtectedRoute>} />
           <Route path="public-space/list" element={<Navigate to="/events" replace />} />
           <Route path="public-space/profile" element={<Navigate to="/profile" replace />} />
           <Route path="profile" element={<ProtectedRoute><RequireProfile><PublicProfile /></RequireProfile></ProtectedRoute>} />
           <Route path="create-profile" element={<CreateProfileRoute />} />
-          <Route path="character-select" element={<ProtectedRoute><CharacterSelectPage /></ProtectedRoute>} />
+          <Route path="character-select" element={<CharacterSelectRoute />} />
           <Route path="events" element={<ProtectedRoute><RequireProfile><PublicRoom /></RequireProfile></ProtectedRoute>} />
           <Route path="find-match" element={<Navigate to="/public-space" replace />} />
           <Route path="lobby/invite/:inviteCode" element={<ProtectedRoute><LobbyInviteRedirect /></ProtectedRoute>} />
