@@ -913,7 +913,7 @@ export default function LobbyPage() {
   const handleDisabledZoneEnter = useCallback(() => {
     setDisabledZonePopup(true);
     clearTimeout(disabledZoneTimerRef.current);
-    disabledZoneTimerRef.current = setTimeout(() => setDisabledZonePopup(false), 2000);
+    disabledZoneTimerRef.current = setTimeout(() => setDisabledZonePopup(false), 3000);
   }, []);
 
   const handleMobileMapAction = useCallback((action) => {
@@ -2172,6 +2172,91 @@ export default function LobbyPage() {
               </div>
             </div>
           )}
+
+          {/* ── WIP popup — centered inside the canvas room ── */}
+          <AnimatePresence>
+            {disabledZonePopup && (
+              <motion.div
+                key="disabled-zone-popup"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                className="absolute inset-0 z-50 flex items-center justify-center"
+                style={{ background: 'rgba(8,8,8,0.58)', backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)' }}
+              >
+                <motion.div
+                  initial={{ scale: 0.68, y: 32, rotate: -3 }}
+                  animate={{ scale: 1, y: 0, rotate: 0 }}
+                  exit={{ scale: 0.8, y: 20, opacity: 0 }}
+                  transition={{ duration: 0.3, ease: [0.34, 1.56, 0.64, 1] }}
+                  className="w-[min(360px,92vw)] overflow-hidden"
+                  style={{ boxShadow: '8px 8px 0px #000, 0 0 0 4px #000' }}
+                >
+                  {/* Caution stripe — top */}
+                  <div className="wip-caution-stripe h-10" />
+
+                  {/* Main body */}
+                  <div className="bg-[#FFD12B] border-x-4 border-ink flex flex-col items-center text-center">
+                    {/* Icon row */}
+                    <div className="pt-5 pb-3 flex items-center justify-center gap-5">
+                      <motion.span
+                        animate={{ rotate: [-5, 5, -5], y: [0, -2, 0] }}
+                        transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut' }}
+                        className="text-[30px] sm:text-[36px] leading-none select-none"
+                      >🚧</motion.span>
+                      <motion.span
+                        animate={{ rotate: [5, -5, 5], y: [0, -2, 0] }}
+                        transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut', delay: 0.15 }}
+                        className="text-[30px] sm:text-[36px] leading-none select-none"
+                      >🚧</motion.span>
+                    </div>
+
+                    {/* Title badge */}
+                    <div className="w-full border-y-4 border-ink bg-ink px-4 py-3">
+                      <span className="font-pixel text-[11px] sm:text-[14px] uppercase tracking-[0.15em] leading-tight text-[#FFD12B]">
+                        Work In Progress
+                      </span>
+                    </div>
+
+                    {/* Body content */}
+                    <div className="px-5 pt-4 pb-5 flex flex-col items-center gap-4 w-full">
+                      {/* Subtitle */}
+                      <p className="font-pixel text-[7px] sm:text-[8px] text-ink/75 leading-loose">
+                        This room is currently under construction.<br />Come back soon!
+                      </p>
+
+                      {/* Countdown bar */}
+                      <div className="w-full flex flex-col items-center gap-1.5">
+                        <span className="font-pixel text-[6px] sm:text-[7px] text-ink/50 uppercase tracking-widest">
+                          Auto-dismiss in 3s
+                        </span>
+                        <div className="w-full h-2 border-2 border-ink bg-ink/10 overflow-hidden">
+                          <div
+                            key={String(disabledZonePopup)}
+                            className="h-full bg-ink wip-countdown-bar"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Dismiss button */}
+                      <button
+                        type="button"
+                        onClick={() => setDisabledZonePopup(false)}
+                        className="w-full border-4 border-ink bg-ink text-[#FFD12B] font-pixel text-[8px] sm:text-[9px] uppercase py-2.5 transition-all hover:-translate-y-[2px] active:translate-y-[1px]"
+                        style={{ boxShadow: '4px 4px 0px #333' }}
+                      >
+                        ✕ Got It
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Caution stripe — bottom */}
+                  <div className="wip-caution-stripe h-10" />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Right sidebar: Chat */}
@@ -2336,41 +2421,6 @@ export default function LobbyPage() {
             }}
           >
             {blockedInviteToast}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ── Disabled-zone "In Progress" popup ── */}
-      <AnimatePresence>
-        {disabledZonePopup && (
-          <motion.div
-            key="disabled-zone-popup"
-            initial={{ opacity: 0, y: 12, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.97 }}
-            transition={{ duration: 0.18 }}
-            className="absolute bottom-28 left-1/2 -translate-x-1/2 z-50 w-[260px] border-4 border-ink bg-cloud shadow-neo"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between border-b-4 border-ink bg-alert px-3 py-2">
-              <span className="font-pixel text-[9px] uppercase text-cloud tracking-wide">
-                In Progress
-              </span>
-              <button
-                type="button"
-                onClick={() => setDisabledZonePopup(false)}
-                className="h-5 w-5 border-2 border-ink bg-cloud text-ink grid place-items-center text-[9px] leading-none hover:-translate-y-[1px] active:translate-y-[1px]"
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </div>
-            {/* Body */}
-            <div className="px-3 py-2.5">
-              <p className="font-pixel text-[7px] text-ink leading-relaxed">
-                Canvas Room is currently in progress.
-              </p>
-            </div>
           </motion.div>
         )}
       </AnimatePresence>

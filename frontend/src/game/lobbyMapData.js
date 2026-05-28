@@ -1,4 +1,7 @@
 import lobbyMapTmx from '../../assets/maps/LobbyMap.tmx?raw';
+import fountainSpritesheetTsx from '../../assets/tilesets/fountain_spritesheet.tsx?raw';
+import pondSpritesheetTsx from '../../assets/tilesets/pond_spritesheet.tsx?raw';
+import lampSpritesheetTsx from '../../assets/tilesets/lamp_spritesheet.tsx?raw';
 
 const TILESET_IMAGE_BY_SOURCE = {
   'terrain_atlas.tsx': new URL('../../assets/tilesets/terrain_atlas.png', import.meta.url).href,
@@ -9,7 +12,6 @@ const TILESET_IMAGE_BY_SOURCE = {
   'Guitar.tsx': new URL('../../assets/tilesets/Guitar.png', import.meta.url).href,
   'guitar1.tsx': new URL('../../assets/tilesets/guitar1.png', import.meta.url).href,
   'open_tileset.old.tsx': new URL('../../assets/tilesets/open_tileset.old.png', import.meta.url).href,
-  'Lamp.tsx': new URL('../../assets/tilesets/Lamp.png', import.meta.url).href,
   'base_out_atlas.tsx': new URL('../../assets/tilesets/base_out_atlas.png', import.meta.url).href,
   'movie_room_decor1.tsx': new URL('../../assets/tilesets/movie_room_decor1.png', import.meta.url).href,
   'Notice Board.tsx': new URL('../../assets/tilesets/Notice Board.png', import.meta.url).href,
@@ -25,12 +27,36 @@ const TILESET_IMAGE_BY_SOURCE = {
   'First.tsx': new URL('../../assets/tilesets/First.png', import.meta.url).href,
   'Third.tsx': new URL('../../assets/tilesets/Third.png', import.meta.url).href,
   'Second.tsx': new URL('../../assets/tilesets/Second.png', import.meta.url).href,
-  'Fountain.tsx': new URL('../../assets/tilesets/Fountain.png', import.meta.url).href,
   'Drum.tsx': new URL('../../assets/tilesets/Drum.png', import.meta.url).href,
-  'Fountain1.tsx': new URL('../../assets/tilesets/Fountain1.png', import.meta.url).href,
   'benches.tsx': new URL('../../assets/tilesets/benches.png', import.meta.url).href,
   'Wall.tsx': new URL('../../assets/tilesets/Wall.png', import.meta.url).href,
+  'fountain_spritesheet.tsx': new URL('../../assets/tilesets/fountain_spritesheet.png', import.meta.url).href,
+  'pond_spritesheet.tsx': new URL('../../assets/tilesets/pond_spritesheet.png', import.meta.url).href,
+  'lamp_spritesheet.tsx': new URL('../../assets/tilesets/lamp_spritesheet.png', import.meta.url).href,
 };
+
+const TILESET_XML_BY_SOURCE = {
+  'fountain_spritesheet.tsx': fountainSpritesheetTsx,
+  'pond_spritesheet.tsx': pondSpritesheetTsx,
+  'lamp_spritesheet.tsx': lampSpritesheetTsx,
+};
+
+// Per-tileset frame size overrides for tilesets whose tile dimensions differ from
+// the map's global tileWidth/tileHeight (e.g. large decorative sprites).
+const TILESET_FRAME_OVERRIDE = {
+  // tileWidth/tileHeight: pixel dimensions of each frame (overrides map global).
+  // tileCount: total animation frames in the spritesheet.
+  // animDuration: fallback ms per frame when the external TSX has no valid sequence.
+  'fountain_spritesheet.tsx': { tileWidth: 256, tileHeight: 256, tileCount: 4, animDuration: 140 },
+  'pond_spritesheet.tsx': { tileWidth: 320, tileHeight: 288, tileCount: 4, animDuration: 100 },
+  'lamp_spritesheet.tsx': { tileWidth: 32, tileHeight: 96, tileCount: 4, animDuration: 200 },
+};
+
+const ANIMATED_OBJECT_TILESET_NAMES = new Set([
+  'fountain_spritesheet',
+  'pond_spritesheet',
+  'lamp_spritesheet',
+]);
 
 // Feature zones named in the TMX Zones objectgroup.
 // disabled:true zones are visually outlined red, block character entry, and
@@ -58,6 +84,90 @@ function parseObjectAttributes(text) {
   return Object.fromEntries(
     [...text.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]])
   );
+}
+
+function toFiniteNumber(value, fallback = null) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
+const parsedTilesetCache = new Map();
+
+function parseExternalTileset(sourceBase) {
+  const xml = TILESET_XML_BY_SOURCE[sourceBase];
+  if (!xml) return null;
+  if (parsedTilesetCache.has(sourceBase)) return parsedTilesetCache.get(sourceBase);
+
+  const tilesetAttrs = parseObjectAttributes(xml.match(/<tileset\b([^>]*)>/)?.[1] || '');
+  const imageAttrs = parseObjectAttributes(xml.match(/<image\b([^>]*)\/>/)?.[1] || '');
+  const animations = [...xml.matchAll(/<tile\b([^>]*)>([\s\S]*?)<\/tile>/g)]
+    .map((match) => {
+      const attrs = parseObjectAttributes(match[1]);
+      const localId = toFiniteNumber(attrs.id);
+      const frames = [...match[2].matchAll(/<frame\b([^>]*)\/>/g)]
+        .map((frameMatch) => {
+          const frameAttrs = parseObjectAttributes(frameMatch[1]);
+          const tileid = toFiniteNumber(frameAttrs.tileid);
+          const duration = toFiniteNumber(frameAttrs.duration, 100);
+          return tileid == null ? null : { tileid, duration };
+        })
+        .filter(Boolean);
+      return localId == null || frames.length === 0 ? null : { localId, frames };
+    })
+    .filter(Boolean);
+
+  const parsed = {
+    name: tilesetAttrs.name || sourceBase.replace(/\.tsx$/i, ''),
+    tileWidth: toFiniteNumber(tilesetAttrs.tilewidth),
+    tileHeight: toFiniteNumber(tilesetAttrs.tileheight),
+    tileCount: toFiniteNumber(tilesetAttrs.tilecount),
+    columns: toFiniteNumber(tilesetAttrs.columns),
+    imageWidth: toFiniteNumber(imageAttrs.width),
+    imageHeight: toFiniteNumber(imageAttrs.height),
+    animations,
+  };
+  parsedTilesetCache.set(sourceBase, parsed);
+  return parsed;
+}
+
+function getFallbackAnimationDuration(animations, fallback = 100) {
+  const durations = animations.flatMap((animation) => animation.frames.map((frame) => frame.duration));
+  return durations.length ? Math.max(...durations) : fallback;
+}
+
+function normalizeTilesetAnimations(animations, tileCount, fallbackDuration) {
+  const validAnimations = animations
+    .map((animation) => ({
+      localId: animation.localId,
+      frames: animation.frames.filter(
+        (frame) => frame.tileid >= 0 && (!tileCount || frame.tileid < tileCount)
+      ),
+    }))
+    .filter(
+      (animation) =>
+        animation.frames.length > 0 &&
+        animation.localId >= 0 &&
+        (!tileCount || animation.localId < tileCount)
+    );
+
+  if (validAnimations.length > 0 || !tileCount) return validAnimations;
+
+  return [
+    {
+      localId: 0,
+      frames: Array.from({ length: tileCount }, (_, tileid) => ({
+        tileid,
+        duration: fallbackDuration,
+      })),
+    },
+  ];
+}
+
+function shouldRenderAsAnimatedObject({ name, source, mapTileCount, tileCount }) {
+  if (!ANIMATED_OBJECT_TILESET_NAMES.has(name)) return false;
+  if (name !== 'fountain_spritesheet') return true;
+  if (source.includes('../')) return true;
+  return Boolean(mapTileCount && tileCount && mapTileCount <= tileCount);
 }
 
 function getTileBounds(object, tileWidth, tileHeight) {
@@ -103,26 +213,58 @@ function parseTmx(xml) {
   const tileWidth = Number(mapMatch[3]);
   const tileHeight = Number(mapMatch[4]);
 
-  const tilesets = [
-    ...xml.matchAll(/<tileset firstgid="(\d+)" source="([^"]+)"\/>/g),
-  ].map((m) => {
+  const seenKeys = new Map();
+  const tilesetMatches = [...xml.matchAll(/<tileset firstgid="(\d+)" source="([^"]+)"\/>/g)];
+  const tilesets = tilesetMatches.map((m, index) => {
     const source = m[2];
     const sourceBase = getBasename(source);
     const imageUrl = TILESET_IMAGE_BY_SOURCE[sourceBase];
+    const externalTileset = parseExternalTileset(sourceBase);
+    const frameDims = TILESET_FRAME_OVERRIDE[sourceBase] || {};
+    const parsedAnimations = externalTileset?.animations || [];
+    const fallbackDuration = frameDims.animDuration ?? getFallbackAnimationDuration(parsedAnimations);
+    const parsedTileCount = frameDims.tileCount ?? externalTileset?.tileCount ?? null;
+    const nextFirstgid = toFiniteNumber(tilesetMatches[index + 1]?.[1]);
+    const mapTileCount = nextFirstgid ? nextFirstgid - Number(m[1]) : null;
+    const name = externalTileset?.name || sourceBase.replace(/\.tsx$/i, '');
+    // Make keys unique when the same basename appears more than once (e.g. the
+    // duplicate ../fountain_spritesheet.tsx entry). Both still load the same
+    // underlying texture; only the Phaser tileset registration name differs.
+    const baseKey = `lobby-ts-${sourceBase.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
+    const count = (seenKeys.get(baseKey) || 0) + 1;
+    seenKeys.set(baseKey, count);
+    const key = count > 1 ? `${baseKey}-${count}` : baseKey;
     return {
       firstgid: Number(m[1]),
       source,
       sourceBase,
       imageUrl,
-      key: `lobby-ts-${sourceBase.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`,
-      name: sourceBase.replace(/\.tsx$/i, ''),
-      tileWidth,
-      tileHeight,
+      mapTileCount,
+      mapLastgid: nextFirstgid
+        ? nextFirstgid - 1
+        : (parsedTileCount ? Number(m[1]) + parsedTileCount - 1 : Number.MAX_SAFE_INTEGER),
+      // Duplicate entries share the same texture, so keep the base key for lookups.
+      key: baseKey,
+      tilesetKey: key,
+      name,
+      tileWidth: frameDims.tileWidth ?? externalTileset?.tileWidth ?? tileWidth,
+      tileHeight: frameDims.tileHeight ?? externalTileset?.tileHeight ?? tileHeight,
+      tileCount: parsedTileCount,
+      animDuration: fallbackDuration,
+      animations: normalizeTilesetAnimations(parsedAnimations, parsedTileCount, fallbackDuration),
+      renderAsAnimatedObject: shouldRenderAsAnimatedObject({
+        name,
+        source,
+        mapTileCount,
+        tileCount: parsedTileCount,
+      }),
     };
   });
 
   for (let i = 0; i < tilesets.length; i++) {
-    tilesets[i].lastgid = (tilesets[i + 1]?.firstgid ?? Number.MAX_SAFE_INTEGER) - 1;
+    tilesets[i].lastgid = tilesets[i].tileCount
+      ? tilesets[i].firstgid + tilesets[i].tileCount - 1
+      : (tilesets[i + 1]?.firstgid ?? Number.MAX_SAFE_INTEGER) - 1;
   }
 
   const layers = [
@@ -140,10 +282,11 @@ function parseTmx(xml) {
     ...xml.matchAll(/<objectgroup[^>]*name="([^"]+)"[^>]*>([\s\S]*?)<\/objectgroup>/g),
   ].map((m) => {
     const groupName = m[1];
-    const objects = [...m[2].matchAll(/<object\b([^>]*)\/>/g)].map((om) => {
+    const objects = [...m[2].matchAll(/<object\b([^>]*?)(?:\/>|>[\s\S]*?<\/object>)/g)].map((om) => {
       const attrs = parseObjectAttributes(om[1]);
       return {
         id: Number(attrs.id),
+        gid: Number(attrs.gid || 0),
         name: attrs.name || '',
         x: Number(attrs.x || 0),
         y: Number(attrs.y || 0),
