@@ -110,6 +110,17 @@ body {
   image-rendering: crisp-edges;
 }
 
+#lobby-phaser-container canvas {
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
 /* ── Work-in-Progress caution stripe ── */
 .wip-caution-stripe {
   background: repeating-linear-gradient(

@@ -231,6 +231,14 @@ export default function LobbyPage() {
   const sessionIdRef = useRef(null);
   const navigatingToPrivateRoomRef = useRef(false);
 
+  // Automatic page refresh on switch space from private room
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.sessionStorage?.getItem("togetherus-refresh-on-lobby") === "true") {
+      window.sessionStorage.removeItem("togetherus-refresh-on-lobby");
+      window.location.reload();
+    }
+  }, []);
+
   const [myProfile, setMyProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(true);
 
