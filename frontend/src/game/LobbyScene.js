@@ -1958,7 +1958,7 @@ export class LobbyScene extends Phaser.Scene {
   _getPlayerCollisionRadius() {
     // Sprites render at 32px × 0.75 scale = 24px wide; keep centers 26px apart
     // so sprites never visually overlap regardless of approach direction.
-    return 22;
+    return 26;
   }
 
   _canOccupyWorldPosition(worldX, worldY) {
