@@ -683,7 +683,7 @@ export class LobbyScene extends Phaser.Scene {
   _syncZonePrompt(activeZone) {
     if (activeZone?.feature === 'leaderboard') {
       this._setMobileFeatureAction(activeZone, 'leaderboard');
-      this._showZonePrompt('Press X to Access');
+      this._showZonePrompt('Press X to Leaderboard');
     } else if (activeZone?.feature === 'music') {
       this._setMobileFeatureAction(activeZone, 'music');
       this._showZonePrompt('Press X to Add Song');
@@ -704,18 +704,21 @@ export class LobbyScene extends Phaser.Scene {
     const promptMatch = String(text).trim().match(/^press\s+([a-z0-9])\s+to\s+(.+)$/i);
     const keyText = (promptMatch?.[1] || 'X').trim().toUpperCase();
     const actionText = (promptMatch?.[2] || text).trim().toUpperCase();
+    const actionLabel = ` ${actionText}`;
     const actionFontSize = Math.max(7, Math.round(7 * uiScale));
     const keyFontSize = Math.max(6, Math.round(6 * uiScale));
     const textGap = Math.max(5, Math.round(5 * uiScale));
-    const padX = Math.max(6, Math.round(6 * uiScale));
+    const padX = Math.max(7, Math.round(7 * uiScale));
+    const actionPadLeft = Math.max(2, Math.round(2 * uiScale));
+    const actionInset = Math.max(3, Math.round(3 * uiScale));
 
-    const action = this.add.text(0, 0, actionText, {
+    const action = this.add.text(0, 0, actionLabel, {
       fontSize: actionFontSize,
       fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
       color: '#000000',
       resolution: 2,
     }).setOrigin(0, 0.5);
-    action.setPadding(0, 1, 0, 0);
+    action.setPadding(actionPadLeft, 1, 0, 1);
 
     const key = this.add.text(0, 0, keyText, {
       fontSize: keyFontSize,
@@ -728,12 +731,12 @@ export class LobbyScene extends Phaser.Scene {
     const keyBoxH = Math.max(Math.round(10 * uiScale), key.height + Math.round(2 * uiScale));
     const contentH = Math.max(action.height || 10, key.height || 10);
     const h = Math.max(Math.round(18 * uiScale), contentH + Math.round(8 * uiScale));
-    const w = action.width + padX * 2 + keyBoxW + textGap;
-    const leftX = -w / 2;
+    const w = action.width + padX * 2 + keyBoxW + textGap + actionInset;
+    const leftX = Math.round(-w / 2);
     const keyBoxX = leftX + padX;
     const nameTagTopY = NAMETAG_OFFSET_Y - Math.max(16, Math.round(16 * uiScale));
     const labelGap = Math.max(8, Math.round(8 * uiScale));
-    const hintY = nameTagTopY - labelGap - h / 2;
+    const hintY = Math.round(nameTagTopY - labelGap - h / 2);
 
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 1);
@@ -747,8 +750,8 @@ export class LobbyScene extends Phaser.Scene {
     bg.lineStyle(2, 0x000000, 1);
     bg.strokeRect(keyBoxX, hintY - keyBoxH / 2, keyBoxW, keyBoxH);
 
-    key.setPosition(keyBoxX + keyBoxW / 2, hintY - 0.5);
-    action.setPosition(keyBoxX + keyBoxW + textGap, hintY);
+    key.setPosition(Math.round(keyBoxX + keyBoxW / 2), hintY);
+    action.setPosition(Math.round(keyBoxX + keyBoxW + textGap + actionInset), hintY);
     this._myContainer.add([bg, key, action]);
     this._zonePrompt = { text, bg, key, action };
   }
@@ -770,7 +773,7 @@ export class LobbyScene extends Phaser.Scene {
         action,
         label: action === 'music'
           ? 'ADD SONG'
-          : 'ACCESS LEADERBOARD',
+          : 'LEADERBOARD',
       }
       : null;
     const currentKey = this._mobileFeatureAction

@@ -2310,8 +2310,12 @@ export default function LobbyPage() {
               <span className="h-4 min-w-[18px] px-1 border border-ink bg-cloud text-[7px] sm:h-5 sm:min-w-[22px] sm:text-[8px] inline-flex items-center justify-center leading-none font-bold text-blue-600">
                 {connectedPairsCount}
               </span>
-              <span className="lobby-pairs-full">pair matched</span>
-              <span className="lobby-pairs-short">pair matched</span>
+              <span className="lobby-pairs-full">
+                {connectedPairsCount === 1 || connectedPairsCount === 0 ? "pair matched" : "pairs matched"}
+              </span>
+              <span className="lobby-pairs-short">
+                {connectedPairsCount === 1 || connectedPairsCount === 0 ? "pair matched" : "pairs matched"}
+              </span>
             </div>
             <button
               type="button"
