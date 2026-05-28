@@ -63,7 +63,7 @@ const LOBBY_H = 768;
 const LOBBY_POSITION_PREFIX = "togetherus-lobby-position-";
 const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api` : "/api";
 
-function PhotoAvatar({ src, name, className = "" }) {
+function PhotoAvatar({ src, name, className = "", style }) {
   const [failed, setFailed] = useState(false);
   const initial = getProfileInitial({ display_name: name });
   const avatarClassName = `profile-avatar-circle ${className}`;
@@ -74,14 +74,14 @@ function PhotoAvatar({ src, name, className = "" }) {
         src={src}
         alt={name ? `${name} avatar` : "Profile avatar"}
         className={avatarClassName}
+        style={style}
         onError={() => setFailed(true)}
       />
     );
   }
 
   return (
-    <div
-      className={`flex items-center justify-center bg-[#111] font-pixel uppercase text-white ${avatarClassName}`}>
+    <div className={`flex items-center justify-center bg-[#111] font-pixel uppercase text-white ${avatarClassName}`} style={style}>
       {initial}
     </div>
   );
@@ -2401,15 +2401,22 @@ export default function LobbyPage() {
               onClick={() => setProfileMenuOpen((prev) => !prev)}
               title={`${displayName} profile menu`}
               aria-haspopup="menu"
-              aria-expanded={profileMenuOpen}>
+              aria-expanded={profileMenuOpen}
+              style={{ background: 'none', border: 'none', padding: 0, gap: 0, boxShadow: 'none' }}
+              onMouseEnter={(e) => {
+                const img = e.currentTarget.querySelector('img, div');
+                if (img) img.style.boxShadow = '0 0 6px rgba(255,215,0,0.6)';
+              }}
+              onMouseLeave={(e) => {
+                const img = e.currentTarget.querySelector('img, div');
+                if (img) img.style.boxShadow = 'none';
+              }}
+            >
               <PhotoAvatar
                 src={profileAvatarSrc}
                 name={displayName}
-                className="hidden md:block h-5 w-5 shrink-0 object-contain border border-ink bg-cloud text-[7px] sm:h-6 sm:w-6 sm:text-[8px]"
-              />
-              <Menu
-                size={8}
-                className="sm:h-[10px] sm:w-[10px]"
+                className="h-7 w-7 shrink-0 sm:h-8 sm:w-8 text-[8px]"
+                style={{ border: '2px solid #FFD700', cursor: 'pointer' }}
               />
             </button>
 
@@ -3183,8 +3190,9 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-4 py-2 border-4 border-ink bg-sunny shadow-neo font-pixel text-[9px] uppercase text-ink whitespace-nowrap">
-            Character updated! ✨
+            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-4 py-2 border-4 border-ink bg-sunny shadow-neo font-pixel text-[9px] uppercase text-ink whitespace-nowrap"
+          >
+            Character updated! 
           </motion.div>
         )}
       </AnimatePresence>

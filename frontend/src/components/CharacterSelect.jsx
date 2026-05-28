@@ -76,80 +76,86 @@ function CharacterSelectInner({
   onClose,
 }) {
   const char = chars[index];
-  const canConfirm = name.trim().length > 0;
-
-  // Responsive scale detection for the character sprite
-  const [scale, setScale] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 640) ? 2 : 3);
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const handleResize = () => {
-      setScale(window.innerWidth < 640 ? 2 : 3);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  const spriteStyle = buildSpriteStyle(char.sheetKey, WALK_COLS[walkFrame], scale);
+  const spriteStyle = buildSpriteStyle(char.sheetKey, WALK_COLS[walkFrame]);
 
   return (
-    <div className="relative flex flex-col items-center w-full select-none font-pixel px-4 no-scrollbar">
-      <style>{`
-        .no-scrollbar::-webkit-scrollbar {
-          display: none;
-        }
-        .no-scrollbar {
-          -ms-overflow-style: none;
-          scrollbar-width: none;
-        }
-      `}</style>
-
-      {/* Close button (modal only) */}
+    <div className="relative flex flex-col items-center w-full select-none font-pixel px-4">
+      {/* Close button (modal only) - positioned in top-right corner */}
       {isModal && onClose && (
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-0 right-0 w-8 h-8 sm:w-9 sm:h-9 border-4 border-ink bg-cloud text-ink flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm z-20 font-pixel text-xs cursor-pointer"
+          className="absolute w-9 h-9 border-4 border-ink bg-cloud text-ink flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm font-pixel text-xs cursor-pointer"
+          style={{
+            position: 'absolute',
+            top: '8px',
+            right: '8px',
+            zIndex: 10,
+          }}
         >
           ✕
         </button>
       )}
 
       {/* Title */}
-      <div className="mt-2 sm:mt-4 mb-3 sm:mb-6 border-4 border-ink bg-sunny px-4 py-1.5 sm:px-5 sm:py-2 shadow-neo">
-        <h1 className="font-pixel text-xs sm:text-sm md:text-base lg:text-lg text-ink tracking-widest uppercase leading-none">
+      <div className="mt-4 mb-8 border-4 border-ink bg-sunny px-5 py-2 shadow-neo">
+        <h1 className="font-pixel text-base md:text-lg text-ink tracking-widest uppercase leading-none">
           Choose Your Character
         </h1>
       </div>
 
-      {/* ── Platform stage ── */}
-      <div className="flex items-center gap-3 sm:gap-6 md:gap-10 mb-3 sm:mb-5">
+      {/* ── Platform stage with arrows ── */}
+      <div className="flex items-center justify-between w-full mb-5" style={{ padding: '0 8px' }}>
         {/* Left arrow */}
         <button
           type="button"
           onClick={onPrev}
           aria-label="Previous character"
           disabled={chars.length <= 1}
-          className="w-10 h-10 sm:w-14 sm:h-14 border-4 border-ink bg-cloud shadow-neo font-pixel text-lg sm:text-2xl text-ink
-                     flex items-center justify-center leading-none cursor-pointer
-                     hover:bg-sunny hover:-translate-y-1 hover:shadow-neo-lg
-                     active:translate-y-0.5 active:shadow-neo-sm transition-none
-                     disabled:opacity-30 disabled:pointer-events-none
-                     hover:[box-shadow:0_0_0_3px_#FFD700,4px_4px_0_0_#000]"
-          style={{ fontFamily: 'monospace' }}
+          className="flex-shrink-0 font-pixel text-lg cursor-pointer transition-none disabled:opacity-30 disabled:pointer-events-none"
+          style={{
+            background: '#1a1a1a',
+            border: '2px solid #FFD700',
+            color: '#FFD700',
+            fontSize: '18px',
+            padding: '8px 12px',
+            imageRendering: 'pixelated',
+          }}
+          onMouseEnter={(e) => {
+            if (chars.length > 1) e.currentTarget.style.boxShadow = '0 0 8px #FFD700';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.boxShadow = 'none';
+          }}
         >
           ◀
         </button>
 
-        {/* Character container */}
-        <div className="flex flex-col items-center justify-center min-h-[128px] sm:min-h-[192px]">
-          {/* Sprite */}
-          <div
-            style={{
-              ...spriteStyle,
-              opacity: transitioning ? 0 : 1,
-              transition: 'opacity 80ms linear',
-            }}
-          />
+        {/* Character container with platform - centered */}
+        <div className="flex-1 flex justify-center">
+          <div className="relative flex flex-col items-center justify-end" style={{ height: '280px' }}>
+            {/* Platform island image */}
+            <img
+              src="/daytime-pedestal.jpeg"
+              alt="Platform"
+              className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[200px] h-[120px] object-cover"
+              style={{
+                clipPath: 'ellipse(50% 40% at 50% 50%)',
+                imageRendering: 'auto',
+              }}
+            />
+            
+            {/* Character sprite positioned on platform */}
+            <div
+              className="absolute left-1/2 -translate-x-1/2"
+              style={{
+                bottom: '110px', // Position feet on top of platform
+                ...spriteStyle,
+                opacity: transitioning ? 0 : 1,
+                transition: 'opacity 80ms linear',
+              }}
+            />
+          </div>
         </div>
 
         {/* Right arrow */}
@@ -158,13 +164,21 @@ function CharacterSelectInner({
           onClick={onNext}
           aria-label="Next character"
           disabled={chars.length <= 1}
-          className="w-10 h-10 sm:w-14 sm:h-14 border-4 border-ink bg-cloud shadow-neo font-pixel text-lg sm:text-2xl text-ink
-                     flex items-center justify-center leading-none cursor-pointer
-                     hover:bg-sunny hover:-translate-y-1 hover:shadow-neo-lg
-                     active:translate-y-0.5 active:shadow-neo-sm transition-none
-                     disabled:opacity-30 disabled:pointer-events-none
-                     hover:[box-shadow:0_0_0_3px_#FFD700,4px_4px_0_0_#000]"
-          style={{ fontFamily: 'monospace' }}
+          className="flex-shrink-0 font-pixel text-lg cursor-pointer transition-none disabled:opacity-30 disabled:pointer-events-none"
+          style={{
+            background: '#1a1a1a',
+            border: '2px solid #FFD700',
+            color: '#FFD700',
+            fontSize: '18px',
+            padding: '8px 12px',
+            imageRendering: 'pixelated',
+          }}
+          onMouseEnter={(e) => {
+            if (chars.length > 1) e.currentTarget.style.boxShadow = '0 0 8px #FFD700';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.boxShadow = 'none';
+          }}
         >
           ▶
         </button>
@@ -186,33 +200,14 @@ function CharacterSelectInner({
         </div>
       )}
 
-      {/* Display name input */}
-      <div className="w-full max-w-[180px] sm:max-w-[240px] mb-2 sm:mb-7">
-        <label className="block font-pixel text-[7px] sm:text-[8px] text-ink/60 uppercase tracking-widest mb-1 sm:mb-2">
-          Display Name
-        </label>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => onNameChange(e.target.value)}
-          placeholder="Adventurer"
-          maxLength={24}
-          className="w-full border-4 border-ink bg-cloud px-3 py-1.5 sm:py-3 font-pixel text-xs sm:text-sm text-ink
-                     focus:outline-none focus:border-sunny placeholder:text-ink/30 text-center
-                     uppercase tracking-wider"
-        />
-      </div>
-
       {/* Confirm button */}
       <button
         type="button"
         onClick={onConfirm}
-        disabled={!canConfirm}
-        className="border-4 border-ink shadow-neo bg-sunny text-ink font-pixel text-[10px] sm:text-sm uppercase
-                   tracking-widest px-4 py-1.5 sm:px-8 sm:py-3 mb-2 sm:mb-6 cursor-pointer
+        className="border-4 border-ink shadow-neo bg-sunny text-ink font-pixel text-sm uppercase
+                   tracking-widest px-8 py-3 mb-6 cursor-pointer
                    hover:-translate-y-1 hover:shadow-neo-lg
-                   active:translate-y-0.5 active:shadow-none transition-none
-                   disabled:opacity-40 disabled:pointer-events-none"
+                   active:translate-y-0.5 active:shadow-none transition-none"
       >
         {isModal ? 'Save Character' : 'Start Your Journey'}
       </button>
@@ -275,14 +270,12 @@ export default function CharacterSelect({
   }, [index, chars.length, goTo]);
 
   function handleConfirm() {
-    const trimmed = name.trim();
-    if (!trimmed) return;
     const char = chars[index];
     onSelect({
       selectedCharacterId: char.id,
       gender: char.gender,
       palette: 'amber',
-      name: trimmed,
+      name: name.trim() || initialName || 'Player', // Use existing name, don't require input
     });
   }
 
@@ -305,15 +298,19 @@ export default function CharacterSelect({
     return (
       <div className="fixed inset-0 z-[200] bg-ink/70 flex items-center justify-center p-4">
         <div
-          className="relative border-4 border-ink shadow-neo-lg overflow-y-auto overflow-x-hidden max-h-[90vh] w-full max-w-sm no-scrollbar"
+          className="border-4 border-ink shadow-neo-lg overflow-hidden max-h-[90vh] w-full max-w-sm"
           style={{
+            position: 'relative',
             backgroundImage: 'url(/daytime-pedestal.jpeg)',
             backgroundSize: 'cover',
             backgroundPosition: 'center',
             backgroundColor: '#4CA8FF',
+            boxSizing: 'border-box',
           }}
         >
-          <CharacterSelectInner {...innerProps} />
+          <div className="overflow-y-auto max-h-[90vh]">
+            <CharacterSelectInner {...innerProps} />
+          </div>
         </div>
       </div>
     );

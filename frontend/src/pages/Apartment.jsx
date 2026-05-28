@@ -2163,11 +2163,12 @@ export default function Apartment() {
           </div>
         )}
 
-        <motion.div
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className={`home-selection-wrap ${roomType ? 'home-selection-wrap--details' : ''} w-full max-w-lg z-10`}>
+        <div className="w-full flex items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0, y: 40 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6 }}
+            className={`home-selection-wrap ${roomType ? 'home-selection-wrap--details' : ''} w-full max-w-lg z-10`}>
           {!roomType ? (
             <div className="home-selection-panel border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
               {/* Scanline overlay */}
@@ -2365,6 +2366,7 @@ export default function Apartment() {
             </div>
           )}
         </motion.div>
+        </div>
       </div>
     );
   }
