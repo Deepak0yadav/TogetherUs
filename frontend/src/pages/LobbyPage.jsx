@@ -352,6 +352,7 @@ export default function LobbyPage() {
   // "In Progress" popup shown when the player bumps the canvas (disabled) zone
   const [disabledZonePopup, setDisabledZonePopup] = useState(false);
   const disabledZoneTimerRef = useRef(null);
+  const [betaPopupOpen, setBetaPopupOpen] = useState(false);
 
   const [mapReady, setMapReady] = useState(false);
   const [lobbySceneStarted, setLobbySceneStarted] = useState(false);
@@ -505,6 +506,18 @@ export default function LobbyPage() {
       sessionIdRef.current = null;
     };
   }, [activeLobbyId, lobbyJoined, token]);
+
+  useEffect(() => {
+    if (!lobbyJoined) return;
+    const key = `togetherus-lobby-beta-popup-${activeLobbyId || "default"}`;
+    try {
+      if (sessionStorage.getItem(key) === "true") return;
+      sessionStorage.setItem(key, "true");
+    } catch {
+      // best effort
+    }
+    setBetaPopupOpen(true);
+  }, [activeLobbyId, lobbyJoined]);
 
   useEffect(() => {
     sceneRef.current?.setMovementLocked?.(leaderboardOpen);
@@ -2709,6 +2722,51 @@ export default function LobbyPage() {
           </div>
         </div>
       )}
+
+      <AnimatePresence>
+        {betaPopupOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-30 flex items-center justify-center"
+            style={{
+              background: "rgba(9, 16, 30, 0.65)",
+              backdropFilter: "blur(4px)",
+              WebkitBackdropFilter: "blur(4px)",
+            }}
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setBetaPopupOpen(false);
+            }}>
+            <motion.div
+              initial={{ scale: 0.92, y: 16 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.96, y: 10, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="w-[min(440px,92vw)] border-4 border-ink bg-cloud shadow-neo overflow-hidden">
+              <div className="border-b-4 border-ink bg-sunny px-4 py-3">
+                <div className="font-pixel text-[10px] sm:text-[12px] uppercase text-ink tracking-wider">
+                  Beta Notice
+                </div>
+              </div>
+              <div className="px-4 py-4 text-center">
+                <p className="font-pixel text-[9px] sm:text-[10px] uppercase text-ink leading-relaxed">
+                  This is the beta version. Your valuable feedback is required.
+                </p>
+                <p className="mt-2 text-[12px] text-ink/70">
+                  Tap the feedback button anytime to share thoughts.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setBetaPopupOpen(false)}
+                  className="mt-4 w-full border-4 border-ink bg-ink text-cloud font-pixel text-[9px] sm:text-[10px] uppercase py-2 shadow-neo-sm hover:-translate-y-[1px] active:translate-y-[1px]">
+                  Got it
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Pending DM request — outgoing */}
       <AnimatePresence>
