@@ -227,6 +227,7 @@ export default function LobbyPage() {
   const canvasRef = useRef(null);
   const musicPlayerRef = useRef(null);
   const sessionIdRef = useRef(null);
+  const navigatingToPrivateRoomRef = useRef(false);
 
   const [myProfile, setMyProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -673,6 +674,7 @@ export default function LobbyPage() {
     setPendingInvite(null);
     setPendingTrialRoom(null);
     setIncomingInvite(null);
+    navigatingToPrivateRoomRef.current = true;
     navigate(`/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(roomId))}`, {
       state: { autoJoin: true, lobbyInviteRoom: true },
     });
@@ -749,6 +751,7 @@ export default function LobbyPage() {
 
   const handleStartTrialRoom = useCallback(async () => {
     if (!pendingTrialRoom || startingRoom) return;
+    navigatingToPrivateRoomRef.current = true;
     setStartingRoom(true);
     try {
       await startTrialRoom(pendingTrialRoom.roomId);
@@ -757,6 +760,7 @@ export default function LobbyPage() {
         { state: { autoJoin: true, lobbyInviteRoom: true } },
       );
     } catch {
+      navigatingToPrivateRoomRef.current = false;
       setStartingRoom(false);
     }
   }, [navigate, pendingTrialRoom, startingRoom]);
@@ -770,6 +774,7 @@ export default function LobbyPage() {
       setPendingTrialRoom(null);
       setPendingInvite(null);
       setIncomingInvite(null);
+      navigatingToPrivateRoomRef.current = true;
       if (String(targetPath).startsWith('/home')) {
         navigate(targetPath, { state: { autoJoin: true, lobbyInviteRoom: true } });
         return;
@@ -781,6 +786,7 @@ export default function LobbyPage() {
 
   useEffect(() => {
     if (!pendingTrialRoom?.roomId) return;
+    navigatingToPrivateRoomRef.current = true;
     navigate(
       `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(pendingTrialRoom.roomId))}`,
       { state: { autoJoin: true, lobbyInviteRoom: true } },
@@ -1379,7 +1385,10 @@ export default function LobbyPage() {
       .catch(() => {});
 
     return () => {
-      if (!String(window.location.pathname || "").startsWith("/lobby")) {
+      if (
+        !navigatingToPrivateRoomRef.current &&
+        !String(window.location.pathname || "").startsWith("/lobby")
+      ) {
         leaveLobby();
       }
       lobbyJoinedRef.current = false;
@@ -1631,6 +1640,9 @@ export default function LobbyPage() {
             sessionStorage.setItem("lobbyInviteCharacter", JSON.stringify(res.spawnData.character));
           }
         } catch {}
+      }
+      if (res?.roomUrl || res?.roomId) {
+        navigatingToPrivateRoomRef.current = true;
       }
       if (res?.roomUrl) {
         if (String(res.roomUrl).startsWith('/home')) {

@@ -23,6 +23,7 @@ const LOBBY_MAX_USERS = 20;
 const LOBBY_TARGET_MALE = 10;
 const LOBBY_TARGET_FEMALE = 10;
 const POSITION_TTL = 300;
+const PRIVATE_LOBBY_PRESENCE_TTL = 86400;
 const INVITE_TTL = 35;
 const INVITE_COOLDOWN_TTL = 45;
 const INVITE_DELIVERY_TIMEOUT_MS = 5000;
@@ -232,6 +233,10 @@ async function removeLobbyMembership(redis, io, socket, userId, lobbyId, lobbyRo
   }
 }
 
+function isHiddenFromLobby(data) {
+  return Boolean(data?.inPrivateRoom || data?.hiddenFromLobby);
+}
+
 // Returns visible (non-placeholder) users with valid positions in a lobby.
 // __reserved entries are in-flight joins whose real posData hasn't been written yet;
 // they count toward capacity in assignLobby but are invisible to snapshots/collisions.
@@ -253,6 +258,7 @@ async function getLobbyUsers(redis, lobbyId) {
     try {
       const data = JSON.parse(raw);
       if (data.__reserved) return; // placeholder — don't expose, don't prune
+      if (isHiddenFromLobby(data)) return; // private-room users keep position but disappear from lobby
       users.push({ userId: userIds[i], ...data });
     } catch {
       staleUserIds.push(userIds[i]);
@@ -284,6 +290,52 @@ async function broadcastLobbySnapshot(io, redis, lobbyId, lobbyRoomName) {
   io.to(lobbyRoomName).emit('lobby:snapshot', { users });
 }
 
+async function markLobbyUsersInPrivateRoom(redis, io, lobbyId, participants, privateRoomId) {
+  if (!lobbyId || !privateRoomId) return;
+
+  const lobbyRoomName = `lobby:${lobbyId}`;
+  const participantIds = [...new Set(
+    (participants || [])
+      .map((participant) => participant?.userId || participant)
+      .filter(Boolean)
+  )];
+  if (!participantIds.length) return;
+
+  const now = Date.now();
+  await Promise.all(participantIds.map(async (participantId) => {
+    const key = lobbyInstancePositionKey(lobbyId, participantId);
+    const raw = await redis.get(key);
+    if (!raw) return;
+
+    try {
+      const current = JSON.parse(raw);
+      if (current?.__reserved) return;
+      const updated = {
+        ...current,
+        inPrivateRoom: privateRoomId,
+        hiddenFromLobby: true,
+        privateRoomStartedAt: now,
+        updatedAt: now,
+      };
+      await Promise.all([
+        redis.setex(key, PRIVATE_LOBBY_PRESENCE_TTL, JSON.stringify(updated)),
+        redis.set(lobbyUserRoomKey(participantId), lobbyId, 'EX', PRIVATE_LOBBY_PRESENCE_TTL),
+      ]);
+    } catch {
+      // Ignore malformed position state; normal lobby cleanup will prune it later.
+    }
+  }));
+
+  participantIds.forEach((participantId) => {
+    io.to(lobbyRoomName).emit('lobby:user_left', {
+      userId: participantId,
+      reason: 'private_room',
+      privateRoomId,
+    });
+  });
+  await broadcastLobbySnapshot(io, redis, lobbyId, lobbyRoomName);
+}
+
 async function touchLobbyPresence(redis, lobbyId, userId) {
   if (!lobbyId || !userId) return null;
   const key = lobbyInstancePositionKey(lobbyId, userId);
@@ -299,10 +351,27 @@ async function touchLobbyPresence(redis, lobbyId, userId) {
       updatedAt: Date.now(),
     };
 
+    if (isHiddenFromLobby(current)) {
+      await redis.setex(key, PRIVATE_LOBBY_PRESENCE_TTL, JSON.stringify(updated));
+      return null;
+    }
+
     await redis.setex(key, POSITION_TTL, JSON.stringify(updated));
     return updated;
   } catch {
     return null;
+  }
+}
+
+async function isLobbyUserVisible(redis, lobbyId, targetUserId) {
+  if (!lobbyId || !targetUserId) return false;
+  const raw = await redis.get(lobbyInstancePositionKey(lobbyId, targetUserId));
+  if (!raw) return false;
+  try {
+    const data = JSON.parse(raw);
+    return Boolean(!data?.__reserved && !isHiddenFromLobby(data));
+  } catch {
+    return false;
   }
 }
 
@@ -380,6 +449,7 @@ async function assignLobby(redis, userId, gender) {
         if (err || !raw) { stale.push(userIds[i]); return; }
         try {
           const d = JSON.parse(raw);
+          if (isHiddenFromLobby(d)) return;
           // Count both real users and reserved placeholders by gender
           if (d.gender === 'male') male++;
           else if (d.gender === 'female') female++;
@@ -607,6 +677,7 @@ export function registerLobbyHandlers(io, socket) {
       if (!raw) return;
 
       const current = JSON.parse(raw);
+      if (current?.__reserved || isHiddenFromLobby(current)) return;
       const updated = {
         ...current,
         x: nx,
@@ -640,6 +711,7 @@ export function registerLobbyHandlers(io, socket) {
       const raw = await redis.get(key);
       if (!raw) return;
       const current = JSON.parse(raw);
+      if (current?.__reserved || isHiddenFromLobby(current)) return;
       const updated = { ...current, avatarId: String(avatarId), updatedAt: Date.now() };
       await redis.setex(key, POSITION_TTL, JSON.stringify(updated));
       socket.to(socket.lobbyRoomName).emit('lobby:user_moved', {
@@ -743,6 +815,9 @@ export function registerLobbyHandlers(io, socket) {
       // Direct invites only work within the same lobby shard
       const inSameLobby = await redis.sismember(lobbyInstanceActiveKey(socket.lobbyId), toUserId);
       if (!inSameLobby) return cb?.({ error: 'That person is no longer available' });
+
+      const receiverVisible = await isLobbyUserVisible(redis, socket.lobbyId, toUserId);
+      if (!receiverVisible) return cb?.({ error: 'That person is no longer available', reason: 'receiver_left' });
 
       const receiverLobbyId = await redis.get(lobbyUserRoomKey(toUserId));
       if (!receiverLobbyId || receiverLobbyId !== socket.lobbyId) {
@@ -895,8 +970,18 @@ export function registerLobbyHandlers(io, socket) {
 
       const senderStillInLobby = Boolean(senderLobbyId && inviteData.lobbyId && senderLobbyId === inviteData.lobbyId);
       const receiverStillInLobby = Boolean(receiverLobbyId && inviteData.lobbyId && receiverLobbyId === inviteData.lobbyId);
+      const [senderVisibleInLobby, receiverVisibleInLobby] = await Promise.all([
+        isLobbyUserVisible(redis, inviteData.lobbyId, inviteData.fromUserId),
+        isLobbyUserVisible(redis, inviteData.lobbyId, inviteData.toUserId),
+      ]);
 
-      if (!senderStillInLobby || !receiverStillInLobby || !senderSocketIds.length) {
+      if (
+        !senderStillInLobby ||
+        !receiverStillInLobby ||
+        !senderVisibleInLobby ||
+        !receiverVisibleInLobby ||
+        !senderSocketIds.length
+      ) {
         await Promise.all([
           redis.del(trialRoomKey(roomId)),
           redis.del(fromKey),
@@ -941,6 +1026,7 @@ export function registerLobbyHandlers(io, socket) {
       ];
 
       // Invite accepted -> both users join the 2-user private apartment room.
+      await markLobbyUsersInPrivateRoom(redis, io, inviteData.lobbyId, inviteParticipants, privateRoomId);
       emitPrivateRoomJoin(io, inviteParticipants, privateRoomId);
 
       // Track connected pair count and broadcast to remaining lobby users.
