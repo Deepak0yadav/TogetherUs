@@ -49,20 +49,21 @@ const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api` : "/api";
 function PhotoAvatar({ src, name, className = "" }) {
   const [failed, setFailed] = useState(false);
   const initial = getProfileInitial({ display_name: name });
+  const avatarClassName = `profile-avatar-circle ${className}`;
 
   if (src && !failed) {
     return (
       <img
         src={src}
         alt={name ? `${name} avatar` : "Profile avatar"}
-        className={className}
+        className={avatarClassName}
         onError={() => setFailed(true)}
       />
     );
   }
 
   return (
-    <div className={`flex items-center justify-center bg-[#111] font-pixel uppercase text-white ${className}`}>
+    <div className={`flex items-center justify-center bg-[#111] font-pixel uppercase text-white ${avatarClassName}`}>
       {initial}
     </div>
   );
@@ -322,6 +323,18 @@ export default function LobbyPage() {
   const [charSaveToast, setCharSaveToast] = useState(false);
   const charSaveToastTimerRef = useRef(null);
   const [connectedPairsCount, setConnectedPairsCount] = useState(0);
+
+  useEffect(() => {
+    if (!charSelectOpen) return undefined;
+    setCardProfile(null);
+    setSelectedFullProfile(null);
+    setProfileMenuOpen(false);
+    setMobileChatOpen(false);
+    window.dispatchEvent(new CustomEvent('characterModalOpen'));
+    return () => {
+      window.dispatchEvent(new CustomEvent('characterModalClose'));
+    };
+  }, [charSelectOpen]);
 
   const interceptExit = useCallback((intent) => {
     setExitIntent(intent);
@@ -1451,6 +1464,7 @@ export default function LobbyPage() {
         selectedFullProfile ||
         incomingInvite ||
         incomingDmRequest ||
+        charSelectOpen ||
         pendingInvite ||
         inviteStatus
       );
@@ -1484,6 +1498,7 @@ export default function LobbyPage() {
     [
       blockedInviteUserIds,
       cardProfile,
+      charSelectOpen,
       exitModalOpen,
       getProfile,
       incomingDmRequest,
@@ -1879,20 +1894,20 @@ export default function LobbyPage() {
   })();
 
   const navButtonClass =
-    'h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    'lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
   const navInviteButtonClass =
-    'h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    'lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
   const navAudioButtonClass =
-    'h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    'lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
   const navLeaveButtonClass =
-    'h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    'lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
 
   return (
     <div className="w-screen h-screen bg-[rgb(92,185,255)] overflow-hidden flex flex-col relative">
       {/* Pixel-art top bar */}
-        <div className="flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-0.5 sm:px-3 md:px-4 box-border relative z-50 gap-0.5 sm:gap-2 overflow-visible">
+        <div className="lobby-topbar flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-0.5 sm:px-3 md:px-4 box-border relative z-50 gap-0.5 sm:gap-2 overflow-visible">
         {/* Left: Lobby + Online */}
-        <div className="flex h-full items-center gap-0.5 flex-shrink-0 min-w-0 sm:gap-2">
+        <div className="lobby-topbar-left flex h-full items-center gap-0.5 flex-shrink-0 min-w-0 sm:gap-2">
           <span className="h-1.5 w-1.5 flex-shrink-0 border border-ink bg-grass sm:h-2 sm:w-2 sm:border-2" />
           <span className="font-pixel text-[8px] sm:text-[11px] md:text-[12px] text-ink whitespace-nowrap">
             Lobby
@@ -1971,8 +1986,8 @@ export default function LobbyPage() {
         </div>
 
         {/* Center: Invite actions */}
-        <div className="flex h-full flex-shrink-0 min-w-0 items-center justify-center md:flex-1">
-          <div className="flex items-center gap-0.5 sm:gap-1.5">
+        <div className="lobby-topbar-center flex h-full flex-shrink-0 min-w-0 items-center justify-center md:flex-1">
+          <div className="lobby-topbar-actions flex items-center gap-0.5 sm:gap-1.5">
             <button
               type="button"
               onClick={() => navigate('/lobby/directory')}
@@ -2004,32 +2019,14 @@ export default function LobbyPage() {
         </div>
 
         {/* Right: Controls */}
-        <div className="flex h-full flex-shrink-0 items-center gap-0.5 sm:gap-1.5 relative overflow-visible">
-          <button
-            type="button"
-            onClick={() => {
-              if (activeMusicState?.trackUri) {
-                handleMuteToggle();
-              } else {
-                setAudioEnabled((prev) => !prev);
-              }
-            }}
-            className={navAudioButtonClass}
-            title={
-              activeMusicState?.trackUri
-                ? (musicIsMuted ? 'Unmute music' : 'Mute music')
-                : (audioEnabled ? 'Mute audio' : 'Enable audio')
-            }
-          >
-            {(activeMusicState?.trackUri ? musicIsMuted : !audioEnabled)
-              ? <VolumeX size={9} className="sm:h-[11px] sm:w-[11px]" />
-              : <Volume2 size={9} className="sm:h-[11px] sm:w-[11px]" />
-            }
-            <span className="hidden sm:inline">Audio</span>
-          </button>
-
-          <div className={`hidden sm:inline-flex ${navButtonClass} cursor-default pointer-events-none`}>
-            {connectedPairsCount === 1 ? '1 pair connected' : `${connectedPairsCount} pairs connected`}
+        <div className="lobby-topbar-right flex h-full flex-shrink-0 items-center gap-0.5 sm:gap-1.5 relative overflow-visible">
+          <div className={`${navButtonClass} lobby-pairs-badge cursor-default pointer-events-none`}>
+            <span className="lobby-pairs-full">
+              {connectedPairsCount === 1 ? '1 pair connected' : `${connectedPairsCount} pairs connected`}
+            </span>
+            <span className="lobby-pairs-short">
+              {connectedPairsCount === 1 ? '1 pair' : `${connectedPairsCount} pairs`}
+            </span>
           </div>
 
           <button
@@ -2064,7 +2061,7 @@ export default function LobbyPage() {
               <PhotoAvatar
                 src={profileAvatarSrc}
                 name={displayName}
-                className="block h-5 w-5 shrink-0 object-cover border border-ink bg-cloud text-[7px] sm:h-6 sm:w-6 sm:text-[8px]"
+                className="hidden md:block h-5 w-5 shrink-0 object-contain border border-ink bg-cloud text-[7px] sm:h-6 sm:w-6 sm:text-[8px]"
               />
               <Menu size={8} className="sm:h-[10px] sm:w-[10px]" />
             </button>
@@ -2110,7 +2107,7 @@ export default function LobbyPage() {
       </div>
 
       {/* Main area: left music panel | center canvas | right chat */}
-      <div className="flex-1 min-h-0 flex pb-[76px]">
+      <div className={`flex-1 min-h-0 flex ${charSelectOpen ? 'pb-0' : 'pb-[76px]'}`}>
         {/* Left sidebar: Music mini player */}
         <aside className="hidden xl:flex w-[220px] shrink-0 border-r-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex-col gap-3 overflow-hidden">
           <div className="pointer-events-auto flex flex-col gap-3">
@@ -2751,13 +2748,15 @@ export default function LobbyPage() {
       </AnimatePresence>
 
       {/* White bottom strip — matches private room GameHUD style */}
-      <div
-        className="fixed left-0 right-0 bottom-0 h-[76px] border-t-4 border-black z-[40] pointer-events-none"
-        style={{ background: "#ffffff" }}
-      />
+      {!charSelectOpen && (
+        <div
+          className="fixed left-0 right-0 bottom-0 h-[76px] border-t-4 border-black z-[40] pointer-events-none"
+          style={{ background: "#ffffff" }}
+        />
+      )}
 
       {/* Support + Feedback — float over the white strip, same as private room */}
-      {mobileMapAction && !leaderboardOpen && !mobileChatOpen && !jukeboxOpen && (
+      {mobileMapAction && !charSelectOpen && !leaderboardOpen && !mobileChatOpen && !jukeboxOpen && (
         <div className="xl:hidden fixed left-0 right-0 bottom-[96px] z-[1001] flex justify-center px-3 pointer-events-none">
           <div className="pointer-events-none flex max-w-[calc(100vw-24px)] flex-row items-center justify-center gap-2">
             {(Array.isArray(mobileMapAction) ? mobileMapAction : [mobileMapAction]).map((action) => (
@@ -2776,6 +2775,7 @@ export default function LobbyPage() {
         </div>
       )}
 
+      {!charSelectOpen && (
       <div
         ref={lobbyDock.dockRef}
         className="xl:hidden fixed z-[1001] pointer-events-auto border-4 border-ink bg-cloud shadow-neo flex items-center gap-1.5 px-2 py-2 select-none"
@@ -2815,9 +2815,10 @@ export default function LobbyPage() {
           {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
         </button>
       </div>
+      )}
 
       <AnimatePresence>
-        {mobileChatOpen && (
+        {mobileChatOpen && !charSelectOpen && (
           <motion.div
             key="mobile-lobby-chat"
             initial={{ opacity: 0, y: 18, scale: 0.98 }}
@@ -2834,8 +2835,12 @@ export default function LobbyPage() {
         )}
       </AnimatePresence>
 
-      <SupportPayment chatOpen={false} />
-      <FeedbackWidget />
+      {!charSelectOpen && (
+        <>
+          <SupportPayment chatOpen={false} />
+          <FeedbackWidget />
+        </>
+      )}
 
       {/* Audio engine — absolutely positioned with real dimensions so the YouTube
           IFrame loads correctly. opacity:0 + pointerEvents:none hides it visually

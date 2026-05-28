@@ -2142,12 +2142,12 @@ export default function Apartment() {
   // ── No couple yet OR forced new OR selection: onboarding ──
   if (!room || showCreateFlow || showSelectionScreen) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky page-scroll">
+      <div className="home-selection-route h-[100dvh] flex items-center justify-center px-4 py-8 relative overflow-hidden bg-sky">
         <PixelNavBar />
         <FloatingHearts count={12} />
 
         {(roomType || (room && showCreateFlow)) && (
-          <div className="absolute left-4 sm:left-8 top-14 sm:top-16 z-20">
+          <div className="home-selection-back absolute left-4 sm:left-8 top-14 sm:top-16 z-20">
             <PixelButton
               onClick={() => {
                 if (roomType) {
@@ -2167,47 +2167,47 @@ export default function Apartment() {
           initial={{ opacity: 0, y: 40 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
-          className="w-full max-w-lg z-10">
+          className={`home-selection-wrap ${roomType ? 'home-selection-wrap--details' : ''} w-full max-w-lg z-10`}>
           {!roomType ? (
-            <div className="border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
+            <div className="home-selection-panel border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
               {/* Scanline overlay */}
               <div className="scanline-overlay" />
 
-              <div className="p-8 md:p-10 flex flex-col justify-center text-center relative">
+              <div className="home-selection-content p-8 md:p-10 flex flex-col justify-center text-center relative">
                 {/* House icon box */}
-                <div className="flex justify-center mb-6">
-                  <div className="border-4 border-[#111] bg-[#FFD12B] p-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-                    <Home size={64} color="#111111" strokeWidth={2} />
+                <div className="home-selection-icon-row flex justify-center mb-6">
+                  <div className="home-selection-icon border-4 border-[#111] bg-[#FFD12B] p-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                    <Home className="home-selection-icon-svg" size={64} color="#111111" strokeWidth={2} />
                   </div>
                 </div>
 
                 {/* Title section */}
-                <div className="mb-6">
-                  <h2 className="font-pixel text-xl sm:text-2xl text-[#111] mb-3 leading-snug" style={{ fontFamily: 'var(--font-pixel)' }}>
+                <div className="home-selection-copy mb-6">
+                  <h2 className="home-selection-title font-pixel text-xl sm:text-2xl text-[#111] mb-3 leading-snug" style={{ fontFamily: 'var(--font-pixel)' }}>
                     START YOUR CHAPTER
                   </h2>
-                  <p className="text-sm text-gray-600 leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
+                  <p className="home-selection-subtitle text-sm text-gray-600 leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
                     Meet someone, build a friendship, collaborate, or see where things go
                   </p>
                 </div>
 
                 {notice && (
-                  <div className="bg-[#FFD12B]/40 border-4 border-[#111] text-[#111] px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
+                  <div className="home-selection-alert bg-[#FFD12B]/40 border-4 border-[#111] text-[#111] px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
                     {notice}
                   </div>
                 )}
                 {error && (
-                  <div className="bg-red-100 border-4 border-red-500 text-red-700 px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
+                  <div className="home-selection-alert bg-red-100 border-4 border-red-500 text-red-700 px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
                     {error}
                   </div>
                 )}
 
                 {/* Card buttons */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 group">
+                <div className="home-selection-actions grid grid-cols-1 sm:grid-cols-2 gap-4 group">
                   {/* Public Room Card */}
                   <button
                     onClick={() => navigate('/public-space')}
-                    className="relative min-h-[200px] border-4 border-[#111] bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[3px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left p-4 flex flex-col gap-2 overflow-hidden"
+                    className="home-selection-card relative min-h-[200px] border-4 border-[#111] bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[3px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left p-4 flex flex-col gap-2 overflow-hidden"
                   >
                     {/* Icon box */}
                     <div className="border-2 border-[#111] bg-purple-100 p-2 w-fit">
@@ -2230,7 +2230,7 @@ export default function Apartment() {
                   {/* Private Room Card */}
                   <button
                     onClick={() => setRoomType("private")}
-                    className="relative min-h-[200px] border-4 border-[#111] bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[3px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left p-4 flex flex-col gap-2 overflow-hidden"
+                    className="home-selection-card relative min-h-[200px] border-4 border-[#111] bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[3px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left p-4 flex flex-col gap-2 overflow-hidden"
                   >
                     {/* Icon box */}
                     <div className="border-2 border-[#111] bg-purple-100 p-2 w-fit">
@@ -2279,23 +2279,23 @@ export default function Apartment() {
               </div>
             </PixelPanel>
           ) : (
-            <div className="border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
+            <div className="private-room-panel border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
               {/* Scanline overlay */}
               <div className="scanline-overlay" />
               
               {/* Dark header */}
-              <div className="bg-white text-[#111] font-pixel text-xs px-5 py-3 border-b-4 border-[#111] flex items-center gap-2" style={{ fontFamily: 'var(--font-pixel)' }}>
+              <div className="private-room-title bg-white text-[#111] font-pixel text-xs px-5 py-3 border-b-4 border-[#111] flex items-center gap-2" style={{ fontFamily: 'var(--font-pixel)' }}>
                 <span>PRIVATE ROOM</span>
               </div>
 
-              <div className="p-8 md:p-10">
+              <div className="private-room-content p-8 md:p-10">
                 {notice && (
-                  <div className="bg-[#FFD12B]/40 border-4 border-[#111] text-[#111] px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
+                  <div className="private-room-alert bg-[#FFD12B]/40 border-4 border-[#111] text-[#111] px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
                     {notice}
                   </div>
                 )}
                 {error && (
-                  <div className="bg-red-100 border-4 border-red-500 text-red-700 px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
+                  <div className="private-room-alert bg-red-100 border-4 border-red-500 text-red-700 px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
                     {error}
                   </div>
                 )}
@@ -2305,14 +2305,14 @@ export default function Apartment() {
                   onClick={handleCreateCouple}
                   disabled={creating || joining}
                   id="create-couple-btn"
-                  className="group w-full min-h-[72px] border-4 border-[#111] bg-[#FFD12B] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left px-5 py-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
+                  className="private-room-create group w-full min-h-[72px] border-4 border-[#111] bg-[#FFD12B] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left px-5 py-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
                 >
                   {/* Icon */}
-                  <div className="border-2 border-[#111] bg-[#111] text-white p-1 flex-shrink-0">
+                  <div className="private-room-create-icon border-2 border-[#111] bg-[#111] text-white p-1 flex-shrink-0">
                     <Plus size={20} color="white" strokeWidth={3} />
                   </div>
-                  <div className="flex-1">
-                    <p className="font-pixel text-xs sm:text-sm uppercase text-[#111]" style={{ fontFamily: 'var(--font-pixel)' }}>
+                  <div className="flex-1 min-w-0">
+                    <p className="private-room-create-label font-pixel text-xs sm:text-sm uppercase text-[#111]" style={{ fontFamily: 'var(--font-pixel)' }}>
                       CREATE A PRIVATE ROOM
                     </p>
                   </div>
@@ -2320,26 +2320,26 @@ export default function Apartment() {
                 </button>
 
                 {/* OR divider */}
-                <div className="flex items-center gap-3 my-6">
+                <div className="private-room-divider flex items-center gap-3 my-6">
                   <div className="flex-1 h-px bg-gray-300" />
                   <span className="font-pixel text-[10px] text-gray-500 px-4" style={{ fontFamily: 'var(--font-pixel)' }}>OR</span>
                   <div className="flex-1 h-px bg-gray-300" />
                 </div>
 
                 {/* Join section */}
-                <div className="flex flex-col sm:flex-row gap-3">
+                <div className="private-room-join flex flex-col sm:flex-row gap-3">
                   <input
                     type="text"
                     placeholder="ENTER ROOM CODE"
                     value={joinCodeInput}
                     onChange={(e) => setJoinCodeInput(e.target.value)}
-                    className="flex-1 border-4 border-[#111] bg-white font-mono text-sm h-12 px-3 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-shadow"
+                    className="private-room-code flex-1 border-4 border-[#111] bg-white font-mono text-sm h-12 px-3 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-shadow"
                     style={{ fontFamily: 'var(--font-pixel)', fontSize: '11px' }}
                   />
                   <button
                     onClick={handleJoinSpace}
                     disabled={joining || creating || !joinCodeInput.trim()}
-                    className="bg-[#111] text-white border-4 border-[#111] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#222] active:translate-y-[2px] active:shadow-none transition-all duration-75 font-pixel text-xs uppercase px-6 h-12 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex items-center gap-2 justify-center"
+                    className="private-room-join-btn bg-[#111] text-white border-4 border-[#111] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#222] active:translate-y-[2px] active:shadow-none transition-all duration-75 font-pixel text-xs uppercase px-6 h-12 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex items-center gap-2 justify-center"
                     style={{ fontFamily: 'var(--font-pixel)' }}
                   >
                     <LogIn size={16} />
@@ -2348,7 +2348,7 @@ export default function Apartment() {
                 </div>
 
                 {/* Tip */}
-                <div className="mt-6 border-2 border-gray-200 border-l-4 border-l-[#FFD12B] bg-white p-3 flex gap-2">
+                <div className="private-room-tip mt-6 border-2 border-gray-200 border-l-4 border-l-[#FFD12B] bg-white p-3 flex gap-2">
                   <div className="flex-shrink-0 mt-0.5">
                     <div className="w-4 h-4 border-2 border-[#111] bg-[#FFD12B] flex items-center justify-center">
                       <div className="w-1.5 h-1.5 bg-[#111]" />

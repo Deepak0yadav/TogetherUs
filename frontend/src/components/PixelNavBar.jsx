@@ -452,14 +452,14 @@ export default function PixelNavBar() {
                 <img
                   src={profileAvatarSrc}
                   alt="Your profile avatar"
-                  className="h-7 w-7 object-cover border-2 border-white/70 bg-cloud"
+                  className="profile-avatar-circle h-7 w-7 object-contain border-2 border-white/70 bg-cloud"
                   onError={(event) => {
                     event.currentTarget.style.display = "none";
                     setProfileAvatarSrc("");
                   }}
                 />
               ) : (
-                <span className="h-7 w-7 border-2 border-white/70 bg-[#111] font-pixel text-[8px] uppercase text-white inline-flex items-center justify-center">
+                <span className="profile-avatar-circle h-7 w-7 border-2 border-white/70 bg-[#111] font-pixel text-[8px] uppercase text-white inline-flex items-center justify-center">
                   {profileInitial}
                 </span>
               )}
@@ -562,19 +562,19 @@ export default function PixelNavBar() {
                     onClick={() => setIsMenuOpen(false)}
                     className={isSkyDescentRoute
                       ? showProfileAvatar
-                        ? "inline-flex items-center justify-center px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md no-underline hover:bg-white/20 transition-colors"
+                        ? "profile-avatar-circle inline-flex h-10 w-10 items-center justify-center p-0 border-2 border-white/35 bg-white/10 text-cloud no-underline hover:bg-white/20 transition-colors"
                         : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md truncate no-underline hover:bg-white/20 transition-colors"
                       : showProfileAvatar
-                          ? "inline-flex h-10 w-10 items-center justify-center p-0 border-2 border-ink bg-sky/25 text-ink no-underline overflow-hidden hover:bg-[#FFD12B] transition-colors"
+                          ? "profile-avatar-circle inline-flex h-10 w-10 items-center justify-center p-0 border-2 border-ink bg-sky/25 text-ink no-underline hover:bg-[#FFD12B] transition-colors"
                         : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-ink bg-sky/25 text-ink truncate no-underline hover:bg-[#FFD12B] transition-colors"}
                     title={displayName || "Profile"}
                   >
                     {showProfileAvatar ? (
-                        <div className="h-full w-full overflow-hidden">
+                        <div className="profile-avatar-circle h-full w-full">
                         <img
                           src={profileAvatarSrc}
                           alt="Your profile avatar"
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-contain"
                           onError={(event) => {
                             event.currentTarget.style.display = "none";
                             setProfileAvatarSrc("");
@@ -582,7 +582,7 @@ export default function PixelNavBar() {
                         />
                       </div>
                     ) : (
-                        <div className="h-full w-full overflow-hidden">
+                        <div className="profile-avatar-circle h-full w-full">
                         <span className="flex h-full w-full items-center justify-center bg-[#111] font-pixel text-[8px] uppercase text-white">
                           {profileInitial}
                         </span>
@@ -623,18 +623,18 @@ export default function PixelNavBar() {
                   to="/profile"
                   className={isSkyDescentRoute
                     ? showProfileAvatar
-                      ? "hidden sm:inline-flex items-center justify-center px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md backdrop-blur-md no-underline hover:bg-white/20 transition-colors"
+                      ? "profile-avatar-circle hidden h-10 w-10 sm:inline-flex items-center justify-center p-0 border-2 border-white/35 bg-white/10 text-cloud backdrop-blur-md no-underline hover:bg-white/20 transition-colors"
                       : "hidden sm:inline-flex font-pixel text-[8px] md:text-[10px] uppercase px-3 md:px-4 py-1.5 md:py-2 border-2 border-white/35 bg-white/10 text-cloud rounded-md backdrop-blur-md max-w-[120px] sm:max-w-[150px] truncate no-underline hover:bg-white/20 transition-colors"
                     : showProfileAvatar
-                      ? "hidden sm:inline-flex h-10 w-10 md:h-11 md:w-11 items-center justify-center p-0 border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm no-underline overflow-hidden hover:bg-[#FFD12B] transition-colors"
+                      ? "profile-avatar-circle hidden sm:inline-flex h-10 w-10 md:h-11 md:w-11 items-center justify-center p-0 border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm no-underline hover:bg-[#FFD12B] transition-colors"
                       : "hidden sm:inline-flex font-pixel text-[9px] md:text-[11px] px-3 md:px-4 py-2 md:py-2.5 border-2 md:border-4 border-ink uppercase bg-cloud text-ink shadow-neo-sm max-w-[120px] sm:max-w-[150px] truncate no-underline hover:bg-[#FFD12B] transition-colors"}
                   title={displayName || "Profile"}>
                   {showProfileAvatar ? (
-                    <div className="h-full w-full overflow-hidden">
+                    <div className="profile-avatar-circle h-full w-full">
                       <img
                         src={profileAvatarSrc}
                         alt="Your profile avatar"
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-contain"
                         onError={(event) => {
                           event.currentTarget.style.display = "none";
                           setProfileAvatarSrc("");
@@ -642,7 +642,7 @@ export default function PixelNavBar() {
                       />
                     </div>
                   ) : (
-                    <div className="h-full w-full overflow-hidden">
+                    <div className="profile-avatar-circle h-full w-full">
                       <span className="flex h-full w-full items-center justify-center bg-[#111] font-pixel text-[8px] uppercase text-white">
                         {profileInitial}
                       </span>

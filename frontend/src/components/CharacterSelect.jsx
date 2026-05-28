@@ -76,7 +76,6 @@ function CharacterSelectInner({
   onClose,
 }) {
   const char = chars[index];
-  const nameTag = name.trim() || 'ADVENTURER';
   const canConfirm = name.trim().length > 0;
   const spriteStyle = buildSpriteStyle(char.sheetKey, WALK_COLS[walkFrame]);
 
@@ -122,45 +121,16 @@ function CharacterSelectInner({
           ◀
         </button>
 
-        {/* Character + name tag + platform */}
-        <div className="flex flex-col items-center">
+        {/* Character container (Platform and Name Tag removed) */}
+        <div className="flex flex-col items-center justify-center">
           {/* Sprite */}
           <div
             style={{
               ...spriteStyle,
               opacity: transitioning ? 0 : 1,
               transition: 'opacity 80ms linear',
-              marginBottom: -2,
             }}
           />
-
-          {/* Name tag floats between sprite feet and platform */}
-          <div className="flex items-center gap-1.5 px-3 py-1 border-2 border-ink bg-cloud/95 shadow-neo-sm z-10 mb-0">
-            <span className="font-pixel text-[9px] text-sunny leading-none">✦</span>
-            <span className="font-pixel text-[9px] text-ink uppercase tracking-wider leading-none">
-              {nameTag}
-            </span>
-            <span className="font-pixel text-[9px] text-sunny leading-none">✦</span>
-          </div>
-
-          {/* Pixel platform */}
-          <div className="flex flex-col items-center">
-            {/* Grass top */}
-            <div
-              className="border-x-4 border-t-4 border-ink bg-grass"
-              style={{ width: 140, height: 11 }}
-            />
-            {/* Dirt body */}
-            <div
-              className="border-4 border-t-0 border-ink"
-              style={{ width: 140, height: 18, backgroundColor: '#7B4F2E' }}
-            />
-            {/* Drop shadow */}
-            <div
-              className="bg-ink/20"
-              style={{ width: 120, height: 5, marginTop: 3 }}
-            />
-          </div>
         </div>
 
         {/* Right arrow */}
