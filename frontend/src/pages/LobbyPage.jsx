@@ -2045,7 +2045,7 @@ export default function LobbyPage() {
 
           <button
             type="button"
-            onClick={() => setInfoOpen(true)}
+            onClick={() => navigate('/public-space')}
             className={`${navButtonClass} hidden min-[420px]:inline-flex`}
             title="How to use the lobby"
           >
