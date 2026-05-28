@@ -135,7 +135,7 @@ export class LobbyScene extends Phaser.Scene {
     this._animatedObjectSprites = [];
   }
 
-  init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract, onProximityChat, onDisabledZoneEnter,onMobileActionChange } = {}) {
+  init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract, onProximityChat, onDisabledZoneEnter, onMobileActionChange } = {}) {
     this._myUserId = userId;
     this._onAvatarClick = onAvatarClick;
     this._onProximityChat = onProximityChat || null;
@@ -282,8 +282,8 @@ export class LobbyScene extends Phaser.Scene {
     // to compete with the zoom interpolation and produce jitter.
 
     // Clip the empty border rows/cols of the TMX so no background bleed shows
-    const TOP_CLIP    = 18 * this._tileSize;
-    const BOTTOM_CLIP = 5  * this._tileSize;
+    const TOP_CLIP = 18 * this._tileSize;
+    const BOTTOM_CLIP = 5 * this._tileSize;
     this.physics.world.setBounds(0, 0, worldW, worldH);
     this.cameras.main.setBounds(0, TOP_CLIP, worldW, worldH - TOP_CLIP - BOTTOM_CLIP);
     this.cameras.main.setZoom(1.5);
@@ -601,8 +601,8 @@ export class LobbyScene extends Phaser.Scene {
     gfx.setDepth(-10);
 
     // Match the terrain_atlas water tile palette from the private room
-    const BASE  = 0x52b0e0; // bright sky blue
-    const DARK  = 0x3a9cc8; // tile-grid lines (slightly deeper)
+    const BASE = 0x52b0e0; // bright sky blue
+    const DARK = 0x3a9cc8; // tile-grid lines (slightly deeper)
     const LIGHT = 0x6ec8f0; // tile highlights
 
     const TS = this._tileSize; // 32 — draw water as fake tiles matching the map grid
@@ -656,8 +656,8 @@ export class LobbyScene extends Phaser.Scene {
     for (const [baseX] of [[-stripW], [worldW]]) {
       for (let row = -offset; row < worldH; row += SHIMMER_GAP) {
         const wave = Math.sin(row * 0.03 + time * 0.001) * (stripW * 0.12);
-        sh.fillRect(baseX + stripW * 0.15 + wave, row,      stripW * 0.55, 3);
-        sh.fillRect(baseX + stripW * 0.4  - wave, row + 40, stripW * 0.35, 2);
+        sh.fillRect(baseX + stripW * 0.15 + wave, row, stripW * 0.55, 3);
+        sh.fillRect(baseX + stripW * 0.4 - wave, row + 40, stripW * 0.35, 2);
       }
     }
   }
@@ -765,13 +765,13 @@ export class LobbyScene extends Phaser.Scene {
   _setMobileFeatureAction(zone = null, action = '') {
     const next = zone
       ? {
-          type: 'feature',
-          feature: zone.feature,
-          action,
-          label: action === 'music'
-            ? 'ADD SONG'
-            : 'ACCESS LEADERBOARD',
-        }
+        type: 'feature',
+        feature: zone.feature,
+        action,
+        label: action === 'music'
+          ? 'ADD SONG'
+          : 'ACCESS LEADERBOARD',
+      }
       : null;
     const currentKey = this._mobileFeatureAction
       ? `${this._mobileFeatureAction.type}:${this._mobileFeatureAction.action}`
@@ -785,10 +785,10 @@ export class LobbyScene extends Phaser.Scene {
   _setMobileProximityAction(userId = null) {
     const next = userId
       ? {
-          type: 'proximity',
-          userId,
-          label: 'PERSONAL CHAT',
-        }
+        type: 'proximity',
+        userId,
+        label: 'PERSONAL CHAT',
+      }
       : null;
     const currentKey = this._mobileProximityAction
       ? `${this._mobileProximityAction.type}:${this._mobileProximityAction.userId}`
@@ -1480,19 +1480,10 @@ export class LobbyScene extends Phaser.Scene {
       nameBg.fillRoundedRect(-bgWidth / 2, -(nameTxt.height + pad), bgWidth, nameTxt.height + pad * 2, 6);
       nameBg.setPosition(0, NAMETAG_OFFSET_Y);
     }
-  container._nameBg = nameBg;
+    container._nameBg = nameBg;
 
-    // Vibe tag
+    // Vibe tags intentionally disabled — do not render any vibe label
     let vibeTxt = null;
-    if (vibeTag) {
-      vibeTxt = this.add.text(0, NAMETAG_OFFSET_Y - 18, vibeTag, {
-        fontFamily: 'monospace',
-        fontSize: '9px',
-        color: '#ff6b9d',
-        backgroundColor: '#1a1a2ecc',
-        padding: { x: 4, y: 2 },
-      }).setOrigin(0.5, 1).setDepth(100);
-    }
 
     // Click to view profile (all avatars, including local player)
     // Expanded clickable area to cover the entire character body from head to feet
@@ -1961,13 +1952,13 @@ export class LobbyScene extends Phaser.Scene {
     // Update glow effect for hovered avatars
     const updateGlow = (container) => {
       if (!container || !container._glowActive || !container._glowGraphics) return;
-      
+
       container._glowTime = (container._glowTime || 0) + delta;
       const time = container._glowTime;
       const gfx = container._glowGraphics;
-      
+
       gfx.clear();
-      
+
       // Draw radial glow behind character (multiple circles with decreasing alpha) - Purple
       const glowLayers = 5;
       for (let i = glowLayers; i > 0; i--) {
@@ -1976,7 +1967,7 @@ export class LobbyScene extends Phaser.Scene {
         gfx.fillStyle(0xA855F7, alpha); // Purple color
         gfx.fillCircle(0, -20, radius);
       }
-      
+
       // Animate sparkles
       if (container._sparkles) {
         container._sparkles.forEach((sparkle, i) => {
@@ -1984,7 +1975,7 @@ export class LobbyScene extends Phaser.Scene {
           const distance = 25 + Math.sin(time * 0.002 + i) * 5;
           const x = Math.cos(angle) * distance;
           const y = -25 + Math.sin(angle) * distance;
-          
+
           sparkle.setPosition(x, y);
           const sparkleAlpha = 0.6 + Math.sin(time * 0.005 + i) * 0.4;
           sparkle.setAlpha(sparkleAlpha);
