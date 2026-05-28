@@ -245,7 +245,21 @@ export async function uploadChatMedia(file) {
 }
 
 export async function sendFeedback(text) {
-  return api.post('/feedback', { text });
+  try {
+    return api.post('/feedback', { text });
+  } catch (error) {
+    const message = String(error?.message || '').toLowerCase();
+    if (
+      message.includes('failed to fetch') ||
+      message.includes('networkerror') ||
+      message.includes('connection refused')
+    ) {
+      const offlineError = new Error('Feedback service is unavailable right now. Please try again later.');
+      offlineError.isNetworkError = true;
+      throw offlineError;
+    }
+    throw error;
+  }
 }
 
 export async function searchYouTubeMusic(query, options = {}) {

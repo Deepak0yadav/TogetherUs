@@ -33,9 +33,13 @@ export default function FeedbackWidget({
         setStatus(null);
       }, 2000);
     } catch (error) {
-      console.error('[FeedbackWidget] Error sending feedback:', error);
+      if (error?.isNetworkError) {
+        console.warn('[FeedbackWidget] Feedback service unavailable.');
+      } else {
+        console.error('[FeedbackWidget] Error sending feedback:', error);
+      }
       setStatus('error');
-      
+
       // Set a more helpful error message
       if (error.response?.error) {
         setErrorMessage(error.response.error);
@@ -44,9 +48,9 @@ export default function FeedbackWidget({
       } else {
         setErrorMessage('Failed to send. Try again!');
       }
-      
+
       // Log the full error for debugging
-      if (error.response) {
+      if (error.response && !error?.isNetworkError) {
         console.error('[FeedbackWidget] Response error:', error.response);
       }
     } finally {
