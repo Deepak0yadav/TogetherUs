@@ -1918,7 +1918,6 @@ export default function LobbyPage() {
 
             {membersOpen && (
               <div className="absolute left-0 top-full mt-1 z-[200] border-4 border-ink bg-cloud shadow-neo min-w-[200px] max-w-[280px]">
-                {/* Header */}
                 <div className="px-3 py-2 border-b-4 border-ink bg-sunny flex items-center gap-2">
                   <Users size={11} className="text-ink flex-shrink-0" />
                   <span className="font-pixel text-[9px] uppercase text-ink">
@@ -2038,9 +2037,6 @@ export default function LobbyPage() {
             onClick={() => setInfoOpen(true)}
             className={navButtonClass}
             title="How to use the lobby"
-            onClick={() => {}}
-            className={`${navButtonClass} hidden min-[420px]:inline-flex`}
-            title="Info (coming soon)"
           >
             ? <span className="hidden sm:inline">INFO</span>
           </button>
