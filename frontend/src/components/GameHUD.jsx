@@ -181,7 +181,7 @@ export default function GameHUD({
     [],
   );
 
-  // Exit-intent interceptor: shows feedback modal before executing exit action
+  // Exit-intent interceptor: shows feedback modal before executing logout action
   const interceptExit = useCallback(
     (intent) => {
       setExitIntent(intent);
@@ -191,12 +191,12 @@ export default function GameHUD({
   );
 
   const triggerLeaveRoomFeedback = useCallback((exitFn) => {
-    if (feedbackTriggeredRef.current) return;
-    const hasExitFn = typeof exitFn === "function";
-    if (!hasExitFn && typeof onLeaveRoom !== "function") return;
-    feedbackTriggeredRef.current = true;
-    interceptExit(hasExitFn ? exitFn : "leave");
-  }, [interceptExit, onLeaveRoom]);
+    if (typeof exitFn === "function") {
+      exitFn();
+      return;
+    }
+    onLeaveRoom?.();
+  }, [onLeaveRoom]);
 
   const handleExitConfirm = useCallback(() => {
     const intent = exitIntent;

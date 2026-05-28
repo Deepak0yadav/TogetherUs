@@ -118,11 +118,11 @@ export default function CharacterSelectPage() {
             Pick Your Style
           </h2>
           
-          <div className="flex gap-4 sm:gap-6 w-full justify-center">
+          <div className="flex flex-row gap-3 sm:gap-6 w-full justify-center">
             {/* BOY Option */}
             <div
               onClick={() => handleGenderPick('male')}
-              className="flex-1 flex flex-col items-center gap-4 p-3 sm:p-4 border-4 border-ink bg-cloud shadow-neo cursor-pointer group hover:-translate-y-1 hover:bg-sunny/5 hover:shadow-neo-lg transition-all active:translate-y-0.5 active:shadow-neo-sm"
+              className="w-[46%] sm:w-[45%] min-w-0 max-w-[180px] flex flex-col items-center gap-4 p-3 sm:p-4 border-4 border-ink bg-cloud shadow-neo cursor-pointer group hover:-translate-y-1 hover:bg-sunny/5 hover:shadow-neo-lg transition-all active:translate-y-0.5 active:shadow-neo-sm"
             >
               <div className="relative flex items-center justify-center bg-sky/10 border-4 border-ink w-28 h-28 sm:w-32 sm:h-32 overflow-hidden bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-sunny/10 to-cloud group-hover:from-sunny/30 group-hover:to-sunny/5 transition-colors duration-200">
                 <div
@@ -138,7 +138,7 @@ export default function CharacterSelectPage() {
             {/* GIRL Option */}
             <div
               onClick={() => handleGenderPick('female')}
-              className="flex-1 flex flex-col items-center gap-4 p-3 sm:p-4 border-4 border-ink bg-cloud shadow-neo cursor-pointer group hover:-translate-y-1 hover:bg-sunny/5 hover:shadow-neo-lg transition-all active:translate-y-0.5 active:shadow-neo-sm"
+              className="w-[46%] sm:w-[45%] min-w-0 max-w-[180px] flex flex-col items-center gap-4 p-3 sm:p-4 border-4 border-ink bg-cloud shadow-neo cursor-pointer group hover:-translate-y-1 hover:bg-sunny/5 hover:shadow-neo-lg transition-all active:translate-y-0.5 active:shadow-neo-sm"
             >
               <div className="relative flex items-center justify-center bg-sky/10 border-4 border-ink w-28 h-28 sm:w-32 sm:h-32 overflow-hidden bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-sunny/10 to-cloud group-hover:from-sunny/30 group-hover:to-sunny/5 transition-colors duration-200">
                 <div

@@ -87,13 +87,13 @@ function LobbyCard({ lobby, onJoin, isCurrentLobby }) {
       } rounded-[24px] p-3 sm:p-4 shadow-[0_10px_0_rgba(15,23,42,0.08)] hover:-translate-y-1 hover:shadow-[0_16px_24px_rgba(15,23,42,0.08)] transition-all`}>
       <div className="flex items-start justify-between mb-3 gap-2 sm:gap-3">
         <div className="flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+          <div className="flex flex-wrap items-start gap-1.5 mb-1">
             {lobby.name ? (
-              <h3 className="font-pixel text-xs sm:text-sm text-ink truncate max-w-[100px] xs:max-w-[140px] sm:max-w-none">
+              <h3 className="font-pixel text-xs sm:text-sm text-ink break-words max-w-full">
                 {lobby.name}
               </h3>
             ) : (
-              <h3 className="font-pixel text-xs sm:text-sm text-ink/50 truncate max-w-[100px] xs:max-w-[140px] sm:max-w-none">
+              <h3 className="font-pixel text-xs sm:text-sm text-ink/50 break-words max-w-full">
                 Lobby {lobby.lobby_id.slice(0, 6)}
               </h3>
             )}
