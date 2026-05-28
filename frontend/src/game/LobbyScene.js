@@ -173,20 +173,7 @@ export class LobbyScene extends Phaser.Scene {
     this._mapWidth = mapData.width;
     this._mapHeight = mapData.height;
 
-    const cx = this.scale.width / 2;
-    const cy = this.scale.height / 2;
-    const loadBg = this.add.rectangle(cx, cy, 280, 56, 0x000000, 0.75).setScrollFactor(0).setDepth(1000);
-    const loadTxt = this.add.text(cx, cy, 'Loading lobby... 0%', {
-      fontFamily: 'monospace', fontSize: '14px', color: '#ffffff',
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
-
-    this.load.on('progress', (v) => {
-      if (loadTxt.active) loadTxt.setText(`Loading lobby... ${Math.round(v * 100)}%`);
-    });
-    this.load.once('complete', () => {
-      if (loadBg.active) loadBg.destroy();
-      if (loadTxt.active) loadTxt.destroy();
-    });
+    // LobbyPage handles the loading overlay; avoid duplicating a dark preload panel here.
 
     preloadCharacterSprites(this);
 
