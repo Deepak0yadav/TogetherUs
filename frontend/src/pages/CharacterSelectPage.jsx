@@ -96,8 +96,8 @@ export default function CharacterSelectPage() {
           </p>
           <div className="flex gap-4 w-full">
             {[
-              ['male', '👦 BOY'],
-              ['female', '👧 GIRL'],
+              ['male', 'BOY'],
+              ['female', 'GIRL'],
             ].map(([value, label]) => (
               <button
                 key={value}

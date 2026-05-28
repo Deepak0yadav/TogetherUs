@@ -2,161 +2,106 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
-  Users,
+  RefreshCw,
   Plus,
   Loader2,
-  RefreshCw,
-  Globe,
-  Sparkles,
 } from "lucide-react";
-import { FaMars, FaVenus } from "react-icons/fa";
-import { PixelButton, PixelPanel } from "./PixelUIComponents";
 import {
   getLobbyDirectory,
   getActiveLobbies,
   createPublicLobby,
 } from "../api/client";
 
-function GenderBar({ male = 0, female = 0, other = 0, capacity = 20 }) {
-  const total = male + female + other;
-  const malePercent = total > 0 ? (male / capacity) * 100 : 0;
-  const femalePercent = total > 0 ? (female / capacity) * 100 : 0;
-  const otherPercent = total > 0 ? (other / capacity) * 100 : 0;
-
-  return (
-    <div className="w-full">
-      <div className="flex items-center justify-between text-xs mb-1 font-pixel">
-        <div className="flex items-center gap-1">
-          <FaMars
-            className="text-blue-400"
-            size={10}
-          />
-          <span>{male}</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <FaVenus
-            className="text-pink-400"
-            size={10}
-          />
-          <span>{female}</span>
-        </div>
-        {other > 0 && (
-          <div className="flex items-center gap-1">
-            <span className="text-purple-400">◆</span>
-            <span>{other}</span>
-          </div>
-        )}
-      </div>
-      <div className="w-full h-2 bg-black/10 rounded-full overflow-hidden flex border border-black/5">
-        {malePercent > 0 && (
-          <div
-            className="bg-blue-500"
-            style={{ width: `${malePercent}%` }}
-          />
-        )}
-        {femalePercent > 0 && (
-          <div
-            className="bg-pink-500"
-            style={{ width: `${femalePercent}%` }}
-          />
-        )}
-        {otherPercent > 0 && (
-          <div
-            className="bg-purple-500"
-            style={{ width: `${otherPercent}%` }}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
 function LobbyCard({ lobby, onJoin, isCurrentLobby }) {
   const isFull = lobby.is_full || lobby.current_occupancy >= lobby.capacity;
   const isSystemGenerated = lobby.is_system_generated;
   const creatorName = lobby.creator_name || "System";
+  
+  // Gender breakdown
+  const maleCount = lobby.gender_breakdown?.male || 0;
+  const femaleCount = lobby.gender_breakdown?.female || 0;
+  const otherCount = lobby.gender_breakdown?.other || 0;
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`border-2 ${
-        isCurrentLobby
-          ? "border-[#e0b600] bg-[#fff8dc]"
-          : "border-black/10 bg-white"
-      } rounded-[24px] p-4 shadow-[0_10px_0_rgba(15,23,42,0.08)] hover:-translate-y-1 hover:shadow-[0_16px_24px_rgba(15,23,42,0.08)] transition-all`}>
-      <div className="flex items-start justify-between mb-3 gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1 min-w-0">
-            {lobby.name ? (
-              <h3 className="font-pixel text-sm text-ink truncate">{lobby.name}</h3>
-            ) : (
-              <h3 className="font-pixel text-sm text-ink/50 truncate">
-                Lobby {lobby.lobby_id.slice(0, 6)}
-              </h3>
-            )}
-            {isCurrentLobby && (
-              <span className="px-2 py-0.5 bg-[#ffd84d] text-ink text-[10px] font-pixel rounded-full border border-black/10 whitespace-nowrap flex-shrink-0">
-                YOU'RE HERE
-              </span>
-            )}
-          </div>
-          {lobby.vibe_tag && (
-            <div className="flex items-center gap-1 text-xs text-ink/55 min-w-0">
-              <Sparkles
-                size={10}
-                className="text-[#f3b400]"
-              />
-              <span className="truncate">{lobby.vibe_tag}</span>
-            </div>
+      className="border-4 border-[#111] bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all duration-75 flex items-center gap-3 p-3"
+    >
+      {/* Left: Lobby info */}
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 mb-1">
+          {lobby.name ? (
+            <h3 className="font-pixel text-xs text-[#111] uppercase truncate">{lobby.name}</h3>
+          ) : (
+            <h3 className="font-pixel text-xs text-gray-400 uppercase truncate">
+              Lobby {lobby.lobby_id.slice(0, 6)}
+            </h3>
           )}
-          {!isSystemGenerated && (
-            <div className="text-xs text-ink/45 mt-1 truncate">
-              Created by {creatorName}
-            </div>
+          {isCurrentLobby && (
+            <span className="px-2 py-0.5 border-2 border-[#111] bg-[#FFD84D] font-pixel text-[7px] uppercase text-[#111] whitespace-nowrap">
+              YOU'RE HERE
+            </span>
           )}
         </div>
-        <div className="text-right flex flex-col items-end min-w-[64px]">
-          <div
-            className={`font-pixel text-sm leading-none ${isFull ? "text-[#d34d4d]" : "text-[#2e8b57]"}`}>
-            {lobby.current_occupancy}/{lobby.capacity}
+        
+        {lobby.vibe_tag && (
+          <div className="flex items-center gap-1">
+            <span className="text-[10px] text-gray-500">★ {lobby.vibe_tag}</span>
           </div>
-          <div className="text-[10px] text-ink/45 leading-tight">
-            {isFull ? "FULL" : `${lobby.available_seats} seats`}
-          </div>
-        </div>
+        )}
       </div>
 
-      {lobby.gender_breakdown && (
-        <GenderBar
-          male={lobby.gender_breakdown.male}
-          female={lobby.gender_breakdown.female}
-          other={lobby.gender_breakdown.other}
-          capacity={lobby.capacity}
-        />
-      )}
+      {/* Center: Gender breakdown */}
+      <div className="flex items-center gap-3 px-3 border-l-2 border-r-2 border-[#111]">
+        {/* Male count */}
+        <div className="flex items-center gap-1">
+          <div className="w-5 h-5 border-2 border-[#111] bg-blue-100 flex items-center justify-center">
+            <span className="text-blue-600 text-xs">♂</span>
+          </div>
+          <span className="font-pixel text-[10px] text-[#111]">{maleCount}</span>
+        </div>
+        
+        {/* Female count */}
+        <div className="flex items-center gap-1">
+          <div className="w-5 h-5 border-2 border-[#111] bg-pink-100 flex items-center justify-center">
+            <span className="text-pink-600 text-xs">♀</span>
+          </div>
+          <span className="font-pixel text-[10px] text-[#111]">{femaleCount}</span>
+        </div>
 
-      <div className="mt-3">
-        {isFull ? (
-          <button
-            disabled
-            className="w-full px-4 py-2 bg-black/5 text-ink/35 font-pixel text-xs rounded-[18px] cursor-not-allowed border border-black/5">
-            FULL
-          </button>
-        ) : isCurrentLobby ? (
-          <button
-            disabled
-            className="w-full px-4 py-2 bg-[#ffd84d] text-ink font-pixel text-xs rounded-[18px] cursor-default border border-black/10">
-            CURRENT LOBBY
-          </button>
-        ) : (
-          <PixelButton
-            onClick={() => onJoin(lobby.lobby_id)}
-            className="w-full"
-            size="sm">
-            JOIN
-          </PixelButton>
+        {otherCount > 0 && (
+          <div className="flex items-center gap-1">
+            <div className="w-5 h-5 border-2 border-[#111] bg-purple-100 flex items-center justify-center">
+              <span className="text-purple-600 text-xs">◆</span>
+            </div>
+            <span className="font-pixel text-[10px] text-[#111]">{otherCount}</span>
+          </div>
         )}
+      </div>
+
+      {/* Right: Occupancy and JOIN button */}
+      <div className="flex items-center gap-3">
+        <div className="text-center min-w-[60px]">
+          <div className={`font-pixel text-sm ${isFull ? 'text-red-600' : 'text-green-600'}`}>
+            {lobby.current_occupancy}/{lobby.capacity}
+          </div>
+          <div className="text-[8px] text-gray-400 uppercase font-pixel">
+            {isFull ? 'FULL' : `${lobby.available_seats} left`}
+          </div>
+        </div>
+
+        <button
+          disabled={isFull || isCurrentLobby}
+          onClick={() => onJoin(lobby.lobby_id)}
+          className={`px-4 py-2 font-pixel text-[9px] uppercase tracking-widest transition-all duration-75 border-4 border-[#111] ${
+            isFull || isCurrentLobby
+              ? 'bg-gray-100 text-gray-300 cursor-not-allowed'
+              : 'bg-[#FFD84D] text-[#111] shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:bg-[#ffe070] active:translate-y-[2px] active:shadow-none'
+          }`}
+        >
+          {isFull ? 'FULL' : isCurrentLobby ? 'CURRENT' : 'JOIN'}
+        </button>
       </div>
     </motion.div>
   );
@@ -186,14 +131,14 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/35 backdrop-blur-sm"
       onClick={onCancel}>
       <div
-        className="bg-white border-4 border-black/10 rounded-[28px] p-6 max-w-md w-full shadow-[0_24px_80px_rgba(15,23,42,0.18)]"
+        className="bg-[#F7F1DD] border-4 border-[#111] p-6 max-w-md w-full shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]"
         onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-pixel text-lg text-ink">Create New Lobby</h2>
+        <div className="flex items-center justify-between mb-4 pb-3 border-b-2 border-[#111]">
+          <h2 className="font-pixel text-sm text-[#111] uppercase">Create New Lobby</h2>
           <button
             onClick={onCancel}
-            className="text-ink/45 hover:text-ink transition-colors">
-            <X size={20} />
+            className="border-2 border-[#111] bg-white p-1 hover:bg-gray-100 transition-colors">
+            <X size={16} />
           </button>
         </div>
 
@@ -202,7 +147,7 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
           className="space-y-4">
           <div>
             <label
-              className="block text-sm font-pixel text-ink/70 mb-2"
+              className="block text-xs font-pixel text-[#111] uppercase mb-2"
               htmlFor="lobbyName">
               Lobby Name
             </label>
@@ -216,16 +161,16 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
               placeholder="e.g., Chill Vibes"
               maxLength={50}
               required
-              className="w-full px-3 py-2 bg-[#f8fbff] border-2 border-black/10 rounded-[18px] text-ink font-pixel text-sm focus:border-[#88b9e8] focus:outline-none"
+              className="w-full px-3 py-2 bg-white border-2 border-[#111] text-[#111] font-pixel text-xs focus:border-[#FFD84D] focus:outline-none"
             />
-            <div className="text-xs text-ink/40 mt-1">
+            <div className="text-[10px] text-gray-400 mt-1">
               {formData.name.length}/50 characters
             </div>
           </div>
 
           <div>
             <label
-              className="block text-sm font-pixel text-ink/70 mb-2"
+              className="block text-xs font-pixel text-[#111] uppercase mb-2"
               htmlFor="vibeTag">
               Vibe Tag
             </label>
@@ -239,20 +184,20 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
               placeholder="e.g., music, gaming, study"
               maxLength={30}
               required
-              className="w-full px-3 py-2 bg-[#f8fbff] border-2 border-black/10 rounded-[18px] text-ink font-pixel text-sm focus:border-[#88b9e8] focus:outline-none"
+              className="w-full px-3 py-2 bg-white border-2 border-[#111] text-[#111] font-pixel text-xs focus:border-[#FFD84D] focus:outline-none"
             />
-            <div className="text-xs text-ink/40 mt-1">
+            <div className="text-[10px] text-gray-400 mt-1">
               {formData.vibeTag.length}/30 characters
             </div>
           </div>
 
-          <div className="rounded-[18px] border-2 border-black/10 bg-[#fff8dc] px-3 py-2">
-            <div className="text-sm font-pixel text-ink">Capacity</div>
-            <div className="text-xs text-ink/50 mt-1">Fixed at 20 seats</div>
+          <div className="border-2 border-[#111] bg-[#FFD84D]/30 px-3 py-2">
+            <div className="text-xs font-pixel text-[#111] uppercase">Capacity</div>
+            <div className="text-[10px] text-gray-600 mt-1">Fixed at 20 seats</div>
           </div>
 
           {error && (
-            <div className="p-3 bg-[#fff1f1] border border-[#f0b6b6] rounded-[18px] text-sm text-[#9b3737]">
+            <div className="p-3 bg-red-100 border-2 border-red-400 text-xs text-red-700">
               {error}
             </div>
           )}
@@ -261,19 +206,19 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
             <button
               type="button"
               onClick={onCancel}
-              className="flex-1 px-4 py-2 bg-[#eef4fa] hover:bg-[#e2edf7] text-ink font-pixel text-sm rounded-[18px] transition-colors border border-black/10">
+              className="flex-1 px-4 py-2 bg-white border-4 border-[#111] text-[#111] font-pixel text-xs uppercase hover:bg-gray-50 transition-colors shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none duration-75">
               CANCEL
             </button>
-            <PixelButton
+            <button
               type="submit"
               disabled={
                 loading || !formData.name.trim() || !formData.vibeTag.trim()
               }
-              className="flex-1">
+              className="flex-1 px-4 py-2 bg-[#FFD84D] border-4 border-[#111] text-[#111] font-pixel text-xs uppercase hover:bg-[#ffe070] transition-colors shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none disabled:opacity-50 disabled:cursor-not-allowed duration-75">
               {loading ? (
                 <span className="flex items-center justify-center gap-2">
                   <Loader2
-                    size={14}
+                    size={12}
                     className="animate-spin"
                   />
                   CREATING...
@@ -281,7 +226,7 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
               ) : (
                 "CREATE"
               )}
-            </PixelButton>
+            </button>
           </div>
         </form>
       </div>
@@ -299,10 +244,10 @@ export default function LobbyDirectoryPanel({
   const [directory, setDirectory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const [createFormOpen, setCreateFormOpen] = useState(false);
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
 
   const loadDirectory = async (showRefreshing = false) => {
     try {
@@ -379,121 +324,93 @@ export default function LobbyDirectoryPanel({
 
   const content = (
     <>
-      {/* Header */}
-      <div
-        className={`flex items-center justify-between p-3 border-b-2 ${useLightTheme ? "border-ink/20 bg-cloud/95 backdrop-blur" : "border-gray-700 bg-gray-800"}`}>
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <Globe
-            className={useLightTheme ? "text-[#4a90e2]" : "text-blue-400"}
-            size={24}
-          />
-          <div className="min-w-0">
-            <h2
-              className={`font-pixel text-sm sm:text-base ${useLightTheme ? "text-ink" : "text-white"} truncate`}>
-              Lobby Directory
-            </h2>
-            {directory?.network_stats && (
-              <div
-                className={`text-[9px] sm:text-[10px] font-pixel mt-1 ${useLightTheme ? "text-ink/50" : "text-gray-400"} truncate`}>
-                {directory.network_stats.total_users_online} users online •{" "}
-                {directory.network_stats.active_lobbies} active lobbies
-              </div>
-            )}
-          </div>
+      {/* Header - cream/yellow strip */}
+      <div className="border-b-2 border-[#111] bg-white px-5 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span className="font-pixel text-sm text-[#111] uppercase">Lobby Directory</span>
         </div>
         <div className="flex items-center gap-2">
+          {directory?.network_stats && (
+            <span className="text-[10px] text-gray-500">
+              {directory.network_stats.total_users_online} online · {directory.network_stats.active_lobbies} active
+            </span>
+          )}
           <button
             onClick={() => loadDirectory(true)}
             disabled={refreshing}
-            className={`p-2 rounded transition-colors ${useLightTheme ? "text-ink/45 hover:bg-black/5 hover:text-ink" : "text-gray-400 hover:bg-gray-700 hover:text-white"}`}
+            className="border-2 border-[#111] bg-white p-1 hover:bg-gray-50 transition-colors"
             title="Refresh">
             <RefreshCw
-              size={18}
+              size={14}
               className={refreshing ? "animate-spin" : ""}
             />
           </button>
           <button
             onClick={onClose}
-            className={`p-2 rounded transition-colors ${useLightTheme ? "text-ink/45 hover:bg-black/5 hover:text-ink" : "text-gray-400 hover:bg-gray-700 hover:text-white"}`}>
-            <X size={20} />
+            className="border-2 border-[#111] bg-white p-1 hover:bg-gray-50 transition-colors">
+            <X size={16} />
           </button>
         </div>
       </div>
 
       {/* Content */}
-      <div
-        className={`flex-1 overflow-y-auto p-3 sm:p-4 ${useLightTheme ? "bg-gradient-to-b from-[#f8fbff] to-[#eef6ff]" : ""}`}>
+      <div className="flex-1 overflow-y-auto p-4 bg-[#F7F1DD]">
         {loading && !directory ? (
           <div className="flex flex-col items-center justify-center h-full gap-4">
-            <div className="rounded-full bg-white/80 p-3 border border-black/5 shadow-sm">
-              <Loader2
-                size={32}
-                className="animate-spin text-[#4a90e2]"
-              />
+            <div className="flex items-center gap-2">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="h-2.5 w-2.5 bg-[#111] animate-bounce"
+                  style={{ animationDelay: `${i * 0.15}s` }}
+                />
+              ))}
             </div>
-            <p className="font-pixel text-sm text-ink/55">
+            <span className="font-pixel text-[8px] uppercase text-gray-400">
               Loading lobbies...
-            </p>
+            </span>
           </div>
         ) : error ? (
           <div className="flex flex-col items-center justify-center h-full gap-4">
-            <div className="text-center rounded-[24px] bg-white/80 border border-[#f0b6b6] px-5 py-4 shadow-sm">
-              <p className="font-pixel text-sm mb-2">
+            <div className="text-center border-4 border-[#111] bg-white px-5 py-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+              <p className="font-pixel text-xs mb-2 text-[#111]">
                 Failed to load lobbies
               </p>
-              <p className="text-xs text-ink/50">{error}</p>
+              <p className="text-[10px] text-gray-500">{error}</p>
             </div>
-            <PixelButton onClick={() => loadDirectory()}>
+            <button
+              onClick={() => loadDirectory()}
+              className="px-4 py-2 bg-[#FFD84D] border-4 border-[#111] text-[#111] font-pixel text-xs uppercase shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#ffe070] active:translate-y-[2px] active:shadow-none transition-all duration-75">
               Try Again
-            </PixelButton>
+            </button>
           </div>
         ) : !directory?.lobbies?.length ? (
           <div className="flex flex-col items-center justify-center h-full gap-4">
-            <div className="rounded-full bg-white/85 p-4 border border-black/5 shadow-sm">
-              <Users
-                size={48}
-                className="text-[#88b9e8]"
-              />
-            </div>
-            <div className="text-center bg-white/70 border border-black/5 rounded-[24px] px-6 py-5 shadow-sm max-w-sm">
-              <p className="font-pixel text-sm text-ink mb-2">
+            <span className="font-pixel text-3xl text-gray-200">◉</span>
+            <div className="text-center border-4 border-[#111] bg-white px-6 py-5 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] max-w-sm">
+              <p className="font-pixel text-[9px] uppercase text-gray-400 mb-2">
                 No active lobbies
               </p>
-              <p className="text-xs text-ink/55 mb-4">
-                Be the first to create one!
+              <p className="text-[10px] text-gray-500">
+                No lobbies are currently available. Please check back later.
               </p>
-              <PixelButton onClick={() => setCreateFormOpen(true)}>
-                <Plus
-                  size={16}
-                  className="inline mr-2"
-                />
-                Create Lobby
-              </PixelButton>
             </div>
           </div>
         ) : (
           <>
             {allLobbiesFull && (
-              <div className="mb-4 p-4 bg-[#fff6d8] border-2 border-[#f0cc60] rounded-[24px] shadow-sm">
-                <p className="font-pixel text-sm text-ink mb-2">
+              <div className="mb-4 p-4 bg-[#FFD84D]/30 border-2 border-[#111] shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
+                <p className="font-pixel text-xs text-[#111] mb-2">
                   All lobbies are currently full!
                 </p>
-                <p className="text-xs text-ink/55 mb-3">
-                  Create your own lobby to get started.
+                <p className="text-[10px] text-gray-600">
+                  Please wait for a spot to open up or try again later.
                 </p>
-                <PixelButton
-                  onClick={() => setCreateFormOpen(true)}
-                  size="sm">
-                  <Plus
-                    size={14}
-                    className="inline mr-2"
-                  />
-                  Create New Lobby
-                </PixelButton>
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {/* Vertical list layout */}
+            <div className="flex flex-col gap-3">
               {directory.lobbies.map((lobby) => (
                 <LobbyCard
                   key={lobby.lobby_id}
@@ -506,22 +423,6 @@ export default function LobbyDirectoryPanel({
           </>
         )}
       </div>
-
-      {/* Footer */}
-      {directory?.lobbies?.length > 0 && !allLobbiesFull && (
-        <div
-          className={`p-4 border-t-2 ${useLightTheme ? "border-ink/20 bg-cloud/95 backdrop-blur" : "border-gray-700 bg-gray-800"}`}>
-          <PixelButton
-            onClick={() => setCreateFormOpen(true)}
-            className="w-full">
-            <Plus
-              size={16}
-              className="inline mr-2"
-            />
-            Create Your Own Lobby
-          </PixelButton>
-        </div>
-      )}
     </>
   );
 
@@ -547,14 +448,14 @@ export default function LobbyDirectoryPanel({
         exit={{ opacity: 0, scale: 0.95, y: 20 }}
         className={
           pageMode
-            ? "flex h-[calc(100dvh-6rem)] max-h-[calc(100dvh-6rem)] flex-col bg-white border-4 border-black/10 rounded-[26px] overflow-hidden shadow-[0_18px_60px_rgba(15,23,42,0.14)]"
+            ? "flex max-h-[calc(100vh-16rem)] flex-col bg-[#F7F1DD] border-4 border-[#111] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]"
             : compact
               ? "fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
-              : "fixed inset-4 md:inset-8 lg:inset-16 z-50 flex flex-col bg-gray-900 border-4 border-gray-700 rounded-lg overflow-hidden"
+              : "fixed inset-4 md:inset-8 lg:inset-16 z-50 flex flex-col bg-[#F7F1DD] border-4 border-[#111] overflow-hidden shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]"
         }
         onClick={(e) => e.stopPropagation()}>
         {compact ? (
-          <div className="flex w-[min(92vw,760px)] max-h-[80vh] flex-col bg-cloud border-4 border-ink rounded-lg overflow-hidden shadow-neo-lg">
+          <div className="flex w-[min(92vw,760px)] max-h-[80vh] flex-col bg-[#F7F1DD] border-4 border-[#111] overflow-hidden shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
             {content}
           </div>
         ) : (
