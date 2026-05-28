@@ -24,13 +24,21 @@ function sanitizeMessage(message) {
                               : typeof message.user?.name === "string"
                                     ? message.user.name
                                     : "",
+                  photoUrl:
+                        typeof message.user?.photoUrl === "string"
+                              ? message.user.photoUrl
+                              : typeof message.user?.photo_url === "string"
+                                    ? message.user.photo_url
+                                    : typeof message.user?.avatarUrl === "string"
+                                          ? message.user.avatarUrl
+                                          : "",
             },
             createdAt:
                   typeof message.createdAt === "number"
                         ? message.createdAt
                         : typeof message.createdAt === "string"
                               ? message.createdAt
-                              : null,
+                              : Date.now(),
       };
 }
 
