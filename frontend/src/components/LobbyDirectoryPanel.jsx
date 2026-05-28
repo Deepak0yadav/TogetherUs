@@ -1,10 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
   RefreshCw,
   Plus,
   Loader2,
+  Search,
 } from "lucide-react";
 import {
   getLobbyDirectory,
@@ -12,12 +13,19 @@ import {
   createPublicLobby,
 } from "../api/client";
 
+const VIBE_TAG_OPTIONS = [
+  'Night Owl','Study Dates','Music Nerd','Movie Marathons','Bookworm','Gaming',
+  'Gym Rat','Cafe Hopping','Deep Talks','Anime Nights','Road Trips','Foodie',
+  'Creative Soul','Pet Lover','Early Bird','Techie','Concerts','Long Walks',
+  'Binge Watcher','Casual Gamer','Cozy Vibes','Beach Days','Board Games',
+  'Coffee Runs','Tea Person','Night Drives','City Explorer','Nature Trails',
+  'Photography','Painting','Coding','Karaoke','Dancing','Meditation',
+  'K-Pop','Hip Hop','Lo-fi','Rock Fan','Indie','Baking','Travel Buddy',
+  'Study Buddy','Work Mode','Chill Mode',
+];
+
 function LobbyCard({ lobby, onJoin, isCurrentLobby }) {
   const isFull = lobby.is_full || lobby.current_occupancy >= lobby.capacity;
-  const isSystemGenerated = lobby.is_system_generated;
-  const creatorName = lobby.creator_name || "System";
-  
-  // Gender breakdown
   const maleCount = lobby.gender_breakdown?.male || 0;
   const femaleCount = lobby.gender_breakdown?.female || 0;
   const otherCount = lobby.gender_breakdown?.other || 0;
@@ -31,45 +39,34 @@ function LobbyCard({ lobby, onJoin, isCurrentLobby }) {
       {/* Left: Lobby info */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-1">
-          {lobby.name ? (
-            <h3 className="font-pixel text-xs text-[#111] uppercase truncate">{lobby.name}</h3>
-          ) : (
-            <h3 className="font-pixel text-xs text-gray-400 uppercase truncate">
-              Lobby {lobby.lobby_id.slice(0, 6)}
-            </h3>
-          )}
+          <h3 className="font-pixel text-xs text-[#111] uppercase truncate">
+            {lobby.name || `Lobby ${lobby.lobby_id.slice(0, 6).toUpperCase()}`}
+          </h3>
           {isCurrentLobby && (
             <span className="px-2 py-0.5 border-2 border-[#111] bg-[#FFD84D] font-pixel text-[7px] uppercase text-[#111] whitespace-nowrap">
               YOU'RE HERE
             </span>
           )}
         </div>
-        
         {lobby.vibe_tag && (
-          <div className="flex items-center gap-1">
-            <span className="text-[10px] text-gray-500">★ {lobby.vibe_tag}</span>
-          </div>
+          <span className="text-[10px] text-gray-500">★ {lobby.vibe_tag}</span>
         )}
       </div>
 
       {/* Center: Gender breakdown */}
       <div className="flex items-center gap-3 px-3 border-l-2 border-r-2 border-[#111]">
-        {/* Male count */}
         <div className="flex items-center gap-1">
           <div className="w-5 h-5 border-2 border-[#111] bg-blue-100 flex items-center justify-center">
             <span className="text-blue-600 text-xs">♂</span>
           </div>
           <span className="font-pixel text-[10px] text-[#111]">{maleCount}</span>
         </div>
-        
-        {/* Female count */}
         <div className="flex items-center gap-1">
           <div className="w-5 h-5 border-2 border-[#111] bg-pink-100 flex items-center justify-center">
             <span className="text-pink-600 text-xs">♀</span>
           </div>
           <span className="font-pixel text-[10px] text-[#111]">{femaleCount}</span>
         </div>
-
         {otherCount > 0 && (
           <div className="flex items-center gap-1">
             <div className="w-5 h-5 border-2 border-[#111] bg-purple-100 flex items-center justify-center">
@@ -80,17 +77,16 @@ function LobbyCard({ lobby, onJoin, isCurrentLobby }) {
         )}
       </div>
 
-      {/* Right: Occupancy and JOIN button */}
+      {/* Right: Occupancy + JOIN */}
       <div className="flex items-center gap-3">
         <div className="text-center min-w-[60px]">
           <div className={`font-pixel text-sm ${isFull ? 'text-red-600' : 'text-green-600'}`}>
             {lobby.current_occupancy}/{lobby.capacity}
           </div>
           <div className="text-[8px] text-gray-400 uppercase font-pixel">
-            {isFull ? 'FULL' : `${lobby.available_seats} left`}
+            {isFull ? 'FULL' : `${lobby.available_seats} LEFT`}
           </div>
         </div>
-
         <button
           disabled={isFull || isCurrentLobby}
           onClick={() => onJoin(lobby.lobby_id)}
@@ -108,19 +104,33 @@ function LobbyCard({ lobby, onJoin, isCurrentLobby }) {
 }
 
 function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
-  const [formData, setFormData] = useState({
-    name: "",
-    vibeTag: "",
-  });
+  const [name, setName] = useState("");
+  const [vibeTags, setVibeTags] = useState([]);
+  const [vibeQuery, setVibeQuery] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const inputRef = useRef(null);
+
+  const filteredOptions = useMemo(() => {
+    const q = vibeQuery.trim().toLowerCase();
+    return VIBE_TAG_OPTIONS
+      .filter((t) => !vibeTags.includes(t))
+      .filter((t) => (!q ? true : t.toLowerCase().includes(q)))
+      .slice(0, 12);
+  }, [vibeQuery, vibeTags]);
+
+  const addTag = (tag) => {
+    if (vibeTags.length >= 3) return;
+    setVibeTags((prev) => [...prev, tag]);
+    setVibeQuery("");
+    inputRef.current?.focus();
+  };
+
+  const removeTag = (tag) => setVibeTags((prev) => prev.filter((t) => t !== tag));
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSubmit({
-      ...formData,
-      capacity: 20,
-      name: formData.name.trim(),
-      vibeTag: formData.vibeTag.trim(),
-    });
+    if (!name.trim() || vibeTags.length === 0) return;
+    onSubmit({ name: name.trim(), vibeTag: vibeTags.join(", "), capacity: 20 });
   };
 
   return (
@@ -135,97 +145,124 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4 pb-3 border-b-2 border-[#111]">
           <h2 className="font-pixel text-sm text-[#111] uppercase">Create New Lobby</h2>
-          <button
-            onClick={onCancel}
-            className="border-2 border-[#111] bg-white p-1 hover:bg-gray-100 transition-colors">
+          <button onClick={onCancel} className="border-2 border-[#111] bg-white p-1 hover:bg-gray-100 transition-colors">
             <X size={16} />
           </button>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Lobby Name */}
           <div>
-            <label
-              className="block text-xs font-pixel text-[#111] uppercase mb-2"
-              htmlFor="lobbyName">
+            <label className="block text-xs font-pixel text-[#111] uppercase mb-2" htmlFor="lobbyName">
               Lobby Name
             </label>
             <input
               id="lobbyName"
               type="text"
-              value={formData.name}
-              onChange={(e) =>
-                setFormData({ ...formData, name: e.target.value })
-              }
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               placeholder="e.g., Chill Vibes"
               maxLength={50}
               required
               className="w-full px-3 py-2 bg-white border-2 border-[#111] text-[#111] font-pixel text-xs focus:border-[#FFD84D] focus:outline-none"
             />
-            <div className="text-[10px] text-gray-400 mt-1">
-              {formData.name.length}/50 characters
-            </div>
+            <div className="text-[10px] text-gray-400 mt-1">{name.length}/50 characters</div>
           </div>
 
+          {/* Vibe Tags */}
           <div>
-            <label
-              className="block text-xs font-pixel text-[#111] uppercase mb-2"
-              htmlFor="vibeTag">
-              Vibe Tag
-            </label>
-            <input
-              id="vibeTag"
-              type="text"
-              value={formData.vibeTag}
-              onChange={(e) =>
-                setFormData({ ...formData, vibeTag: e.target.value })
-              }
-              placeholder="e.g., music, gaming, study"
-              maxLength={30}
-              required
-              className="w-full px-3 py-2 bg-white border-2 border-[#111] text-[#111] font-pixel text-xs focus:border-[#FFD84D] focus:outline-none"
-            />
-            <div className="text-[10px] text-gray-400 mt-1">
-              {formData.vibeTag.length}/30 characters
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-xs font-pixel text-[#111] uppercase">Vibe Tags</label>
+              <span className="border-2 border-[#111] bg-white px-2 py-0.5 font-pixel text-[8px] uppercase text-[#111] shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
+                {vibeTags.length}/3 selected
+              </span>
             </div>
+            <div className="relative">
+              <Search size={13} className="pointer-events-none absolute left-2.5 top-2.5 text-black/40" />
+              <input
+                ref={inputRef}
+                type="text"
+                value={vibeQuery}
+                onChange={(e) => { setVibeQuery(e.target.value); setMenuOpen(true); }}
+                onFocus={() => setMenuOpen(true)}
+                onBlur={() => setTimeout(() => setMenuOpen(false), 150)}
+                placeholder={vibeTags.length >= 3 ? "Max 3 tags selected" : "Search vibe tags…"}
+                disabled={vibeTags.length >= 3}
+                className={`w-full pl-7 pr-3 py-2 bg-white border-2 border-[#111] text-[#111] font-pixel text-xs focus:border-[#FFD84D] focus:outline-none ${vibeTags.length >= 3 ? "cursor-not-allowed bg-black/5" : ""}`}
+              />
+              {menuOpen && filteredOptions.length > 0 && vibeTags.length < 3 && (
+                <div className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto border-4 border-[#111] bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+                  {filteredOptions.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => addTag(tag)}
+                      className="flex w-full items-center justify-between border-b border-black/10 px-3 py-2 text-left hover:bg-[#FFF3C4] last:border-b-0 transition-colors">
+                      <span className="font-pixel text-[8px] uppercase text-[#111]">{tag}</span>
+                      <Plus size={11} className="text-[#111]" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {vibeTags.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {vibeTags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => removeTag(tag)}
+                    className="inline-flex items-center gap-1 border-2 border-[#111] bg-[#FFD84D] px-2 py-1 font-pixel text-[8px] uppercase text-[#111] shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-[#ffe070] transition-colors">
+                    {tag}
+                    <X size={9} />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
+          {/* Capacity */}
           <div className="border-2 border-[#111] bg-[#FFD84D]/30 px-3 py-2">
-            <div className="text-xs font-pixel text-[#111] uppercase">Capacity</div>
-            <div className="text-[10px] text-gray-600 mt-1">Fixed at 20 seats</div>
+            <div className="text-xs font-pixel text-[#111] uppercase mb-2">Capacity</div>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <div className="w-5 h-5 border-2 border-[#111] bg-blue-100 flex items-center justify-center">
+                  <span className="text-blue-600 text-xs">♂</span>
+                </div>
+                <span className="font-pixel text-[9px] text-[#111]">10 Male</span>
+              </div>
+              <span className="font-pixel text-[9px] text-[#111]/40">+</span>
+              <div className="flex items-center gap-1.5">
+                <div className="w-5 h-5 border-2 border-[#111] bg-pink-100 flex items-center justify-center">
+                  <span className="text-pink-600 text-xs">♀</span>
+                </div>
+                <span className="font-pixel text-[9px] text-[#111]">10 Female</span>
+              </div>
+              <span className="font-pixel text-[9px] text-[#111]/40 ml-auto">= 20 total</span>
+            </div>
           </div>
 
           {error && (
-            <div className="p-3 bg-red-100 border-2 border-red-400 text-xs text-red-700">
-              {error}
-            </div>
+            <div className="p-3 bg-red-100 border-2 border-red-400 text-xs text-red-700">{error}</div>
           )}
 
           <div className="flex gap-3 pt-2">
             <button
               type="button"
               onClick={onCancel}
-              className="flex-1 px-4 py-2 bg-white border-4 border-[#111] text-[#111] font-pixel text-xs uppercase hover:bg-gray-50 transition-colors shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none duration-75">
+              className="flex-1 px-4 py-2 bg-white border-4 border-[#111] text-[#111] font-pixel text-xs uppercase shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-y-[2px] active:shadow-none duration-75">
               CANCEL
             </button>
             <button
               type="submit"
-              disabled={
-                loading || !formData.name.trim() || !formData.vibeTag.trim()
-              }
-              className="flex-1 px-4 py-2 bg-[#FFD84D] border-4 border-[#111] text-[#111] font-pixel text-xs uppercase hover:bg-[#ffe070] transition-colors shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none disabled:opacity-50 disabled:cursor-not-allowed duration-75">
+              disabled={loading || !name.trim() || vibeTags.length === 0}
+              className="flex-1 px-4 py-2 bg-[#FFD84D] border-4 border-[#111] text-[#111] font-pixel text-xs uppercase shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#ffe070] active:translate-y-[2px] active:shadow-none disabled:opacity-50 disabled:cursor-not-allowed duration-75">
               {loading ? (
                 <span className="flex items-center justify-center gap-2">
-                  <Loader2
-                    size={12}
-                    className="animate-spin"
-                  />
-                  CREATING...
+                  <Loader2 size={12} className="animate-spin" /> CREATING...
                 </span>
-              ) : (
-                "CREATE"
-              )}
+              ) : "CREATE"}
             </button>
           </div>
         </form>
@@ -334,6 +371,15 @@ export default function LobbyDirectoryPanel({
             <span className="text-[10px] text-gray-500">
               {directory.network_stats.total_users_online} online · {directory.network_stats.active_lobbies} active
             </span>
+          )}
+          {pageMode && (
+            <button
+              onClick={() => setCreateFormOpen(true)}
+              className="flex items-center gap-1.5 border-2 border-[#111] bg-[#FFD84D] px-2 py-1 hover:bg-[#ffe070] transition-colors"
+              title="Create new lobby">
+              <Plus size={12} />
+              <span className="font-pixel text-[8px] uppercase text-[#111]">Create Lobby</span>
+            </button>
           )}
           <button
             onClick={() => loadDirectory(true)}
