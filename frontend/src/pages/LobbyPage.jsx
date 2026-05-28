@@ -2342,7 +2342,7 @@ export default function LobbyPage() {
         <div className="lobby-topbar-right flex h-full flex-shrink-0 items-center gap-0.5 sm:gap-1.5 relative overflow-visible">
           <button
             type="button"
-            onClick={() => navigate("/public-space")}
+            onClick={() => setInfoOpen(true)}
             className={`${navButtonClass} hidden min-[420px]:inline-flex`}
             title="How to use the lobby">
             <Info
