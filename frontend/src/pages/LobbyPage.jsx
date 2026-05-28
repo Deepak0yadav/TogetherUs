@@ -2303,6 +2303,16 @@ export default function LobbyPage() {
               <Globe size={10} />
               <span className="hidden sm:inline">Lobbies</span>
             </button>
+            <div
+              className={`${navButtonClass} lobby-pairs-badge cursor-default pointer-events-none flex items-center gap-2`}
+              aria-hidden>
+              <span className="h-2 w-2 rounded-full bg-green-500 inline-block" />
+              <span className="h-4 min-w-[18px] px-1 border border-ink bg-cloud text-[7px] sm:h-5 sm:min-w-[22px] sm:text-[8px] inline-flex items-center justify-center leading-none font-bold text-blue-600">
+                {connectedPairsCount}
+              </span>
+              <span className="lobby-pairs-full">pair matched</span>
+              <span className="lobby-pairs-short">pair matched</span>
+            </div>
             <button
               type="button"
               onClick={handleCopyLobbyInvite}
@@ -2330,20 +2340,6 @@ export default function LobbyPage() {
 
         {/* Right: Controls */}
         <div className="lobby-topbar-right flex h-full flex-shrink-0 items-center gap-0.5 sm:gap-1.5 relative overflow-visible">
-          <div
-            className={`${navButtonClass} lobby-pairs-badge cursor-default pointer-events-none`}>
-            <span className="lobby-pairs-full">
-              {connectedPairsCount === 1
-                ? "1 pair connected"
-                : `${connectedPairsCount} pairs connected`}
-            </span>
-            <span className="lobby-pairs-short">
-              {connectedPairsCount === 1
-                ? "1 pair"
-                : `${connectedPairsCount} pairs`}
-            </span>
-          </div>
-
           <button
             type="button"
             onClick={() => navigate("/public-space")}
