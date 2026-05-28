@@ -617,6 +617,46 @@ BEGIN
   END IF;
 END $$;
 
+-- ============================================================
+-- PUBLIC LOBBY SHARDS FEATURE TABLES
+-- ============================================================
+
+-- Public lobby metadata (user-created or system-generated shards)
+CREATE TABLE IF NOT EXISTS public_lobbies (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  lobby_id TEXT NOT NULL UNIQUE,
+  name TEXT,
+  vibe_tag TEXT,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  capacity INTEGER NOT NULL DEFAULT 20,
+  gender_balance_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  is_system_generated BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'full', 'expired')),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  last_active_at TIMESTAMPTZ DEFAULT NOW(),
+  expired_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_public_lobbies_status ON public_lobbies(status);
+CREATE INDEX IF NOT EXISTS idx_public_lobbies_created_by ON public_lobbies(created_by);
+CREATE INDEX IF NOT EXISTS idx_public_lobbies_last_active ON public_lobbies(last_active_at);
+CREATE INDEX IF NOT EXISTS idx_public_lobbies_lobby_id ON public_lobbies(lobby_id);
+
+-- Lobby analytics (track joins, leaves, duration)
+CREATE TABLE IF NOT EXISTS lobby_analytics (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  lobby_id TEXT NOT NULL,
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL CHECK (event_type IN ('join', 'leave', 'create')),
+  metadata JSONB,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_lobby_analytics_lobby_id ON lobby_analytics(lobby_id);
+CREATE INDEX IF NOT EXISTS idx_lobby_analytics_user_id ON lobby_analytics(user_id);
+CREATE INDEX IF NOT EXISTS idx_lobby_analytics_event_type ON lobby_analytics(event_type);
+CREATE INDEX IF NOT EXISTS idx_lobby_analytics_created_at ON lobby_analytics(created_at);
+
 -- Indexes for public room tables
 CREATE INDEX IF NOT EXISTS idx_public_profiles_user_id ON public_profiles(user_id);
 CREATE INDEX IF NOT EXISTS idx_public_profiles_is_complete ON public_profiles(is_complete);

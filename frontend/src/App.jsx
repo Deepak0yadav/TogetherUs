@@ -1,64 +1,70 @@
-import { Suspense, lazy, useEffect, useRef } from 'react';
-import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useAuthStore } from './store/authStore';
-import Layout from './components/Layout';
-import Home from './pages/Home';
-import LandingPage from './pages/LandingPage';
-import Login from './pages/Login';
-import ForgotPassword from './pages/ForgotPassword';
-import Register from './pages/Register';
-import ResetPassword from './pages/ResetPassword';
-import SignupSuccess from './pages/SignupSuccess';
-import VerifyEmail from './pages/VerifyEmail';
-import Apartment from './pages/Apartment';
-import InviteRedirect from './pages/InviteRedirect';
-import AboutUs from './pages/AboutUs';
-import PublicRoom from './pages/PublicRoom';
-import PublicProfile from './pages/PublicProfile';
-import EventsHub from './pages/EventsHub';
-import FindAMatch from './pages/FindAMatch';
-import CreateProfilePage from './pages/CreateProfilePage';
-import CharacterSelectPage from './pages/CharacterSelectPage';
-import LobbyPage from './pages/LobbyPage';
-import LobbyInviteRedirect from './pages/LobbyInviteRedirect';
-import TrialRoom from './pages/TrialRoom';
-import JoinEvent from './pages/JoinEvent';
-import PrivacyPolicy from './pages/PrivacyPolicy';
-import TermsOfService from './pages/TermsOfService';
-import AdminLogin from './pages/AdminLogin';
-import AdminDashboard from './pages/AdminDashboard';
-import AdminRoute from './components/AdminRoute';
-import AppErrorBoundary from './components/AppErrorBoundary';
-import RequireProfile from './components/RequireProfile';
-import PixelLoadingScreen from './components/PixelLoadingScreen';
-import { OverlayProvider } from './context/OverlayContext';
-import { initializeAnalytics, trackPageView } from './lib/analytics';
-import { authMe } from './api/client';
+import { Suspense, lazy, useEffect, useRef } from "react";
+import {
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { useAuthStore } from "./store/authStore";
+import Layout from "./components/Layout";
+import Home from "./pages/Home";
+import LandingPage from "./pages/LandingPage";
+import Login from "./pages/Login";
+import ForgotPassword from "./pages/ForgotPassword";
+import Register from "./pages/Register";
+import ResetPassword from "./pages/ResetPassword";
+import SignupSuccess from "./pages/SignupSuccess";
+import VerifyEmail from "./pages/VerifyEmail";
+import Apartment from "./pages/Apartment";
+import InviteRedirect from "./pages/InviteRedirect";
+import AboutUs from "./pages/AboutUs";
+import PublicRoom from "./pages/PublicRoom";
+import PublicProfile from "./pages/PublicProfile";
+import EventsHub from "./pages/EventsHub";
+import FindAMatch from "./pages/FindAMatch";
+import CreateProfilePage from "./pages/CreateProfilePage";
+import CharacterSelectPage from "./pages/CharacterSelectPage";
+import LobbyDirectoryPage from "./pages/LobbyDirectoryPage";
+import LobbyPage from "./pages/LobbyPage";
+import LobbyInviteRedirect from "./pages/LobbyInviteRedirect";
+import TrialRoom from "./pages/TrialRoom";
+import JoinEvent from "./pages/JoinEvent";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
+import TermsOfService from "./pages/TermsOfService";
+import AdminLogin from "./pages/AdminLogin";
+import AdminDashboard from "./pages/AdminDashboard";
+import AdminRoute from "./components/AdminRoute";
+import AppErrorBoundary from "./components/AppErrorBoundary";
+import RequireProfile from "./components/RequireProfile";
+import PixelLoadingScreen from "./components/PixelLoadingScreen";
+import { OverlayProvider } from "./context/OverlayContext";
+import { initializeAnalytics, trackPageView } from "./lib/analytics";
+import { authMe } from "./api/client";
 
 function RouteLoader() {
   return (
     <div className="w-screen h-[100dvh] bg-sky flex flex-col items-center justify-center gap-5">
       <div
         className="w-8 h-8 border-4 border-ink/20 border-t-ink"
-        style={{ animation: 'spin 0.9s linear infinite' }}
+        style={{ animation: "spin 0.9s linear infinite" }}
       />
       <span
         style={{
-          fontFamily: 'Arial, sans-serif',
-          fontSize: '10px',
-          lineHeight: '10px',
-          letterSpacing: '0.08em',
-          display: 'inline-block',
-          whiteSpace: 'pre',
-          WebkitTextSizeAdjust: '100%',
-          textSizeAdjust: '100%',
-          fontVariantLigatures: 'none',
-          color: 'rgba(0, 0, 0, 0.65)',
-        }}
-      >
+          fontFamily: "Arial, sans-serif",
+          fontSize: "10px",
+          lineHeight: "10px",
+          letterSpacing: "0.08em",
+          display: "inline-block",
+          whiteSpace: "pre",
+          WebkitTextSizeAdjust: "100%",
+          textSizeAdjust: "100%",
+          fontVariantLigatures: "none",
+          color: "rgba(0, 0, 0, 0.65)",
+        }}>
         Loading page...
       </span>
-      <style>{'@keyframes spin { to { transform: rotate(360deg); } }'}</style>
+      <style>{"@keyframes spin { to { transform: rotate(360deg); } }"}</style>
     </div>
   );
 }
@@ -74,7 +80,13 @@ function ProtectedRoute({ children }) {
 
   if (authConfirmed && !user) {
     const from = `${location.pathname}${location.search}${location.hash}`;
-    return <Navigate to="/login" replace state={{ from }} />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from }}
+      />
+    );
   }
   return children;
 }
@@ -88,7 +100,12 @@ function GuestRoute({ children }) {
   }
 
   if (authConfirmed && user) {
-    return <Navigate to="/home" replace />;
+    return (
+      <Navigate
+        to="/home"
+        replace
+      />
+    );
   }
   return children;
 }
@@ -104,7 +121,13 @@ function CreateProfileRoute() {
 
   if (authConfirmed && !user) {
     const from = `${location.pathname}${location.search}${location.hash}`;
-    return <Navigate to="/login" replace state={{ from }} />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from }}
+      />
+    );
   }
 
   return <CreateProfilePage />;
@@ -114,16 +137,37 @@ function CharacterSelectRoute() {
   const user = useAuthStore((s) => s.user);
   const authConfirmed = useAuthStore((s) => s.confirmed);
 
-  if (!authConfirmed) return <PixelLoadingScreen message="Checking your session" />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!authConfirmed)
+    return <PixelLoadingScreen message="Checking your session" />;
+  if (!user)
+    return (
+      <Navigate
+        to="/login"
+        replace
+      />
+    );
 
   // Already picked a character — send them home
   const hasChar =
     Boolean(user.hasSelectedCharacter) ||
     Boolean(user.selectedCharacterId) ||
-    (() => { try { return Boolean(JSON.parse(localStorage.getItem('togetheros-character'))); } catch { return false; } })();
+    (() => {
+      try {
+        return Boolean(
+          JSON.parse(localStorage.getItem("togetheros-character")),
+        );
+      } catch {
+        return false;
+      }
+    })();
 
-  if (hasChar) return <Navigate to="/home" replace />;
+  if (hasChar)
+    return (
+      <Navigate
+        to="/home"
+        replace
+      />
+    );
 
   return <CharacterSelectPage />;
 }
@@ -133,11 +177,18 @@ function ApartmentRoute() {
   const user = useAuthStore((s) => s.user);
   const authConfirmed = useAuthStore((s) => s.confirmed);
 
-  if (!authConfirmed) return <PixelLoadingScreen message="Checking your session" />;
+  if (!authConfirmed)
+    return <PixelLoadingScreen message="Checking your session" />;
 
   if (!user) {
     const from = `${location.pathname}${location.search}${location.hash}`;
-    return <Navigate to="/login" replace state={{ from }} />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from }}
+      />
+    );
   }
 
   // Gate: send to character selection until they've picked one.
@@ -146,10 +197,22 @@ function ApartmentRoute() {
     Boolean(user.hasSelectedCharacter) ||
     Boolean(user.selectedCharacterId) ||
     (() => {
-      try { return Boolean(JSON.parse(localStorage.getItem('togetheros-character'))); } catch { return false; }
+      try {
+        return Boolean(
+          JSON.parse(localStorage.getItem("togetheros-character")),
+        );
+      } catch {
+        return false;
+      }
     })();
 
-  if (!hasChar) return <Navigate to="/character-select" replace />;
+  if (!hasChar)
+    return (
+      <Navigate
+        to="/character-select"
+        replace
+      />
+    );
 
   return (
     <OverlayProvider>
@@ -163,7 +226,7 @@ export default function App() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const backgroundLocation = location.state?.backgroundLocation;
-  const lastTrackedPathRef = useRef('');
+  const lastTrackedPathRef = useRef("");
 
   useEffect(() => {
     let cancelled = false;
@@ -213,13 +276,13 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     const currentPath = location.pathname;
-    if (currentPath.startsWith('/home')) return;
+    if (currentPath.startsWith("/home")) return;
     try {
-      const raw = sessionStorage.getItem('togetherus-private-room');
+      const raw = sessionStorage.getItem("togetherus-private-room");
       if (!raw) return;
       const { roomId, expiresAt } = JSON.parse(raw);
       if (!roomId || Date.now() >= expiresAt) {
-        sessionStorage.removeItem('togetherus-private-room');
+        sessionStorage.removeItem("togetherus-private-room");
         return;
       }
       navigate(
@@ -229,8 +292,8 @@ export default function App() {
     } catch {
       // best effort
     }
-  // Only run on mount and when the user auth state changes; ignore location changes.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Only run on mount and when the user auth state changes; ignore location changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   useEffect(() => {
@@ -243,35 +306,195 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <Routes location={backgroundLocation || location}>
-        <Route path="/" element={<Layout />}>
-          <Route index element={<LandingPage />} />
-          <Route path="app" element={<Home />} />
-          <Route path="aboutUs" element={<AboutUs />} />
-          <Route path="privacy-policy" element={<PrivacyPolicy />} />
-          <Route path="terms-of-service" element={<TermsOfService />} />
-          <Route path="login" element={<GuestRoute><Login /></GuestRoute>} />
-          <Route path="forgot-password" element={<ForgotPassword />} />
-          <Route path="register" element={<GuestRoute><Register /></GuestRoute>} />
-          <Route path="signup-success" element={<SignupSuccess />} />
-          <Route path="verify-email" element={<VerifyEmail />} />
-          <Route path="reset-password" element={<ResetPassword />} />
-          <Route path="invite/:inviteCode" element={<InviteRedirect />} />
-          <Route path="home" element={<ApartmentRoute />} />
-          <Route path="public-space" element={<ProtectedRoute><EventsHub /></ProtectedRoute>} />
-          <Route path="public-space/list" element={<Navigate to="/events" replace />} />
-          <Route path="public-space/profile" element={<Navigate to="/profile" replace />} />
-          <Route path="profile" element={<ProtectedRoute><RequireProfile><PublicProfile /></RequireProfile></ProtectedRoute>} />
-          <Route path="create-profile" element={<CreateProfileRoute />} />
-          <Route path="character-select" element={<CharacterSelectRoute />} />
-          <Route path="events" element={<ProtectedRoute><RequireProfile><PublicRoom /></RequireProfile></ProtectedRoute>} />
-          <Route path="find-match" element={<Navigate to="/public-space" replace />} />
-          <Route path="lobby/invite/:inviteCode" element={<ProtectedRoute><LobbyInviteRedirect /></ProtectedRoute>} />
-          <Route path="lobby" element={<ProtectedRoute><RequireProfile><LobbyPage /></RequireProfile></ProtectedRoute>} />
-          <Route path="lobby/:lobbyId" element={<ProtectedRoute><RequireProfile><LobbyPage /></RequireProfile></ProtectedRoute>} />
-          <Route path="trial-room/:roomId" element={<ProtectedRoute><TrialRoom /></ProtectedRoute>} />
-          <Route path="public-space/:eventId/join" element={<JoinEvent />} />
-          <Route path="public-room" element={<Navigate to="/public-space" replace />} />
-          <Route path="admin/login" element={<AdminLogin />} />
+        <Route
+          path="/"
+          element={<Layout />}>
+          <Route
+            index
+            element={<LandingPage />}
+          />
+          <Route
+            path="app"
+            element={<Home />}
+          />
+          <Route
+            path="aboutUs"
+            element={<AboutUs />}
+          />
+          <Route
+            path="privacy-policy"
+            element={<PrivacyPolicy />}
+          />
+          <Route
+            path="terms-of-service"
+            element={<TermsOfService />}
+          />
+          <Route
+            path="login"
+            element={
+              <GuestRoute>
+                <Login />
+              </GuestRoute>
+            }
+          />
+          <Route
+            path="forgot-password"
+            element={<ForgotPassword />}
+          />
+          <Route
+            path="register"
+            element={
+              <GuestRoute>
+                <Register />
+              </GuestRoute>
+            }
+          />
+          <Route
+            path="signup-success"
+            element={<SignupSuccess />}
+          />
+          <Route
+            path="verify-email"
+            element={<VerifyEmail />}
+          />
+          <Route
+            path="reset-password"
+            element={<ResetPassword />}
+          />
+          <Route
+            path="invite/:inviteCode"
+            element={<InviteRedirect />}
+          />
+          <Route
+            path="home"
+            element={<ApartmentRoute />}
+          />
+          <Route
+            path="public-space"
+            element={
+              <ProtectedRoute>
+                <EventsHub />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="public-space/list"
+            element={
+              <Navigate
+                to="/events"
+                replace
+              />
+            }
+          />
+          <Route
+            path="public-space/profile"
+            element={
+              <Navigate
+                to="/profile"
+                replace
+              />
+            }
+          />
+          <Route
+            path="profile"
+            element={
+              <ProtectedRoute>
+                <RequireProfile>
+                  <PublicProfile />
+                </RequireProfile>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="create-profile"
+            element={<CreateProfileRoute />}
+          />
+          <Route
+            path="character-select"
+            element={<CharacterSelectRoute />}
+          />
+          <Route
+            path="events"
+            element={
+              <ProtectedRoute>
+                <RequireProfile>
+                  <PublicRoom />
+                </RequireProfile>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="find-match"
+            element={
+              <Navigate
+                to="/public-space"
+                replace
+              />
+            }
+          />
+          <Route
+            path="lobby/invite/:inviteCode"
+            element={
+              <ProtectedRoute>
+                <LobbyInviteRedirect />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="lobby/directory"
+            element={
+              <ProtectedRoute>
+                <RequireProfile>
+                  <LobbyDirectoryPage />
+                </RequireProfile>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="lobby"
+            element={
+              <ProtectedRoute>
+                <RequireProfile>
+                  <LobbyPage />
+                </RequireProfile>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="lobby/:lobbyId"
+            element={
+              <ProtectedRoute>
+                <RequireProfile>
+                  <LobbyPage />
+                </RequireProfile>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="trial-room/:roomId"
+            element={
+              <ProtectedRoute>
+                <TrialRoom />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="public-space/:eventId/join"
+            element={<JoinEvent />}
+          />
+          <Route
+            path="public-room"
+            element={
+              <Navigate
+                to="/public-space"
+                replace
+              />
+            }
+          />
+          <Route
+            path="admin/login"
+            element={<AdminLogin />}
+          />
           <Route
             path="admin/dashboard"
             element={
@@ -281,17 +504,30 @@ export default function App() {
             }
           />
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route
+          path="*"
+          element={
+            <Navigate
+              to="/"
+              replace
+            />
+          }
+        />
       </Routes>
 
-        {backgroundLocation && user ? (
-          <Routes>
-            <Route
-              path="/aboutUs"
-              element={<AboutUs isModal onClose={() => navigate(-1)} />}
-            />
-          </Routes>
-        ) : null}
+      {backgroundLocation && user ? (
+        <Routes>
+          <Route
+            path="/aboutUs"
+            element={
+              <AboutUs
+                isModal
+                onClose={() => navigate(-1)}
+              />
+            }
+          />
+        </Routes>
+      ) : null}
     </AppErrorBoundary>
   );
 }

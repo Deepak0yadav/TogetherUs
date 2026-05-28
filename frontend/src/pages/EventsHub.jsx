@@ -42,24 +42,11 @@ export default function EventsHub() {
               <span>PUBLIC SPACE</span>
             </div>
 
-            {/* Content */}
-            <div 
-              className="px-6 sm:px-10 py-8 sm:py-12"
-              style={{
-                backgroundImage: 'radial-gradient(circle, rgba(0,0,0,0.06) 1px, transparent 1px)',
-                backgroundSize: '16px 16px'
-              }}
-            >
-              <h1 className="font-pixel text-2xl sm:text-3xl text-[#111] leading-snug mb-2" style={{ fontFamily: 'var(--font-pixel)' }}>
-                Where do you
-              </h1>
-              <h1 
-                className="font-pixel text-2xl sm:text-3xl text-[#111] leading-snug mb-2" 
-                style={{ 
-                  fontFamily: 'var(--font-pixel)',
-                  textShadow: '3px 3px 0px rgba(0,0,0,0.8)',
-                  color: '#FFD12B'
-                }}
+            <div className="mt-8 grid gap-3">
+              <button
+                type="button"
+                onClick={() => navigate('/lobby/directory')}
+                className="w-full border-4 border-ink bg-ink text-cloud px-5 py-4 text-left shadow-none translate-x-[3px] translate-y-[3px] hover:translate-x-0 hover:translate-y-0 hover:shadow-neo transition-all duration-100 cursor-pointer"
               >
                 want to go?
               </h1>

@@ -17,6 +17,7 @@ export function useLobbySocket({
   onInviteFailed,
   onPrivateRoomJoinFailed,
   onProfileLikeUpdated,
+  onDirectoryUpdate,
   // DM consent callbacks
   onDmRequestReceived,
   onDmRequestAccepted,
@@ -49,6 +50,7 @@ export function useLobbySocket({
       onInviteFailed,
       onPrivateRoomJoinFailed,
       onProfileLikeUpdated,
+      onDirectoryUpdate,
       onDmRequestReceived,
       onDmRequestAccepted,
       onDmRequestDeclined,
@@ -147,6 +149,10 @@ export function useLobbySocket({
     socket.on('lobby:dm:request:declined', (data) => cbRef.current.onDmRequestDeclined?.(data));
     socket.on('lobby:dm:request:blocked', (data) => cbRef.current.onDmRequestBlocked?.(data));
     socket.on('lobby:dm:blocked', (data) => cbRef.current.onDmBlocked?.(data));
+    socket.on('lobby:directory_update', () => {
+      cbRef.current.onDirectoryUpdate?.();
+      try { window.dispatchEvent(new CustomEvent('togetherus:lobby-directory-update')); } catch { }
+    });
     socket.on('lobby:dm:recv', (data) => {
       cbRef.current.onDmReceived?.(data);
       try {

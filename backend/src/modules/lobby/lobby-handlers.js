@@ -17,6 +17,12 @@ import { blockUser, getBlockList } from './block.service.js';
 import { getLobbyEligibility } from '../public-room/publicProfile.service.js';
 import { createCoupleFromTrial } from './trial-room.service.js';
 import { closeOpenSessionsForUser, createSession } from '../session/session.service.js';
+import {
+  ensureLobbyInDb,
+  touchLobbyActivity,
+  logLobbyEvent,
+  getLobbyDirectory,
+} from './public-lobby.service.js';
 import crypto from 'crypto';
 
 const LOBBY_MAX_USERS = 20;
@@ -189,8 +195,8 @@ async function getOverallTimeByUserId(userIds = []) {
 function getFallbackLobbyTimeSeconds(user = {}) {
   const baseSeconds =
     Number.isFinite(Number(user.overallTimeSeconds)) ? Number(user.overallTimeSeconds) :
-    Number.isFinite(Number(user.overall_time_seconds)) ? Number(user.overall_time_seconds) :
-    0;
+      Number.isFinite(Number(user.overall_time_seconds)) ? Number(user.overall_time_seconds) :
+        0;
   const joinedAt = Number(user.joinedAt);
   if (!Number.isFinite(joinedAt) || joinedAt <= 0) return baseSeconds;
   return Math.max(baseSeconds, baseSeconds + Math.floor(Math.max(0, Date.now() - joinedAt) / 1000));
@@ -222,14 +228,20 @@ async function removeLobbyMembership(redis, io, socket, userId, lobbyId, lobbyRo
     redis.del(lobbyUserRoomKey(userId)),
   ]);
 
+  // When last user leaves, reset last_active_at so the 2-minute expiry
+  // timer starts from this moment. Lobby stays in lobby:rooms so it
+  // remains visible in the directory until the expiry worker cleans it up.
   if (remaining <= 1) {
-    await redis.srem(lobbyRoomsKey(), lobbyId);
+    touchLobbyActivity(lobbyId).catch(() => {});
   }
 
   socket.leave(lobbyRoomName);
   if (emitLeft) {
     socket.to(lobbyRoomName).emit('lobby:user_left', { userId });
   }
+
+  // Notify all clients watching the directory
+  io.emit('lobby:directory_update', {});
 }
 
 // Returns visible (non-placeholder) users with valid positions in a lobby.
@@ -412,9 +424,17 @@ async function assignLobby(redis, userId, gender) {
       }
     }
 
-    // Remove stale empty shards from the directory
+    // Remove stale empty shards — but keep user-created lobbies even when empty
+    // (they may be waiting for the creator to join via /lobby/:id)
     if (emptyLobbyIds.length) {
-      await redis.srem(lobbyRoomsKey(), ...emptyLobbyIds);
+      const { rows: userCreated } = await query(
+        `SELECT lobby_id FROM public_lobbies
+         WHERE lobby_id = ANY($1) AND is_system_generated = FALSE AND status = 'active'`,
+        [emptyLobbyIds]
+      );
+      const keepSet = new Set(userCreated.map((r) => r.lobby_id));
+      const toPrune = emptyLobbyIds.filter((id) => !keepSet.has(id));
+      if (toPrune.length) await redis.srem(lobbyRoomsKey(), ...toPrune);
     }
 
     if (!bestLobbyId) {
@@ -442,6 +462,44 @@ export function registerLobbyHandlers(io, socket) {
 
   let moveCount = 0;
   let moveWindowStart = 0;
+
+  // ── lobby:directory ───────────────────────────────────────────────────────
+  // Get real-time lobby directory with network stats
+  socket.on('lobby:directory', async (_, cb) => {
+    try {
+      const directory = await getLobbyDirectory();
+      cb?.(directory);
+    } catch (err) {
+      cb?.({ error: err.message });
+    }
+  });
+
+  // ── lobby:network_stats ───────────────────────────────────────────────────
+  // Get just the network stats (lighter weight for frequent polling)
+  socket.on('lobby:network_stats', async (_, cb) => {
+    try {
+      const redis = getRedis();
+      const lobbyIds = await redis.smembers(lobbyRoomsKey());
+
+      // Get occupancy for each lobby
+      const pipeline = redis.pipeline();
+      lobbyIds.forEach((lobbyId) => {
+        pipeline.scard(lobbyInstanceActiveKey(lobbyId));
+      });
+      const results = await pipeline.exec();
+
+      const totalUsers = results.reduce((sum, [err, count]) => sum + (err ? 0 : count), 0);
+      const activeLobbies = results.filter(([err, count]) => !err && count > 0).length;
+
+      cb?.({
+        total_users_online: totalUsers,
+        total_lobbies: lobbyIds.length,
+        active_lobbies: activeLobbies,
+      });
+    } catch (err) {
+      cb?.({ error: err.message });
+    }
+  });
 
   socket.on('lobby:join', async ({ avatarId, x, y, lobbyId: requestedLobbyId } = {}, cb) => {
     try {
@@ -539,6 +597,13 @@ export function registerLobbyHandlers(io, socket) {
         socket.join(lobbyRoomName),
       ]);
 
+      // Analytics: fire-and-forget so DB latency doesn't block the join path
+      Promise.all([
+        ensureLobbyInDb(lobbyId),
+        touchLobbyActivity(lobbyId),
+        logLobbyEvent(lobbyId, userId, 'join', { gender, avatarId }),
+      ]).catch(() => {});
+
       try {
         await createSession({ userId, roomId: lobbyRoomName });
       } catch (err) {
@@ -582,6 +647,9 @@ export function registerLobbyHandlers(io, socket) {
       socket.to(lobbyRoomName).emit('lobby:user_joined', posData);
 
       cb?.({ ok: true, self: posData, users: allUsers });
+
+      // Notify all clients watching the directory about the occupancy change
+      io.emit('lobby:directory_update', {});
     } catch (err) {
       cb?.({ error: err.message });
     }
@@ -1078,6 +1146,15 @@ export function registerLobbyHandlers(io, socket) {
           await closeOpenSessionsForUser(userId);
         } catch {
           // Session accounting is best-effort; lobby cleanup should still continue.
+        }
+
+        // Log leave event for analytics
+        if (isExplicit) {
+          try {
+            await logLobbyEvent(lobbyId, userId, 'leave', { explicit: true });
+          } catch {
+            // Analytics is best-effort
+          }
         }
 
         if (isExplicit) {

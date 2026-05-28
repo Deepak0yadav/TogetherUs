@@ -241,6 +241,19 @@ export class LobbyScene extends Phaser.Scene {
       ? Math.min(window.innerWidth || Number.MAX_SAFE_INTEGER, window.visualViewport?.width || Number.MAX_SAFE_INTEGER)
       : Number.MAX_SAFE_INTEGER;
     this._usesResponsiveActionUi = viewportWidth < 1280;
+    // Don't capture movement/typing keys — let the browser pass them to focused inputs
+    this.input.keyboard.removeCapture([
+      Phaser.Input.Keyboard.KeyCodes.W,
+      Phaser.Input.Keyboard.KeyCodes.A,
+      Phaser.Input.Keyboard.KeyCodes.S,
+      Phaser.Input.Keyboard.KeyCodes.D,
+      Phaser.Input.Keyboard.KeyCodes.SPACE,
+      Phaser.Input.Keyboard.KeyCodes.SHIFT,
+      Phaser.Input.Keyboard.KeyCodes.UP,
+      Phaser.Input.Keyboard.KeyCodes.DOWN,
+      Phaser.Input.Keyboard.KeyCodes.LEFT,
+      Phaser.Input.Keyboard.KeyCodes.RIGHT,
+    ]);
 
     // Zoom keys: + / = for zoom-in, - for zoom-out (both main keyboard and numpad)
     this._keyZoomIn = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.PLUS);

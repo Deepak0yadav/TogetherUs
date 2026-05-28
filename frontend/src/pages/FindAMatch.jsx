@@ -25,7 +25,7 @@ export default function FindAMatch() {
               Walk into a shared lobby, click on avatars, and invite someone for a 30-minute trial room.
             </p>
             <div className="mt-6 flex flex-col gap-3 items-center">
-              <PixelButton variant="primary" onClick={() => navigate('/lobby')}>
+              <PixelButton variant="primary" onClick={() => navigate('/lobby/directory')}>
                 Enter Lobby →
               </PixelButton>
               <PixelButton variant="secondary" onClick={() => navigate('/public-space')}>

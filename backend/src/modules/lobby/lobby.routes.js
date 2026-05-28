@@ -4,6 +4,15 @@ import { getTrialRoom, createCoupleFromTrial } from './trial-room.service.js';
 import * as blockService from './block.service.js';
 import { getLobbyEligibility } from '../public-room/publicProfile.service.js';
 import {
+  createPublicLobby,
+  getActiveLobbies,
+  getLobbyDirectory,
+  getLobbyMetadata,
+  getRecommendedLobby,
+  getLobbyAnalytics,
+  expireInactiveLobbies,
+} from './public-lobby.service.js';
+import {
   getRedis,
   trialRoomKey,
   lobbyInviteFromKey,
@@ -44,6 +53,163 @@ function emitPrivateRoomJoin(io, participantIds, roomId) {
 
 const router = Router();
 router.use(requireAuth);
+
+// ── Public Lobby Management ───────────────────────────────────
+
+// Get lobby directory with network stats
+router.get('/directory', async (req, res, next) => {
+  try {
+    const directory = await getLobbyDirectory();
+    res.json(directory);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Get all active lobbies
+router.get('/lobbies', async (req, res, next) => {
+  try {
+    const lobbies = await getActiveLobbies();
+    res.json({ lobbies });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Get specific lobby metadata
+router.get('/lobbies/:lobbyId', async (req, res, next) => {
+  try {
+    const { lobbyId } = req.params;
+    const lobby = await getLobbyMetadata(lobbyId);
+
+    if (!lobby) {
+      return res.status(404).json({ error: 'Lobby not found' });
+    }
+
+    res.json({ lobby });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Create a new public lobby
+router.post('/lobbies/create', async (req, res, next) => {
+  try {
+    const { name, vibeTag } = req.body;
+
+    const normalizedName = String(name || '').trim();
+    const normalizedVibeTag = String(vibeTag || '').trim();
+
+    if (!normalizedName) {
+      return res.status(400).json({ error: 'Lobby name is required' });
+    }
+
+    if (!normalizedVibeTag) {
+      return res.status(400).json({ error: 'Vibe tag is required' });
+    }
+
+    // Validate eligibility
+    const eligibility = await getLobbyEligibility(req.user.id);
+    if (!eligibility.eligible) {
+      return res.status(403).json({
+        error: 'You are not eligible to create lobbies',
+        reason: eligibility.reason,
+      });
+    }
+
+    // Rate limit: max 3 lobbies per user per hour
+    const { rows: recentLobbies } = await query(
+      `SELECT COUNT(*) as count 
+       FROM public_lobbies 
+       WHERE created_by = $1 
+       AND created_at > NOW() - INTERVAL '1 hour'`,
+      [req.user.id]
+    );
+
+    if (parseInt(recentLobbies[0].count) >= 3) {
+      return res.status(429).json({
+        error: 'Rate limit exceeded. You can create up to 3 lobbies per hour.',
+      });
+    }
+
+    const lobby = await createPublicLobby({
+      createdBy: req.user.id,
+      name: normalizedName,
+      vibeTag: normalizedVibeTag,
+      capacity: 20,
+      genderBalanceEnabled: true,
+      isSystemGenerated: false,
+    });
+
+    res.json({ lobby });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Get recommended lobby for user
+router.get('/recommended', async (req, res, next) => {
+  try {
+    // Get user's gender from profile
+    const { rows } = await query(
+      `SELECT gender FROM public_profiles WHERE user_id = $1`,
+      [req.user.id]
+    );
+
+    const userGender = rows[0]?.gender || 'other';
+    const lobby = await getRecommendedLobby(req.user.id, userGender);
+
+    if (!lobby) {
+      return res.json({ lobby: null, message: 'No available lobbies' });
+    }
+
+    res.json({ lobby });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Get lobby analytics — requires lobbyId (own lobby or admin) or admin for full dump
+router.get('/analytics', async (req, res, next) => {
+  try {
+    const { lobbyId, startDate, endDate } = req.query;
+
+    if (lobbyId) {
+      const lobby = await getLobbyMetadata(lobbyId);
+      if (!lobby) {
+        return res.status(404).json({ error: 'Lobby not found' });
+      }
+      if (lobby.created_by !== req.user.id && !req.user.isAdmin) {
+        return res.status(403).json({ error: 'Forbidden' });
+      }
+    } else if (!req.user.isAdmin) {
+      return res.status(403).json({ error: 'lobbyId is required' });
+    }
+
+    const analytics = await getLobbyAnalytics({
+      lobbyId,
+      startDate: startDate ? new Date(startDate) : null,
+      endDate: endDate ? new Date(endDate) : null,
+    });
+
+    res.json({ analytics });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Expire inactive lobbies — admin only
+router.post('/expire-inactive', async (req, res, next) => {
+  try {
+    if (!req.user.isAdmin) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const expiredCount = await expireInactiveLobbies();
+    res.json({ expiredCount });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // ── Trial room ────────────────────────────────────────────────
 router.get('/trial-room/:roomId', async (req, res) => {
