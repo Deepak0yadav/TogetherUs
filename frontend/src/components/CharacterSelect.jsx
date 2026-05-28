@@ -98,8 +98,11 @@ function CharacterSelectInner({
       )}
 
       {/* Title */}
-      <div className="mt-4 mb-8 border-4 border-ink bg-sunny px-5 py-2 shadow-neo">
-        <h1 className="font-pixel text-base md:text-lg text-ink tracking-widest uppercase leading-none">
+      <div className="mt-4 mb-8 px-5 py-2 text-center">
+        <h1 
+          className="font-pixel text-xl md:text-2xl text-white tracking-widest uppercase leading-none drop-shadow-md"
+          style={{ textShadow: '3px 3px 0 #111, -1px -1px 0 #111, 1px -1px 0 #111, -1px 1px 0 #111, 1px 1px 0 #111' }}
+        >
           Choose Your Character
         </h1>
       </div>

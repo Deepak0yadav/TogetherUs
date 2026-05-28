@@ -2210,7 +2210,7 @@ export default function Apartment() {
                     onClick={() => navigate('/public-space')}
                     className="home-selection-card relative min-h-[200px] border-4 border-[#111] bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[3px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left p-4 flex flex-col gap-2 overflow-hidden"
                   >
-                    <span className="absolute top-2 right-2 border-2 border-[#111] bg-[#FFD12B] px-2 py-0.5 font-pixel text-[9px] uppercase text-[#111] shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
+                    <span className="absolute top-2 right-2 border border-[#111] bg-[#FFF5C2] px-2.5 py-0.5 rounded-full font-pixel text-[9px] uppercase text-[#111]">
                       Beta
                     </span>
                     {/* Icon box */}
