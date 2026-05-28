@@ -603,21 +603,6 @@ export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, 
           <div className="font-pixel text-[9px] text-ink leading-snug truncate">{title}</div>
           <div className="font-sans text-[10px] text-ink/50 truncate">{artist}</div>
 
-          {/* Up next */}
-          {nextSong ? (
-            <div className="flex items-center gap-1.5 mt-1.5">
-              <span className="font-pixel text-[6px] px-1 py-px bg-action text-cloud border border-ink flex-shrink-0">
-                NEXT
-              </span>
-              <span className="font-pixel text-[7px] text-ink/40 truncate flex-1">
-                {nextSong.title}
-              </span>
-            </div>
-          ) : (
-            <div className="mt-1.5">
-              <span className="font-pixel text-[7px] text-ink/30">Nothing queued</span>
-            </div>
-          )}
         </div>
       </div>
 
@@ -628,14 +613,25 @@ export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, 
       >
         {audioNeedsUnlock ? (
           <motion.div
-            className="font-pixel text-[7px] mr-auto px-1.5 py-0.5 bg-sunny border-2 border-ink text-ink"
+            className="font-pixel text-[7px] px-1.5 py-0.5 bg-sunny border-2 border-ink text-ink flex-shrink-0"
             animate={{ opacity: [1, 0.5, 1] }}
             transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
           >
             ▶ TAP FOR AUDIO
           </motion.div>
         ) : (
-          <span className="font-pixel text-[7px] mr-auto text-ink/30">click to open</span>
+          <span className="font-pixel text-[7px] flex-shrink-0 text-ink/30">click to open</span>
+        )}
+
+        {nextSong ? (
+          <div className="flex items-center gap-1 flex-1 min-w-0 mx-1 mr-3">
+            <span className="font-pixel text-[6px] px-1 py-px bg-action text-cloud border border-ink flex-shrink-0">
+              NEXT
+            </span>
+            <span className="font-pixel text-[7px] text-ink/40 truncate">{nextSong.title}</span>
+          </div>
+        ) : (
+          <span className="flex-1" />
         )}
 
         <button

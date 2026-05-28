@@ -27,7 +27,7 @@ import {
   updateProfile,
 } from "../api/client";
 import { AnimatePresence, motion } from "framer-motion";
-import { Heart, LogOut, Medal, Trophy, X, Volume2, VolumeX, Menu, MessageSquare, Maximize, Minimize, Music2, GripHorizontal } from "lucide-react";
+import { Heart, Info, LogOut, Medal, Trophy, X, Volume2, VolumeX, Menu, MessageSquare, Maximize, Minimize, Music2, GripHorizontal } from "lucide-react";
 import { PixelButton } from "../components/PixelUIComponents";
 import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
 import ExitFeedbackModal from "../components/ExitFeedbackModal";
@@ -1987,13 +1987,11 @@ export default function LobbyPage() {
           <button
             type="button"
             onClick={() => setInfoOpen(true)}
-            className={navButtonClass}
-            title="How to use the lobby"
-            onClick={() => {}}
             className={`${navButtonClass} hidden min-[420px]:inline-flex`}
-            title="Info (coming soon)"
+            title="How to use the lobby"
           >
-            ? <span className="hidden sm:inline">INFO</span>
+            <Info size={9} className="sm:h-[10px] sm:w-[10px]" />
+            <span className="hidden sm:inline">INFO</span>
           </button>
 
           <button

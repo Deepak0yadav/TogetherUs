@@ -1,86 +1,75 @@
 import { Router } from 'express';
-import { Resend } from 'resend';
 import { requireAuth } from '../auth/auth-middleware.js';
+import { getResendFromEmail, sendResendEmail } from '../../lib/resend.js';
 
 const router = Router();
 
-let resendClient = null;
+function parseEmailList(value) {
+  return String(value || '')
+    .split(',')
+    .map((email) => email.trim())
+    .filter(Boolean);
+}
 
-function getResend() {
-  if (resendClient) return resendClient;
-  if (process.env.RESEND_API_KEY) {
-    resendClient = new Resend(process.env.RESEND_API_KEY);
-    return resendClient;
-  }
-  return null;
+function getFeedbackRecipients() {
+  return parseEmailList(
+    process.env.FEEDBACK_TO_EMAILS ||
+      process.env.RESEND_TO_EMAILS ||
+      process.env.NODEMAILER_TO_EMAILS ||
+      process.env.NODEMAILER_EMAIL ||
+      process.env.EMAIL_USER
+  );
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 router.post('/', requireAuth, async (req, res) => {
   try {
-    const { text } = req.body;
+    const text = String(req.body?.text || '').trim();
 
-    if (!text || text.trim().length === 0) {
+    if (!text) {
       return res.status(400).json({ error: 'Feedback text is required' });
-    }
-
-    const resend = getResend();
-
-    if (!resend) {
-      return res.status(503).json({ error: 'Email service is not configured on the server yet' });
     }
 
     // The user's details are automatically fetched from their secure session token
     const userName = req.user.name || 'Unknown User';
     const userEmail = req.user.email || 'No Email Provided';
+    const targetEmailsArray = getFeedbackRecipients();
 
-    // The receiver(s).
-    // IMPORTANT: On Resend's Free Tier, this MUST be the email address you signed up for Resend with!
-    // Unless you verify your own domain (e.g., togetherus.in) on their dashboard.
-    const targetEmailConfig = process.env.RESEND_TO_EMAILS ;
-
-    if (!targetEmailConfig) {
-      return res.status(503).json({ error: 'Target email is not configured on the server' });
+    if (!targetEmailsArray.length) {
+      return res.status(503).json({
+        error:
+          'Feedback recipient is not configured on the server. Set FEEDBACK_TO_EMAILS or RESEND_TO_EMAILS.',
+      });
     }
-
-    // Convert comma-separated string into an array of emails
-    const targetEmailsArray = targetEmailConfig.split(',').map(e => e.trim());
 
     console.info('[feedback] sending email', {
       userId: req.user?.id,
       userEmail,
       targetEmails: targetEmailsArray,
-      resendFrom: process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev',
+      resendFrom: getResendFromEmail('TogetherUs Feedback'),
     });
 
-    const { data, error } = await resend.emails.send({
-      // IMPORTANT: On Resend's Free Tier, the 'from' address MUST be exactly onboarding@resend.dev
-      from: 'TogetherUs Feedback <onboarding@resend.dev>',
+    const data = await sendResendEmail({
+      fromLabel: 'TogetherUs Feedback',
       to: targetEmailsArray,
       subject: `New Feedback from ${userName}`,
       text: `You have received new feedback from TogetherUs.\n\nUser: ${userName}\nEmail: ${userEmail}\n\nFeedback:\n${text}`,
       html: `
         <h3>New Feedback Received</h3>
-        <p><strong>User:</strong> ${userName}</p>
-        <p><strong>Email:</strong> ${userEmail}</p>
+        <p><strong>User:</strong> ${escapeHtml(userName)}</p>
+        <p><strong>Email:</strong> ${escapeHtml(userEmail)}</p>
         <hr />
-        <p style="white-space: pre-wrap;">${text}</p>
+        <p style="white-space: pre-wrap;">${escapeHtml(text)}</p>
       `,
     });
-
-    if (error) {
-      console.error('[feedback] resend send failed', {
-        userId: req.user?.id,
-        userEmail,
-        targetEmails: targetEmailsArray,
-        resendError: {
-          name: error?.name,
-          statusCode: error?.statusCode,
-          message: error?.message,
-          code: error?.code,
-        },
-      });
-      return res.status(500).json({ error: 'Failed to send feedback', details: error.message });
-    }
 
     console.info('[feedback] email sent successfully', {
       userId: req.user?.id,
@@ -97,7 +86,10 @@ router.post('/', requireAuth, async (req, res) => {
       message: error?.message,
       stack: error?.stack,
     });
-    res.status(500).json({ error: 'Failed to send feedback', details: error.message });
+    res.status(error?.statusCode || 500).json({
+      error: error?.message || 'Failed to send feedback',
+      details: error?.message,
+    });
   }
 });
 
