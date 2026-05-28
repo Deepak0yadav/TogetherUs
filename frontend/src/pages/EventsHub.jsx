@@ -11,14 +11,14 @@ export default function EventsHub() {
   const [error, setError] = useState('');
 
   return (
-    <div className="relative h-[100dvh] overflow-hidden bg-sky">
+    <div className="events-hub-route relative h-[100dvh] overflow-hidden bg-sky">
       <PixelNavBar />
       <FloatingHearts count={6} />
 
-      <div className="absolute left-4 sm:left-8 top-14 sm:top-16 z-20">
+      <div className="events-hub-back absolute left-4 sm:left-8 top-14 sm:top-16 z-20">
         <button
           onClick={() => navigate('/home')}
-          className="bg-white border-4 border-[#111] shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[5px_5px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 font-pixel text-xs px-4 py-2 flex items-center gap-2"
+          className="events-hub-back-btn bg-white border-4 border-[#111] shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[5px_5px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 font-pixel text-xs px-4 py-2 flex items-center gap-2"
           style={{ fontFamily: 'var(--font-pixel)' }}
         >
           <ChevronLeft size={14} />
@@ -26,35 +26,35 @@ export default function EventsHub() {
         </button>
       </div>
 
-      <div className="relative z-10 flex h-[100dvh] flex-col items-center justify-start px-3 pb-3 pt-[106px] sm:justify-center sm:px-8 sm:pt-10">
+      <div className="events-hub-stage relative z-10 flex h-[100dvh] flex-col items-center justify-start px-3 pb-3 pt-[106px] sm:justify-center sm:px-8 sm:pt-10">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
-          className="w-full max-w-lg"
+          className="events-hub-panel-wrap w-full max-w-lg"
         >
-          <div className="border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
+          <div className="events-hub-panel border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
             {/* Scanline overlay */}
             <div className="scanline-overlay" />
             
             {/* Header */}
-            <div className="bg-white text-[#111] font-pixel text-xs px-5 py-2.5 border-b-4 border-[#111] flex items-center gap-2" style={{ fontFamily: 'var(--font-pixel)' }}>
+            <div className="events-hub-panel-title bg-white text-[#111] font-pixel text-xs px-5 py-2.5 border-b-4 border-[#111] flex items-center gap-2" style={{ fontFamily: 'var(--font-pixel)' }}>
               <span>PUBLIC SPACE</span>
             </div>
 
             {/* Content */}
             <div 
-              className="px-6 sm:px-10 py-8 sm:py-12"
+              className="events-hub-content px-6 sm:px-10 py-8 sm:py-12"
               style={{
                 backgroundImage: 'radial-gradient(circle, rgba(0,0,0,0.06) 1px, transparent 1px)',
                 backgroundSize: '16px 16px'
               }}
             >
-              <h1 className="font-pixel text-2xl sm:text-3xl text-[#111] leading-snug mb-2" style={{ fontFamily: 'var(--font-pixel)' }}>
+              <h1 className="events-hub-heading font-pixel text-2xl sm:text-3xl text-[#111] leading-snug mb-2" style={{ fontFamily: 'var(--font-pixel)' }}>
                 Where do you
               </h1>
               <h1 
-                className="font-pixel text-2xl sm:text-3xl text-[#111] leading-snug mb-2" 
+                className="events-hub-heading events-hub-heading-accent font-pixel text-2xl sm:text-3xl text-[#111] leading-snug mb-2" 
                 style={{ 
                   fontFamily: 'var(--font-pixel)',
                   textShadow: '3px 3px 0px rgba(0,0,0,0.8)',
@@ -63,16 +63,16 @@ export default function EventsHub() {
               >
                 want to go?
               </h1>
-              <p className="text-sm text-gray-500 mt-2 mb-8 leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
+              <p className="events-hub-copy text-sm text-gray-500 mt-2 mb-8 leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
                 Meet people, join live experiences, or manage how others discover you
               </p>
 
-              <div className="grid gap-3">
+              <div className="events-hub-actions grid gap-3">
                 {/* Enter Lobby */}
                 <button
                   type="button"
                   onClick={() => navigate('/lobby')}
-                  className="min-h-[80px] w-full border-4 border-[#111] border-l-8 border-l-[#111] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3"
+                  className="events-hub-card min-h-[80px] w-full border-4 border-[#111] border-l-8 border-l-[#111] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3"
                 >
                   <div className="border-2 border-[#111] bg-purple-100 p-2 flex-shrink-0">
                     <Gamepad2 size={28} color="#111" strokeWidth={2.5} />
@@ -90,7 +90,7 @@ export default function EventsHub() {
                 <button
                   type="button"
                   onClick={() => navigate('/events')}
-                  className="min-h-[80px] w-full border-4 border-[#111] border-l-8 border-l-[#6B21A8] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3"
+                  className="events-hub-card min-h-[80px] w-full border-4 border-[#111] border-l-8 border-l-[#6B21A8] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3"
                 >
                   <div className="border-2 border-[#111] bg-purple-100 p-2 flex-shrink-0">
                     <Zap size={28} color="#6B21A8" strokeWidth={2.5} />

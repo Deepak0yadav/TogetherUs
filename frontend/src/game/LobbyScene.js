@@ -295,11 +295,15 @@ export class LobbyScene extends Phaser.Scene {
     this._profileCardCloseHandler = enableInput;
     this._inviteModalOpenHandler = disableInput;
     this._inviteModalCloseHandler = enableInput;
+    this._characterModalOpenHandler = disableInput;
+    this._characterModalCloseHandler = enableInput;
 
     window.addEventListener('profileCardOpen', this._profileCardOpenHandler);
     window.addEventListener('profileCardClose', this._profileCardCloseHandler);
     window.addEventListener('inviteModalOpen', this._inviteModalOpenHandler);
     window.addEventListener('inviteModalClose', this._inviteModalCloseHandler);
+    window.addEventListener('characterModalOpen', this._characterModalOpenHandler);
+    window.addEventListener('characterModalClose', this._characterModalCloseHandler);
 
     // Clean up when the scene is shut down (e.g. navigating away from lobby)
     const cleanupListeners = () => {
@@ -307,6 +311,8 @@ export class LobbyScene extends Phaser.Scene {
       window.removeEventListener('profileCardClose', this._profileCardCloseHandler);
       window.removeEventListener('inviteModalOpen', this._inviteModalOpenHandler);
       window.removeEventListener('inviteModalClose', this._inviteModalCloseHandler);
+      window.removeEventListener('characterModalOpen', this._characterModalOpenHandler);
+      window.removeEventListener('characterModalClose', this._characterModalCloseHandler);
     };
     this.events.once('shutdown', cleanupListeners);
     this.events.once('destroy', cleanupListeners);
@@ -766,7 +772,32 @@ export class LobbyScene extends Phaser.Scene {
     const nextKey = next ? `${next.type}:${next.userId}` : '';
     if (currentKey === nextKey) return;
     this._mobileProximityAction = next;
+    this._syncResponsiveProximityGlow(userId);
     this._emitMobileActionState();
+  }
+
+  _syncResponsiveProximityGlow(activeUserId = null) {
+    if (!this._avatars?.size) return;
+    this._avatars.forEach(({ container }, userId) => {
+      if (!container) return;
+      const shouldGlow = Boolean(this._usesResponsiveActionUi && activeUserId && userId === activeUserId);
+      if (container._responsiveProximityGlow === shouldGlow) return;
+      container._responsiveProximityGlow = shouldGlow;
+      if (shouldGlow) {
+        container._glowActive = true;
+        container._glowTime = 0;
+        container._sprite?.setTint?.(0xf0ddff);
+        container._glowGraphics?.setVisible(true);
+        return;
+      }
+      if (!container._hoverGlowActive) {
+        container._glowActive = false;
+        container._sprite?.clearTint?.();
+        container._glowGraphics?.clear();
+        container._glowGraphics?.setVisible(false);
+        container._sparkles?.forEach((sparkle) => sparkle.setAlpha(0));
+      }
+    });
   }
 
   _emitMobileActionState() {
@@ -1244,6 +1275,7 @@ export class LobbyScene extends Phaser.Scene {
       if (!isMe) {
         sprite.setTint(0xddddff);
         // Enable the glow effect
+        container._hoverGlowActive = true;
         container._glowActive = true;
         container._glowTime = 0;
         if (container._glowGraphics) {
@@ -1255,14 +1287,17 @@ export class LobbyScene extends Phaser.Scene {
       this.input.setDefaultCursor('default');
       if (!isMe) {
         sprite.clearTint();
-        // Disable the glow effect
-        container._glowActive = false;
-        if (container._glowGraphics) {
-          container._glowGraphics.clear();
-          container._glowGraphics.setVisible(false);
-        }
-        if (container._sparkles) {
-          container._sparkles.forEach(s => s.setAlpha(0));
+        // Disable the hover glow, but keep responsive proximity glow if active.
+        container._hoverGlowActive = false;
+        if (!container._responsiveProximityGlow) {
+          container._glowActive = false;
+          if (container._glowGraphics) {
+            container._glowGraphics.clear();
+            container._glowGraphics.setVisible(false);
+          }
+          if (container._sparkles) {
+            container._sparkles.forEach(s => s.setAlpha(0));
+          }
         }
       }
     });
@@ -1274,6 +1309,7 @@ export class LobbyScene extends Phaser.Scene {
       // Enable the glow effect when hovering over name
       if (!isMe) {
         sprite.setTint(0xddddff);
+        container._hoverGlowActive = true;
         container._glowActive = true;
         container._glowTime = 0;
         if (container._glowGraphics) {
@@ -1286,13 +1322,16 @@ export class LobbyScene extends Phaser.Scene {
       // Disable the glow effect when leaving name
       if (!isMe) {
         sprite.clearTint();
-        container._glowActive = false;
-        if (container._glowGraphics) {
-          container._glowGraphics.clear();
-          container._glowGraphics.setVisible(false);
-        }
-        if (container._sparkles) {
-          container._sparkles.forEach(s => s.setAlpha(0));
+        container._hoverGlowActive = false;
+        if (!container._responsiveProximityGlow) {
+          container._glowActive = false;
+          if (container._glowGraphics) {
+            container._glowGraphics.clear();
+            container._glowGraphics.setVisible(false);
+          }
+          if (container._sparkles) {
+            container._sparkles.forEach(s => s.setAlpha(0));
+          }
         }
       }
     });

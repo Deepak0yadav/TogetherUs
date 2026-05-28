@@ -198,12 +198,12 @@ export default function PublicProfile() {
         >
         <div className="mb-3 flex flex-wrap items-start justify-between gap-2 sm:mb-4 sm:gap-4">
           <div className="order-2 flex min-w-0 flex-1 items-center gap-2.5 sm:order-1 sm:gap-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center border-4 border-black bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] min-[360px]:h-20 min-[360px]:w-20 sm:h-28 sm:w-28 sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+            <div className="profile-avatar-circle flex h-16 w-16 shrink-0 items-center justify-center border-4 border-black bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] min-[360px]:h-20 min-[360px]:w-20 sm:h-28 sm:w-28 sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
               {avatarSrc ? (
                 <img
                   src={avatarSrc}
                   alt={profile.display_name || 'Profile avatar'}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-contain"
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center bg-[#111] font-pixel text-sm uppercase text-white">
