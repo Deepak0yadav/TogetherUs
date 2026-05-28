@@ -84,25 +84,27 @@ function LobbyCard({ lobby, onJoin, isCurrentLobby }) {
         isCurrentLobby
           ? "border-[#e0b600] bg-[#fff8dc]"
           : "border-black/10 bg-white"
-      } rounded-[24px] p-4 shadow-[0_10px_0_rgba(15,23,42,0.08)] hover:-translate-y-1 hover:shadow-[0_16px_24px_rgba(15,23,42,0.08)] transition-all`}>
-      <div className="flex items-start justify-between mb-3 gap-3">
+      } rounded-[24px] p-3 sm:p-4 shadow-[0_10px_0_rgba(15,23,42,0.08)] hover:-translate-y-1 hover:shadow-[0_16px_24px_rgba(15,23,42,0.08)] transition-all`}>
+      <div className="flex items-start justify-between mb-3 gap-2 sm:gap-3">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 mb-1">
             {lobby.name ? (
-              <h3 className="font-pixel text-sm text-ink truncate">{lobby.name}</h3>
+              <h3 className="font-pixel text-xs sm:text-sm text-ink truncate max-w-[100px] xs:max-w-[140px] sm:max-w-none">
+                {lobby.name}
+              </h3>
             ) : (
-              <h3 className="font-pixel text-sm text-ink/50 truncate">
+              <h3 className="font-pixel text-xs sm:text-sm text-ink/50 truncate max-w-[100px] xs:max-w-[140px] sm:max-w-none">
                 Lobby {lobby.lobby_id.slice(0, 6)}
               </h3>
             )}
             {isCurrentLobby && (
-              <span className="px-2 py-0.5 bg-[#ffd84d] text-ink text-[10px] font-pixel rounded-full border border-black/10 whitespace-nowrap flex-shrink-0">
+              <span className="px-1.5 py-0.5 bg-[#ffd84d] text-ink text-[7px] sm:text-[9px] font-pixel rounded-full border border-black/10 whitespace-nowrap flex-shrink-0">
                 YOU'RE HERE
               </span>
             )}
           </div>
           {lobby.vibe_tag && (
-            <div className="flex items-center gap-1 text-xs text-ink/55 min-w-0">
+            <div className="flex items-center gap-1 text-[10px] sm:text-xs text-ink/55 min-w-0">
               <Sparkles
                 size={10}
                 className="text-[#f3b400]"
@@ -111,17 +113,17 @@ function LobbyCard({ lobby, onJoin, isCurrentLobby }) {
             </div>
           )}
           {!isSystemGenerated && (
-            <div className="text-xs text-ink/45 mt-1 truncate">
+            <div className="text-[10px] sm:text-xs text-ink/45 mt-1 truncate">
               Created by {creatorName}
             </div>
           )}
         </div>
-        <div className="text-right flex flex-col items-end min-w-[64px]">
+        <div className="text-right flex flex-col items-end min-w-[56px] sm:min-w-[64px] flex-shrink-0">
           <div
-            className={`font-pixel text-sm leading-none ${isFull ? "text-[#d34d4d]" : "text-[#2e8b57]"}`}>
+            className={`font-pixel text-xs sm:text-sm leading-none ${isFull ? "text-[#d34d4d]" : "text-[#2e8b57]"}`}>
             {lobby.current_occupancy}/{lobby.capacity}
           </div>
-          <div className="text-[10px] text-ink/45 leading-tight">
+          <div className="text-[8px] sm:text-[10px] text-ink/45 leading-tight mt-0.5">
             {isFull ? "FULL" : `${lobby.available_seats} seats`}
           </div>
         </div>
@@ -381,41 +383,41 @@ export default function LobbyDirectoryPanel({
     <>
       {/* Header */}
       <div
-        className={`flex items-center justify-between p-3 border-b-2 ${useLightTheme ? "border-ink/20 bg-cloud/95 backdrop-blur" : "border-gray-700 bg-gray-800"}`}>
+        className={`flex items-center justify-between p-2.5 sm:p-3 border-b-2 ${useLightTheme ? "border-ink/20 bg-cloud/95 backdrop-blur" : "border-gray-700 bg-gray-800"}`}>
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Globe
             className={useLightTheme ? "text-[#4a90e2]" : "text-blue-400"}
-            size={24}
+            size={20}
           />
           <div className="min-w-0">
             <h2
-              className={`font-pixel text-sm sm:text-base ${useLightTheme ? "text-ink" : "text-white"} truncate`}>
+              className={`font-pixel text-[11px] sm:text-xs md:text-sm ${useLightTheme ? "text-ink" : "text-white"} leading-none`}>
               Lobby Directory
             </h2>
             {directory?.network_stats && (
               <div
-                className={`text-[9px] sm:text-[10px] font-pixel mt-1 ${useLightTheme ? "text-ink/50" : "text-gray-400"} truncate`}>
+                className={`text-[8px] sm:text-[9px] font-pixel mt-1 ${useLightTheme ? "text-ink/50" : "text-gray-400"} leading-tight`}>
                 {directory.network_stats.total_users_online} users online •{" "}
                 {directory.network_stats.active_lobbies} active lobbies
               </div>
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
           <button
             onClick={() => loadDirectory(true)}
             disabled={refreshing}
-            className={`p-2 rounded transition-colors ${useLightTheme ? "text-ink/45 hover:bg-black/5 hover:text-ink" : "text-gray-400 hover:bg-gray-700 hover:text-white"}`}
+            className={`p-1.5 rounded transition-colors ${useLightTheme ? "text-ink/45 hover:bg-black/5 hover:text-ink" : "text-gray-400 hover:bg-gray-700 hover:text-white"}`}
             title="Refresh">
             <RefreshCw
-              size={18}
+              size={14}
               className={refreshing ? "animate-spin" : ""}
             />
           </button>
           <button
             onClick={onClose}
-            className={`p-2 rounded transition-colors ${useLightTheme ? "text-ink/45 hover:bg-black/5 hover:text-ink" : "text-gray-400 hover:bg-gray-700 hover:text-white"}`}>
-            <X size={20} />
+            className={`p-1.5 rounded transition-colors ${useLightTheme ? "text-ink/45 hover:bg-black/5 hover:text-ink" : "text-gray-400 hover:bg-gray-700 hover:text-white"}`}>
+            <X size={16} />
           </button>
         </div>
       </div>
@@ -513,10 +515,10 @@ export default function LobbyDirectoryPanel({
           className={`p-4 border-t-2 ${useLightTheme ? "border-ink/20 bg-cloud/95 backdrop-blur" : "border-gray-700 bg-gray-800"}`}>
           <PixelButton
             onClick={() => setCreateFormOpen(true)}
-            className="w-full">
+            className="w-full leading-normal text-[10px] sm:text-xs py-2.5 sm:py-3.5">
             <Plus
-              size={16}
-              className="inline mr-2"
+              size={14}
+              className="inline mr-1"
             />
             Create Your Own Lobby
           </PixelButton>

@@ -2431,8 +2431,9 @@ export default function LobbyPage() {
                     setProfileMenuOpen(false);
                     setCharSelectOpen(true);
                   }}
-                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5">
-                  🎮 Change Character
+                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5"
+                >
+                  Change Character
                 </button>
               </div>
             )}
