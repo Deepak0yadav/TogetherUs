@@ -22,6 +22,7 @@ import { registerTrialRoomHandlers } from './modules/lobby/trial-room-handlers.j
 import { registerLobbyMusicHandlers } from './modules/lobby/lobby-music-handlers.js';
 import { registerLobbyChatHandlers } from './modules/lobby/lobby-chat-handlers.js';
 import { startRoomLifecycleWorker } from './modules/room/lifecycle.service.js';
+import { startLobbyExpiryWorker } from './modules/lobby/lobby-expiry-worker.js';
 
 let io;
 
@@ -62,7 +63,8 @@ export function initSocket(server) {
   });
 
   io.use(socketAuth);
-  startRoomLifecycleWorker(io).catch(() => {});
+  startRoomLifecycleWorker(io).catch(() => { });
+  startLobbyExpiryWorker();
 
   // Enable cross-instance socket event propagation in deployment.
   (async () => {
@@ -71,7 +73,7 @@ export function initSocket(server) {
       const pubClient = getRedis();
       const subClient = pubClient.duplicate();
       io.adapter(createAdapter(pubClient, subClient));
-    } catch (error) {}
+    } catch (error) { }
   })();
 
   io.on('connection', (socket) => {

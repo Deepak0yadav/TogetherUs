@@ -41,7 +41,7 @@ export default function EventsHub() {
             <div className="mt-8 grid gap-3">
               <button
                 type="button"
-                onClick={() => navigate('/lobby')}
+                onClick={() => navigate('/lobby/directory')}
                 className="w-full border-4 border-ink bg-ink text-cloud px-5 py-4 text-left shadow-none translate-x-[3px] translate-y-[3px] hover:translate-x-0 hover:translate-y-0 hover:shadow-neo transition-all duration-100 cursor-pointer"
               >
                 <p className="font-pixel text-sm uppercase">Enter Lobby</p>

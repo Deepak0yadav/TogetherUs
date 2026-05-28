@@ -35,7 +35,7 @@ import FeedbackWidget from "../components/FeedbackWidget";
 import SupportPayment from "../components/SupportPayment";
 import MusicPlayer from "../components/MusicPlayer";
 import { FaMars, FaVenus } from "react-icons/fa";
-import { Users, Copy, Share2, Loader2 } from "lucide-react";
+import { Users, Copy, Share2, Loader2, Globe, Plus } from "lucide-react";
 import { API_ORIGIN } from "../lib/runtimeConfig";
 
 
@@ -389,6 +389,11 @@ export default function LobbyPage() {
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
   }, [jukeboxOpen]);
+
+  useEffect(() => {
+    sceneRef.current?.setMovementLocked?.(false);
+    return () => sceneRef.current?.setMovementLocked?.(false);
+  }, []);
 
   useEffect(() => {
     if (!membersOpen) return;
@@ -1656,6 +1661,44 @@ export default function LobbyPage() {
     } catch {}
   }, [getLobbyInviteUrl, markInviteCopied]);
 
+  // ── Lobby directory ───────────────────────────────────────────────────────
+
+  const handleSwitchLobby = useCallback(async (targetLobbyId) => {
+    if (!targetLobbyId || targetLobbyId === activeLobbyId) return;
+
+    leaveLobby();
+    lobbyJoinedRef.current = false;
+    setLobbyJoined(false);
+    setActiveLobbyId(null);
+    usersRef.current = new Map();
+    setOnlineCount(0);
+    syncLobbyRoster(new Map());
+    sceneRef.current?.removeRemoteAvatarsNotIn?.(new Set());
+
+    const myAvatarId = user?.selectedCharacterId || getDefaultCharacterIdForGender(myProfile?.gender);
+    const occupied = [];
+    const { x: spawnX, y: spawnY } = pickLobbySpawnPoint(occupied);
+
+    try {
+      const result = await joinLobby({ avatarId: myAvatarId, x: spawnX, y: spawnY, lobbyId: targetLobbyId });
+      lobbyJoinedRef.current = true;
+      setLobbyJoined(true);
+      if (result?.self) selfPositionRef.current = result.self;
+      const assignedId = result?.self?.lobbyId || targetLobbyId;
+      setActiveLobbyId(assignedId);
+      if (result?.self) saveLobbyPosition(assignedId, result.self);
+      if (Array.isArray(result?.users)) applyLobbySnapshot(result.users);
+      navigate(`/lobby/${assignedId}`, { replace: true });
+      const scene = sceneRef.current;
+      if (scene && result?.self) {
+        scene.correctMyAvatarPosition(result.self.x, result.self.y);
+        sendMove({ x: Math.round(result.self.x), y: Math.round(result.self.y), direction: 'down' });
+      }
+    } catch {
+      navigate('/lobby', { replace: true });
+    }
+  }, [activeLobbyId, leaveLobby, joinLobby, user, myProfile, applyLobbySnapshot, syncLobbyRoster, navigate, sendMove]);
+
   if (profileLoading) {
     return (
       <div className="w-screen h-screen bg-[rgb(92,185,255)] flex items-center justify-center">
@@ -1803,9 +1846,18 @@ export default function LobbyPage() {
           </div>
         </div>
 
-        {/* Center: Invite actions */}
+        {/* Center: Lobby + Invite actions */}
         <div className="flex-1 min-w-0 flex items-center justify-center">
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => navigate('/lobby/directory')}
+              className={navButtonClass}
+              title="Browse all lobbies"
+            >
+              <Globe size={10} />
+              <span className="hidden sm:inline">Lobbies</span>
+            </button>
             <button
               type="button"
               onClick={handleCopyLobbyInvite}

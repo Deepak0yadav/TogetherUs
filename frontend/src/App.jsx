@@ -19,6 +19,7 @@ import EventsHub from './pages/EventsHub';
 import FindAMatch from './pages/FindAMatch';
 import CreateProfilePage from './pages/CreateProfilePage';
 import CharacterSelectPage from './pages/CharacterSelectPage';
+import LobbyDirectoryPage from './pages/LobbyDirectoryPage';
 import LobbyPage from './pages/LobbyPage';
 import LobbyInviteRedirect from './pages/LobbyInviteRedirect';
 import TrialRoom from './pages/TrialRoom';
@@ -266,6 +267,7 @@ export default function App() {
           <Route path="events" element={<ProtectedRoute><RequireProfile><PublicRoom /></RequireProfile></ProtectedRoute>} />
           <Route path="find-match" element={<Navigate to="/public-space" replace />} />
           <Route path="lobby/invite/:inviteCode" element={<ProtectedRoute><LobbyInviteRedirect /></ProtectedRoute>} />
+          <Route path="lobby/directory" element={<ProtectedRoute><RequireProfile><LobbyDirectoryPage /></RequireProfile></ProtectedRoute>} />
           <Route path="lobby" element={<ProtectedRoute><RequireProfile><LobbyPage /></RequireProfile></ProtectedRoute>} />
           <Route path="lobby/:lobbyId" element={<ProtectedRoute><RequireProfile><LobbyPage /></RequireProfile></ProtectedRoute>} />
           <Route path="trial-room/:roomId" element={<ProtectedRoute><TrialRoom /></ProtectedRoute>} />

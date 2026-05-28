@@ -417,3 +417,15 @@ export async function acceptLobbyInvite(inviteCode) {
 export async function startTrialRoom(roomId) {
   return api.post(`/lobby/trial-room/${encodeURIComponent(roomId)}/start`, {});
 }
+
+export async function getLobbyDirectory() {
+  return api.get('/lobby/directory');
+}
+
+export async function getActiveLobbies() {
+  return api.get('/lobby/lobbies');
+}
+
+export async function createPublicLobby({ name, vibeTag, capacity } = {}) {
+  return api.post('/lobby/lobbies/create', { name, vibeTag, capacity: 20, genderBalanceEnabled: true });
+}
