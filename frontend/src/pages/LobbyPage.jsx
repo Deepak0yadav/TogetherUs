@@ -383,11 +383,6 @@ export default function LobbyPage() {
     };
   }, [charSelectOpen]);
 
-  const interceptExit = useCallback((intent) => {
-    setExitIntent(intent);
-    setExitModalOpen(true);
-  }, []);
-
   useEffect(
     () => () => {
       if (copyNoticeTimeoutRef.current) {
@@ -1114,6 +1109,16 @@ export default function LobbyPage() {
     onDmBlocked: handleDmBlocked,
     onPairsCountUpdated: setConnectedPairsCount,
   });
+
+  const interceptExit = useCallback((intent) => {
+    if (intent === "leave") {
+      leaveLobby();
+      navigate(-1);
+      return;
+    }
+    setExitIntent(intent);
+    setExitModalOpen(true);
+  }, [leaveLobby, navigate]);
 
   // Called when the LOCAL user clicks Block inside the chat panel.
   // Must be after useLobbySocket so sendDmBlock is in scope.
@@ -2957,7 +2962,7 @@ export default function LobbyPage() {
                 </button>
               </div>
 
-              <div className="bg-[rgb(78,164,235)] border-b-4 border-ink px-3 sm:px-4 py-2 grid grid-cols-[44px_1fr_82px_72px] gap-2 items-center font-pixel text-[8px] uppercase text-cloud">
+              <div className="bg-[rgb(78,164,235)] border-b-4 border-ink px-3 sm:px-4 py-2 grid grid-cols-[44px_minmax(0,1fr)_52px_52px] sm:grid-cols-[44px_1fr_82px_72px] gap-2 items-center font-pixel text-[8px] uppercase text-cloud">
                 <span>Rank</span>
                 <span>Player</span>
                 <span className="text-center">Likes</span>
@@ -2969,7 +2974,7 @@ export default function LobbyPage() {
                   leaderboardRows.map((row, index) => (
                     <div
                       key={row.id}
-                      className={`grid grid-cols-[44px_1fr_82px_72px] gap-2 items-center px-3 sm:px-4 py-3 border-b-2 border-ink/20 ${
+                      className={`grid grid-cols-[44px_minmax(0,1fr)_52px_52px] sm:grid-cols-[44px_1fr_82px_72px] gap-2 items-center px-3 sm:px-4 py-2 border-b-2 border-ink/20 ${
                         row.isSelf
                           ? "bg-[#FFE28A]"
                           : index % 2 === 0
@@ -2983,14 +2988,18 @@ export default function LobbyPage() {
                         <PhotoAvatar
                           src={row.avatarSrc}
                           name={row.name}
-                          className="h-7 w-7 sm:h-9 sm:w-9 object-cover border-2 border-ink bg-cloud flex-shrink-0 text-[8px]"
+                          className="h-6 w-6 sm:h-9 sm:w-9 object-cover border-2 border-ink bg-cloud flex-shrink-0 text-[8px]"
                         />
                         <div className="min-w-0">
-                          <div className="font-pixel text-[9px] sm:text-[10px] uppercase text-ink truncate">
+                          <div className="font-pixel text-[8px] sm:text-[9px] md:text-[10px] uppercase text-ink truncate whitespace-nowrap max-w-full">
                             {row.name}
-                            {row.isSelf ? " (You)" : ""}
                           </div>
-                          <div className="mt-1 text-[11px] text-ink/60 truncate">
+                          {row.isSelf ? (
+                            <div className="font-pixel text-[7px] sm:text-[8px] text-ink/60 uppercase truncate whitespace-nowrap max-w-full">
+                              (You)
+                            </div>
+                          ) : null}
+                          <div className="mt-1 text-[9px] sm:text-[10px] text-ink/60 truncate whitespace-nowrap max-w-full">
                             {row.vibe || "Exploring the lobby"}
                           </div>
                         </div>
