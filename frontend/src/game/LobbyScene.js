@@ -53,6 +53,9 @@ const ANIMATED_OBJECT_TILESET_NAMES = new Set([
   'lamp_spritesheet',
 ]);
 const REPLACED_STATIC_OBJECT_TILESET_NAMES = new Set(['Fountain', 'Fountain1', 'Lamp']);
+const LAMP_SPRITESHEET_TILESET_NAME = 'lamp_spritesheet';
+const LEGACY_LAMP_TILESET_NAME = 'Lamp';
+const SOLID_ANIMATED_COLLISION_TILESET_NAMES = new Set(['fountain_spritesheet', 'pond_spritesheet']);
 
 function isEditableElementActive() {
   if (typeof document === 'undefined') return false;
@@ -940,6 +943,16 @@ export class LobbyScene extends Phaser.Scene {
     ) || null;
   }
 
+  _getAnimatedObjectTilesetByName(name) {
+    return this._tilesetData.find(
+      (ts) =>
+        ts.name === name &&
+        ts.renderAsAnimatedObject &&
+        ANIMATED_OBJECT_TILESET_NAMES.has(ts.name) &&
+        this.textures.exists(ts.key)
+    ) || null;
+  }
+
   _getAnimatedObjectAnimation(tileset, localId) {
     const animations = tileset.animations || [];
     const direct = animations.find((animation) => animation.localId === localId);
@@ -968,18 +981,22 @@ export class LobbyScene extends Phaser.Scene {
     const orderedFrames = startIndex > 0
       ? [...frames.slice(startIndex), ...frames.slice(0, startIndex)]
       : frames;
-    const animKey = `lobby-${tileset.name}-${tileset.firstgid}-${localId}-anim`;
+    const frameSignature = orderedFrames
+      .map((frame) => `${frame.tileid}_${frame.duration || tileset.animDuration || 100}`)
+      .join('-');
+    const animKey = `lobby-${tileset.name}-${tileset.firstgid}-${localId}-${frameSignature}-anim`;
 
-    if (this.anims.exists(animKey)) this.anims.remove(animKey);
-    this.anims.create({
-      key: animKey,
-      frames: orderedFrames.map((frame) => ({ key: tileset.key, frame: frame.tileid })),
-      duration: orderedFrames.reduce(
-        (sum, frame) => sum + (frame.duration || tileset.animDuration || 100),
-        0
-      ),
-      repeat: -1,
-    });
+    if (!this.anims.exists(animKey)) {
+      this.anims.create({
+        key: animKey,
+        frames: orderedFrames.map((frame) => ({ key: tileset.key, frame: frame.tileid })),
+        duration: orderedFrames.reduce(
+          (sum, frame) => sum + (frame.duration || tileset.animDuration || 100),
+          0
+        ),
+        repeat: -1,
+      });
+    }
 
     return { animKey, initialFrame: orderedFrames[0].tileid };
   }
@@ -989,6 +1006,15 @@ export class LobbyScene extends Phaser.Scene {
     const placements = [];
     const seen = new Set();
     const tileSize = this._tileSize;
+    const mapData = getLobbyMapData();
+    const lampTileset = this._getAnimatedObjectTilesetByName(LAMP_SPRITESHEET_TILESET_NAME);
+    const legacyLampRanges = mapData.tilesets
+      .filter((ts) => ts.name === LEGACY_LAMP_TILESET_NAME)
+      .map((ts) => ({ min: ts.firstgid, max: ts.mapLastgid ?? ts.lastgid }));
+    const isLegacyLampGid = (gid) =>
+      legacyLampRanges.some((range) => gid >= range.min && gid <= range.max);
+    const isAnimatedLampGid = (gid) =>
+      this._resolveAnimatedObjectTileset(gid)?.name === LAMP_SPRITESHEET_TILESET_NAME;
 
     const addPlacement = ({ gid, x, y, layerName, depth }) => {
       const tileset = this._resolveAnimatedObjectTileset(gid);
@@ -1006,7 +1032,7 @@ export class LobbyScene extends Phaser.Scene {
       });
     };
 
-    getLobbyMapData().objectGroups.forEach((group) => {
+    mapData.objectGroups.forEach((group) => {
       const baseDepth = layerDepthByName.get(group.name) ?? 20;
       group.objects.forEach((object) => {
         if (!object.gid) return;
@@ -1035,6 +1061,28 @@ export class LobbyScene extends Phaser.Scene {
           });
         }
       }
+
+      // Some public-lobby lamps are still authored as the old three-cell Lamp
+      // stack. The Lamp PNG is intentionally no longer loaded, so synthesize one
+      // full-height animated lamp sprite at the bottom of each legacy stack.
+      if (!lampTileset || legacyLampRanges.length === 0) return;
+      for (let ty = 0; ty < layerData.height; ty++) {
+        for (let tx = 0; tx < layerData.width; tx++) {
+          const gid = layerData.rows[ty]?.[tx] ?? 0;
+          if (!isLegacyLampGid(gid)) continue;
+
+          const belowGid = layerData.rows[ty + 1]?.[tx] ?? 0;
+          if (isLegacyLampGid(belowGid) || isAnimatedLampGid(belowGid)) continue;
+
+          addPlacement({
+            gid: lampTileset.firstgid,
+            x: tx * tileSize,
+            y: (ty + 1) * tileSize,
+            layerName,
+            depth: baseDepth + 0.25,
+          });
+        }
+      }
     });
 
     placements.forEach(({ tileset, localId, x, y, depth }) => {
@@ -1046,6 +1094,28 @@ export class LobbyScene extends Phaser.Scene {
       sprite.play(animation.animKey);
       this._animatedObjectSprites.push(sprite);
     });
+  }
+
+  _markAnimatedObjectFootprint(blocked, gid, tileX, tileY) {
+    const tileset = this._resolveAnimatedObjectTileset(gid);
+    if (!tileset || !SOLID_ANIMATED_COLLISION_TILESET_NAMES.has(tileset.name)) return false;
+
+    const tilesWide = Math.max(1, Math.ceil((tileset.tileWidth || this._tileSize) / this._tileSize));
+    const tilesHigh = Math.max(1, Math.ceil((tileset.tileHeight || this._tileSize) / this._tileSize));
+    const minX = tileX;
+    const maxX = tileX + tilesWide - 1;
+    const minY = tileY - tilesHigh + 1;
+    const maxY = tileY;
+
+    for (let y = minY; y <= maxY; y++) {
+      if (y < 0 || y >= this._mapHeight) continue;
+      for (let x = minX; x <= maxX; x++) {
+        if (x < 0 || x >= this._mapWidth) continue;
+        blocked[y][x] = true;
+      }
+    }
+
+    return true;
   }
 
   _buildBlockedMap() {
@@ -1079,6 +1149,9 @@ export class LobbyScene extends Phaser.Scene {
           if (layerName === 'Object' && gidToName(gid) === 'Lamp') {
             const belowGid = data.rows[y + 1]?.[x] ?? 0;
             if (belowGid && gidToName(belowGid) === 'Lamp') continue;
+          }
+          if (layerName === 'Object' && this._markAnimatedObjectFootprint(blocked, gid, x, y)) {
+            continue;
           }
           blocked[y][x] = true;
         }
@@ -1130,7 +1203,12 @@ export class LobbyScene extends Phaser.Scene {
       if (!data) return;
       for (let y = 0; y < data.height; y++) {
         for (let x = 0; x < data.width; x++) {
-          if ((data.rows[y]?.[x] ?? 0) > 0) blocked[y][x] = true;
+          const gid = data.rows[y]?.[x] ?? 0;
+          if (gid <= 0) continue;
+          if (layerName === 'Object' && this._markAnimatedObjectFootprint(blocked, gid, x, y)) {
+            continue;
+          }
+          blocked[y][x] = true;
         }
       }
     });
