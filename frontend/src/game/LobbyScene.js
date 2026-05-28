@@ -2005,13 +2005,14 @@ export class LobbyScene extends Phaser.Scene {
 
     if (vx !== 0 && vy !== 0) { vx *= 0.707; vy *= 0.707; }
 
+    const cx = this._myContainer.x;
+    const cy = this._myContainer.y;
+    const dt = delta / 1000;
+
     // Tile-based collision: multi-point check at avatar foot-area leading edges.
     // HW = horizontal half-width (pixels), VR = vertical foot-area radius.
     if (this._blocked && (vx !== 0 || vy !== 0)) {
       const ts = this._tileSize;
-      const cx = this._myContainer.x;
-      const cy = this._myContainer.y;
-      const dt = delta / 1000;
       const HW = 11;  // half foot-width
       const VR = 8;   // vertical foot radius
 
@@ -2026,6 +2027,19 @@ export class LobbyScene extends Phaser.Scene {
         const ey = ny + Math.sign(vy) * VR;
         if (!this._canMoveTo(Math.floor((cx - HW) / ts), Math.floor(ey / ts)) ||
           !this._canMoveTo(Math.floor((cx + HW) / ts), Math.floor(ey / ts))) vy = 0;
+      }
+    }
+
+    // Player-to-player collision: prevent walking through other avatars.
+    if ((vx !== 0 || vy !== 0) && this._avatars?.size > 0) {
+      const nx = cx + vx * dt;
+      const ny = cy + vy * dt;
+      if (!this._canOccupyWorldPosition(nx, ny)) {
+        const canX = vx !== 0 && this._canOccupyWorldPosition(cx + vx * dt, cy);
+        const canY = vy !== 0 && this._canOccupyWorldPosition(cx, cy + vy * dt);
+        if (canX && !canY) vy = 0;
+        else if (canY && !canX) vx = 0;
+        else { vx = 0; vy = 0; }
       }
     }
 
@@ -2058,6 +2072,30 @@ export class LobbyScene extends Phaser.Scene {
         direction: this._lastDir,
       });
     }
+  }
+
+  _getPlayerCollisionRadius() {
+    // Sprites render at 32px × 0.75 scale = 24px wide; keep centers 26px apart
+    // so sprites never visually overlap regardless of approach direction.
+    return 26;
+  }
+
+  _canOccupyWorldPosition(worldX, worldY) {
+    if (!Number.isFinite(worldX) || !Number.isFinite(worldY)) return false;
+    if (!this._avatars || this._avatars.size === 0) return true;
+    const radius = this._getPlayerCollisionRadius();
+    const radiusSq = radius * radius;
+    for (const entry of this._avatars.values()) {
+      const { container } = entry;
+      if (!container) continue;
+      const avatarX = Number.isFinite(entry.targetX) ? entry.targetX : container.x;
+      const avatarY = Number.isFinite(entry.targetY) ? entry.targetY : container.y;
+      if (!Number.isFinite(avatarX) || !Number.isFinite(avatarY)) continue;
+      const dx = worldX - avatarX;
+      const dy = worldY - avatarY;
+      if (dx * dx + dy * dy < radiusSq) return false;
+    }
+    return true;
   }
 
   _syncNametags() {
