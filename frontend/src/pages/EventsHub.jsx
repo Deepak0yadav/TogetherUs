@@ -68,41 +68,7 @@ export default function EventsHub() {
               </p>
 
               <div className="events-hub-actions grid gap-3">
-                {/* Enter Lobby */}
-                <button
-                  type="button"
-                  onClick={() => navigate('/lobby')}
-                  className="events-hub-card min-h-[80px] w-full border-4 border-[#111] border-l-8 border-l-[#111] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3"
-                >
-                  <div className="border-2 border-[#111] bg-purple-100 p-2 flex-shrink-0">
-                    <Gamepad2 size={28} color="#111" strokeWidth={2.5} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-pixel text-xs sm:text-sm uppercase mb-1" style={{ fontFamily: 'var(--font-pixel)' }}>ENTER LOBBY</p>
-                    <p className="text-[11px] sm:text-xs text-gray-600 leading-snug" style={{ fontFamily: 'var(--font-body)' }}>
-                      Walk around the live avatar world, view vibe cards and invite people into rooms
-                    </p>
-                  </div>
-                  <ArrowRight size={20} className="text-gray-400 flex-shrink-0" />
-                </button>
-
                 {/* Live Events */}
-                <button
-                  type="button"
-                  onClick={() => navigate('/events')}
-                  className="events-hub-card min-h-[80px] w-full border-4 border-[#111] border-l-8 border-l-[#6B21A8] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3"
-                >
-                  <div className="border-2 border-[#111] bg-purple-100 p-2 flex-shrink-0">
-                    <Zap size={28} color="#6B21A8" strokeWidth={2.5} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-pixel text-xs sm:text-sm uppercase mb-1" style={{ fontFamily: 'var(--font-pixel)' }}>LIVE EVENTS</p>
-                    <p className="text-[11px] sm:text-xs text-gray-600 leading-snug" style={{ fontFamily: 'var(--font-body)' }}>
-                      Join shared social sessions, community activities and real-time group experiences
-                    </p>
-                  </div>
-                  <ArrowRight size={20} className="text-gray-400 flex-shrink-0" />
-                </button>
               </div>
 
               <button
@@ -120,7 +86,7 @@ export default function EventsHub() {
                   <p
                     className="font-pixel text-xs sm:text-sm uppercase mb-1"
                     style={{ fontFamily: "var(--font-pixel)" }}>
-                    ENTER LOBBY DIRECTORY
+                    ENTER LOBBY
                   </p>
                   <p
                     className="text-[11px] sm:text-xs text-gray-600 leading-snug"

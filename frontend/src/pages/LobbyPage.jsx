@@ -13,6 +13,7 @@ import LobbyJukeboxPanel, { LobbyMiniPlayer } from "../components/LobbyJukeboxPa
 import LobbyChatPanel from "../components/LobbyChatPanel";
 import LobbyDirectChatPanel from "../components/LobbyDirectChatPanel";
 import LobbyInfoModal from "../components/LobbyInfoModal";
+import LobbyDirectoryPanel from "../components/LobbyDirectoryPanel";
 import FullProfileModal from "../components/FullProfileModal";
 import CharacterSelect from "../components/CharacterSelect";
 import { useAuthStore } from "../store/authStore";
@@ -266,6 +267,7 @@ export default function LobbyPage() {
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [lobbyDirectoryOpen, setLobbyDirectoryOpen] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [mobileMapAction, setMobileMapAction] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -2002,7 +2004,7 @@ export default function LobbyPage() {
           <div className="lobby-topbar-actions flex items-center gap-0.5 sm:gap-1.5">
             <button
               type="button"
-              onClick={() => navigate('/lobby/directory')}
+              onClick={() => setLobbyDirectoryOpen(true)}
               className={navButtonClass}
               title="Browse all lobbies"
             >
@@ -2620,6 +2622,20 @@ export default function LobbyPage() {
           <FullProfileModal
             profile={selectedFullProfile}
             onClose={handleCloseFullProfile}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {lobbyDirectoryOpen && (
+          <LobbyDirectoryPanel
+            compact
+            onClose={() => setLobbyDirectoryOpen(false)}
+            onJoinLobby={(lobbyId) => {
+              setLobbyDirectoryOpen(false);
+              navigate(`/lobby/${lobbyId}`);
+            }}
+            currentLobbyId={activeLobbyId}
           />
         )}
       </AnimatePresence>
