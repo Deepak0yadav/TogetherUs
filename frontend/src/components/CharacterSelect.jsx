@@ -28,16 +28,16 @@ const WALK_DOWN_ROW = 2;
 const WALK_COLS = [0, 1, 2];
 const FRAME_MS = 220;
 
-function buildSpriteStyle(sheetKey, col) {
+function buildSpriteStyle(sheetKey, col, scale = 3) {
   const src = SPRITE_SRCS[sheetKey];
-  const w = FRAME_SIZE * SCALE;
-  const h = FRAME_SIZE * SCALE;
+  const w = FRAME_SIZE * scale;
+  const h = FRAME_SIZE * scale;
   return {
     width: w,
     height: h,
     backgroundImage: `url(${src})`,
-    backgroundSize: `${SHEET_COLS * FRAME_SIZE * SCALE}px auto`,
-    backgroundPosition: `${-(col * FRAME_SIZE * SCALE)}px ${-(WALK_DOWN_ROW * FRAME_SIZE * SCALE)}px`,
+    backgroundSize: `${SHEET_COLS * FRAME_SIZE * scale}px auto`,
+    backgroundPosition: `${-(col * FRAME_SIZE * scale)}px ${-(WALK_DOWN_ROW * FRAME_SIZE * scale)}px`,
     backgroundRepeat: 'no-repeat',
     imageRendering: 'pixelated',
     flexShrink: 0,
@@ -77,40 +77,59 @@ function CharacterSelectInner({
 }) {
   const char = chars[index];
   const canConfirm = name.trim().length > 0;
-  const spriteStyle = buildSpriteStyle(char.sheetKey, WALK_COLS[walkFrame]);
+
+  // Responsive scale detection for the character sprite
+  const [scale, setScale] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 640) ? 2 : 3);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => {
+      setScale(window.innerWidth < 640 ? 2 : 3);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const spriteStyle = buildSpriteStyle(char.sheetKey, WALK_COLS[walkFrame], scale);
 
   return (
-    <div className="relative flex flex-col items-center w-full select-none font-pixel">
+    <div className="relative flex flex-col items-center w-full select-none font-pixel px-4 no-scrollbar">
+      <style>{`
+        .no-scrollbar::-webkit-scrollbar {
+          display: none;
+        }
+        .no-scrollbar {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
+      `}</style>
+
       {/* Close button (modal only) */}
       {isModal && onClose && (
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-0 right-0 w-9 h-9 border-4 border-ink bg-cloud text-ink flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm z-20 font-pixel text-xs cursor-pointer"
+          className="absolute top-0 right-0 w-8 h-8 sm:w-9 sm:h-9 border-4 border-ink bg-cloud text-ink flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm z-20 font-pixel text-xs cursor-pointer"
         >
           ✕
         </button>
       )}
 
       {/* Title */}
-      <div className="mt-4 mb-1 border-4 border-ink bg-sunny px-5 py-2 shadow-neo">
-        <h1 className="font-pixel text-base md:text-lg text-ink tracking-widest uppercase leading-none">
+      <div className="mt-2 sm:mt-4 mb-3 sm:mb-6 border-4 border-ink bg-sunny px-4 py-1.5 sm:px-5 sm:py-2 shadow-neo">
+        <h1 className="font-pixel text-xs sm:text-sm md:text-base lg:text-lg text-ink tracking-widest uppercase leading-none">
           Choose Your Character
         </h1>
       </div>
-      <p className="font-pixel text-[8px] text-ink/60 tracking-widest uppercase mb-8">
-        You can change this anytime in settings
-      </p>
 
       {/* ── Platform stage ── */}
-      <div className="flex items-center gap-5 md:gap-10 mb-5">
+      <div className="flex items-center gap-3 sm:gap-6 md:gap-10 mb-3 sm:mb-5">
         {/* Left arrow */}
         <button
           type="button"
           onClick={onPrev}
           aria-label="Previous character"
           disabled={chars.length <= 1}
-          className="w-14 h-14 border-4 border-ink bg-cloud shadow-neo font-pixel text-2xl text-ink
+          className="w-10 h-10 sm:w-14 sm:h-14 border-4 border-ink bg-cloud shadow-neo font-pixel text-lg sm:text-2xl text-ink
                      flex items-center justify-center leading-none cursor-pointer
                      hover:bg-sunny hover:-translate-y-1 hover:shadow-neo-lg
                      active:translate-y-0.5 active:shadow-neo-sm transition-none
@@ -121,8 +140,8 @@ function CharacterSelectInner({
           ◀
         </button>
 
-        {/* Character container (Platform and Name Tag removed) */}
-        <div className="flex flex-col items-center justify-center">
+        {/* Character container */}
+        <div className="flex flex-col items-center justify-center min-h-[128px] sm:min-h-[192px]">
           {/* Sprite */}
           <div
             style={{
@@ -139,7 +158,7 @@ function CharacterSelectInner({
           onClick={onNext}
           aria-label="Next character"
           disabled={chars.length <= 1}
-          className="w-14 h-14 border-4 border-ink bg-cloud shadow-neo font-pixel text-2xl text-ink
+          className="w-10 h-10 sm:w-14 sm:h-14 border-4 border-ink bg-cloud shadow-neo font-pixel text-lg sm:text-2xl text-ink
                      flex items-center justify-center leading-none cursor-pointer
                      hover:bg-sunny hover:-translate-y-1 hover:shadow-neo-lg
                      active:translate-y-0.5 active:shadow-neo-sm transition-none
@@ -153,13 +172,13 @@ function CharacterSelectInner({
 
       {/* Dot indicators */}
       {chars.length > 1 && (
-        <div className="flex gap-2 mb-6">
+        <div className="flex gap-1.5 mb-4 sm:mb-6">
           {chars.map((_, i) => (
             <button
               key={i}
               type="button"
               onClick={() => onDotClick(i)}
-              className={`w-2.5 h-2.5 border-2 border-ink transition-none cursor-pointer
+              className={`w-2 h-2 sm:w-2.5 sm:h-2.5 border-2 border-ink transition-none cursor-pointer
                 ${i === index ? 'bg-sunny' : 'bg-cloud hover:bg-sky/40'}`}
               aria-label={`Select character ${i + 1}`}
             />
@@ -168,8 +187,8 @@ function CharacterSelectInner({
       )}
 
       {/* Display name input */}
-      <div className="w-full max-w-[240px] mb-7">
-        <label className="block font-pixel text-[8px] text-ink/60 uppercase tracking-widest mb-2">
+      <div className="w-full max-w-[180px] sm:max-w-[240px] mb-2 sm:mb-7">
+        <label className="block font-pixel text-[7px] sm:text-[8px] text-ink/60 uppercase tracking-widest mb-1 sm:mb-2">
           Display Name
         </label>
         <input
@@ -178,7 +197,7 @@ function CharacterSelectInner({
           onChange={(e) => onNameChange(e.target.value)}
           placeholder="Adventurer"
           maxLength={24}
-          className="w-full border-4 border-ink bg-cloud px-3 py-3 font-pixel text-sm text-ink
+          className="w-full border-4 border-ink bg-cloud px-3 py-1.5 sm:py-3 font-pixel text-xs sm:text-sm text-ink
                      focus:outline-none focus:border-sunny placeholder:text-ink/30 text-center
                      uppercase tracking-wider"
         />
@@ -189,13 +208,13 @@ function CharacterSelectInner({
         type="button"
         onClick={onConfirm}
         disabled={!canConfirm}
-        className="border-4 border-ink shadow-neo bg-sunny text-ink font-pixel text-sm uppercase
-                   tracking-widest px-8 py-3 mb-6 cursor-pointer
+        className="border-4 border-ink shadow-neo bg-sunny text-ink font-pixel text-[10px] sm:text-sm uppercase
+                   tracking-widest px-4 py-1.5 sm:px-8 sm:py-3 mb-2 sm:mb-6 cursor-pointer
                    hover:-translate-y-1 hover:shadow-neo-lg
                    active:translate-y-0.5 active:shadow-none transition-none
                    disabled:opacity-40 disabled:pointer-events-none"
       >
-        {isModal ? 'Save Character ✨' : 'Start Your Journey ✨'}
+        {isModal ? 'Save Character' : 'Start Your Journey'}
       </button>
     </div>
   );
@@ -286,7 +305,7 @@ export default function CharacterSelect({
     return (
       <div className="fixed inset-0 z-[200] bg-ink/70 flex items-center justify-center p-4">
         <div
-          className="relative border-4 border-ink shadow-neo-lg overflow-y-auto max-h-[90vh] w-full max-w-sm"
+          className="relative border-4 border-ink shadow-neo-lg overflow-y-auto overflow-x-hidden max-h-[90vh] w-full max-w-sm no-scrollbar"
           style={{
             backgroundImage: 'url(/daytime-pedestal.jpeg)',
             backgroundSize: 'cover',
@@ -302,7 +321,7 @@ export default function CharacterSelect({
 
   return (
     <div
-      className="relative min-h-[100dvh] overflow-y-auto overflow-x-hidden flex flex-col items-center justify-center"
+      className="relative min-h-[100dvh] overflow-y-auto overflow-x-hidden flex flex-col items-center justify-center no-scrollbar"
       style={{
         backgroundImage: 'url(/daytime-pedestal.jpeg)',
         backgroundSize: 'cover',
