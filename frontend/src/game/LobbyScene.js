@@ -47,6 +47,15 @@ const WATER_STRIP_TILES = 0; // CSS panels in LobbyPage handle the water framing
 // correctly; it remains in the collision lists too so tiles continue to block movement.
 const BOTTOM_LAYERS = ['hidden', 'Ground', 'Floor', 'wall', 'Object', 'trunk', 'tree'];
 const TOP_LAYERS = ['OBJECT TOP'];
+const ANIMATED_OBJECT_TILESET_NAMES = new Set([
+  'fountain_spritesheet',
+  'pond_spritesheet',
+  'lamp_spritesheet',
+]);
+const REPLACED_STATIC_OBJECT_TILESET_NAMES = new Set(['Fountain', 'Fountain1', 'Lamp']);
+const LAMP_SPRITESHEET_TILESET_NAME = 'lamp_spritesheet';
+const LEGACY_LAMP_TILESET_NAME = 'Lamp';
+const SOLID_ANIMATED_COLLISION_TILESET_NAMES = new Set(['fountain_spritesheet', 'pond_spritesheet']);
 
 function isEditableElementActive() {
   if (typeof document === 'undefined') return false;
@@ -123,6 +132,7 @@ export class LobbyScene extends Phaser.Scene {
     this._mobileFeatureAction = null;
     this._mobileProximityAction = null;
     this._lastMobileActionKey = '';
+    this._animatedObjectSprites = [];
   }
 
   init({ userId, onAvatarClick, onMove, onZoneChange, onFeatureInteract, onProximityChat, onDisabledZoneEnter,onMobileActionChange } = {}) {
@@ -148,6 +158,7 @@ export class LobbyScene extends Phaser.Scene {
     this._mobileFeatureAction = null;
     this._mobileProximityAction = null;
     this._lastMobileActionKey = '';
+    this._animatedObjectSprites = [];
   }
 
   preload() {
@@ -843,37 +854,51 @@ export class LobbyScene extends Phaser.Scene {
     this._tilemap = map;
     this._tilesetByGidCache.clear();
 
+    // Oversized animated objects are rendered as sprites, not tilemap cells.
     const phaserTilesets = this._tilesetData
-      .filter((ts) => this.textures.exists(ts.key))
+      .filter(
+        (ts) =>
+          !ANIMATED_OBJECT_TILESET_NAMES.has(ts.name) &&
+          !REPLACED_STATIC_OBJECT_TILESET_NAMES.has(ts.name) &&
+          this.textures.exists(ts.key)
+      )
       .map((ts) =>
         map.addTilesetImage(ts.name, ts.key, ts.tileWidth, ts.tileHeight, 0, 0, ts.firstgid)
       )
       .filter(Boolean);
 
     if (phaserTilesets.length === 0) {
-      console.error('[LobbyScene] No tilesets loaded — map will be blank');
+      console.error('[LobbyScene] No tilesets loaded; map will be blank');
       return;
     }
 
     const warnedMissing = new Set();
 
     const allTilesets = getLobbyMapData().tilesets;
-    const gidToName = (gid) => {
-      for (const ts of allTilesets) {
-        if (gid >= ts.firstgid && gid <= ts.lastgid) return ts.name;
+
+    // Pre-build a sorted range table for the tilesets that need per-tile routing.
+    // Using a sorted list + early-exit keeps the per-tile routing cheap.
+    const ROUTED_NAMES = new Set([
+      ...ANIMATED_OBJECT_TILESET_NAMES,
+      ...REPLACED_STATIC_OBJECT_TILESET_NAMES,
+    ]);
+    const routedRanges = allTilesets
+      .filter((ts) => ROUTED_NAMES.has(ts.name))
+      .map((ts) => ({ min: ts.firstgid, max: ts.mapLastgid ?? ts.lastgid, name: ts.name }))
+      .sort((a, b) => a.min - b.min);
+    const getRoutedName = (gid) => {
+      for (const r of routedRanges) {
+        if (gid < r.min) return null;
+        if (gid <= r.max) return r.name;
       }
       return null;
     };
-    const lampTs = allTilesets.find((ts) => ts.name === 'Lamp');
-    const lampOverlay = lampTs
-      ? map.createBlankLayer('LampOverlay', phaserTilesets, 0, 0, this._mapWidth, this._mapHeight)
-      : null;
-    if (lampOverlay) lampOverlay.setDepth(55);
 
     const allLayers = [
       ...BOTTOM_LAYERS.map((name, i) => ({ name, depth: i })),
       ...TOP_LAYERS.map((name, i) => ({ name, depth: 50 + i })),
     ];
+    const layerDepthByName = new Map(allLayers.map(({ name, depth }) => [name, depth]));
 
     allLayers.forEach(({ name, depth }) => {
       const layerData = this._layerData.get(name);
@@ -888,29 +913,24 @@ export class LobbyScene extends Phaser.Scene {
           for (let x = 0; x < layerData.width; x++) {
             const gid = layerData.rows[y]?.[x] ?? 0;
             if (!gid) continue;
-            // Guard: skip GIDs with no loaded tileset to avoid putTileAt throwing
-            // "Cannot read properties of undefined (reading '2')" in Phaser's
-            // BuildTilesetIndex lookup (tilemap.tiles[gid] is undefined for
-            // unregistered tilesets like Wall.tsx / Drum.tsx).
+            const rName = getRoutedName(gid);
+
+            if (
+              ANIMATED_OBJECT_TILESET_NAMES.has(rName) ||
+              REPLACED_STATIC_OBJECT_TILESET_NAMES.has(rName)
+            ) {
+              continue;
+            }
+
+            // Guard: skip GIDs with no registered tileset (Wall.tsx, Drum.tsx, etc. have no PNG).
             if (!this._resolveTilesetByGid(gid)) {
               if (!warnedMissing.has(gid)) {
                 warnedMissing.add(gid);
-                console.warn(`[LobbyScene] Skipping GID ${gid} in layer "${name}" — no loaded tileset covers this GID (tileset PNG may be missing)`);
+                console.warn(`[LobbyScene] Skipping GID ${gid} in layer "${name}"; no loaded tileset`);
               }
               continue;
             }
-            if (name === 'Object' && lampOverlay) {
-              const tileName = gidToName(gid);
-              if (tileName === 'Lamp') {
-                const belowGid = layerData.rows[y + 1]?.[x] ?? 0;
-                const belowName = belowGid ? gidToName(belowGid) : null;
-                const isBase = belowName !== 'Lamp';
-                if (!isBase) {
-                  lampOverlay.putTileAt(gid, x, y, false);
-                  continue;
-                }
-              }
-            }
+
             // recalculate=false: skip CalculateFacesAt per-tile (we use _blocked for collision)
             layer.putTileAt(gid, x, y, false);
           }
@@ -920,6 +940,195 @@ export class LobbyScene extends Phaser.Scene {
       }
       layer.setDepth(depth);
     });
+
+    this._renderAnimatedObjectSprites(layerDepthByName);
+
+  }
+
+  _resolveAnimatedObjectTileset(gid) {
+    if (!gid || gid <= 0) return null;
+    return this._tilesetData.find(
+      (ts) =>
+        ts.renderAsAnimatedObject &&
+        ANIMATED_OBJECT_TILESET_NAMES.has(ts.name) &&
+        gid >= ts.firstgid &&
+        gid <= ts.lastgid
+    ) || null;
+  }
+
+  _getAnimatedObjectTilesetByName(name) {
+    return this._tilesetData.find(
+      (ts) =>
+        ts.name === name &&
+        ts.renderAsAnimatedObject &&
+        ANIMATED_OBJECT_TILESET_NAMES.has(ts.name) &&
+        this.textures.exists(ts.key)
+    ) || null;
+  }
+
+  _getAnimatedObjectAnimation(tileset, localId) {
+    const animations = tileset.animations || [];
+    const direct = animations.find((animation) => animation.localId === localId);
+    const containing = animations.find((animation) =>
+      animation.frames.some((frame) => frame.tileid === localId)
+    );
+    const animation = direct || containing || animations[0];
+    if (animation?.frames?.length) return animation;
+
+    const tileCount = tileset.tileCount || 1;
+    const duration = tileset.animDuration || 100;
+    return {
+      localId: 0,
+      frames: Array.from({ length: tileCount }, (_, tileid) => ({ tileid, duration })),
+    };
+  }
+
+  _createAnimatedObjectAnimation(tileset, localId) {
+    const animation = this._getAnimatedObjectAnimation(tileset, localId);
+    const frames = animation.frames.filter(
+      (frame) => frame.tileid >= 0 && (!tileset.tileCount || frame.tileid < tileset.tileCount)
+    );
+    if (frames.length === 0) return null;
+
+    const startIndex = Math.max(0, frames.findIndex((frame) => frame.tileid === localId));
+    const orderedFrames = startIndex > 0
+      ? [...frames.slice(startIndex), ...frames.slice(0, startIndex)]
+      : frames;
+    const frameSignature = orderedFrames
+      .map((frame) => `${frame.tileid}_${frame.duration || tileset.animDuration || 100}`)
+      .join('-');
+    const animKey = `lobby-${tileset.name}-${tileset.firstgid}-${localId}-${frameSignature}-anim`;
+
+    if (!this.anims.exists(animKey)) {
+      this.anims.create({
+        key: animKey,
+        frames: orderedFrames.map((frame) => ({ key: tileset.key, frame: frame.tileid })),
+        duration: orderedFrames.reduce(
+          (sum, frame) => sum + (frame.duration || tileset.animDuration || 100),
+          0
+        ),
+        repeat: -1,
+      });
+    }
+
+    return { animKey, initialFrame: orderedFrames[0].tileid };
+  }
+
+  _renderAnimatedObjectSprites(layerDepthByName) {
+    this._animatedObjectSprites = [];
+    const placements = [];
+    const seen = new Set();
+    const tileSize = this._tileSize;
+    const mapData = getLobbyMapData();
+    const lampTileset = this._getAnimatedObjectTilesetByName(LAMP_SPRITESHEET_TILESET_NAME);
+    const legacyLampRanges = mapData.tilesets
+      .filter((ts) => ts.name === LEGACY_LAMP_TILESET_NAME)
+      .map((ts) => ({ min: ts.firstgid, max: ts.mapLastgid ?? ts.lastgid }));
+    const isLegacyLampGid = (gid) =>
+      legacyLampRanges.some((range) => gid >= range.min && gid <= range.max);
+    const isAnimatedLampGid = (gid) =>
+      this._resolveAnimatedObjectTileset(gid)?.name === LAMP_SPRITESHEET_TILESET_NAME;
+
+    const addPlacement = ({ gid, x, y, layerName, depth }) => {
+      const tileset = this._resolveAnimatedObjectTileset(gid);
+      if (!tileset || !this.textures.exists(tileset.key)) return;
+      const localId = gid - tileset.firstgid;
+      const key = `${tileset.firstgid}:${localId}:${Math.round(x * 100) / 100}:${Math.round(y * 100) / 100}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      placements.push({
+        tileset,
+        localId,
+        x,
+        y,
+        depth: depth ?? (layerDepthByName.get(layerName) ?? 20) + 0.25,
+      });
+    };
+
+    mapData.objectGroups.forEach((group) => {
+      const baseDepth = layerDepthByName.get(group.name) ?? 20;
+      group.objects.forEach((object) => {
+        if (!object.gid) return;
+        addPlacement({
+          gid: object.gid,
+          x: object.x,
+          y: object.y,
+          layerName: group.name,
+          depth: baseDepth + 0.25,
+        });
+      });
+    });
+
+    this._layerData.forEach((layerData, layerName) => {
+      const baseDepth = layerDepthByName.get(layerName) ?? 20;
+      for (let ty = 0; ty < layerData.height; ty++) {
+        for (let tx = 0; tx < layerData.width; tx++) {
+          const gid = layerData.rows[ty]?.[tx] ?? 0;
+          if (!gid) continue;
+          addPlacement({
+            gid,
+            x: tx * tileSize,
+            y: (ty + 1) * tileSize,
+            layerName,
+            depth: baseDepth + 0.25,
+          });
+        }
+      }
+
+      // Some public-lobby lamps are still authored as the old three-cell Lamp
+      // stack. The Lamp PNG is intentionally no longer loaded, so synthesize one
+      // full-height animated lamp sprite at the bottom of each legacy stack.
+      if (!lampTileset || legacyLampRanges.length === 0) return;
+      for (let ty = 0; ty < layerData.height; ty++) {
+        for (let tx = 0; tx < layerData.width; tx++) {
+          const gid = layerData.rows[ty]?.[tx] ?? 0;
+          if (!isLegacyLampGid(gid)) continue;
+
+          const belowGid = layerData.rows[ty + 1]?.[tx] ?? 0;
+          if (isLegacyLampGid(belowGid) || isAnimatedLampGid(belowGid)) continue;
+
+          addPlacement({
+            gid: lampTileset.firstgid,
+            x: tx * tileSize,
+            y: (ty + 1) * tileSize,
+            layerName,
+            depth: baseDepth + 0.25,
+          });
+        }
+      }
+    });
+
+    placements.forEach(({ tileset, localId, x, y, depth }) => {
+      const animation = this._createAnimatedObjectAnimation(tileset, localId);
+      if (!animation) return;
+      const sprite = this.add.sprite(x, y, tileset.key, animation.initialFrame);
+      sprite.setOrigin(0, 1);
+      sprite.setDepth(depth);
+      sprite.play(animation.animKey);
+      this._animatedObjectSprites.push(sprite);
+    });
+  }
+
+  _markAnimatedObjectFootprint(blocked, gid, tileX, tileY) {
+    const tileset = this._resolveAnimatedObjectTileset(gid);
+    if (!tileset || !SOLID_ANIMATED_COLLISION_TILESET_NAMES.has(tileset.name)) return false;
+
+    const tilesWide = Math.max(1, Math.ceil((tileset.tileWidth || this._tileSize) / this._tileSize));
+    const tilesHigh = Math.max(1, Math.ceil((tileset.tileHeight || this._tileSize) / this._tileSize));
+    const minX = tileX;
+    const maxX = tileX + tilesWide - 1;
+    const minY = tileY - tilesHigh + 1;
+    const maxY = tileY;
+
+    for (let y = minY; y <= maxY; y++) {
+      if (y < 0 || y >= this._mapHeight) continue;
+      for (let x = minX; x <= maxX; x++) {
+        if (x < 0 || x >= this._mapWidth) continue;
+        blocked[y][x] = true;
+      }
+    }
+
+    return true;
   }
 
   _buildBlockedMap() {
@@ -953,6 +1162,9 @@ export class LobbyScene extends Phaser.Scene {
           if (layerName === 'Object' && gidToName(gid) === 'Lamp') {
             const belowGid = data.rows[y + 1]?.[x] ?? 0;
             if (belowGid && gidToName(belowGid) === 'Lamp') continue;
+          }
+          if (layerName === 'Object' && this._markAnimatedObjectFootprint(blocked, gid, x, y)) {
+            continue;
           }
           blocked[y][x] = true;
         }
@@ -1004,7 +1216,12 @@ export class LobbyScene extends Phaser.Scene {
       if (!data) return;
       for (let y = 0; y < data.height; y++) {
         for (let x = 0; x < data.width; x++) {
-          if ((data.rows[y]?.[x] ?? 0) > 0) blocked[y][x] = true;
+          const gid = data.rows[y]?.[x] ?? 0;
+          if (gid <= 0) continue;
+          if (layerName === 'Object' && this._markAnimatedObjectFootprint(blocked, gid, x, y)) {
+            continue;
+          }
+          blocked[y][x] = true;
         }
       }
     });

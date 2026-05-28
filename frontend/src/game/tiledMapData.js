@@ -37,7 +37,6 @@ const TILESET_IMAGE_BY_SOURCE = {
   'GirlsLAbel.tsx': new URL('../../assets/tilesets/GirlsLAbel.png', import.meta.url).href,
   'Guitar.tsx': new URL('../../assets/tilesets/Guitar.png', import.meta.url).href,
   'KitchenLAbel.tsx': new URL('../../assets/tilesets/KitchenLAbel.png', import.meta.url).href,
-  'Lamp.tsx': new URL('../../assets/tilesets/Lamp.png', import.meta.url).href,
   'Mario.tsx': new URL('../../assets/tilesets/Mario.png', import.meta.url).href,
   'Mic.tsx': new URL('../../assets/tilesets/Mic.png', import.meta.url).href,
   'MovieLabel.tsx': new URL('../../assets/tilesets/MovieLabel.png', import.meta.url).href,

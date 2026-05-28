@@ -110,7 +110,30 @@ body {
   image-rendering: crisp-edges;
 }
 
-/* â”€â”€â”€ PAGE SCROLL â”€â”€â”€ */
+/* ── Work-in-Progress caution stripe ── */
+.wip-caution-stripe {
+  background: repeating-linear-gradient(
+    -45deg,
+    #1a1a1a 0px,
+    #1a1a1a 16px,
+    #FFD12B 16px,
+    #FFD12B 32px
+  );
+  border-top: 4px solid #000;
+  border-bottom: 4px solid #000;
+}
+
+/* Countdown bar shrinks from 100% to 0 over exactly 3 s (matches the setTimeout) */
+.wip-countdown-bar {
+  width: 100%;
+  animation: wip-countdown 3s linear forwards;
+}
+@keyframes wip-countdown {
+  from { width: 100%; }
+  to   { width: 0%;   }
+}
+
+/* ── PAGE SCROLL ── */
 .lobby-responsive-water-band {
   display: none;
 }
