@@ -569,19 +569,6 @@ export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, 
             style={{ width: 54, height: 54 }}
           >
             <img src={thumbnail} alt="" className="absolute inset-0 w-full h-full object-cover" />
-            {isPlaying && (
-              <motion.div
-                className="absolute rounded-full border-2 border-ink/60"
-                style={{
-                  width: 16, height: 16,
-                  top: "50%", left: "50%",
-                  transform: "translate(-50%,-50%)",
-                  background: "rgba(255,255,255,0.80)",
-                }}
-                animate={{ rotate: 360 }}
-                transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-              />
-            )}
           </div>
         ) : (
           <motion.div
@@ -606,44 +593,18 @@ export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, 
         </div>
       </div>
 
-      {/* Controls footer */}
-      <div
-        className="flex items-center gap-2 px-3 pb-2.5 pt-2 border-t-4 border-ink bg-cloud"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {audioNeedsUnlock ? (
-          <motion.div
-            className="font-pixel text-[7px] px-1.5 py-0.5 bg-sunny border-2 border-ink text-ink flex-shrink-0"
-            animate={{ opacity: [1, 0.5, 1] }}
-            transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
-          >
-            ▶ TAP FOR AUDIO
-          </motion.div>
-        ) : (
-          <span className="font-pixel text-[7px] flex-shrink-0 text-ink/30">click to open</span>
+      {/* Up next footer */}
+      <div className="flex items-center gap-2 px-3 pb-2.5 pt-2 border-t-4 border-ink bg-cloud">
+        {nextSong?.thumbnail && (
+          <img
+            src={nextSong.thumbnail}
+            alt=""
+            className="block w-6 h-4 border-2 border-ink object-cover"
+          />
         )}
-
-        {nextSong ? (
-          <div className="flex items-center gap-1 flex-1 min-w-0 mx-1 mr-3">
-            <span className="font-pixel text-[6px] px-1 py-px bg-action text-cloud border border-ink flex-shrink-0">
-              NEXT
-            </span>
-            <span className="font-pixel text-[7px] text-ink/40 truncate">{nextSong.title}</span>
-          </div>
-        ) : (
-          <span className="flex-1" />
+        {nextSong?.title && (
+          <span className="font-pixel text-[7px] text-ink/50 truncate flex-1">{nextSong.title}</span>
         )}
-
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onMuteToggle?.(); }}
-          className={`w-7 h-7 border-2 border-ink flex items-center justify-center flex-shrink-0 transition-all hover:-translate-y-0.5 hover:shadow-neo-sm active:translate-y-0.5 active:shadow-none ${
-            isMuted ? "bg-alert/10 text-alert border-alert/70" : "bg-cloud text-ink/60 hover:bg-sunny hover:text-ink"
-          }`}
-          title={isMuted ? "Unmute" : "Mute"}
-        >
-          {isMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
-        </button>
       </div>
     </motion.div>
   );
