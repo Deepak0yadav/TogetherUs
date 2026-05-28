@@ -201,17 +201,6 @@ export default function LobbyDirectoryPage() {
         </motion.div>
       </div>
 
-      {/* Fixed Create Lobby Button at bottom */}
-      <div className="fixed bottom-0 left-0 right-0 z-20 bg-white border-t-4 border-[#111] p-4 shadow-[0_-4px_0px_0px_rgba(0,0,0,1)]">
-        <div className="max-w-[1200px] mx-auto px-3 sm:px-6">
-          <button
-            onClick={() => setCreateFormOpen(true)}
-            className="w-full px-6 py-3 bg-[#FFD84D] border-4 border-[#111] text-[#111] font-pixel text-xs uppercase shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#ffe070] hover:-translate-y-[2px] hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 flex items-center justify-center gap-2">
-            <Plus size={16} />
-            <span>Create New Lobby</span>
-          </button>
-        </div>
-      </div>
 
       <AnimatePresence>
         {createFormOpen && (
