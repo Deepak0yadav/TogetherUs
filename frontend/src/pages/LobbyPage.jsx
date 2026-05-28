@@ -354,6 +354,7 @@ export default function LobbyPage() {
   const disabledZoneTimerRef = useRef(null);
 
   const [mapReady, setMapReady] = useState(false);
+  const [lobbySceneStarted, setLobbySceneStarted] = useState(false);
   const [lobbyJoined, setLobbyJoined] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   // The server-assigned lobby shard ID — set after lobby:join resolves
@@ -1402,6 +1403,7 @@ export default function LobbyPage() {
   // Init Phaser once profile is loaded
   useEffect(() => {
     if (profileLoading || !myProfile || !canvasRef.current) return;
+    setLobbySceneStarted(true);
 
     const config = {
       // Canvas renderer avoids WebGL sub-pixel UV seams between tiles when FIT scaling is non-integer
@@ -1523,6 +1525,7 @@ export default function LobbyPage() {
       game.destroy(true);
       gameRef.current = null;
       sceneRef.current = null;
+      setLobbySceneStarted(false);
     };
   }, [
     profileLoading,
@@ -2684,13 +2687,24 @@ export default function LobbyPage() {
       </div>
 
       {/* Loading overlay */}
-      {!mapReady && (
-        <div className="absolute inset-x-0 top-11 sm:top-12 bottom-[76px] bg-[rgb(92,185,255)] flex flex-col items-center justify-center z-20 pointer-events-none">
-          <div className="text-white/70 text-sm font-mono mb-2">
-            Building lobby map...
-          </div>
-          <div className="w-48 h-1.5 bg-white/10 rounded-full overflow-hidden">
-            <div className="h-full bg-purple-500 rounded-full animate-pulse w-1/2" />
+      {(!lobbySceneStarted || !mapReady) && (
+        <div
+          className="absolute inset-x-0 top-11 sm:top-12 bottom-[76px] z-20 flex items-center justify-center bg-[#5cb8ff]"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle, rgba(255, 255, 255, 0.28) 1px, transparent 1px), radial-gradient(circle, rgba(255, 255, 255, 0.16) 1px, transparent 1px)",
+            backgroundSize: "16px 16px",
+            backgroundPosition: "0 0, 8px 8px",
+          }}>
+          <div
+            className="uppercase text-ink bg-cloud border-4 border-ink px-4 py-3 shadow-neo-sm"
+            style={{
+              fontFamily: "monospace",
+              fontSize: "10px",
+              lineHeight: "10px",
+              letterSpacing: "0.08em",
+            }}>
+            Loading map...
           </div>
         </div>
       )}
