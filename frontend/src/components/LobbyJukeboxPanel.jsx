@@ -569,19 +569,6 @@ export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, 
             style={{ width: 54, height: 54 }}
           >
             <img src={thumbnail} alt="" className="absolute inset-0 w-full h-full object-cover" />
-            {isPlaying && (
-              <motion.div
-                className="absolute rounded-full border-2 border-ink/60"
-                style={{
-                  width: 16, height: 16,
-                  top: "50%", left: "50%",
-                  transform: "translate(-50%,-50%)",
-                  background: "rgba(255,255,255,0.80)",
-                }}
-                animate={{ rotate: 360 }}
-                transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-              />
-            )}
           </div>
         ) : (
           <motion.div
@@ -603,51 +590,21 @@ export function LobbyMiniPlayer({ roomState, queue = [], isMuted, onMuteToggle, 
           <div className="font-pixel text-[9px] text-ink leading-snug truncate">{title}</div>
           <div className="font-sans text-[10px] text-ink/50 truncate">{artist}</div>
 
-          {/* Up next */}
-          {nextSong ? (
-            <div className="flex items-center gap-1.5 mt-1.5">
-              <span className="font-pixel text-[6px] px-1 py-px bg-action text-cloud border border-ink flex-shrink-0">
-                NEXT
-              </span>
-              <span className="font-pixel text-[7px] text-ink/40 truncate flex-1">
-                {nextSong.title}
-              </span>
-            </div>
-          ) : (
-            <div className="mt-1.5">
-              <span className="font-pixel text-[7px] text-ink/30">Nothing queued</span>
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Controls footer */}
-      <div
-        className="flex items-center gap-2 px-3 pb-2.5 pt-2 border-t-4 border-ink bg-cloud"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {audioNeedsUnlock ? (
-          <motion.div
-            className="font-pixel text-[7px] mr-auto px-1.5 py-0.5 bg-sunny border-2 border-ink text-ink"
-            animate={{ opacity: [1, 0.5, 1] }}
-            transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
-          >
-            ▶ TAP FOR AUDIO
-          </motion.div>
-        ) : (
-          <span className="font-pixel text-[7px] mr-auto text-ink/30">click to open</span>
+      {/* Up next footer */}
+      <div className="flex items-center gap-2 px-3 pb-2.5 pt-2 border-t-4 border-ink bg-cloud">
+        {nextSong?.thumbnail && (
+          <img
+            src={nextSong.thumbnail}
+            alt=""
+            className="block w-6 h-4 border-2 border-ink object-cover"
+          />
         )}
-
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onMuteToggle?.(); }}
-          className={`w-7 h-7 border-2 border-ink flex items-center justify-center flex-shrink-0 transition-all hover:-translate-y-0.5 hover:shadow-neo-sm active:translate-y-0.5 active:shadow-none ${
-            isMuted ? "bg-alert/10 text-alert border-alert/70" : "bg-cloud text-ink/60 hover:bg-sunny hover:text-ink"
-          }`}
-          title={isMuted ? "Unmute" : "Mute"}
-        >
-          {isMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
-        </button>
+        {nextSong?.title && (
+          <span className="font-pixel text-[7px] text-ink/50 truncate flex-1">{nextSong.title}</span>
+        )}
       </div>
     </motion.div>
   );
