@@ -9,7 +9,9 @@ import { useLobbyMusicQueue } from "../hooks/useLobbyMusicQueue";
 import LobbyProfileCard from "../components/LobbyProfileCard";
 import LobbyInvitePopup from "../components/LobbyInvitePopup";
 import LobbyDmRequestPopup from "../components/LobbyDmRequestPopup";
-import LobbyJukeboxPanel, { LobbyMiniPlayer } from "../components/LobbyJukeboxPanel";
+import LobbyJukeboxPanel, {
+  LobbyMiniPlayer,
+} from "../components/LobbyJukeboxPanel";
 import LobbyChatPanel from "../components/LobbyChatPanel";
 import LobbyDirectChatPanel from "../components/LobbyDirectChatPanel";
 import LobbyInfoModal from "../components/LobbyInfoModal";
@@ -28,7 +30,22 @@ import {
   updateProfile,
 } from "../api/client";
 import { AnimatePresence, motion } from "framer-motion";
-import { Heart, Info, LogOut, Medal, Trophy, X, Volume2, VolumeX, Menu, MessageSquare, Maximize, Minimize, Music2, GripHorizontal } from "lucide-react";
+import {
+  Heart,
+  Info,
+  LogOut,
+  Medal,
+  Trophy,
+  X,
+  Volume2,
+  VolumeX,
+  Menu,
+  MessageSquare,
+  Maximize,
+  Minimize,
+  Music2,
+  GripHorizontal,
+} from "lucide-react";
 import { PixelButton } from "../components/PixelUIComponents";
 import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
 import ExitFeedbackModal from "../components/ExitFeedbackModal";
@@ -38,7 +55,6 @@ import MusicPlayer from "../components/MusicPlayer";
 import { FaMars, FaVenus } from "react-icons/fa";
 import { Users, Copy, Share2, Loader2, Globe, Plus } from "lucide-react";
 import { API_ORIGIN } from "../lib/runtimeConfig";
-
 
 // Fixed logical canvas size matching the private room (Game.jsx).
 // FIT mode letterboxes this to the available container while preserving the aspect ratio.
@@ -64,7 +80,8 @@ function PhotoAvatar({ src, name, className = "" }) {
   }
 
   return (
-    <div className={`flex items-center justify-center bg-[#111] font-pixel uppercase text-white ${avatarClassName}`}>
+    <div
+      className={`flex items-center justify-center bg-[#111] font-pixel uppercase text-white ${avatarClassName}`}>
       {initial}
     </div>
   );
@@ -131,20 +148,26 @@ function saveLobbyPosition(lobbyId, position) {
 }
 
 function getLikeCount(source) {
-  if (Number.isFinite(Number(source?.likesCount))) return Number(source.likesCount);
-  if (Number.isFinite(Number(source?.likes_count))) return Number(source.likes_count);
+  if (Number.isFinite(Number(source?.likesCount)))
+    return Number(source.likesCount);
+  if (Number.isFinite(Number(source?.likes_count)))
+    return Number(source.likes_count);
   return 0;
 }
 
 function getOverallTimeSeconds(source) {
-  if (Number.isFinite(Number(source?.overallTimeSeconds))) return Number(source.overallTimeSeconds);
-  if (Number.isFinite(Number(source?.overall_time_seconds))) return Number(source.overall_time_seconds);
+  if (Number.isFinite(Number(source?.overallTimeSeconds)))
+    return Number(source.overallTimeSeconds);
+  if (Number.isFinite(Number(source?.overall_time_seconds)))
+    return Number(source.overall_time_seconds);
   return 0;
 }
 
 function getOverallTimeUpdatedAt(source) {
-  if (Number.isFinite(Number(source?.overallTimeUpdatedAt))) return Number(source.overallTimeUpdatedAt);
-  if (Number.isFinite(Number(source?.overall_time_updated_at))) return Number(source.overall_time_updated_at);
+  if (Number.isFinite(Number(source?.overallTimeUpdatedAt)))
+    return Number(source.overallTimeUpdatedAt);
+  if (Number.isFinite(Number(source?.overall_time_updated_at)))
+    return Number(source.overall_time_updated_at);
   if (Number.isFinite(Number(source?.joinedAt))) return Number(source.joinedAt);
   return 0;
 }
@@ -187,8 +210,14 @@ function useDraggableLobbyDock() {
       const point = getPoint(event);
       const dock = dockRef.current;
       if (!dock) return;
-      const nextLeft = dragStartRef.current.left + (point.clientX || 0) - dragStartRef.current.x;
-      const nextTop = dragStartRef.current.top + (point.clientY || 0) - dragStartRef.current.y;
+      const nextLeft =
+        dragStartRef.current.left +
+        (point.clientX || 0) -
+        dragStartRef.current.x;
+      const nextTop =
+        dragStartRef.current.top +
+        (point.clientY || 0) -
+        dragStartRef.current.y;
       const maxLeft = Math.max(0, window.innerWidth - dock.offsetWidth);
       const maxTop = Math.max(44, window.innerHeight - dock.offsetHeight);
       setPosition({
@@ -210,9 +239,10 @@ function useDraggableLobbyDock() {
     };
   }, [dragging]);
 
-  const dockStyle = position.left == null
-    ? { left: "50%", bottom: "18px", transform: "translateX(-50%)" }
-    : { left: `${position.left}px`, top: `${position.top}px` };
+  const dockStyle =
+    position.left == null
+      ? { left: "50%", bottom: "18px", transform: "translateX(-50%)" }
+      : { left: `${position.left}px`, top: `${position.top}px` };
 
   return { dockRef, dockStyle, onGripDown, dragging };
 }
@@ -238,11 +268,15 @@ export default function LobbyPage() {
   const [cardProfile, setCardProfile] = useState(null);
   const [cardLoading, setCardLoading] = useState(false);
   const [inviteLoading, setInviteLoading] = useState(false);
-  const [inviteError, setInviteError] = useState('');
-  const [blockedInviteToast, setBlockedInviteToast] = useState('');
-  const [sessionNotice, setSessionNotice] = useState('');
-  const [blockedInviteUserIds, setBlockedInviteUserIds] = useState(() => new Set());
-  const [blockedInviteSenderIds, setBlockedInviteSenderIds] = useState(() => new Set());
+  const [inviteError, setInviteError] = useState("");
+  const [blockedInviteToast, setBlockedInviteToast] = useState("");
+  const [sessionNotice, setSessionNotice] = useState("");
+  const [blockedInviteUserIds, setBlockedInviteUserIds] = useState(
+    () => new Set(),
+  );
+  const [blockedInviteSenderIds, setBlockedInviteSenderIds] = useState(
+    () => new Set(),
+  );
   const [selectedFullProfileId, setSelectedFullProfileId] = useState(null);
   const [selectedFullProfile, setSelectedFullProfile] = useState(null);
 
@@ -291,8 +325,8 @@ export default function LobbyPage() {
   const [codeCopied, setCodeCopied] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(() => {
     try {
-      const raw = localStorage.getItem('togetherus-lobby-audio-enabled');
-      return raw === null ? true : raw === 'true';
+      const raw = localStorage.getItem("togetherus-lobby-audio-enabled");
+      return raw === null ? true : raw === "true";
     } catch {
       return true;
     }
@@ -333,9 +367,9 @@ export default function LobbyPage() {
     setSelectedFullProfile(null);
     setProfileMenuOpen(false);
     setMobileChatOpen(false);
-    window.dispatchEvent(new CustomEvent('characterModalOpen'));
+    window.dispatchEvent(new CustomEvent("characterModalOpen"));
     return () => {
-      window.dispatchEvent(new CustomEvent('characterModalClose'));
+      window.dispatchEvent(new CustomEvent("characterModalClose"));
     };
   }, [charSelectOpen]);
 
@@ -344,31 +378,37 @@ export default function LobbyPage() {
     setExitModalOpen(true);
   }, []);
 
-  useEffect(() => () => {
-    if (copyNoticeTimeoutRef.current) {
-      clearTimeout(copyNoticeTimeoutRef.current);
-      copyNoticeTimeoutRef.current = null;
-    }
-    if (blockedInviteToastTimeoutRef.current) {
-      clearTimeout(blockedInviteToastTimeoutRef.current);
-      blockedInviteToastTimeoutRef.current = null;
-    }
-    if (sessionNoticeTimeoutRef.current) {
-      clearTimeout(sessionNoticeTimeoutRef.current);
-      sessionNoticeTimeoutRef.current = null;
-    }
-    if (charSaveToastTimerRef.current) {
-      clearTimeout(charSaveToastTimerRef.current);
-      charSaveToastTimerRef.current = null;
-    }
-  }, []);
+  useEffect(
+    () => () => {
+      if (copyNoticeTimeoutRef.current) {
+        clearTimeout(copyNoticeTimeoutRef.current);
+        copyNoticeTimeoutRef.current = null;
+      }
+      if (blockedInviteToastTimeoutRef.current) {
+        clearTimeout(blockedInviteToastTimeoutRef.current);
+        blockedInviteToastTimeoutRef.current = null;
+      }
+      if (sessionNoticeTimeoutRef.current) {
+        clearTimeout(sessionNoticeTimeoutRef.current);
+        sessionNoticeTimeoutRef.current = null;
+      }
+      if (charSaveToastTimerRef.current) {
+        clearTimeout(charSaveToastTimerRef.current);
+        charSaveToastTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
   // Fix 5A: Dispatch resize events after mount so Phaser reads correct
   // container dimensions when navigating here programmatically.
   useEffect(() => {
-    const t1 = setTimeout(() => window.dispatchEvent(new Event('resize')), 100);
-    const t2 = setTimeout(() => window.dispatchEvent(new Event('resize')), 500);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
+    const t1 = setTimeout(() => window.dispatchEvent(new Event("resize")), 100);
+    const t2 = setTimeout(() => window.dispatchEvent(new Event("resize")), 500);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
     if (disabledZoneTimerRef.current) {
       clearTimeout(disabledZoneTimerRef.current);
       disabledZoneTimerRef.current = null;
@@ -381,26 +421,29 @@ export default function LobbyPage() {
       clearTimeout(sessionNoticeTimeoutRef.current);
     }
     sessionNoticeTimeoutRef.current = setTimeout(() => {
-      setSessionNotice('');
+      setSessionNotice("");
       sessionNoticeTimeoutRef.current = null;
     }, duration);
   }, []);
 
   useEffect(() => {
-    const reason = String(location.state?.reason || '').trim();
+    const reason = String(location.state?.reason || "").trim();
     if (!reason) return;
-    if (reason === 'partner_left') {
-      showSessionNotice('They wandered off - back to lobby');
+    if (reason === "partner_left") {
+      showSessionNotice("They wandered off - back to lobby");
       return;
     }
-    if (reason === 'left_private_room') {
-      showSessionNotice('You left the private room');
+    if (reason === "left_private_room") {
+      showSessionNotice("You left the private room");
     }
   }, [location.key, location.state?.reason, showSessionNotice]);
 
   useEffect(() => {
     try {
-      localStorage.setItem('togetherus-lobby-audio-enabled', audioEnabled ? 'true' : 'false');
+      localStorage.setItem(
+        "togetherus-lobby-audio-enabled",
+        audioEnabled ? "true" : "false",
+      );
     } catch {}
   }, [audioEnabled]);
 
@@ -466,9 +509,11 @@ export default function LobbyPage() {
 
   useEffect(() => {
     if (!jukeboxOpen) return;
-    const handleEscape = (e) => { if (e.key === 'Escape') setJukeboxOpen(false); };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
+    const handleEscape = (e) => {
+      if (e.key === "Escape") setJukeboxOpen(false);
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
   }, [jukeboxOpen]);
 
   useEffect(() => {
@@ -477,7 +522,8 @@ export default function LobbyPage() {
     };
     document.addEventListener("fullscreenchange", handleFullscreenChange);
     handleFullscreenChange();
-    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    return () =>
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
   }, []);
 
   const toggleFullscreen = useCallback(() => {
@@ -497,8 +543,8 @@ export default function LobbyPage() {
         setMembersOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
   }, [membersOpen]);
 
   useEffect(() => {
@@ -513,7 +559,7 @@ export default function LobbyPage() {
   }, [leaderboardOpen]);
 
   useEffect(() => {
-    const mediaNodes = document.querySelectorAll('audio');
+    const mediaNodes = document.querySelectorAll("audio");
     mediaNodes.forEach((node) => {
       node.muted = !audioEnabled;
     });
@@ -528,14 +574,14 @@ export default function LobbyPage() {
       }
     };
     const handleEscape = (event) => {
-      if (event.key === 'Escape') setProfileMenuOpen(false);
+      if (event.key === "Escape") setProfileMenuOpen(false);
     };
 
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleEscape);
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleEscape);
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
     };
   }, [profileMenuOpen]);
 
@@ -557,26 +603,43 @@ export default function LobbyPage() {
     [user?.id],
   );
 
-  const syncLobbyRoster = useCallback((usersMap = usersRef.current) => {
-    const rows = [...usersMap.values()];
-    if (lobbyJoinedRef.current && user?.id && !usersMap.has(user.id)) {
-      rows.push({
-        ...(selfPositionRef.current || {}),
-        userId: user.id,
-        displayName: myProfile?.display_name || user?.name || "You",
-        vibeTag: Array.isArray(myProfile?.interests) ? (myProfile.interests[0] || "") : "",
-        likesCount: getLikeCount(myProfile),
-        likes_count: getLikeCount(myProfile),
-        overallTimeSeconds: getOverallTimeSeconds(selfPositionRef.current) || getOverallTimeSeconds(myProfile),
-        overall_time_seconds: getOverallTimeSeconds(selfPositionRef.current) || getOverallTimeSeconds(myProfile),
-        overallTimeUpdatedAt: selfPositionRef.current?.overallTimeUpdatedAt || selfPositionRef.current?.overall_time_updated_at || selfPositionRef.current?.joinedAt || Date.now(),
-        overall_time_updated_at: selfPositionRef.current?.overallTimeUpdatedAt || selfPositionRef.current?.overall_time_updated_at || selfPositionRef.current?.joinedAt || Date.now(),
-        joinedAt: selfPositionRef.current?.joinedAt || Date.now(),
-      });
-    }
-    lobbyRosterRef.current = rows;
-    setLobbyRoster(rows);
-  }, [myProfile, user?.id, user?.name]);
+  const syncLobbyRoster = useCallback(
+    (usersMap = usersRef.current) => {
+      const rows = [...usersMap.values()];
+      if (lobbyJoinedRef.current && user?.id && !usersMap.has(user.id)) {
+        rows.push({
+          ...(selfPositionRef.current || {}),
+          userId: user.id,
+          displayName: myProfile?.display_name || user?.name || "You",
+          vibeTag: Array.isArray(myProfile?.interests)
+            ? myProfile.interests[0] || ""
+            : "",
+          likesCount: getLikeCount(myProfile),
+          likes_count: getLikeCount(myProfile),
+          overallTimeSeconds:
+            getOverallTimeSeconds(selfPositionRef.current) ||
+            getOverallTimeSeconds(myProfile),
+          overall_time_seconds:
+            getOverallTimeSeconds(selfPositionRef.current) ||
+            getOverallTimeSeconds(myProfile),
+          overallTimeUpdatedAt:
+            selfPositionRef.current?.overallTimeUpdatedAt ||
+            selfPositionRef.current?.overall_time_updated_at ||
+            selfPositionRef.current?.joinedAt ||
+            Date.now(),
+          overall_time_updated_at:
+            selfPositionRef.current?.overallTimeUpdatedAt ||
+            selfPositionRef.current?.overall_time_updated_at ||
+            selfPositionRef.current?.joinedAt ||
+            Date.now(),
+          joinedAt: selfPositionRef.current?.joinedAt || Date.now(),
+        });
+      }
+      lobbyRosterRef.current = rows;
+      setLobbyRoster(rows);
+    },
+    [myProfile, user?.id, user?.name],
+  );
 
   const applyLobbySnapshot = useCallback(
     (users = []) => {
@@ -680,22 +743,31 @@ export default function LobbyPage() {
     [getOnlineCountFromUsers, syncLobbyRoster, user?.id],
   );
 
-  const handleInviteReceived = useCallback((data) => {
-    const senderId = String(data?.fromUserId || '').trim();
-    if (senderId && blockedInviteSenderIds.has(senderId)) return;
-    setIncomingInvite(data);
-  }, [blockedInviteSenderIds]);
+  const handleInviteReceived = useCallback(
+    (data) => {
+      const senderId = String(data?.fromUserId || "").trim();
+      if (senderId && blockedInviteSenderIds.has(senderId)) return;
+      setIncomingInvite(data);
+    },
+    [blockedInviteSenderIds],
+  );
 
-  const handleInviteAccepted = useCallback((roomId) => {
-    if (!roomId) return;
-    setPendingInvite(null);
-    setPendingTrialRoom(null);
-    setIncomingInvite(null);
-    navigatingToPrivateRoomRef.current = true;
-    navigate(`/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(roomId))}`, {
-      state: { autoJoin: true, lobbyInviteRoom: true },
-    });
-  }, [navigate]);
+  const handleInviteAccepted = useCallback(
+    (roomId) => {
+      if (!roomId) return;
+      setPendingInvite(null);
+      setPendingTrialRoom(null);
+      setIncomingInvite(null);
+      navigatingToPrivateRoomRef.current = true;
+      navigate(
+        `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(roomId))}`,
+        {
+          state: { autoJoin: true, lobbyInviteRoom: true },
+        },
+      );
+    },
+    [navigate],
+  );
 
   const handleInviteDeclined = useCallback(() => {
     setPendingInvite(null);
@@ -710,32 +782,32 @@ export default function LobbyPage() {
   }, []);
 
   const handleInviteFailed = useCallback((payload = {}) => {
-    const reason = String(payload?.reason || '').trim();
+    const reason = String(payload?.reason || "").trim();
     setPendingInvite(null);
-    if (reason === 'user_offline') {
-      setInviteError('Invite could not be delivered - user is offline');
+    if (reason === "user_offline") {
+      setInviteError("Invite could not be delivered - user is offline");
       return;
     }
-    if (reason === 'not_delivered') {
-      setInviteError('Invite could not be delivered - user may be away');
+    if (reason === "not_delivered") {
+      setInviteError("Invite could not be delivered - user may be away");
       return;
     }
-    setInviteError('Invite failed');
+    setInviteError("Invite failed");
   }, []);
 
   const handlePrivateRoomJoinFailed = useCallback((payload = {}) => {
-    const reason = String(payload?.reason || '').trim();
+    const reason = String(payload?.reason || "").trim();
     setIncomingInvite(null);
     setPendingInvite(null);
-    if (reason === 'sender_left') {
-      setInviteError('User left before you could join');
+    if (reason === "sender_left") {
+      setInviteError("User left before you could join");
       return;
     }
-    setInviteError('Could not join private room');
+    setInviteError("Could not join private room");
   }, []);
 
   const handleInviteBlocked = useCallback((payload = {}) => {
-    const blockedById = String(payload?.blockedBy || '').trim();
+    const blockedById = String(payload?.blockedBy || "").trim();
     if (!blockedById) return;
 
     setPendingInvite(null);
@@ -747,7 +819,9 @@ export default function LobbyPage() {
     });
     setCardProfile((current) => {
       if (!current) return current;
-      const currentUserId = String(current.user_id || current.userId || current.id || '').trim();
+      const currentUserId = String(
+        current.user_id || current.userId || current.id || "",
+      ).trim();
       if (!currentUserId || currentUserId !== blockedById) return current;
       return {
         ...current,
@@ -755,13 +829,13 @@ export default function LobbyPage() {
         invitesDisabled: true,
       };
     });
-    setInviteError('');
-    setBlockedInviteToast('User has chosen not to receive invites from you');
+    setInviteError("");
+    setBlockedInviteToast("User has chosen not to receive invites from you");
     if (blockedInviteToastTimeoutRef.current) {
       clearTimeout(blockedInviteToastTimeoutRef.current);
     }
     blockedInviteToastTimeoutRef.current = setTimeout(() => {
-      setBlockedInviteToast('');
+      setBlockedInviteToast("");
       blockedInviteToastTimeoutRef.current = null;
     }, 3800);
   }, []);
@@ -784,16 +858,20 @@ export default function LobbyPage() {
 
   const handleTrialRoomStarted = useCallback(
     (roomId, roomUrl) => {
-      const targetPath = roomUrl || (roomId
-        ? `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(roomId))}`
-        : null);
+      const targetPath =
+        roomUrl ||
+        (roomId
+          ? `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(roomId))}`
+          : null);
       if (!targetPath) return;
       setPendingTrialRoom(null);
       setPendingInvite(null);
       setIncomingInvite(null);
       navigatingToPrivateRoomRef.current = true;
-      if (String(targetPath).startsWith('/home')) {
-        navigate(targetPath, { state: { autoJoin: true, lobbyInviteRoom: true } });
+      if (String(targetPath).startsWith("/home")) {
+        navigate(targetPath, {
+          state: { autoJoin: true, lobbyInviteRoom: true },
+        });
         return;
       }
       navigate(targetPath);
@@ -810,48 +888,54 @@ export default function LobbyPage() {
     );
   }, [navigate, pendingTrialRoom?.roomId]);
 
-  const handleProfileLikeUpdated = useCallback((data = {}) => {
-    const likedUserId = data.userId || data.likedUserId;
-    if (!likedUserId) return;
-    const nextCount = Number.isFinite(Number(data.likesCount))
-      ? Number(data.likesCount)
-      : Number.isFinite(Number(data.likes_count))
-        ? Number(data.likes_count)
-        : null;
+  const handleProfileLikeUpdated = useCallback(
+    (data = {}) => {
+      const likedUserId = data.userId || data.likedUserId;
+      if (!likedUserId) return;
+      const nextCount = Number.isFinite(Number(data.likesCount))
+        ? Number(data.likesCount)
+        : Number.isFinite(Number(data.likes_count))
+          ? Number(data.likes_count)
+          : null;
 
-    const applyUpdate = (profile) => {
-      if (!profile) return profile;
-      const profileUserId = profile.user_id || profile.userId || profile.id;
-      if (profileUserId !== likedUserId) return profile;
-      const next = {
-        ...profile,
-        ...(nextCount !== null ? { likesCount: nextCount, likes_count: nextCount } : {}),
+      const applyUpdate = (profile) => {
+        if (!profile) return profile;
+        const profileUserId = profile.user_id || profile.userId || profile.id;
+        if (profileUserId !== likedUserId) return profile;
+        const next = {
+          ...profile,
+          ...(nextCount !== null
+            ? { likesCount: nextCount, likes_count: nextCount }
+            : {}),
+        };
+        if (data.likerId === user?.id) {
+          const nextIsLiked = Boolean(data.isLiked ?? data.is_liked);
+          next.isLiked = nextIsLiked;
+          next.is_liked = nextIsLiked;
+        }
+        return next;
       };
-      if (data.likerId === user?.id) {
-        const nextIsLiked = Boolean(data.isLiked ?? data.is_liked);
-        next.isLiked = nextIsLiked;
-        next.is_liked = nextIsLiked;
-      }
-      return next;
-    };
 
-    setCardProfile(applyUpdate);
-    setSelectedFullProfile(applyUpdate);
-    const lobbyUser = usersRef.current.get(likedUserId);
-    if (lobbyUser && nextCount !== null) {
-      usersRef.current.set(likedUserId, {
-        ...lobbyUser,
-        likesCount: nextCount,
-        likes_count: nextCount,
+      setCardProfile(applyUpdate);
+      setSelectedFullProfile(applyUpdate);
+      const lobbyUser = usersRef.current.get(likedUserId);
+      if (lobbyUser && nextCount !== null) {
+        usersRef.current.set(likedUserId, {
+          ...lobbyUser,
+          likesCount: nextCount,
+          likes_count: nextCount,
+        });
+        syncLobbyRoster();
+      }
+      setMyProfile((current) => {
+        const currentUserId =
+          current?.user_id || current?.userId || current?.id || user?.id;
+        if (currentUserId !== likedUserId) return current;
+        return applyUpdate({ ...current, user_id: currentUserId });
       });
-      syncLobbyRoster();
-    }
-    setMyProfile((current) => {
-      const currentUserId = current?.user_id || current?.userId || current?.id || user?.id;
-      if (currentUserId !== likedUserId) return current;
-      return applyUpdate({ ...current, user_id: currentUserId });
-    });
-  }, [syncLobbyRoster, user?.id]);
+    },
+    [syncLobbyRoster, user?.id],
+  );
 
   // getLobbyUserLabel must be declared before the DM consent handlers and
   // before useLobbySocket, because DM callbacks are passed into that hook.
@@ -860,62 +944,86 @@ export default function LobbyPage() {
     const entry =
       usersRef.current.get(id) ||
       lobbyRosterRef.current.find((row) => String(row?.userId || "") === id);
-    return (
-      entry?.displayName ||
-      entry?.display_name ||
-      entry?.name ||
-      "Player"
-    );
+    return entry?.displayName || entry?.display_name || entry?.name || "Player";
   }, []);
 
   // ── DM consent handlers ────────────────────────────────────────────────────
 
-  const handleDmRequestReceived = useCallback((data) => {
-    const senderId = String(data?.requesterId || '').trim();
-    if (!senderId) return;
-    if (blockedDmSenderIds.has(senderId) || blockedInviteSenderIds.has(senderId)) return;
-    setIncomingDmRequest(data);
-  }, [blockedDmSenderIds, blockedInviteSenderIds]);
+  const handleDmRequestReceived = useCallback(
+    (data) => {
+      const senderId = String(data?.requesterId || "").trim();
+      if (!senderId) return;
+      if (
+        blockedDmSenderIds.has(senderId) ||
+        blockedInviteSenderIds.has(senderId)
+      )
+        return;
+      setIncomingDmRequest(data);
+    },
+    [blockedDmSenderIds, blockedInviteSenderIds],
+  );
 
-  const handleDmRequestAccepted = useCallback(({ withUserId, withDisplayName } = {}) => {
-    if (!withUserId) return;
-    setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(withUserId); return n; });
-    setPendingDmRequest(null);
-    setPendingDmStatus(null);
-    setCardProfile(null);
-    setDirectChatPeer({
-      userId: withUserId,
-      displayName: withDisplayName || getLobbyUserLabel(withUserId),
-    });
-  }, [getLobbyUserLabel]);
+  const handleDmRequestAccepted = useCallback(
+    ({ withUserId, withDisplayName } = {}) => {
+      if (!withUserId) return;
+      setApprovedDmPeers((prev) => {
+        const n = new Set(prev);
+        n.add(withUserId);
+        return n;
+      });
+      setPendingDmRequest(null);
+      setPendingDmStatus(null);
+      setCardProfile(null);
+      setDirectChatPeer({
+        userId: withUserId,
+        displayName: withDisplayName || getLobbyUserLabel(withUserId),
+      });
+    },
+    [getLobbyUserLabel],
+  );
 
   const handleDmRequestDeclined = useCallback(() => {
     setPendingDmRequest(null);
-    setPendingDmStatus('declined');
+    setPendingDmStatus("declined");
     setTimeout(() => setPendingDmStatus(null), 3500);
   }, []);
 
   const handleDmRequestBlocked = useCallback(() => {
     setPendingDmRequest(null);
     setPendingDmStatus(null);
-    setBlockedInviteToast('User has chosen not to receive chat requests from you');
-    if (blockedInviteToastTimeoutRef.current) clearTimeout(blockedInviteToastTimeoutRef.current);
+    setBlockedInviteToast(
+      "User has chosen not to receive chat requests from you",
+    );
+    if (blockedInviteToastTimeoutRef.current)
+      clearTimeout(blockedInviteToastTimeoutRef.current);
     blockedInviteToastTimeoutRef.current = setTimeout(() => {
-      setBlockedInviteToast('');
+      setBlockedInviteToast("");
       blockedInviteToastTimeoutRef.current = null;
     }, 3800);
   }, []);
 
   // Received when the OTHER user blocks us mid-chat — close our panel silently.
   const handleDmBlocked = useCallback(({ byUserId } = {}) => {
-    const uid = String(byUserId || '').trim();
+    const uid = String(byUserId || "").trim();
     if (uid) {
-      setBlockedInviteSenderIds((prev) => { const n = new Set(prev); n.add(uid); return n; });
-      setBlockedDmSenderIds((prev) => { const n = new Set(prev); n.add(uid); return n; });
-      setApprovedDmPeers((prev) => { const n = new Set(prev); n.delete(uid); return n; });
+      setBlockedInviteSenderIds((prev) => {
+        const n = new Set(prev);
+        n.add(uid);
+        return n;
+      });
+      setBlockedDmSenderIds((prev) => {
+        const n = new Set(prev);
+        n.add(uid);
+        return n;
+      });
+      setApprovedDmPeers((prev) => {
+        const n = new Set(prev);
+        n.delete(uid);
+        return n;
+      });
     }
     setDirectChatPeer((current) => {
-      if (current && String(current.userId || '') === uid) return null;
+      if (current && String(current.userId || "") === uid) return null;
       return current;
     });
   }, []);
@@ -936,7 +1044,10 @@ export default function LobbyPage() {
   const handleDisabledZoneEnter = useCallback(() => {
     setDisabledZonePopup(true);
     clearTimeout(disabledZoneTimerRef.current);
-    disabledZoneTimerRef.current = setTimeout(() => setDisabledZonePopup(false), 3000);
+    disabledZoneTimerRef.current = setTimeout(
+      () => setDisabledZonePopup(false),
+      3000,
+    );
   }, []);
 
   const handleMobileMapAction = useCallback((action) => {
@@ -988,12 +1099,21 @@ export default function LobbyPage() {
     if (!directChatPeer?.userId) return;
     const peerId = String(directChatPeer.userId);
     setDirectChatPeer(null);
-    setApprovedDmPeers((prev) => { const n = new Set(prev); n.delete(peerId); return n; });
-    setBlockedInviteUserIds((prev) => { const n = new Set(prev); n.add(peerId); return n; });
+    setApprovedDmPeers((prev) => {
+      const n = new Set(prev);
+      n.delete(peerId);
+      return n;
+    });
+    setBlockedInviteUserIds((prev) => {
+      const n = new Set(prev);
+      n.add(peerId);
+      return n;
+    });
     await sendDmBlock(peerId).catch(() => {});
   }, [directChatPeer, sendDmBlock]);
 
-  const { roomState: lobbyMusicState, syncInitialized: musicSyncDone } = useMusicSync(socket, lobbyJoined);
+  const { roomState: lobbyMusicState, syncInitialized: musicSyncDone } =
+    useMusicSync(socket, lobbyJoined);
   // lobbyMusicState tracks server-side events (load/play/pause from remote clients).
   // localMusicState tracks MusicPlayer's own state, which IS updated by the local
   // emitPlay/emitPause calls — the server uses socket.to() which excludes the sender,
@@ -1006,7 +1126,8 @@ export default function LobbyPage() {
     return { ...base, isPlaying: localMusicState?.isPlaying ?? base.isPlaying };
   })();
 
-  const { queue, queueError, addToQueue, upvote, clearQueueError } = useLobbyMusicQueue(socket, lobbyJoined);
+  const { queue, queueError, addToQueue, upvote, clearQueueError } =
+    useLobbyMusicQueue(socket, lobbyJoined);
 
   const appendDirectMessage = useCallback((peerUserId, message) => {
     const key = String(peerUserId || "");
@@ -1023,54 +1144,74 @@ export default function LobbyPage() {
 
   // Opens the chat panel directly — only call when the pair is already approved
   // (e.g. when receiving an incoming DM message or after consent is granted).
-  const openDirectChatForUser = useCallback((targetUserId) => {
-    const id =
-      typeof targetUserId === "object"
-        ? String(targetUserId?.userId || targetUserId?.socketId || "")
-        : String(targetUserId || "");
-    if (!id || id === String(user?.id || "")) return;
-    setCardProfile(null);
-    setInviteError("");
-    setDirectChatPeer({
-      userId: id,
-      displayName: getLobbyUserLabel(id),
-    });
-  }, [getLobbyUserLabel, user?.id]);
+  const openDirectChatForUser = useCallback(
+    (targetUserId) => {
+      const id =
+        typeof targetUserId === "object"
+          ? String(targetUserId?.userId || targetUserId?.socketId || "")
+          : String(targetUserId || "");
+      if (!id || id === String(user?.id || "")) return;
+      setCardProfile(null);
+      setInviteError("");
+      setDirectChatPeer({
+        userId: id,
+        displayName: getLobbyUserLabel(id),
+      });
+    },
+    [getLobbyUserLabel, user?.id],
+  );
 
   // Consent-gated entry point for DM initiation (proximity trigger, etc.).
   // If the pair is already approved we open the panel directly; otherwise
   // we emit a DM request and wait for the target to accept.
-  const initiateDmRequest = useCallback(async (targetUserId) => {
-    const id =
-      typeof targetUserId === "object"
-        ? String(targetUserId?.userId || targetUserId?.socketId || "")
-        : String(targetUserId || "");
-    if (!id || id === String(user?.id || "")) return;
+  const initiateDmRequest = useCallback(
+    async (targetUserId) => {
+      const id =
+        typeof targetUserId === "object"
+          ? String(targetUserId?.userId || targetUserId?.socketId || "")
+          : String(targetUserId || "");
+      if (!id || id === String(user?.id || "")) return;
 
-    if (approvedDmPeers.has(id)) {
-      openDirectChatForUser(id);
-      return;
-    }
-
-    try {
-      const res = await sendDmRequest(id);
-      if (res?.alreadyApproved) {
-        setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(id); return n; });
+      if (approvedDmPeers.has(id)) {
         openDirectChatForUser(id);
         return;
       }
-      if (res?.ok) {
-        setPendingDmRequest({ toUserId: id, displayName: getLobbyUserLabel(id) });
+
+      try {
+        const res = await sendDmRequest(id);
+        if (res?.alreadyApproved) {
+          setApprovedDmPeers((prev) => {
+            const n = new Set(prev);
+            n.add(id);
+            return n;
+          });
+          openDirectChatForUser(id);
+          return;
+        }
+        if (res?.ok) {
+          setPendingDmRequest({
+            toUserId: id,
+            displayName: getLobbyUserLabel(id),
+          });
+        }
+      } catch (err) {
+        setInviteError(err?.message || "Could not send chat request");
+        if (inviteErrorTimeoutRef.current)
+          clearTimeout(inviteErrorTimeoutRef.current);
+        inviteErrorTimeoutRef.current = setTimeout(() => {
+          setInviteError("");
+          inviteErrorTimeoutRef.current = null;
+        }, 3500);
       }
-    } catch (err) {
-      setInviteError(err?.message || 'Could not send chat request');
-      if (inviteErrorTimeoutRef.current) clearTimeout(inviteErrorTimeoutRef.current);
-      inviteErrorTimeoutRef.current = setTimeout(() => {
-        setInviteError('');
-        inviteErrorTimeoutRef.current = null;
-      }, 3500);
-    }
-  }, [approvedDmPeers, getLobbyUserLabel, openDirectChatForUser, sendDmRequest, user?.id]);
+    },
+    [
+      approvedDmPeers,
+      getLobbyUserLabel,
+      openDirectChatForUser,
+      sendDmRequest,
+      user?.id,
+    ],
+  );
 
   useEffect(() => {
     if (!socket) return;
@@ -1080,11 +1221,16 @@ export default function LobbyPage() {
       appendDirectMessage(fromUserId, message);
       // Receiving a message implies the pair is approved — cache it so subsequent
       // proximity triggers open the panel directly without re-requesting.
-      setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(fromUserId); return n; });
+      setApprovedDmPeers((prev) => {
+        const n = new Set(prev);
+        n.add(fromUserId);
+        return n;
+      });
       setCardProfile(null);
       setDirectChatPeer({
         userId: fromUserId,
-        displayName: message?.fromUser?.displayName || getLobbyUserLabel(fromUserId),
+        displayName:
+          message?.fromUser?.displayName || getLobbyUserLabel(fromUserId),
       });
     };
     socket.on("lobby:dm:recv", handleDirectMessage);
@@ -1099,16 +1245,27 @@ export default function LobbyPage() {
       const fromUserId = String(message?.fromUser?.id || "");
       if (!fromUserId) return;
       appendDirectMessage(fromUserId, message);
-      setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(fromUserId); return n; });
+      setApprovedDmPeers((prev) => {
+        const n = new Set(prev);
+        n.add(fromUserId);
+        return n;
+      });
       setCardProfile(null);
       setDirectChatPeer({
         userId: fromUserId,
-        displayName: message?.fromUser?.displayName || getLobbyUserLabel(fromUserId),
+        displayName:
+          message?.fromUser?.displayName || getLobbyUserLabel(fromUserId),
       });
     };
-    window.addEventListener("togetherus:lobby-dm-recv", handleDirectMessageEvent);
+    window.addEventListener(
+      "togetherus:lobby-dm-recv",
+      handleDirectMessageEvent,
+    );
     return () => {
-      window.removeEventListener("togetherus:lobby-dm-recv", handleDirectMessageEvent);
+      window.removeEventListener(
+        "togetherus:lobby-dm-recv",
+        handleDirectMessageEvent,
+      );
     };
   }, [appendDirectMessage, getLobbyUserLabel]);
 
@@ -1143,7 +1300,9 @@ export default function LobbyPage() {
     if (activeMusicState?.trackUri) return;
     if (!musicPlayerRef.current?.loadAndPlay) return;
 
-    const sorted = [...queue].sort((a, b) => b.votes - a.votes || a.addedAt - b.addedAt);
+    const sorted = [...queue].sort(
+      (a, b) => b.votes - a.votes || a.addedAt - b.addedAt,
+    );
     const next = sorted[0];
     if (!next?.videoId) return;
 
@@ -1154,11 +1313,13 @@ export default function LobbyPage() {
       thumbnail: next.thumbnail,
     });
     // Remove from queue so music:auto-next doesn't replay it.
-    socket.emit('lobby:music:queue:pop', { itemId: next.id });
+    socket.emit("lobby:music:queue:pop", { itemId: next.id });
   }, [queue, socket, activeMusicState?.trackUri, musicSyncDone]);
 
   useEffect(() => {
-    const musicIsPlaying = Boolean(activeMusicState?.trackUri && activeMusicState?.isPlaying);
+    const musicIsPlaying = Boolean(
+      activeMusicState?.trackUri && activeMusicState?.isPlaying,
+    );
     sceneRef.current?.setMusicDanceFloorActive?.(musicIsPlaying);
     sceneRef.current?.setMusicDanceFloorSpotlightActive?.(musicZoneActive);
     sceneRef.current?.setLeaderboardSpotlightActive?.(leaderboardZoneActive);
@@ -1167,7 +1328,13 @@ export default function LobbyPage() {
       sceneRef.current?.setMusicDanceFloorSpotlightActive?.(false);
       sceneRef.current?.setLeaderboardSpotlightActive?.(false);
     };
-  }, [activeMusicState?.trackUri, activeMusicState?.isPlaying, mapReady, musicZoneActive, leaderboardZoneActive]);
+  }, [
+    activeMusicState?.trackUri,
+    activeMusicState?.isPlaying,
+    mapReady,
+    musicZoneActive,
+    leaderboardZoneActive,
+  ]);
 
   // Track whether the user has clicked since music started so we know audio is unlocked.
   // Keep listening while a track exists: if the YT iframe misses the first
@@ -1184,11 +1351,11 @@ export default function LobbyPage() {
         musicPlayerRef.current?.ensurePlay?.();
       }
     };
-    document.addEventListener('click', onUnlock, { capture: true });
-    document.addEventListener('keydown', onUnlock, { capture: true });
+    document.addEventListener("click", onUnlock, { capture: true });
+    document.addEventListener("keydown", onUnlock, { capture: true });
     return () => {
-      document.removeEventListener('click', onUnlock, true);
-      document.removeEventListener('keydown', onUnlock, true);
+      document.removeEventListener("click", onUnlock, true);
+      document.removeEventListener("keydown", onUnlock, true);
     };
   }, [activeMusicState?.trackUri, audioUnlocked]);
 
@@ -1261,8 +1428,14 @@ export default function LobbyPage() {
     // init time, producing a squished canvas. game.scale.refresh() re-measures the
     // parent and resizes the canvas. Both timers fire while the "Building lobby map..."
     // overlay is still visible, so the correction is invisible to the user.
-    const scaleFixTimer1 = setTimeout(() => gameRef.current?.scale?.refresh(), 100);
-    const scaleFixTimer2 = setTimeout(() => gameRef.current?.scale?.refresh(), 500);
+    const scaleFixTimer1 = setTimeout(
+      () => gameRef.current?.scale?.refresh(),
+      100,
+    );
+    const scaleFixTimer2 = setTimeout(
+      () => gameRef.current?.scale?.refresh(),
+      500,
+    );
 
     // Non-passive wheel listener: must be on the DOM element (not Phaser's input system)
     // so we can call e.preventDefault(), which cancels Mac trackpad momentum scrolling
@@ -1343,7 +1516,15 @@ export default function LobbyPage() {
       gameRef.current = null;
       sceneRef.current = null;
     };
-  }, [profileLoading, myProfile, sendMove, user?.id, handleZoneChange, handleFeatureInteract, openDirectChatForUser]);
+  }, [
+    profileLoading,
+    myProfile,
+    sendMove,
+    user?.id,
+    handleZoneChange,
+    handleFeatureInteract,
+    openDirectChatForUser,
+  ]);
 
   // Join lobby socket once connected + profile ready
   useEffect(() => {
@@ -1477,7 +1658,7 @@ export default function LobbyPage() {
         incomingDmRequest ||
         charSelectOpen ||
         pendingInvite ||
-        inviteStatus
+        inviteStatus,
       );
       if (overlayActive) return;
 
@@ -1490,9 +1671,17 @@ export default function LobbyPage() {
       setInviteError("");
       try {
         const profile = await getProfile(targetUserId);
-        const profileUserId = String(profile?.user_id || profile?.id || targetUserId || '').trim();
-        const isSessionBlocked = profileUserId ? blockedInviteUserIds.has(profileUserId) : false;
-        const invitesDisabled = Boolean(profile?.invites_disabled ?? profile?.invitesDisabled ?? isSessionBlocked);
+        const profileUserId = String(
+          profile?.user_id || profile?.id || targetUserId || "",
+        ).trim();
+        const isSessionBlocked = profileUserId
+          ? blockedInviteUserIds.has(profileUserId)
+          : false;
+        const invitesDisabled = Boolean(
+          profile?.invites_disabled ??
+          profile?.invitesDisabled ??
+          isSessionBlocked,
+        );
         // normalise to user_id so invite handler has a consistent field
         setCardProfile({
           ...profile,
@@ -1529,7 +1718,10 @@ export default function LobbyPage() {
     if (!cardProfile?.user_id) return;
     const prev = cardProfile;
     const wasFollowing = Boolean(prev.isFollowing);
-    const nextCount = Math.max(0, (Number(prev.followersCount) || 0) + (wasFollowing ? -1 : 1));
+    const nextCount = Math.max(
+      0,
+      (Number(prev.followersCount) || 0) + (wasFollowing ? -1 : 1),
+    );
     setCardProfile({
       ...prev,
       followersCount: nextCount,
@@ -1537,9 +1729,14 @@ export default function LobbyPage() {
     });
     try {
       const result = await toggleFollowUser(cardProfile.user_id);
-      setCardProfile((current) => current
-        ? { ...current, followersCount: result.followersCount, isFollowing: result.isFollowing }
-        : current
+      setCardProfile((current) =>
+        current
+          ? {
+              ...current,
+              followersCount: result.followersCount,
+              isFollowing: result.isFollowing,
+            }
+          : current,
       );
     } catch {
       setCardProfile(prev);
@@ -1547,35 +1744,47 @@ export default function LobbyPage() {
   }, [cardProfile]);
 
   const getProfileLikeCount = useCallback((profile) => {
-    if (Number.isFinite(Number(profile?.likesCount))) return Number(profile.likesCount);
-    if (Number.isFinite(Number(profile?.likes_count))) return Number(profile.likes_count);
+    if (Number.isFinite(Number(profile?.likesCount)))
+      return Number(profile.likesCount);
+    if (Number.isFinite(Number(profile?.likes_count)))
+      return Number(profile.likes_count);
     return 0;
   }, []);
 
-  const applyLikeState = useCallback((next) => {
-    setCardProfile((current) => current
-      ? {
-          ...current,
-          likesCount: getProfileLikeCount(next),
-          likes_count: getProfileLikeCount(next),
-          isLiked: Boolean(next.isLiked ?? next.is_liked),
-          is_liked: Boolean(next.isLiked ?? next.is_liked),
-        }
-      : current
-    );
-  }, [getProfileLikeCount]);
+  const applyLikeState = useCallback(
+    (next) => {
+      setCardProfile((current) =>
+        current
+          ? {
+              ...current,
+              likesCount: getProfileLikeCount(next),
+              likes_count: getProfileLikeCount(next),
+              isLiked: Boolean(next.isLiked ?? next.is_liked),
+              is_liked: Boolean(next.isLiked ?? next.is_liked),
+            }
+          : current,
+      );
+    },
+    [getProfileLikeCount],
+  );
 
   const handleToggleLike = useCallback(async () => {
     if (!cardProfile?.user_id) return;
     const prev = cardProfile;
     const wasLiked = Boolean(prev.isLiked ?? prev.is_liked);
-    const nextCount = Math.max(0, getProfileLikeCount(prev) + (wasLiked ? -1 : 1));
+    const nextCount = Math.max(
+      0,
+      getProfileLikeCount(prev) + (wasLiked ? -1 : 1),
+    );
     applyLikeState({ likesCount: nextCount, isLiked: !wasLiked });
     try {
       const result = await toggleLikeUser(cardProfile.user_id);
       applyLikeState(result);
     } catch {
-      applyLikeState({ likesCount: getProfileLikeCount(prev), isLiked: wasLiked });
+      applyLikeState({
+        likesCount: getProfileLikeCount(prev),
+        isLiked: wasLiked,
+      });
     }
   }, [cardProfile, applyLikeState, getProfileLikeCount]);
 
@@ -1586,7 +1795,9 @@ export default function LobbyPage() {
     const nextCount = Math.max(0, getProfileLikeCount(prev) + 1);
     applyLikeState({ likesCount: nextCount, isLiked: true });
     try {
-      const result = await toggleLikeUser(cardProfile.user_id, { forceLike: true });
+      const result = await toggleLikeUser(cardProfile.user_id, {
+        forceLike: true,
+      });
       applyLikeState(result);
     } catch {
       applyLikeState({ likesCount: getProfileLikeCount(prev), isLiked: false });
@@ -1617,14 +1828,16 @@ export default function LobbyPage() {
 
   const handleSendInvite = useCallback(async () => {
     if (!cardProfile) return;
-    const targetUserId = String(cardProfile.user_id || cardProfile.userId || cardProfile.id || '').trim();
+    const targetUserId = String(
+      cardProfile.user_id || cardProfile.userId || cardProfile.id || "",
+    ).trim();
     const inviteDisabled = Boolean(
       cardProfile.invites_disabled ||
       cardProfile.invitesDisabled ||
-      (targetUserId ? blockedInviteUserIds.has(targetUserId) : false)
+      (targetUserId ? blockedInviteUserIds.has(targetUserId) : false),
     );
     if (inviteDisabled) {
-      setInviteError('This user is not accepting invites');
+      setInviteError("This user is not accepting invites");
       return;
     }
     setInviteLoading(true);
@@ -1653,10 +1866,16 @@ export default function LobbyPage() {
       if (res?.spawnData && typeof res.spawnData === "object") {
         try {
           if (res.spawnData.position) {
-            sessionStorage.setItem("lobbyInviteSpawn", JSON.stringify({ position: res.spawnData.position }));
+            sessionStorage.setItem(
+              "lobbyInviteSpawn",
+              JSON.stringify({ position: res.spawnData.position }),
+            );
           }
           if (res.spawnData.character) {
-            sessionStorage.setItem("lobbyInviteCharacter", JSON.stringify(res.spawnData.character));
+            sessionStorage.setItem(
+              "lobbyInviteCharacter",
+              JSON.stringify(res.spawnData.character),
+            );
           }
         } catch {}
       }
@@ -1664,15 +1883,20 @@ export default function LobbyPage() {
         navigatingToPrivateRoomRef.current = true;
       }
       if (res?.roomUrl) {
-        if (String(res.roomUrl).startsWith('/home')) {
-          navigate(res.roomUrl, { state: { autoJoin: true, lobbyInviteRoom: true } });
+        if (String(res.roomUrl).startsWith("/home")) {
+          navigate(res.roomUrl, {
+            state: { autoJoin: true, lobbyInviteRoom: true },
+          });
         } else {
           navigate(res.roomUrl);
         }
       } else if (res?.roomId) {
-        navigate(`/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(res.roomId))}`, {
-          state: { autoJoin: true, lobbyInviteRoom: true },
-        });
+        navigate(
+          `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(res.roomId))}`,
+          {
+            state: { autoJoin: true, lobbyInviteRoom: true },
+          },
+        );
       }
     } catch (err) {
       setIncomingInvite(null);
@@ -1688,7 +1912,7 @@ export default function LobbyPage() {
 
   const handleBlockInvite = useCallback(async () => {
     if (!incomingInvite) return;
-    const senderId = String(incomingInvite.fromUserId || '').trim();
+    const senderId = String(incomingInvite.fromUserId || "").trim();
     if (senderId) {
       setBlockedInviteSenderIds((prev) => {
         const next = new Set(prev);
@@ -1719,10 +1943,15 @@ export default function LobbyPage() {
       setIncomingDmRequest(null);
       if (res?.peerUserId) {
         const peerId = res.peerUserId;
-        setApprovedDmPeers((prev) => { const n = new Set(prev); n.add(peerId); return n; });
+        setApprovedDmPeers((prev) => {
+          const n = new Set(prev);
+          n.add(peerId);
+          return n;
+        });
         setDirectChatPeer({
           userId: peerId,
-          displayName: incomingDmRequest.fromDisplayName || getLobbyUserLabel(peerId),
+          displayName:
+            incomingDmRequest.fromDisplayName || getLobbyUserLabel(peerId),
         });
       }
     } catch {
@@ -1741,10 +1970,18 @@ export default function LobbyPage() {
 
   const handleBlockDmRequester = useCallback(async () => {
     if (!incomingDmRequest) return;
-    const senderId = String(incomingDmRequest.requesterId || '').trim();
+    const senderId = String(incomingDmRequest.requesterId || "").trim();
     if (senderId) {
-      setBlockedDmSenderIds((prev) => { const n = new Set(prev); n.add(senderId); return n; });
-      setBlockedInviteSenderIds((prev) => { const n = new Set(prev); n.add(senderId); return n; });
+      setBlockedDmSenderIds((prev) => {
+        const n = new Set(prev);
+        n.add(senderId);
+        return n;
+      });
+      setBlockedInviteSenderIds((prev) => {
+        const n = new Set(prev);
+        n.add(senderId);
+        return n;
+      });
     }
     setIncomingDmRequest(null);
     await blockDmRequester(senderId).catch(() => {});
@@ -1793,8 +2030,8 @@ export default function LobbyPage() {
       const inviteUrl = getLobbyInviteUrl();
       if (navigator.share) {
         await navigator.share({
-          title: 'Join my TogetherUs lobby',
-          text: 'Join me in TogetherUs lobby using this invite link.',
+          title: "Join my TogetherUs lobby",
+          text: "Join me in TogetherUs lobby using this invite link.",
           url: inviteUrl,
         });
         return;
@@ -1806,41 +2043,65 @@ export default function LobbyPage() {
 
   // ── Lobby directory ───────────────────────────────────────────────────────
 
-  const handleSwitchLobby = useCallback(async (targetLobbyId) => {
-    if (!targetLobbyId || targetLobbyId === activeLobbyId) return;
+  const handleSwitchLobby = useCallback(
+    async (targetLobbyId) => {
+      if (!targetLobbyId || targetLobbyId === activeLobbyId) return;
 
-    leaveLobby();
-    lobbyJoinedRef.current = false;
-    setLobbyJoined(false);
-    setActiveLobbyId(null);
-    usersRef.current = new Map();
-    setOnlineCount(0);
-    syncLobbyRoster(new Map());
-    sceneRef.current?.removeRemoteAvatarsNotIn?.(new Set());
+      leaveLobby();
+      lobbyJoinedRef.current = false;
+      setLobbyJoined(false);
+      setActiveLobbyId(null);
+      usersRef.current = new Map();
+      setOnlineCount(0);
+      syncLobbyRoster(new Map());
+      sceneRef.current?.removeRemoteAvatarsNotIn?.(new Set());
 
-    const myAvatarId = user?.selectedCharacterId || getDefaultCharacterIdForGender(myProfile?.gender);
-    const occupied = [];
-    const { x: spawnX, y: spawnY } = pickLobbySpawnPoint(occupied);
+      const myAvatarId =
+        user?.selectedCharacterId ||
+        getDefaultCharacterIdForGender(myProfile?.gender);
+      const occupied = [];
+      const { x: spawnX, y: spawnY } = pickLobbySpawnPoint(occupied);
 
-    try {
-      const result = await joinLobby({ avatarId: myAvatarId, x: spawnX, y: spawnY, lobbyId: targetLobbyId });
-      lobbyJoinedRef.current = true;
-      setLobbyJoined(true);
-      if (result?.self) selfPositionRef.current = result.self;
-      const assignedId = result?.self?.lobbyId || targetLobbyId;
-      setActiveLobbyId(assignedId);
-      if (result?.self) saveLobbyPosition(assignedId, result.self);
-      if (Array.isArray(result?.users)) applyLobbySnapshot(result.users);
-      navigate(`/lobby/${assignedId}`, { replace: true });
-      const scene = sceneRef.current;
-      if (scene && result?.self) {
-        scene.correctMyAvatarPosition(result.self.x, result.self.y);
-        sendMove({ x: Math.round(result.self.x), y: Math.round(result.self.y), direction: 'down' });
+      try {
+        const result = await joinLobby({
+          avatarId: myAvatarId,
+          x: spawnX,
+          y: spawnY,
+          lobbyId: targetLobbyId,
+        });
+        lobbyJoinedRef.current = true;
+        setLobbyJoined(true);
+        if (result?.self) selfPositionRef.current = result.self;
+        const assignedId = result?.self?.lobbyId || targetLobbyId;
+        setActiveLobbyId(assignedId);
+        if (result?.self) saveLobbyPosition(assignedId, result.self);
+        if (Array.isArray(result?.users)) applyLobbySnapshot(result.users);
+        navigate(`/lobby/${assignedId}`, { replace: true });
+        const scene = sceneRef.current;
+        if (scene && result?.self) {
+          scene.correctMyAvatarPosition(result.self.x, result.self.y);
+          sendMove({
+            x: Math.round(result.self.x),
+            y: Math.round(result.self.y),
+            direction: "down",
+          });
+        }
+      } catch {
+        navigate("/lobby", { replace: true });
       }
-    } catch {
-      navigate('/lobby', { replace: true });
-    }
-  }, [activeLobbyId, leaveLobby, joinLobby, user, myProfile, applyLobbySnapshot, syncLobbyRoster, navigate, sendMove]);
+    },
+    [
+      activeLobbyId,
+      leaveLobby,
+      joinLobby,
+      user,
+      myProfile,
+      applyLobbySnapshot,
+      syncLobbyRoster,
+      navigate,
+      sendMove,
+    ],
+  );
 
   if (profileLoading) {
     return (
@@ -1853,20 +2114,21 @@ export default function LobbyPage() {
   const displayName = (
     myProfile?.display_name ||
     user?.name ||
-    user?.email?.split('@')[0] ||
-    'Explorer'
-  ).split(' ')[0];
+    user?.email?.split("@")[0] ||
+    "Explorer"
+  ).split(" ")[0];
 
-  const profileAvatarSrc = getProfileAvatarSrc(myProfile) || getProfileAvatarSrc(user);
+  const profileAvatarSrc =
+    getProfileAvatarSrc(myProfile) || getProfileAvatarSrc(user);
   const mobileMiniTitle =
     activeMusicState?.trackMeta?.title ||
     activeMusicState?.trackMeta?.videoId ||
     activeMusicState?.trackUri ||
-    'Unknown track';
+    "Unknown track";
   const mobileMiniArtist =
     activeMusicState?.trackMeta?.channel ||
     activeMusicState?.trackMeta?.artist ||
-    'TogetherUs Radio';
+    "TogetherUs Radio";
   const mobileMiniThumbnail = activeMusicState?.trackMeta?.thumbnail;
   const mobileMiniIsPlaying = Boolean(activeMusicState?.isPlaying);
 
@@ -1884,7 +2146,10 @@ export default function LobbyPage() {
         return true;
       })
       .map((entry) => {
-        const overallTimeSeconds = getLiveOverallTimeSeconds(entry, leaderboardNowMs);
+        const overallTimeSeconds = getLiveOverallTimeSeconds(
+          entry,
+          leaderboardNowMs,
+        );
         const likes = getLikeCount(entry);
         const avatarSrc =
           getProfileAvatarSrc(entry) ||
@@ -1893,7 +2158,10 @@ export default function LobbyPage() {
 
         return {
           id: entry.userId || entry.user_id || entry.id,
-          name: entry.displayName || entry.display_name || (entry.userId === user?.id ? displayName : "Wanderer"),
+          name:
+            entry.displayName ||
+            entry.display_name ||
+            (entry.userId === user?.id ? displayName : "Wanderer"),
           vibe: entry.vibeTag || entry.vibe_tag || "",
           likes,
           overallTimeSeconds,
@@ -1904,42 +2172,52 @@ export default function LobbyPage() {
           raw: entry,
         };
       })
-      .sort((a, b) => b.score - a.score || b.overallTimeSeconds - a.overallTimeSeconds || b.likes - a.likes || a.name.localeCompare(b.name));
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          b.overallTimeSeconds - a.overallTimeSeconds ||
+          b.likes - a.likes ||
+          a.name.localeCompare(b.name),
+      );
   })();
 
   const navButtonClass =
-    'lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navInviteButtonClass =
-    'lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navAudioButtonClass =
-    'lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navLeaveButtonClass =
-    'lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none';
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
 
   return (
     <div className="w-screen h-screen bg-[rgb(92,185,255)] overflow-hidden flex flex-col relative">
       {/* Pixel-art top bar */}
-        <div className="lobby-topbar flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-0.5 sm:px-3 md:px-4 box-border relative z-50 gap-0.5 sm:gap-2 overflow-visible">
+      <div className="lobby-topbar flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-0.5 sm:px-3 md:px-4 box-border relative z-50 gap-0.5 sm:gap-2 overflow-visible">
         {/* Left: Lobby + Online */}
         <div className="lobby-topbar-left flex h-full items-center gap-0.5 flex-shrink-0 min-w-0 sm:gap-2">
           <span className="h-1.5 w-1.5 flex-shrink-0 border border-ink bg-grass sm:h-2 sm:w-2 sm:border-2" />
           <span className="font-pixel text-[8px] sm:text-[11px] md:text-[12px] text-ink whitespace-nowrap">
             Lobby
           </span>
-          <div ref={membersRef} className="relative">
+          <div
+            ref={membersRef}
+            className="relative">
             <button
               type="button"
               onClick={() => setMembersOpen((v) => !v)}
               aria-label="Show lobby members"
               title="Show lobby members"
-              className={`flex h-6 items-center gap-0.5 border-2 border-ink bg-cloud px-0.5 shadow-neo-sm transition-all hover:-translate-y-px active:translate-y-px sm:h-auto sm:gap-1 sm:px-2 sm:py-1 ${membersOpen ? 'bg-sunny' : ''}`}
-            >
+              className={`flex h-6 items-center gap-0.5 border-2 border-ink bg-cloud px-0.5 shadow-neo-sm transition-all hover:-translate-y-px active:translate-y-px sm:h-auto sm:gap-1 sm:px-2 sm:py-1 ${membersOpen ? "bg-sunny" : ""}`}>
               <div
                 className={`h-1.5 w-1.5 rounded-full flex-shrink-0 sm:h-2 sm:w-2 ${
-                  connected ? 'bg-green-500' : 'bg-red-500'
+                  connected ? "bg-green-500" : "bg-red-500"
                 }`}
               />
-              <Users size={8} className="text-ink/70 sm:h-[10px] sm:w-[10px]" />
+              <Users
+                size={8}
+                className="text-ink/70 sm:h-[10px] sm:w-[10px]"
+              />
               <span className="font-pixel text-[6px] text-ink leading-none sm:text-[8px] md:text-[9px]">
                 {onlineCount}
               </span>
@@ -1948,7 +2226,10 @@ export default function LobbyPage() {
             {membersOpen && (
               <div className="absolute left-0 top-full mt-1 z-[200] border-4 border-ink bg-cloud shadow-neo min-w-[200px] max-w-[280px]">
                 <div className="px-3 py-2 border-b-4 border-ink bg-sunny flex items-center gap-2">
-                  <Users size={11} className="text-ink flex-shrink-0" />
+                  <Users
+                    size={11}
+                    className="text-ink flex-shrink-0"
+                  />
                   <span className="font-pixel text-[9px] uppercase text-ink">
                     In Lobby ({onlineCount})
                   </span>
@@ -1963,31 +2244,43 @@ export default function LobbyPage() {
                   ) : (
                     lobbyRoster.map((entry) => {
                       const uid = entry?.userId || entry?.user_id || entry?.id;
-                      const name = entry?.displayName || entry?.display_name || uid || 'Wanderer';
+                      const name =
+                        entry?.displayName ||
+                        entry?.display_name ||
+                        uid ||
+                        "Wanderer";
                       const isSelf = uid === user?.id;
-                      const gender = String(entry?.gender || entry?.profileGender || entry?.avatarId || '').toLowerCase();
-                      const isFemale = gender.includes('female') || gender.includes('girl');
+                      const gender = String(
+                        entry?.gender ||
+                          entry?.profileGender ||
+                          entry?.avatarId ||
+                          "",
+                      ).toLowerCase();
+                      const isFemale =
+                        gender.includes("female") || gender.includes("girl");
                       const avatarSrc = isSelf
                         ? profileAvatarSrc
-                        : getProfileAvatarSrc(entry) || getProfileAvatarSrc(entry?.profile) || getProfileAvatarSrc(entry?.public_profile);
+                        : getProfileAvatarSrc(entry) ||
+                          getProfileAvatarSrc(entry?.profile) ||
+                          getProfileAvatarSrc(entry?.public_profile);
                       const GenderIcon = isFemale ? FaVenus : FaMars;
                       return (
                         <div
                           key={uid}
-                          className={`flex items-center gap-2 px-3 py-2 border-b-2 border-ink/10 ${isSelf ? 'bg-[#FFE28A]' : 'hover:bg-sky/10'}`}
-                        >
+                          className={`flex items-center gap-2 px-3 py-2 border-b-2 border-ink/10 ${isSelf ? "bg-[#FFE28A]" : "hover:bg-sky/10"}`}>
                           <PhotoAvatar
                             src={avatarSrc}
                             name={name}
                             className="w-6 h-6 object-cover border-2 border-ink bg-cloud flex-shrink-0 text-[8px]"
                           />
                           <span className="font-pixel text-[8px] text-ink truncate flex-1">
-                            {name}{isSelf ? ' (You)' : ''}
+                            {name}
+                            {isSelf ? " (You)" : ""}
                           </span>
                           <GenderIcon
-                            className={`w-3.5 h-3.5 flex-shrink-0 ${isFemale ? 'text-pink-500' : 'text-blue-500'}`}
-                            title={isFemale ? 'Female' : 'Male'}
-                            aria-label={isFemale ? 'Female' : 'Male'}
+                            className={`w-3.5 h-3.5 flex-shrink-0 ${isFemale ? "text-pink-500" : "text-blue-500"}`}
+                            title={isFemale ? "Female" : "Male"}
+                            aria-label={isFemale ? "Female" : "Male"}
                           />
                         </div>
                       );
@@ -2006,8 +2299,7 @@ export default function LobbyPage() {
               type="button"
               onClick={() => setLobbyDirectoryOpen(true)}
               className={navButtonClass}
-              title="Browse all lobbies"
-            >
+              title="Browse all lobbies">
               <Globe size={10} />
               <span className="hidden sm:inline">Lobbies</span>
             </button>
@@ -2015,18 +2307,22 @@ export default function LobbyPage() {
               type="button"
               onClick={handleCopyLobbyInvite}
               className={navButtonClass}
-              title="Copy lobby invite link"
-            >
-              <Copy size={9} className="sm:h-[10px] sm:w-[10px]" />
-              {codeCopied ? 'Copied' : 'Copy'}
+              title="Copy lobby invite link">
+              <Copy
+                size={9}
+                className="sm:h-[10px] sm:w-[10px]"
+              />
+              {codeCopied ? "Copied" : "Copy"}
             </button>
             <button
               type="button"
               onClick={handleShareLobbyInvite}
               className={navInviteButtonClass}
-              title="Share lobby invite link"
-            >
-              <Share2 size={9} className="sm:h-[10px] sm:w-[10px]" />
+              title="Share lobby invite link">
+              <Share2
+                size={9}
+                className="sm:h-[10px] sm:w-[10px]"
+              />
               Invite
             </button>
           </div>
@@ -2034,50 +2330,63 @@ export default function LobbyPage() {
 
         {/* Right: Controls */}
         <div className="lobby-topbar-right flex h-full flex-shrink-0 items-center gap-0.5 sm:gap-1.5 relative overflow-visible">
-          <div className={`${navButtonClass} lobby-pairs-badge cursor-default pointer-events-none`}>
+          <div
+            className={`${navButtonClass} lobby-pairs-badge cursor-default pointer-events-none`}>
             <span className="lobby-pairs-full">
-              {connectedPairsCount === 1 ? '1 pair connected' : `${connectedPairsCount} pairs connected`}
+              {connectedPairsCount === 1
+                ? "1 pair connected"
+                : `${connectedPairsCount} pairs connected`}
             </span>
             <span className="lobby-pairs-short">
-              {connectedPairsCount === 1 ? '1 pair' : `${connectedPairsCount} pairs`}
+              {connectedPairsCount === 1
+                ? "1 pair"
+                : `${connectedPairsCount} pairs`}
             </span>
           </div>
 
           <button
             type="button"
-            onClick={() => navigate('/public-space')}
+            onClick={() => navigate("/public-space")}
             className={`${navButtonClass} hidden min-[420px]:inline-flex`}
-            title="How to use the lobby"
-          >
-            <Info size={9} className="sm:h-[10px] sm:w-[10px]" />
+            title="How to use the lobby">
+            <Info
+              size={9}
+              className="sm:h-[10px] sm:w-[10px]"
+            />
             <span className="hidden sm:inline">INFO</span>
           </button>
 
           <button
             type="button"
-            onClick={() => interceptExit('leave')}
+            onClick={() => interceptExit("leave")}
             className={navLeaveButtonClass}
-            title="Leave lobby"
-          >
-            <LogOut size={9} className="sm:h-[10px] sm:w-[10px]" />
+            title="Leave lobby">
+            <LogOut
+              size={9}
+              className="sm:h-[10px] sm:w-[10px]"
+            />
             <span className="hidden sm:inline">Leave</span>
           </button>
 
-          <div className="relative flex h-full items-center" ref={profileMenuRef}>
+          <div
+            className="relative flex h-full items-center"
+            ref={profileMenuRef}>
             <button
               type="button"
               className={navButtonClass}
               onClick={() => setProfileMenuOpen((prev) => !prev)}
               title={`${displayName} profile menu`}
               aria-haspopup="menu"
-              aria-expanded={profileMenuOpen}
-            >
+              aria-expanded={profileMenuOpen}>
               <PhotoAvatar
                 src={profileAvatarSrc}
                 name={displayName}
                 className="hidden md:block h-5 w-5 shrink-0 object-contain border border-ink bg-cloud text-[7px] sm:h-6 sm:w-6 sm:text-[8px]"
               />
-              <Menu size={8} className="sm:h-[10px] sm:w-[10px]" />
+              <Menu
+                size={8}
+                className="sm:h-[10px] sm:w-[10px]"
+              />
             </button>
 
             {profileMenuOpen && (
@@ -2087,21 +2396,22 @@ export default function LobbyPage() {
                   onClick={() => {
                     setProfileMenuOpen(false);
                     if (!myProfile) return;
-                    setCardProfile({ ...myProfile, user_id: user?.id || myProfile?.id });
-                    setInviteError('');
+                    setCardProfile({
+                      ...myProfile,
+                      user_id: user?.id || myProfile?.id,
+                    });
+                    setInviteError("");
                   }}
-                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors"
-                >
+                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors">
                   View My Card
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setProfileMenuOpen(false);
-                    navigate('/profile');
+                    navigate("/profile");
                   }}
-                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5"
-                >
+                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5">
                   Edit Profile
                 </button>
                 <button
@@ -2110,8 +2420,7 @@ export default function LobbyPage() {
                     setProfileMenuOpen(false);
                     setCharSelectOpen(true);
                   }}
-                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5"
-                >
+                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5">
                   🎮 Change Character
                 </button>
               </div>
@@ -2121,7 +2430,8 @@ export default function LobbyPage() {
       </div>
 
       {/* Main area: left music panel | center canvas | right chat */}
-      <div className={`flex-1 min-h-0 flex ${charSelectOpen ? 'pb-0' : 'pb-[76px]'}`}>
+      <div
+        className={`flex-1 min-h-0 flex ${charSelectOpen ? "pb-0" : "pb-[76px]"}`}>
         {/* Left sidebar: Music mini player */}
         <aside className="hidden xl:flex w-[220px] shrink-0 border-r-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex-col gap-3 overflow-hidden">
           <div className="pointer-events-auto flex flex-col gap-3">
@@ -2142,29 +2452,40 @@ export default function LobbyPage() {
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 8 }}
-                  className="border-4 border-ink bg-cloud shadow-neo-lg overflow-hidden select-none"
-                >
+                  className="border-4 border-ink bg-cloud shadow-neo-lg overflow-hidden select-none">
                   {/* Header */}
                   <div className="flex items-center gap-2 px-3 py-1.5 border-b-4 border-ink bg-cloud">
                     <div className="w-5 h-5 border-2 border-ink/20 bg-ink/5 flex items-center justify-center flex-shrink-0">
-                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" className="text-ink/30">
-                        <path d="M3 2h5v5.5a1.5 1.5 0 1 1-1-1.4V3.5H3V2z" fill="currentColor" />
+                      <svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 10 10"
+                        fill="none"
+                        className="text-ink/30">
+                        <path
+                          d="M3 2h5v5.5a1.5 1.5 0 1 1-1-1.4V3.5H3V2z"
+                          fill="currentColor"
+                        />
                       </svg>
                     </div>
-                    <span className="font-pixel text-[8px] text-ink/30 uppercase tracking-wider flex-1">♪ Jukebox</span>
+                    <span className="font-pixel text-[8px] text-ink/30 uppercase tracking-wider flex-1">
+                      ♪ Jukebox
+                    </span>
                   </div>
 
                   {/* Body */}
                   <div className="px-4 py-4 flex flex-col items-center gap-3 bg-[#FFFDF7]">
                     <span className="font-sans text-[11px] text-ink/50 text-center leading-relaxed">
-                      No music playing.<br />
-                      <span className="text-ink/40">Visit the music zone to queue a track.</span>
+                      No music playing.
+                      <br />
+                      <span className="text-ink/40">
+                        Visit the music zone to queue a track.
+                      </span>
                     </span>
                     <button
                       type="button"
                       onClick={() => setJukeboxOpen(true)}
-                      className="w-full font-pixel text-[8px] uppercase py-2 bg-sunny border-4 border-ink shadow-neo-sm text-ink hover:-translate-y-0.5 hover:shadow-neo active:translate-y-0.5 active:shadow-none transition-all"
-                    >
+                      className="w-full font-pixel text-[8px] uppercase py-2 bg-sunny border-4 border-ink shadow-neo-sm text-ink hover:-translate-y-0.5 hover:shadow-neo active:translate-y-0.5 active:shadow-none transition-all">
                       Open Jukebox
                     </button>
                   </div>
@@ -2175,7 +2496,9 @@ export default function LobbyPage() {
         </aside>
 
         {/* Game canvas — center, takes remaining horizontal space */}
-        <div ref={canvasRef} className="flex-1 min-w-0 min-h-0 h-full relative touch-none overflow-hidden">
+        <div
+          ref={canvasRef}
+          className="flex-1 min-w-0 min-h-0 h-full relative touch-none overflow-hidden">
           <div className="lobby-responsive-water-band lobby-responsive-water-band--top" />
           <div className="lobby-responsive-water-band lobby-responsive-water-band--bottom" />
           {activeMusicState?.trackUri && !jukeboxOpen && (
@@ -2186,18 +2509,25 @@ export default function LobbyPage() {
                 role="button"
                 tabIndex={0}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
+                  if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     setJukeboxOpen(true);
                   }
                 }}
-                title="Open Jukebox"
-              >
-                <div className={`flex h-7 w-7 shrink-0 items-center justify-center border-2 border-ink ${mobileMiniIsPlaying ? 'bg-sunny' : 'bg-cloud'}`}>
+                title="Open Jukebox">
+                <div
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center border-2 border-ink ${mobileMiniIsPlaying ? "bg-sunny" : "bg-cloud"}`}>
                   {mobileMiniThumbnail ? (
-                    <img src={mobileMiniThumbnail} alt="" className="h-full w-full object-cover" />
+                    <img
+                      src={mobileMiniThumbnail}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
-                    <Music2 size={13} className="text-ink/60" />
+                    <Music2
+                      size={13}
+                      className="text-ink/60"
+                    />
                   )}
                 </div>
                 <div className="min-w-0 flex-1 pr-1">
@@ -2205,7 +2535,8 @@ export default function LobbyPage() {
                     {mobileMiniTitle}
                   </div>
                   <div className="truncate font-sans text-[8px] leading-[1.15] text-ink/55 min-[380px]:text-[9px]">
-                    {mobileMiniIsPlaying ? 'Now playing' : 'Paused'} - {mobileMiniArtist}
+                    {mobileMiniIsPlaying ? "Now playing" : "Paused"} -{" "}
+                    {mobileMiniArtist}
                   </div>
                 </div>
                 {!audioUnlocked && (
@@ -2220,10 +2551,11 @@ export default function LobbyPage() {
                     handleMuteToggle();
                   }}
                   className={`flex h-7 w-7 shrink-0 items-center justify-center border-2 border-ink ${
-                    musicIsMuted ? 'bg-alert/10 text-alert' : 'bg-cloud text-ink/65'
+                    musicIsMuted
+                      ? "bg-alert/10 text-alert"
+                      : "bg-cloud text-ink/65"
                   }`}
-                  title={musicIsMuted ? 'Unmute' : 'Mute'}
-                >
+                  title={musicIsMuted ? "Unmute" : "Mute"}>
                   {musicIsMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
                 </button>
               </div>
@@ -2240,16 +2572,18 @@ export default function LobbyPage() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.18 }}
                 className="absolute inset-0 z-50 flex items-center justify-center"
-                style={{ background: 'rgba(8,8,8,0.58)', backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)' }}
-              >
+                style={{
+                  background: "rgba(8,8,8,0.58)",
+                  backdropFilter: "blur(3px)",
+                  WebkitBackdropFilter: "blur(3px)",
+                }}>
                 <motion.div
                   initial={{ scale: 0.68, y: 32, rotate: -3 }}
                   animate={{ scale: 1, y: 0, rotate: 0 }}
                   exit={{ scale: 0.8, y: 20, opacity: 0 }}
                   transition={{ duration: 0.3, ease: [0.34, 1.56, 0.64, 1] }}
                   className="w-[min(360px,92vw)] overflow-hidden"
-                  style={{ boxShadow: '8px 8px 0px #000, 0 0 0 4px #000' }}
-                >
+                  style={{ boxShadow: "8px 8px 0px #000, 0 0 0 4px #000" }}>
                   {/* Caution stripe — top */}
                   <div className="wip-caution-stripe h-10" />
 
@@ -2259,14 +2593,25 @@ export default function LobbyPage() {
                     <div className="pt-5 pb-3 flex items-center justify-center gap-5">
                       <motion.span
                         animate={{ rotate: [-5, 5, -5], y: [0, -2, 0] }}
-                        transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut' }}
-                        className="text-[30px] sm:text-[36px] leading-none select-none"
-                      >🚧</motion.span>
+                        transition={{
+                          repeat: Infinity,
+                          duration: 1.2,
+                          ease: "easeInOut",
+                        }}
+                        className="text-[30px] sm:text-[36px] leading-none select-none">
+                        🚧
+                      </motion.span>
                       <motion.span
                         animate={{ rotate: [5, -5, 5], y: [0, -2, 0] }}
-                        transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut', delay: 0.15 }}
-                        className="text-[30px] sm:text-[36px] leading-none select-none"
-                      >🚧</motion.span>
+                        transition={{
+                          repeat: Infinity,
+                          duration: 1.2,
+                          ease: "easeInOut",
+                          delay: 0.15,
+                        }}
+                        className="text-[30px] sm:text-[36px] leading-none select-none">
+                        🚧
+                      </motion.span>
                     </div>
 
                     {/* Title badge */}
@@ -2280,7 +2625,9 @@ export default function LobbyPage() {
                     <div className="px-5 pt-4 pb-5 flex flex-col items-center gap-4 w-full">
                       {/* Subtitle */}
                       <p className="font-pixel text-[7px] sm:text-[8px] text-ink/75 leading-loose">
-                        This room is currently under construction.<br />Come back soon!
+                        This room is currently under construction.
+                        <br />
+                        Come back soon!
                       </p>
 
                       {/* Countdown bar */}
@@ -2301,8 +2648,7 @@ export default function LobbyPage() {
                         type="button"
                         onClick={() => setDisabledZonePopup(false)}
                         className="w-full border-4 border-ink bg-ink text-[#FFD12B] font-pixel text-[8px] sm:text-[9px] uppercase py-2.5 transition-all hover:-translate-y-[2px] active:translate-y-[1px]"
-                        style={{ boxShadow: '4px 4px 0px #333' }}
-                      >
+                        style={{ boxShadow: "4px 4px 0px #333" }}>
                         ✕ Got It
                       </button>
                     </div>
@@ -2319,7 +2665,7 @@ export default function LobbyPage() {
         {/* Right sidebar: Chat */}
         <aside className="hidden xl:flex w-[300px] xl:w-[360px] shrink-0 border-l-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex-col gap-3 overflow-y-auto">
           <div className="pointer-events-auto flex flex-col gap-3 h-full">
-            {/* Ephemeral public lobby chat — messages auto-delete after 6 s */}
+            {/* Public lobby chat with local browser persistence */}
             <LobbyChatPanel
               socket={socket}
               lobbyId={activeLobbyId}
@@ -2359,13 +2705,12 @@ export default function LobbyPage() {
                   type="button"
                   onClick={() => setPendingDmRequest(null)}
                   className="text-ink/40 hover:text-ink ml-1"
-                  aria-label="Cancel chat request"
-                >
+                  aria-label="Cancel chat request">
                   <X size={12} />
                 </button>
               </>
             )}
-            {pendingDmStatus === 'declined' && (
+            {pendingDmStatus === "declined" && (
               <span className="font-pixel text-[9px] uppercase text-ink">
                 Chat request declined
               </span>
@@ -2454,11 +2799,10 @@ export default function LobbyPage() {
             exit={{ opacity: 0, y: 10 }}
             className="absolute bottom-32 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-lg text-sm"
             style={{
-              background: 'rgba(16,24,40,0.92)',
-              color: '#ffffff',
-              border: '1px solid rgba(255,255,255,0.18)',
-            }}
-          >
+              background: "rgba(16,24,40,0.92)",
+              color: "#ffffff",
+              border: "1px solid rgba(255,255,255,0.18)",
+            }}>
             {sessionNotice}
           </motion.div>
         )}
@@ -2472,11 +2816,10 @@ export default function LobbyPage() {
             exit={{ opacity: 0, y: 10 }}
             className="absolute bottom-24 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-lg text-sm"
             style={{
-              background: 'rgba(0,0,0,0.86)',
-              color: '#ffffff',
-              border: '1px solid rgba(255,255,255,0.12)',
-            }}
-          >
+              background: "rgba(0,0,0,0.86)",
+              color: "#ffffff",
+              border: "1px solid rgba(255,255,255,0.12)",
+            }}>
             {blockedInviteToast}
           </motion.div>
         )}
@@ -2490,19 +2833,21 @@ export default function LobbyPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setLeaderboardOpen(false);
-            }}
-          >
+              if (event.target === event.currentTarget)
+                setLeaderboardOpen(false);
+            }}>
             <motion.div
               initial={{ opacity: 0, y: 14, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 14, scale: 0.98 }}
-              className="w-full max-w-3xl max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden"
-            >
+              className="w-full max-w-3xl max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden">
               <div className="border-b-4 border-ink bg-sunny px-3 sm:px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="h-9 w-9 border-4 border-ink bg-cloud shadow-neo-sm grid place-items-center flex-shrink-0">
-                    <Trophy size={18} className="text-ink" />
+                    <Trophy
+                      size={18}
+                      className="text-ink"
+                    />
                   </div>
                   <div className="min-w-0">
                     <div className="font-pixel text-[12px] sm:text-[14px] uppercase text-ink leading-tight">
@@ -2517,8 +2862,7 @@ export default function LobbyPage() {
                   type="button"
                   onClick={() => setLeaderboardOpen(false)}
                   className="h-8 w-8 border-2 border-ink bg-cloud text-ink shadow-neo-sm grid place-items-center hover:-translate-y-[1px] active:translate-y-[1px]"
-                  title="Close leaderboard"
-                >
+                  title="Close leaderboard">
                   <X size={16} />
                 </button>
               </div>
@@ -2536,12 +2880,14 @@ export default function LobbyPage() {
                     <div
                       key={row.id}
                       className={`grid grid-cols-[44px_1fr_82px_72px] gap-2 items-center px-3 sm:px-4 py-3 border-b-2 border-ink/20 ${
-                        row.isSelf ? "bg-[#FFE28A]" : index % 2 === 0 ? "bg-white" : "bg-[#EAF6FF]"
-                      }`}
-                    >
+                        row.isSelf
+                          ? "bg-[#FFE28A]"
+                          : index % 2 === 0
+                            ? "bg-white"
+                            : "bg-[#EAF6FF]"
+                      }`}>
                       <div className="flex items-center gap-1 font-pixel text-[9px] text-ink">
-                        {index < 3 ? <Medal size={13} /> : null}
-                        #{index + 1}
+                        {index < 3 ? <Medal size={13} /> : null}#{index + 1}
                       </div>
                       <div className="min-w-0 flex items-center gap-2">
                         <PhotoAvatar
@@ -2551,7 +2897,8 @@ export default function LobbyPage() {
                         />
                         <div className="min-w-0">
                           <div className="font-pixel text-[9px] sm:text-[10px] uppercase text-ink truncate">
-                            {row.name}{row.isSelf ? " (You)" : ""}
+                            {row.name}
+                            {row.isSelf ? " (You)" : ""}
                           </div>
                           <div className="mt-1 text-[11px] text-ink/60 truncate">
                             {row.vibe || "Exploring the lobby"}
@@ -2559,8 +2906,15 @@ export default function LobbyPage() {
                         </div>
                       </div>
                       <div className="flex items-center justify-center gap-1 text-ink">
-                        <Heart size={13} className={row.likes > 0 ? "fill-alert text-alert" : ""} />
-                        <span className="font-pixel text-[8px]">{row.likes}</span>
+                        <Heart
+                          size={13}
+                          className={
+                            row.likes > 0 ? "fill-alert text-alert" : ""
+                          }
+                        />
+                        <span className="font-pixel text-[8px]">
+                          {row.likes}
+                        </span>
                       </div>
                       <div className="font-pixel text-[9px] text-ink text-right">
                         {row.score}
@@ -2569,8 +2923,12 @@ export default function LobbyPage() {
                   ))
                 ) : (
                   <div className="px-4 py-10 text-center">
-                    <div className="font-pixel text-[10px] uppercase text-ink">No lobby players yet</div>
-                    <div className="mt-2 text-[12px] text-ink/60">The board fills as people enter this lobby.</div>
+                    <div className="font-pixel text-[10px] uppercase text-ink">
+                      No lobby players yet
+                    </div>
+                    <div className="mt-2 text-[12px] text-ink/60">
+                      The board fills as people enter this lobby.
+                    </div>
                   </div>
                 )}
               </div>
@@ -2603,12 +2961,21 @@ export default function LobbyPage() {
             inviteDisabled={Boolean(
               cardProfile?.invites_disabled ||
               cardProfile?.invitesDisabled ||
-              blockedInviteUserIds.has(String(cardProfile?.user_id || cardProfile?.userId || cardProfile?.id || ''))
+              blockedInviteUserIds.has(
+                String(
+                  cardProfile?.user_id ||
+                    cardProfile?.userId ||
+                    cardProfile?.id ||
+                    "",
+                ),
+              ),
             )}
             onInvite={handleSendInvite}
             onToggleLike={handleToggleLike}
             onDoubleTapLike={handleEnsureLike}
-            isCurrentUser={Boolean(cardProfile?.user_id && (cardProfile.user_id === user?.id))}
+            isCurrentUser={Boolean(
+              cardProfile?.user_id && cardProfile.user_id === user?.id,
+            )}
             onClose={() => {
               setCardProfile(null);
               setInviteError("");
@@ -2640,7 +3007,10 @@ export default function LobbyPage() {
         )}
       </AnimatePresence>
 
-      <LobbyInfoModal open={infoOpen} onClose={() => setInfoOpen(false)} />
+      <LobbyInfoModal
+        open={infoOpen}
+        onClose={() => setInfoOpen(false)}
+      />
 
       <AnimatePresence>
         {incomingInvite && (
@@ -2679,12 +3049,12 @@ export default function LobbyPage() {
           isModal
           gender={myProfile?.gender || user?.gender || null}
           initialCharacterId={user?.selectedCharacterId}
-          initialName={user?.name || ''}
+          initialName={user?.name || ""}
           onClose={() => setCharSelectOpen(false)}
           onSelect={async (c) => {
             setCharSelectOpen(false);
             try {
-              localStorage.setItem('togetheros-character', JSON.stringify(c));
+              localStorage.setItem("togetheros-character", JSON.stringify(c));
               const profile = await updateProfile({
                 name: c.name,
                 gender: c.gender,
@@ -2692,7 +3062,12 @@ export default function LobbyPage() {
               });
               const { token: profileToken, ...nextUser } = profile || {};
               if (nextUser?.id) {
-                useAuthStore.getState().setAuth(nextUser, profileToken || useAuthStore.getState().token);
+                useAuthStore
+                  .getState()
+                  .setAuth(
+                    nextUser,
+                    profileToken || useAuthStore.getState().token,
+                  );
               } else {
                 useAuthStore.getState().updateUser({
                   selectedCharacterId: c.selectedCharacterId,
@@ -2706,7 +3081,8 @@ export default function LobbyPage() {
               updateAvatar(c.selectedCharacterId);
               // Toast
               setCharSaveToast(true);
-              if (charSaveToastTimerRef.current) clearTimeout(charSaveToastTimerRef.current);
+              if (charSaveToastTimerRef.current)
+                clearTimeout(charSaveToastTimerRef.current);
               charSaveToastTimerRef.current = setTimeout(() => {
                 setCharSaveToast(false);
                 charSaveToastTimerRef.current = null;
@@ -2726,8 +3102,7 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-4 py-2 border-4 border-ink bg-sunny shadow-neo font-pixel text-[9px] uppercase text-ink whitespace-nowrap"
-          >
+            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-4 py-2 border-4 border-ink bg-sunny shadow-neo font-pixel text-[9px] uppercase text-ink whitespace-nowrap">
             Character updated! ✨
           </motion.div>
         )}
@@ -2747,14 +3122,12 @@ export default function LobbyPage() {
             exit={{ opacity: 0 }}
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) setJukeboxOpen(false);
-            }}
-          >
+            }}>
             <motion.div
               initial={{ opacity: 0, y: 14, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 14, scale: 0.98 }}
-              className="w-full max-w-2xl max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden"
-            >
+              className="w-full max-w-2xl max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden">
               <LobbyJukeboxPanel
                 roomState={activeMusicState}
                 queue={queue}
@@ -2784,65 +3157,69 @@ export default function LobbyPage() {
       )}
 
       {/* Support + Feedback — float over the white strip, same as private room */}
-      {mobileMapAction && !charSelectOpen && !leaderboardOpen && !mobileChatOpen && !jukeboxOpen && (
-        <div className="xl:hidden fixed left-0 right-0 bottom-[96px] z-[1001] flex justify-center px-3 pointer-events-none">
-          <div className="pointer-events-none flex max-w-[calc(100vw-24px)] flex-row items-center justify-center gap-2">
-            {(Array.isArray(mobileMapAction) ? mobileMapAction : [mobileMapAction]).map((action) => (
-              <button
-                key={`${action.type}-${action.action || action.userId || action.label}`}
-                type="button"
-                onClick={() => handleMobileMapAction(action)}
-                className="pointer-events-auto min-h-[40px] w-[136px] max-w-[44vw] border-4 border-ink bg-sunny shadow-neo px-1.5 py-1 flex items-center justify-center active:translate-y-0.5 active:shadow-none"
-              >
-                <span className="font-pixel text-[7px] text-ink uppercase tracking-[0.06em] text-center leading-[1.3] whitespace-pre-line">
-                  {action.label}
-                </span>
-              </button>
-            ))}
+      {mobileMapAction &&
+        !charSelectOpen &&
+        !leaderboardOpen &&
+        !mobileChatOpen &&
+        !jukeboxOpen && (
+          <div className="xl:hidden fixed left-0 right-0 bottom-[96px] z-[1001] flex justify-center px-3 pointer-events-none">
+            <div className="pointer-events-none flex max-w-[calc(100vw-24px)] flex-row items-center justify-center gap-2">
+              {(Array.isArray(mobileMapAction)
+                ? mobileMapAction
+                : [mobileMapAction]
+              ).map((action) => (
+                <button
+                  key={`${action.type}-${action.action || action.userId || action.label}`}
+                  type="button"
+                  onClick={() => handleMobileMapAction(action)}
+                  className="pointer-events-auto min-h-[40px] w-[136px] max-w-[44vw] border-4 border-ink bg-sunny shadow-neo px-1.5 py-1 flex items-center justify-center active:translate-y-0.5 active:shadow-none">
+                  <span className="font-pixel text-[7px] text-ink uppercase tracking-[0.06em] text-center leading-[1.3] whitespace-pre-line">
+                    {action.label}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {!charSelectOpen && (
-      <div
-        ref={lobbyDock.dockRef}
-        className="xl:hidden fixed z-[1001] pointer-events-auto border-4 border-ink bg-cloud shadow-neo flex items-center gap-1.5 px-2 py-2 select-none"
-        style={lobbyDock.dockStyle}
-      >
         <div
-          onMouseDown={lobbyDock.onGripDown}
-          onTouchStart={lobbyDock.onGripDown}
-          className="flex h-9 w-5 items-center justify-center border-r-2 border-ink pr-1 text-ink/30"
-          style={{ cursor: lobbyDock.dragging ? "grabbing" : "grab" }}
-          title="Drag controls"
-          aria-label="Drag controls"
-        >
-          <GripHorizontal size={15} />
+          ref={lobbyDock.dockRef}
+          className="xl:hidden fixed z-[1001] pointer-events-auto border-4 border-ink bg-cloud shadow-neo flex items-center gap-1.5 px-2 py-2 select-none"
+          style={lobbyDock.dockStyle}>
+          <div
+            onMouseDown={lobbyDock.onGripDown}
+            onTouchStart={lobbyDock.onGripDown}
+            className="flex h-9 w-5 items-center justify-center border-r-2 border-ink pr-1 text-ink/30"
+            style={{ cursor: lobbyDock.dragging ? "grabbing" : "grab" }}
+            title="Drag controls"
+            aria-label="Drag controls">
+            <GripHorizontal size={15} />
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileChatOpen((open) => !open)}
+            className={`hud-btn${mobileChatOpen ? " active" : ""}`}
+            title="Lobby chat"
+            aria-label="Lobby chat"
+            style={{ width: 40, height: 40, borderWidth: 3 }}>
+            <span className="tooltip">Chat</span>
+            <MessageSquare size={18} />
+          </button>
+          <div className="h-8 w-[3px] bg-ink mx-0.5" />
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="hud-btn"
+            title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            style={{ width: 40, height: 40, borderWidth: 3 }}>
+            <span className="tooltip">
+              {isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            </span>
+            {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setMobileChatOpen((open) => !open)}
-          className={`hud-btn${mobileChatOpen ? " active" : ""}`}
-          title="Lobby chat"
-          aria-label="Lobby chat"
-          style={{ width: 40, height: 40, borderWidth: 3 }}
-        >
-          <span className="tooltip">Chat</span>
-          <MessageSquare size={18} />
-        </button>
-        <div className="h-8 w-[3px] bg-ink mx-0.5" />
-        <button
-          type="button"
-          onClick={toggleFullscreen}
-          className="hud-btn"
-          title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-          aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-          style={{ width: 40, height: 40, borderWidth: 3 }}
-        >
-          <span className="tooltip">{isFullscreen ? "Exit fullscreen" : "Fullscreen"}</span>
-          {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
-        </button>
-      </div>
       )}
 
       <AnimatePresence>
@@ -2852,8 +3229,7 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: 18, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.98 }}
-            className="xl:hidden fixed inset-x-3 bottom-[88px] z-[1000] pointer-events-auto max-h-[52dvh] border-4 border-ink bg-[rgb(78,164,235)] p-2 shadow-neo overflow-hidden"
-          >
+            className="xl:hidden fixed inset-x-3 bottom-[88px] z-[1000] pointer-events-auto max-h-[52dvh] border-4 border-ink bg-[rgb(78,164,235)] p-2 shadow-neo overflow-hidden">
             <LobbyChatPanel
               socket={socket}
               lobbyId={activeLobbyId}
@@ -2885,8 +3261,7 @@ export default function LobbyPage() {
             pointerEvents: "none",
             zIndex: 1,
           }}
-          aria-hidden
-        >
+          aria-hidden>
           <MusicPlayer
             ref={musicPlayerRef}
             socket={socket}

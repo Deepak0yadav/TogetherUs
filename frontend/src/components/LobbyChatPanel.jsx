@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuthStore } from "../store/authStore";
+import {
+  appendLobbyChatMessage,
+  clearLobbyChatHistory,
+  readLobbyChatHistory,
+  writeLobbyChatHistory,
+} from "../lib/lobbyChatStorage";
 
 const MAX_TEXT_LENGTH = 300;
 const MAX_DISPLAYED = 50;
@@ -21,7 +27,8 @@ function MessageText({ text }) {
 export default function LobbyChatPanel({ socket, lobbyId, connected }) {
   const selfUserId = useAuthStore((s) => s.user?.id);
   const selfName = useAuthStore(
-    (s) => (s.user?.name || s.user?.email?.split("@")[0] || "You").split(" ")[0],
+    (s) =>
+      (s.user?.name || s.user?.email?.split("@")[0] || "You").split(" ")[0],
   );
 
   const [messages, setMessages] = useState([]);
@@ -32,8 +39,39 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const cooldownIntervalRef = useRef(null);
+  const skipNextPersistForLobbyRef = useRef(null);
 
   const ready = connected && Boolean(lobbyId) && Boolean(socket?.connected);
+
+  // Restore history when lobby changes.
+  useEffect(() => {
+    if (!lobbyId) {
+      setMessages([]);
+      skipNextPersistForLobbyRef.current = null;
+      return;
+    }
+
+    const normalizedLobbyId = String(lobbyId);
+    skipNextPersistForLobbyRef.current = normalizedLobbyId;
+    setMessages(
+      readLobbyChatHistory(normalizedLobbyId, { maxMessages: MAX_DISPLAYED }),
+    );
+  }, [lobbyId]);
+
+  // Persist history whenever the message list updates.
+  useEffect(() => {
+    if (!lobbyId) return;
+
+    const normalizedLobbyId = String(lobbyId);
+    if (skipNextPersistForLobbyRef.current === normalizedLobbyId) {
+      skipNextPersistForLobbyRef.current = null;
+      return;
+    }
+
+    writeLobbyChatHistory(normalizedLobbyId, messages, {
+      maxMessages: MAX_DISPLAYED,
+    });
+  }, [lobbyId, messages]);
 
   // ── Socket event listeners ──────────────────────────────────────────────────
   useEffect(() => {
@@ -42,10 +80,9 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
     // Server broadcasts this immediately when a message is accepted.
     const onRecv = ({ message } = {}) => {
       if (!message?.id || typeof message.text !== "string") return;
-      setMessages((prev) => {
-        if (prev.some((m) => m.id === message.id)) return prev;
-        return [...prev.slice(-(MAX_DISPLAYED - 1)), message];
-      });
+      setMessages((prev) =>
+        appendLobbyChatMessage(prev, message, MAX_DISPLAYED),
+      );
     };
 
     // Server sends this when the per-user slowmode is still active.
@@ -127,20 +164,33 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
   const sendDisabled = !ready || cooldownMs > 0 || !text.trim();
   const inputDisabled = !ready || cooldownMs > 0;
   const cooldownSec = Math.ceil(cooldownMs / 1000);
+  const canClear = messages.length > 0;
 
   return (
     <div
       className="border-4 border-ink bg-cloud shadow-neo flex flex-col"
-      style={{ height: 264 }}
-    >
+      style={{ height: 264 }}>
       {/* ── Header ── */}
       <div className="flex-shrink-0 border-b-4 border-ink bg-sunny px-3 py-2 flex items-center justify-between">
         <span className="font-pixel text-[10px] text-ink uppercase">
           Lobby Chat
         </span>
-        <span className="font-pixel text-[7px] text-ink/50 border border-ink px-1 py-0.5">
-          Slowmode 6s
-        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              clearLobbyChatHistory(lobbyId);
+              setMessages([]);
+            }}
+            disabled={!canClear}
+            className="font-pixel text-[7px] text-ink/65 border border-ink px-1.5 py-0.5 bg-cloud disabled:opacity-35 disabled:cursor-not-allowed"
+            title="Clear saved lobby chat">
+            Clear
+          </button>
+          <span className="font-pixel text-[7px] text-ink/50 border border-ink px-1 py-0.5">
+            Slowmode 6s
+          </span>
+        </div>
       </div>
 
       {/* ── Messages ── */}
@@ -164,8 +214,7 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
                 transition={{ duration: 0.22 }}
                 className={`px-2 py-1.5 border-2 border-ink shadow-neo-sm max-w-[92%] ${
                   isSelf ? "bg-sunny self-end ml-auto" : "bg-cloud self-start"
-                }`}
-              >
+                }`}>
                 <div className="font-pixel text-[7px] text-ink/55 mb-0.5">
                   {isSelf ? selfName : (m.user?.displayName ?? "?")}
                 </div>
@@ -183,12 +232,9 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
         {/* Slowmode / error notice */}
         {(error || cooldownMs > 0) && (
           <div className="font-pixel text-[8px] text-alert mb-1 px-0.5 truncate">
-            {cooldownMs > 0
-              ? `Slowmode — wait ${cooldownSec}s`
-              : error}
+            {cooldownMs > 0 ? `Slowmode — wait ${cooldownSec}s` : error}
           </div>
         )}
-        
 
         <div className="flex gap-1.5 border-2 border-ink bg-cloud px-2 py-1">
           <input
@@ -215,8 +261,7 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
           <button
             onClick={send}
             disabled={sendDisabled}
-            className="font-pixel text-[8px] uppercase px-2 py-0.5 border-2 border-ink bg-action text-cloud shadow-neo-sm hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-40 disabled:pointer-events-none transition-none"
-          >
+            className="font-pixel text-[8px] uppercase px-2 py-0.5 border-2 border-ink bg-action text-cloud shadow-neo-sm hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-40 disabled:pointer-events-none transition-none">
             Send
           </button>
         </div>
