@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuthStore } from "../store/authStore";
+import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
 import {
   appendLobbyChatMessage,
   clearLobbyChatHistory,
@@ -10,26 +11,72 @@ import {
 
 const MAX_TEXT_LENGTH = 300;
 const MAX_DISPLAYED = 50;
-// Must match SLOWMODE_MS in lobby-chat-handlers.js (used to start the client-side
-// cooldown timer immediately on success, before the server's next rejection).
 const SLOWMODE_MS = 6000;
 
-// Render as children of <React.Fragment>, never via dangerouslySetInnerHTML,
-// so React's automatic escaping prevents any XSS from message text.
+function formatTime(ts) {
+  if (!ts) return "";
+  const d = new Date(typeof ts === "number" ? ts : Date.parse(ts));
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function ChatAvatar({ src, name, isSelf }) {
+  const [failed, setFailed] = useState(false);
+  const initial = (name || "?")[0].toUpperCase();
+
+  if (src && !failed) {
+    return (
+      <img
+        src={src}
+        alt={name}
+        className="w-8 h-8 rounded-full object-cover border-2 border-ink flex-shrink-0"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`w-8 h-8 rounded-full border-2 border-ink flex items-center justify-center font-pixel text-[10px] text-white flex-shrink-0 ${
+        isSelf ? "bg-action" : "bg-[#444]"
+      }`}
+    >
+      {initial}
+    </div>
+  );
+}
+
+// Render as children of <React.Fragment> — React escapes text automatically, preventing XSS.
 function MessageText({ text }) {
   return (
-    <span className="font-sans text-ink text-[11px] leading-relaxed break-words whitespace-pre-wrap">
+    <span className="font-sans text-[12px] leading-relaxed break-words whitespace-pre-wrap">
       {typeof text === "string" ? text : ""}
     </span>
   );
 }
 
-export default function LobbyChatPanel({ socket, lobbyId, connected }) {
+export default function LobbyChatPanel({ socket, lobbyId, connected, myProfile, lobbyRoster = [] }) {
   const selfUserId = useAuthStore((s) => s.user?.id);
   const selfName = useAuthStore(
     (s) =>
       (s.user?.name || s.user?.email?.split("@")[0] || "You").split(" ")[0],
   );
+  const selfPhotoUrl = getProfileAvatarSrc(myProfile);
+  const selfDisplayName = myProfile?.display_name || selfName;
+
+  const getRosterEntry = useCallback((userId) => {
+    return lobbyRoster.find((r) => String(r.userId || r.user_id || r.id || "") === String(userId || "")) || null;
+  }, [lobbyRoster]);
+
+  const getRosterPhoto = useCallback((userId) => {
+    const entry = getRosterEntry(userId);
+    return getProfileAvatarSrc(entry) || entry?.photo_url || entry?.avatar_url || entry?.photoUrl || "";
+  }, [getRosterEntry]);
+
+  const getRosterName = useCallback((userId, fallback) => {
+    const entry = getRosterEntry(userId);
+    return entry?.displayName || entry?.display_name || fallback || "?";
+  }, [getRosterEntry]);
 
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
@@ -43,49 +90,35 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
 
   const ready = connected && Boolean(lobbyId) && Boolean(socket?.connected);
 
-  // Restore history when lobby changes.
   useEffect(() => {
     if (!lobbyId) {
       setMessages([]);
       skipNextPersistForLobbyRef.current = null;
       return;
     }
-
     const normalizedLobbyId = String(lobbyId);
     skipNextPersistForLobbyRef.current = normalizedLobbyId;
-    setMessages(
-      readLobbyChatHistory(normalizedLobbyId, { maxMessages: MAX_DISPLAYED }),
-    );
+    setMessages(readLobbyChatHistory(normalizedLobbyId, { maxMessages: MAX_DISPLAYED }));
   }, [lobbyId]);
 
-  // Persist history whenever the message list updates.
   useEffect(() => {
     if (!lobbyId) return;
-
     const normalizedLobbyId = String(lobbyId);
     if (skipNextPersistForLobbyRef.current === normalizedLobbyId) {
       skipNextPersistForLobbyRef.current = null;
       return;
     }
-
-    writeLobbyChatHistory(normalizedLobbyId, messages, {
-      maxMessages: MAX_DISPLAYED,
-    });
+    writeLobbyChatHistory(normalizedLobbyId, messages, { maxMessages: MAX_DISPLAYED });
   }, [lobbyId, messages]);
 
-  // ── Socket event listeners ──────────────────────────────────────────────────
   useEffect(() => {
     if (!socket) return;
 
-    // Server broadcasts this immediately when a message is accepted.
     const onRecv = ({ message } = {}) => {
       if (!message?.id || typeof message.text !== "string") return;
-      setMessages((prev) =>
-        appendLobbyChatMessage(prev, message, MAX_DISPLAYED),
-      );
+      setMessages((prev) => appendLobbyChatMessage(prev, message, MAX_DISPLAYED));
     };
 
-    // Server sends this when the per-user slowmode is still active.
     const onError = ({ reason, retryAfterMs: serverMs } = {}) => {
       setError(reason || "Could not send message.");
       if (serverMs > 0) startCooldown(serverMs);
@@ -93,22 +126,18 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
 
     socket.on("lobby:chat:recv", onRecv);
     socket.on("lobby:chat:error", onError);
-
     return () => {
       socket.off("lobby:chat:recv", onRecv);
       socket.off("lobby:chat:error", onError);
     };
   }, [socket]);
 
-  // Auto-scroll to newest message
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Clear interval on unmount
   useEffect(() => () => clearInterval(cooldownIntervalRef.current), []);
 
-  // ── Helpers ─────────────────────────────────────────────────────────────────
   function startCooldown(ms) {
     clearInterval(cooldownIntervalRef.current);
     setCooldownMs(ms);
@@ -126,28 +155,20 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
   const send = useCallback(() => {
     const trimmed = text.trim();
     if (!trimmed || !ready || cooldownMs > 0) return;
-
     if (trimmed.length > MAX_TEXT_LENGTH) {
       setError(`Max ${MAX_TEXT_LENGTH} characters`);
       return;
     }
     setError("");
     setText("");
-
-    socket.emit(
-      "lobby:chat:send",
-      { roomId: lobbyId, text: trimmed },
-      (ack) => {
-        if (ack?.ok) {
-          // Start client-side cooldown immediately so the UI reflects slowmode
-          // without waiting for a server rejection on the next send.
-          startCooldown(SLOWMODE_MS);
-        } else if (ack?.error) {
-          setError(ack.error);
-          if (ack.retryAfterMs > 0) startCooldown(ack.retryAfterMs);
-        }
-      },
-    );
+    socket.emit("lobby:chat:send", { roomId: lobbyId, text: trimmed }, (ack) => {
+      if (ack?.ok) {
+        startCooldown(SLOWMODE_MS);
+      } else if (ack?.error) {
+        setError(ack.error);
+        if (ack.retryAfterMs > 0) startCooldown(ack.retryAfterMs);
+      }
+    });
   }, [text, ready, cooldownMs, socket, lobbyId]);
 
   const handleKeyDown = useCallback(
@@ -167,14 +188,10 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
   const canClear = messages.length > 0;
 
   return (
-    <div
-      className="border-4 border-ink bg-cloud shadow-neo flex flex-col"
-      style={{ height: 264 }}>
-      {/* ── Header ── */}
+    <div className="border-4 border-ink bg-cloud shadow-neo flex flex-col h-full min-h-0">
+      {/* Header */}
       <div className="flex-shrink-0 border-b-4 border-ink bg-sunny px-3 py-2 flex items-center justify-between">
-        <span className="font-pixel text-[10px] text-ink uppercase">
-          Lobby Chat
-        </span>
+        <span className="font-pixel text-[10px] text-ink uppercase">Lobby Chat</span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -184,7 +201,8 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
             }}
             disabled={!canClear}
             className="font-pixel text-[7px] text-ink/65 border border-ink px-1.5 py-0.5 bg-cloud disabled:opacity-35 disabled:cursor-not-allowed"
-            title="Clear saved lobby chat">
+            title="Clear saved lobby chat"
+          >
             Clear
           </button>
           <span className="font-pixel text-[7px] text-ink/50 border border-ink px-1 py-0.5">
@@ -193,8 +211,8 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
         </div>
       </div>
 
-      {/* ── Messages ── */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2 flex flex-col gap-1 bg-sky/10">
+      {/* Messages */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2 flex flex-col gap-3 bg-sky/10">
         {messages.length === 0 && (
           <div className="m-auto text-center font-pixel text-[8px] text-ink/40 leading-relaxed">
             {ready ? "Say hi to the lobby!" : "Joining lobby…"}
@@ -204,6 +222,10 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
         <AnimatePresence initial={false}>
           {messages.map((m) => {
             const isSelf = String(m.user?.id) === String(selfUserId);
+            const name = isSelf ? selfDisplayName : getRosterName(m.user?.id, m.user?.displayName);
+            const photo = isSelf ? selfPhotoUrl : (getRosterPhoto(m.user?.id) || m.user?.photoUrl || "");
+            const time = formatTime(m.createdAt);
+
             return (
               <motion.div
                 key={m.id}
@@ -212,13 +234,31 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, x: isSelf ? 20 : -20 }}
                 transition={{ duration: 0.22 }}
-                className={`px-2 py-1.5 border-2 border-ink shadow-neo-sm max-w-[92%] ${
-                  isSelf ? "bg-sunny self-end ml-auto" : "bg-cloud self-start"
-                }`}>
-                <div className="font-pixel text-[7px] text-ink/55 mb-0.5">
-                  {isSelf ? selfName : (m.user?.displayName ?? "?")}
+                className={`flex items-end gap-2 ${isSelf ? "flex-row-reverse" : "flex-row"}`}
+              >
+                {/* Avatar */}
+                <ChatAvatar src={photo} name={name} isSelf={isSelf} />
+
+                {/* Name + bubble + time */}
+                <div className={`flex flex-col gap-0.5 max-w-[75%] ${isSelf ? "items-end" : "items-start"}`}>
+                  <span className="font-pixel text-[7px] text-ink/60 px-1 truncate max-w-full">
+                    {name}
+                  </span>
+                  <div
+                    className={`px-3 pt-2 pb-1.5 border-2 border-ink shadow-neo-sm ${
+                      isSelf
+                        ? "bg-sunny rounded-t-2xl rounded-bl-2xl rounded-br-sm text-ink"
+                        : "bg-white rounded-t-2xl rounded-br-2xl rounded-bl-sm text-ink"
+                    }`}
+                  >
+                    <MessageText text={m.text} />
+                    {time && (
+                      <div className={`text-[6px] font-pixel text-ink/40 mt-1 ${isSelf ? "text-right" : "text-left"}`}>
+                        {time}
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <MessageText text={m.text} />
               </motion.div>
             );
           })}
@@ -227,15 +267,13 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
         <div ref={bottomRef} />
       </div>
 
-      {/* ── Composer ── */}
+      {/* Composer */}
       <div className="flex-shrink-0 border-t-4 border-ink bg-cloud px-2 py-2">
-        {/* Slowmode / error notice */}
         {(error || cooldownMs > 0) && (
           <div className="font-pixel text-[8px] text-alert mb-1 px-0.5 truncate">
             {cooldownMs > 0 ? `Slowmode — wait ${cooldownSec}s` : error}
           </div>
         )}
-
         <div className="flex gap-1.5 border-2 border-ink bg-cloud px-2 py-1">
           <input
             ref={inputRef}
@@ -261,11 +299,11 @@ export default function LobbyChatPanel({ socket, lobbyId, connected }) {
           <button
             onClick={send}
             disabled={sendDisabled}
-            className="font-pixel text-[8px] uppercase px-2 py-0.5 border-2 border-ink bg-action text-cloud shadow-neo-sm hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-40 disabled:pointer-events-none transition-none">
+            className="font-pixel text-[8px] uppercase px-2 py-0.5 border-2 border-ink bg-action text-cloud shadow-neo-sm hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-40 disabled:pointer-events-none transition-none"
+          >
             Send
           </button>
         </div>
-
         <div className="text-[7px] font-pixel text-ink/25 text-right mt-0.5">
           {text.length}/{MAX_TEXT_LENGTH}
         </div>

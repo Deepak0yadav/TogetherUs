@@ -2695,13 +2695,15 @@ export default function LobbyPage() {
         </div>
 
         {/* Right sidebar: Chat */}
-        <aside className="hidden xl:flex w-[300px] xl:w-[360px] shrink-0 border-l-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex-col gap-3 overflow-y-auto">
-          <div className="pointer-events-auto flex flex-col gap-3 h-full">
+        <aside className="hidden xl:flex w-[300px] xl:w-[360px] shrink-0 border-l-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex-col h-full overflow-hidden">
+          <div className="pointer-events-auto flex flex-col flex-1 min-h-0">
             {/* Public lobby chat with local browser persistence */}
             <LobbyChatPanel
               socket={socket}
               lobbyId={activeLobbyId}
               connected={connected}
+              myProfile={myProfile}
+              lobbyRoster={lobbyRoster}
             />
           </div>
         </aside>
@@ -3036,6 +3038,8 @@ export default function LobbyPage() {
             onSent={appendDirectMessage}
             onClose={() => setDirectChatPeer(null)}
             onBlock={handleBlockDmPeer}
+            myProfile={myProfile}
+            lobbyRoster={lobbyRoster}
           />
         )}
       </AnimatePresence>
@@ -3323,6 +3327,8 @@ export default function LobbyPage() {
               socket={socket}
               lobbyId={activeLobbyId}
               connected={connected}
+              myProfile={myProfile}
+              lobbyRoster={lobbyRoster}
             />
           </motion.div>
         )}
