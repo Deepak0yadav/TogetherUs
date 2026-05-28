@@ -691,7 +691,12 @@ export default function GameHUD({
                   Explore live group events!
                 </p>
                 <button
-                  onClick={() => navigate('/public-room')}
+                  onClick={() => {
+                    if (typeof window !== "undefined" && window.sessionStorage) {
+                      window.sessionStorage.setItem("togetherus-refresh-on-lobby", "true");
+                    }
+                    navigate('/public-room');
+                  }}
                   className="font-pixel text-[9px] uppercase px-4 py-2 bg-action text-cloud border-4 border-ink shadow-neo hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:shadow-none transition-all duration-100 cursor-pointer">
                   Go to Public Room →
                 </button>

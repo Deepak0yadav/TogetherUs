@@ -3,6 +3,26 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { updateProfile, getMyPublicProfile } from '../api/client';
 import CharacterSelect from '../components/CharacterSelect';
+import boySpriteSheet from '../../assets/characters/character_boy.png';
+import girlSpriteSheet from '../../assets/characters/character_girl.png';
+
+const FRAME_SIZE = 64;
+const SHEET_COLS = 13;
+const WALK_DOWN_ROW = 2;
+const WALK_COLS = [0, 1, 2];
+
+function getSpriteStyle(sheetSrc, frame) {
+  const scale = 2;
+  return {
+    width: `${FRAME_SIZE * scale}px`,
+    height: `${FRAME_SIZE * scale}px`,
+    backgroundImage: `url(${sheetSrc})`,
+    backgroundSize: `${SHEET_COLS * FRAME_SIZE * scale}px auto`,
+    backgroundPosition: `${-(frame * FRAME_SIZE * scale)}px ${-(WALK_DOWN_ROW * FRAME_SIZE * scale)}px`,
+    backgroundRepeat: 'no-repeat',
+    imageRendering: 'pixelated',
+  };
+}
 
 export default function CharacterSelectPage() {
   const navigate = useNavigate();
@@ -16,6 +36,14 @@ export default function CharacterSelectPage() {
   const [step, setStep] = useState(() =>
     (user?.gender === 'male' || user?.gender === 'female') ? 'character' : 'loading'
   );
+  const [walkFrame, setWalkFrame] = useState(0);
+
+  // Walk animation cycle for preview characters
+  useEffect(() => {
+    if (step !== 'gender') return;
+    const id = setInterval(() => setWalkFrame((f) => (f + 1) % 3), 220);
+    return () => clearInterval(id);
+  }, [step]);
 
   useEffect(() => {
     if (step !== 'loading') return;
@@ -77,7 +105,7 @@ export default function CharacterSelectPage() {
   if (step === 'gender') {
     return (
       <div
-        className="min-h-[100dvh] flex flex-col items-center justify-center"
+        className="min-h-[100dvh] flex flex-col items-center justify-center p-4"
         style={{
           backgroundImage: 'url(/daytime-pedestal.jpeg)',
           backgroundSize: 'cover',
@@ -85,33 +113,43 @@ export default function CharacterSelectPage() {
           backgroundColor: '#4CA8FF',
         }}
       >
-        <div className="border-4 border-ink shadow-neo bg-cloud/95 px-8 py-8 flex flex-col items-center gap-6 max-w-xs w-full mx-4">
-          <div className="border-4 border-ink bg-sunny px-5 py-2 shadow-neo">
-            <h1 className="font-pixel text-base text-ink tracking-widest uppercase leading-none">
-              Who Are You?
-            </h1>
-          </div>
-          <p className="font-pixel text-[8px] text-ink/60 tracking-widest uppercase">
-            Pick your style
-          </p>
-          <div className="flex gap-4 w-full">
-            {[
-              ['male', '👦 BOY'],
-              ['female', '👧 GIRL'],
-            ].map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => handleGenderPick(value)}
-                className="flex-1 border-4 border-ink bg-sunny text-ink font-pixel text-xs
-                           uppercase tracking-widest py-4 shadow-neo cursor-pointer
-                           hover:-translate-y-1 hover:shadow-neo-lg
-                           hover:[box-shadow:0_0_0_3px_#FFD700,4px_4px_0_0_#000]
-                           active:translate-y-0.5 active:shadow-neo-sm transition-none"
-              >
-                {label}
-              </button>
-            ))}
+        <div className="border-4 border-ink shadow-neo bg-cloud/95 p-6 sm:p-8 flex flex-col items-center gap-6 max-w-sm md:max-w-md w-full">
+          <h2 className="font-pixel text-xs sm:text-sm md:text-base text-ink tracking-widest uppercase text-center mt-2">
+            Pick Your Style
+          </h2>
+          
+          <div className="flex gap-4 sm:gap-6 w-full justify-center">
+            {/* BOY Option */}
+            <div
+              onClick={() => handleGenderPick('male')}
+              className="flex-1 flex flex-col items-center gap-4 p-3 sm:p-4 border-4 border-ink bg-cloud shadow-neo cursor-pointer group hover:-translate-y-1 hover:bg-sunny/5 hover:shadow-neo-lg transition-all active:translate-y-0.5 active:shadow-neo-sm"
+            >
+              <div className="relative flex items-center justify-center bg-sky/10 border-4 border-ink w-28 h-28 sm:w-32 sm:h-32 overflow-hidden bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-sunny/10 to-cloud group-hover:from-sunny/30 group-hover:to-sunny/5 transition-colors duration-200">
+                <div
+                  className="group-hover:scale-110 transition-transform duration-200 ease-out"
+                  style={getSpriteStyle(boySpriteSheet, WALK_COLS[walkFrame])}
+                />
+              </div>
+              <div className="w-full text-center border-4 border-ink bg-sunny py-2 sm:py-2.5 shadow-neo font-pixel text-[10px] uppercase tracking-widest text-ink group-hover:bg-[#FFD700] transition-colors duration-150">
+                BOY
+              </div>
+            </div>
+
+            {/* GIRL Option */}
+            <div
+              onClick={() => handleGenderPick('female')}
+              className="flex-1 flex flex-col items-center gap-4 p-3 sm:p-4 border-4 border-ink bg-cloud shadow-neo cursor-pointer group hover:-translate-y-1 hover:bg-sunny/5 hover:shadow-neo-lg transition-all active:translate-y-0.5 active:shadow-neo-sm"
+            >
+              <div className="relative flex items-center justify-center bg-sky/10 border-4 border-ink w-28 h-28 sm:w-32 sm:h-32 overflow-hidden bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-sunny/10 to-cloud group-hover:from-sunny/30 group-hover:to-sunny/5 transition-colors duration-200">
+                <div
+                  className="group-hover:scale-110 transition-transform duration-200 ease-out"
+                  style={getSpriteStyle(girlSpriteSheet, WALK_COLS[walkFrame])}
+                />
+              </div>
+              <div className="w-full text-center border-4 border-ink bg-sunny py-2 sm:py-2.5 shadow-neo font-pixel text-[10px] uppercase tracking-widest text-ink group-hover:bg-[#FFD700] transition-colors duration-150">
+                GIRL
+              </div>
+            </div>
           </div>
         </div>
       </div>

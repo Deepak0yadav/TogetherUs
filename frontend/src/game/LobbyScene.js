@@ -217,6 +217,21 @@ export class LobbyScene extends Phaser.Scene {
     this._tilesetData = mapData.tilesets.filter((ts) => ts.imageUrl);
     this._layerData = new Map(mapData.layers.map((l) => [l.name, l]));
 
+    // Set nearest filter mode on tileset textures to prevent sub-pixel bleeding and grid lines
+    this._tilesetData.forEach((ts) => {
+      const texture = this.textures.get(ts.key);
+      if (texture?.setFilter) {
+        texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+      // Disable texture smoothing to prevent grid line artifacts
+      if (texture?.source?.[0]) {
+        const source = texture.source[0];
+        if (source.scaleMode !== undefined) {
+          source.scaleMode = Phaser.ScaleModes.NEAREST;
+        }
+      }
+    });
+
     const worldW = this._mapWidth * this._tileSize;
     const worldH = this._mapHeight * this._tileSize;
 
@@ -234,6 +249,22 @@ export class LobbyScene extends Phaser.Scene {
     this._renderWaterStrips(worldW, worldH, this._waterStripW);
 
     this._keys = this.input.keyboard.createCursorKeys();
+
+    // Snaps camera scroll in postupdate (after Phaser camera follows player container)
+    // to guarantee 100% pixel-aligned camera coordinates during rendering.
+    this.events.on('postupdate', () => {
+      if (this._myContainer) {
+        this._myContainer.x = Math.round(this._myContainer.x);
+        this._myContainer.y = Math.round(this._myContainer.y);
+      }
+      this._avatars.forEach(({ container }) => {
+        if (container) {
+          container.x = Math.round(container.x);
+          container.y = Math.round(container.y);
+        }
+      });
+      this.applyCameraPixelSnap();
+    });
     this._wasd = this.input.keyboard.addKeys({
       up: Phaser.Input.Keyboard.KeyCodes.W,
       left: Phaser.Input.Keyboard.KeyCodes.A,
@@ -286,10 +317,13 @@ export class LobbyScene extends Phaser.Scene {
     const BOTTOM_CLIP = 5 * this._tileSize;
     this.physics.world.setBounds(0, 0, worldW, worldH);
     this.cameras.main.setBounds(0, TOP_CLIP, worldW, worldH - TOP_CLIP - BOTTOM_CLIP);
+    this.cameras.main.roundPixels = true;
     this.cameras.main.setZoom(1.5);
     this._targetZoom = this.cameras.main.zoom;
     // Dark background — blends with map edges; water is handled by CSS panels
     this.cameras.main.setBackgroundColor('#0a0f1e');
+    // Disable camera effects that might cause visual artifacts
+    this.cameras.main.transparent = false;
 
     // Textures are now loaded — mark ready and flush any avatars that arrived early
     this._mapReady = true;
@@ -934,6 +968,9 @@ export class LobbyScene extends Phaser.Scene {
     ];
     const layerDepthByName = new Map(allLayers.map(({ name, depth }) => [name, depth]));
 
+    // Track layers so we can bake them
+    this._layers = {};
+
     allLayers.forEach(({ name, depth }) => {
       const layerData = this._layerData.get(name);
       if (!layerData) return;
@@ -973,10 +1010,60 @@ export class LobbyScene extends Phaser.Scene {
         console.error(`[LobbyScene] Error rendering layer "${name}":`, e);
       }
       layer.setDepth(depth);
+      if (layer.setScale) {
+        layer.setScale(1.001);
+      }
+      this._layers[name] = layer;
+    });
+
+    this._getRoutedName = getRoutedName;
+
+    // Bake static tile layers individually to preserve intermediate sprite depths and eliminate WebGL seams
+    ['hidden', 'Ground', 'Floor', 'wall', 'Object', 'trunk', 'tree', 'OBJECT TOP'].forEach((name) => {
+      this._bakeStaticTileLayer(name);
     });
 
     this._renderAnimatedObjectSprites(layerDepthByName);
 
+  }
+
+  _bakeStaticTileLayer(layerName) {
+    const displayLayer = this._layers[layerName];
+    const data = this._layerData.get(layerName);
+
+    if (!displayLayer || !data) return;
+
+    const worldWidth = this._mapWidth * this._tileSize;
+    const worldHeight = this._mapHeight * this._tileSize;
+    const bakedLayer = this.add.renderTexture(0, 0, worldWidth, worldHeight);
+    bakedLayer.setOrigin(0, 0);
+    bakedLayer.setDepth(displayLayer.depth ?? 20);
+
+    for (let y = 0; y < data.height; y++) {
+      for (let x = 0; x < data.width; x++) {
+        const tileIndex = data.rows[y]?.[x] ?? 0;
+        if (!tileIndex) continue;
+        const rName = this._getRoutedName ? this._getRoutedName(tileIndex) : null;
+        if (
+          rName &&
+          (ANIMATED_OBJECT_TILESET_NAMES.has(rName) ||
+            REPLACED_STATIC_OBJECT_TILESET_NAMES.has(rName))
+        ) {
+          continue;
+        }
+        const ts = this._resolveTilesetByGid(tileIndex);
+        if (!ts) continue;
+        bakedLayer.drawFrame(ts.key, tileIndex - ts.firstgid, x * this._tileSize, y * this._tileSize);
+      }
+    }
+
+    if (typeof bakedLayer.texture?.setFilter === 'function') {
+      bakedLayer.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+
+    displayLayer.setVisible(false);
+    if (!this._bakedStaticLayers) this._bakedStaticLayers = [];
+    this._bakedStaticLayers.push(bakedLayer);
   }
 
   _resolveAnimatedObjectTileset(gid) {
@@ -1381,7 +1468,7 @@ export class LobbyScene extends Phaser.Scene {
     container.body.setCollideWorldBounds(true);
 
     this._myContainer = container;
-    this.cameras.main.startFollow(container, true, 0.12, 0.12);
+    this.cameras.main.startFollow(container, true, 1, 1);
 
     // Sync actual spawn position to backend so other clients see the right initial location.
     // This is a best-effort fire — if the socket join hasn't completed yet the move handler
@@ -1467,21 +1554,24 @@ export class LobbyScene extends Phaser.Scene {
     }
     container._sparkles = sparkles;
 
-    // Name tag
+    // Name tag - hidden by default, will be shown only when stationary
     const nameTxt = this.add.text(0, NAMETAG_OFFSET_Y, displayName, {
       fontFamily: 'monospace',
       fontSize: '11px',
       color: '#ffffff',
       backgroundColor: isMe ? 'rgba(0, 0, 0, 0)' : '#000000aa',
       padding: { x: 5, y: 2 },
-    }).setOrigin(0.5, 1).setDepth(100);
-    const nameBg = isMe ? this.add.graphics().setDepth(99) : null;
+    }).setOrigin(0.5, 1).setDepth(100).setVisible(false);
+    container.add(nameTxt);
+
+    const nameBg = isMe ? this.add.graphics().setDepth(99).setVisible(false) : null;
     if (nameBg) {
       const bgWidth = nameTxt.width + 12;
       const pad = 3; // equal vertical padding so text is centred in the pill
       nameBg.fillStyle(0x000000, 0.58);
       nameBg.fillRoundedRect(-bgWidth / 2, -(nameTxt.height + pad), bgWidth, nameTxt.height + pad * 2, 6);
       nameBg.setPosition(0, NAMETAG_OFFSET_Y);
+      container.add(nameBg);
     }
     container._nameBg = nameBg;
 
@@ -1673,6 +1763,7 @@ export class LobbyScene extends Phaser.Scene {
     this._updateWaterStrips(time);
     this._updateMyMovement(delta);
     this.updateRemoteAvatarSmoothing(delta);
+    this.applyCameraPixelSnap();
     this._syncNametags();
     this._updatePlayerProximity();
     this._updateLightBlinks(delta);
@@ -1691,6 +1782,7 @@ export class LobbyScene extends Phaser.Scene {
     if (nextZoom !== camera.zoom) {
       camera.setZoom(nextZoom);
       this._targetZoom = nextZoom;
+      this.applyCameraPixelSnap();
     }
   }
 
@@ -1722,6 +1814,39 @@ export class LobbyScene extends Phaser.Scene {
     const rate = keyHeld ? 0.25 : this._zoomDiscrete ? 0.18 : 0.10;
     const alpha = 1 - Math.pow(1 - rate, delta / 16.667);
     cam.setZoom(cam.zoom + diff * alpha);
+    this.applyCameraPixelSnap();
+  }
+
+  snapCameraScrollValue(value, zoom = this.cameras.main?.zoom || 1) {
+    const step = zoom > 0 ? 1 / zoom : 1;
+    return Math.round(value / step) * step;
+  }
+
+  getClampedCameraScroll(scrollX, scrollY, camera = this.cameras.main) {
+    if (!camera?.bounds) {
+      return { x: scrollX, y: scrollY };
+    }
+
+    const cameraWidth = camera.width / camera.zoom;
+    const cameraHeight = camera.height / camera.zoom;
+
+    const maxScrollX = Math.max(camera.bounds.x, camera.bounds.width - cameraWidth);
+    const maxScrollY = Math.max(camera.bounds.y, camera.bounds.height - cameraHeight);
+    return {
+      x: Phaser.Math.Clamp(scrollX, camera.bounds.x, maxScrollX),
+      y: Phaser.Math.Clamp(scrollY, camera.bounds.y, maxScrollY),
+    };
+  }
+
+  applyCameraPixelSnap() {
+    const camera = this.cameras.main;
+    if (!camera) return;
+
+    const snappedX = this.snapCameraScrollValue(camera.scrollX, camera.zoom);
+    const snappedY = this.snapCameraScrollValue(camera.scrollY, camera.zoom);
+    const clamped = this.getClampedCameraScroll(snappedX, snappedY, camera);
+    camera.scrollX = clamped.x;
+    camera.scrollY = clamped.y;
   }
 
   _setupMobileVirtualJoystick() {
@@ -1938,12 +2063,18 @@ export class LobbyScene extends Phaser.Scene {
   _syncNametags() {
     const syncContainer = (container) => {
       if (!container || !container._nameTxt) return;
+      
+      // Check if character is moving
+      const isMoving = container.body && (Math.abs(container.body.velocity.x) > 1 || Math.abs(container.body.velocity.y) > 1);
+      
+      // Hide nametags during movement, show when stationary
+      const shouldShow = !isMoving;
+      container._nameTxt.setVisible(shouldShow);
       if (container._nameBg) {
-        container._nameBg.setPosition(container.x, container.y + NAMETAG_OFFSET_Y);
+        container._nameBg.setVisible(shouldShow);
       }
-      container._nameTxt.setPosition(container.x, container.y + NAMETAG_OFFSET_Y);
       if (container._vibeTxt) {
-        container._vibeTxt.setPosition(container.x, container.y + NAMETAG_OFFSET_Y - 20);
+        container._vibeTxt.setVisible(shouldShow);
       }
     };
 
