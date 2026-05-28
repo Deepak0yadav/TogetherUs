@@ -1,42 +1,42 @@
-import { useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-
-const PIXEL = "'Press Start 2P', monospace";
+import { useEffect, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { FaStar } from "react-icons/fa";
+import { PixelPanel, PixelDivider } from "./PixelUIComponents";
 
 const SECTIONS = [
   {
-    heading: 'GET STARTED',
+    heading: "GET STARTED",
     items: [
-      'Move with arrow keys or WASD',
-      'Walk near players to see their profiles',
-      'Click a player to open their profile card',
-      'Press E near someone to open interaction options',
+      "Move with arrow keys or WASD",
+      "Walk near players to see their profiles",
+      "Click a player to open their profile card",
+      "Press E near someone to open interaction options",
     ],
   },
   {
-    heading: 'LOBBY ACTIONS',
+    heading: "LOBBY ACTIONS",
     items: [
-      '🎙️ Proximity audio activates when you\'re nearby',
-      'Mute yourself from the controls bar anytime',
-      'Click your avatar to edit your display name',
-      'Leave the lobby from the top-right menu',
+      "Proximity audio activates when you're nearby",
+      "Mute yourself from the controls bar anytime",
+      "Click your avatar to edit your display name",
+      "Leave the lobby from the top-right menu",
     ],
   },
   {
-    heading: 'INVITES & REQUESTS',
+    heading: "INVITES & REQUESTS",
     items: [
-      'Send a date request from any player\'s profile card',
-      'The other player gets a popup to accept or decline',
-      'Accepted invite opens a shared private room',
-      'Declined requests disappear quietly — no awkwardness',
+      "Send a date request from any player's profile card",
+      "The other player gets a popup to accept or decline",
+      "Accepted invite opens a shared private room",
+      "Declined requests disappear quietly — no awkwardness",
     ],
   },
   {
-    heading: 'SAFETY & PRIVACY',
+    heading: "SAFETY & PRIVACY",
     items: [
-      'Block or report any player from their profile card',
-      '🛡️ Blocked players can no longer contact you',
-      'Your position resets each time you enter the lobby',
+      "Block or report any player from their profile card",
+      "Blocked players can no longer contact you",
+      "Your position resets each time you enter the lobby",
     ],
   },
 ];
@@ -61,16 +61,18 @@ export default function LobbyInfoModal({ open, onClose }) {
   // ESC to close
   useEffect(() => {
     if (!open) return;
-    const handler = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    const handler = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
   }, [open, onClose]);
 
   // Dispatch Phaser focus events (same pattern as other lobby modals)
   useEffect(() => {
     if (!open) return;
-    window.dispatchEvent(new CustomEvent('inviteModalOpen'));
-    return () => window.dispatchEvent(new CustomEvent('inviteModalClose'));
+    window.dispatchEvent(new CustomEvent("inviteModalOpen"));
+    return () => window.dispatchEvent(new CustomEvent("inviteModalClose"));
   }, [open]);
 
   return (
@@ -84,7 +86,7 @@ export default function LobbyInfoModal({ open, onClose }) {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
             className="fixed inset-0 z-[9998]"
-            style={{ background: 'rgba(0,0,0,0.55)', pointerEvents: 'all' }}
+            style={{ background: "rgba(0,0,0,0.55)", pointerEvents: "all" }}
             onClick={onClose}
             aria-hidden="true"
           />
@@ -92,146 +94,85 @@ export default function LobbyInfoModal({ open, onClose }) {
           {/* Centering shell — keeps framer-motion y-animation from fighting CSS translate */}
           <div
             className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
-            style={{ pointerEvents: 'none' }}
-          >
-          <motion.div
-            ref={panelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="How to Use the Lobby"
-            initial={{ opacity: 0, y: -20, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -12, scale: 0.97 }}
-            transition={{ type: 'spring', damping: 22, stiffness: 320 }}
-            className="w-full max-w-sm"
-            style={{ pointerEvents: 'all' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              className="mx-4 overflow-hidden flex flex-col"
-              style={{
-                background: 'linear-gradient(145deg, #0d0d1a 0%, #1a1a2e 60%, #12122a 100%)',
-                border: '3px solid #FFD700',
-                boxShadow:
-                  '0 0 20px rgba(255,215,0,0.2), 0 0 60px rgba(255,215,0,0.06), inset 0 1px 0 rgba(255,215,0,0.12), 0 25px 50px rgba(0,0,0,0.6)',
-                borderRadius: '4px',
-                maxHeight: 'calc(100dvh - 80px)',
-                position: 'relative',
-              }}
-            >
-              {/* Pixel corner accents */}
-              {['top-0 left-0', 'top-0 right-0', 'bottom-0 left-0', 'bottom-0 right-0'].map((pos) => (
-                <div
-                  key={pos}
-                  className={`absolute ${pos}`}
-                  style={{ width: 8, height: 8, background: '#FFD700', zIndex: 2 }}
-                />
-              ))}
-
-              {/* Header */}
-              <div
-                className="flex items-center justify-between px-4 py-3 flex-shrink-0"
-                style={{ borderBottom: '1px solid rgba(255,215,0,0.15)' }}
-              >
-                <span
-                  style={{
-                    fontFamily: PIXEL,
-                    fontSize: '9px',
-                    color: '#FFD700',
-                    letterSpacing: '0.1em',
-                    textTransform: 'uppercase',
-                    textShadow: '0 0 10px rgba(255,215,0,0.45)',
-                  }}
-                >
-                  ★ HOW TO USE THE LOBBY
-                </span>
-                <button
-                  ref={closeButtonRef}
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close info"
-                  style={{
-                    fontFamily: PIXEL,
-                    fontSize: '10px',
-                    color: 'rgba(255,255,255,0.5)',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    padding: '2px 4px',
-                    lineHeight: 1,
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.color = '#FFD700')}
-                  onMouseLeave={(e) => (e.currentTarget.style.color = 'rgba(255,255,255,0.5)')}
-                >
-                  ✕
-                </button>
-              </div>
-
-              {/* Scrollable body */}
-              <div
-                className="overflow-y-auto flex-1 px-4 py-4"
-                style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,215,0,0.3) transparent' }}
-              >
-                {SECTIONS.map((section, si) => (
-                  <div key={section.heading} style={{ marginBottom: si < SECTIONS.length - 1 ? 20 : 0 }}>
-                    <p
-                      style={{
-                        fontFamily: PIXEL,
-                        fontSize: '7px',
-                        color: '#FFD700',
-                        letterSpacing: '0.12em',
-                        textTransform: 'uppercase',
-                        margin: '0 0 8px',
-                        textShadow: '0 0 8px rgba(255,215,0,0.35)',
-                      }}
-                    >
-                      {section.heading}
-                    </p>
-                    <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {section.items.map((item) => (
-                        <li
-                          key={item}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'flex-start',
-                            gap: 8,
-                          }}
-                        >
-                          <span style={{ color: '#FFD700', flexShrink: 0, lineHeight: 1.8, fontSize: '8px' }}>▸</span>
-                          <span
-                            style={{
-                              fontFamily: 'sans-serif',
-                              fontSize: '11px',
-                              color: 'rgba(255,255,255,0.75)',
-                              lineHeight: 1.6,
-                            }}
-                          >
-                            {item}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
+            style={{ pointerEvents: "none" }}>
+            <motion.div
+              ref={panelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="How to Use the Lobby"
+              initial={{ opacity: 0, y: -18, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -12, scale: 0.97 }}
+              transition={{ type: "spring", damping: 22, stiffness: 320 }}
+              className="w-full max-w-[560px]"
+              style={{ pointerEvents: "all" }}
+              onClick={(e) => e.stopPropagation()}>
+              <PixelPanel className="overflow-hidden max-h-[calc(100dvh-80px)] flex flex-col bg-cloud">
+                <div className="bg-sunny border-b-4 border-ink px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-pixel text-[9px] sm:text-[10px] uppercase tracking-wide text-ink truncate">
+                      ★ How to Use the Lobby
+                      </div>
+                    <div className="mt-1 font-pixel text-[6px] text-ink/70 uppercase">
+                      Quick guide for movement, social actions, and safety
+                    </div>
                   </div>
-                ))}
 
-                {/* Footer tip */}
-                <p
-                  style={{
-                    fontFamily: 'sans-serif',
-                    fontSize: '10px',
-                    color: 'rgba(255,255,255,0.35)',
-                    textAlign: 'center',
-                    marginTop: 20,
-                    marginBottom: 0,
-                    lineHeight: 1.5,
-                    fontStyle: 'italic',
-                  }}
-                >
-                  💬 Need help? Contact support from the main menu.
-                </p>
-              </div>
-            </div>
-          </motion.div>
+                  <button
+                    ref={closeButtonRef}
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close info"
+                    className="flex-shrink-0 border-2 border-ink bg-cloud px-2 py-1 font-pixel text-[8px] uppercase text-ink shadow-neo-sm hover:bg-alert hover:text-cloud transition-colors">
+                    ✕
+                  </button>
+                </div>
+
+                <div
+                  className="overflow-y-auto flex-1 px-4 py-4 bg-cloud"
+                  style={{ scrollbarWidth: "thin" }}>
+                  <PixelDivider
+                    label="Get Started"
+                    className="mt-0 mb-4"
+                  />
+
+                  <div className="space-y-4">
+                    {SECTIONS.map((section) => (
+                      <section
+                        key={section.heading}
+                        className="border-4 border-ink bg-sky/10 p-3 shadow-neo-sm">
+                        <div className="mb-3 inline-flex items-center gap-2 border-2 border-ink bg-sunny px-2 py-1 font-pixel text-[7px] uppercase text-ink">
+                          <FaStar size={8} />
+                          {section.heading}
+                        </div>
+
+                        <ul className="m-0 flex flex-col gap-2 p-0 list-none">
+                          {section.items.map((item) => (
+                            <li
+                              key={item}
+                              className="flex items-start gap-2">
+                              <span className="mt-[2px] flex-shrink-0 font-pixel text-[8px] text-ink">
+                                ▸
+                              </span>
+                              <span className="font-sans text-[11px] leading-6 text-ink/80">
+                                {item}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
+
+                  <div className="mt-4 border-4 border-ink bg-cloud px-3 py-2 text-center shadow-neo-sm">
+                    <p className="m-0 font-pixel text-[8px] uppercase text-ink/70 leading-relaxed">
+                      💬 Need help? Use the main menu or contact support
+                      anytime.
+                    </p>
+                  </div>
+                </div>
+              </PixelPanel>
+            </motion.div>
           </div>
         </>
       )}
