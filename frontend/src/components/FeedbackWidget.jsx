@@ -14,6 +14,7 @@ export default function FeedbackWidget({
   const [text, setText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [status, setStatus] = useState(null); // 'success' | 'error' | null
+  const [errorMessage, setErrorMessage] = useState('');
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -21,6 +22,7 @@ export default function FeedbackWidget({
 
     setIsSubmitting(true);
     setStatus(null);
+    setErrorMessage('');
 
     try {
       await sendFeedback(text);
@@ -31,7 +33,22 @@ export default function FeedbackWidget({
         setStatus(null);
       }, 2000);
     } catch (error) {
+      console.error('[FeedbackWidget] Error sending feedback:', error);
       setStatus('error');
+      
+      // Set a more helpful error message
+      if (error.response?.error) {
+        setErrorMessage(error.response.error);
+      } else if (error.message) {
+        setErrorMessage(error.message);
+      } else {
+        setErrorMessage('Failed to send. Try again!');
+      }
+      
+      // Log the full error for debugging
+      if (error.response) {
+        console.error('[FeedbackWidget] Response error:', error.response);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -125,8 +142,8 @@ export default function FeedbackWidget({
                       required
                     />
                     {status === 'error' && (
-                      <p className="font-pixel text-[8px] text-alert uppercase mb-3 bg-red-100 p-2 border-2 border-alert">
-                        Failed to send. Try again!
+                      <p className="font-pixel text-[8px] text-alert uppercase mb-3 bg-red-100 p-2 border-2 border-alert leading-relaxed">
+                        {errorMessage || 'Failed to send. Try again!'}
                       </p>
                     )}
                     <br />

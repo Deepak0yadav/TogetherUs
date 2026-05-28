@@ -40,8 +40,27 @@ function silenceExpectedDevProxyErrors(proxy) {
   };
 }
 
+function isTrustworthyDevHost(hostHeader = '') {
+  const host = hostHeader.split(':')[0].toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
+}
+
+function coopForTrustworthyDevOrigins() {
+  return {
+    name: 'coop-for-trustworthy-dev-origins',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (isTrustworthyDevHost(req.headers.host)) {
+          res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+        }
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), coopForTrustworthyDevOrigins()],
   resolve: {
     dedupe: ['react', 'react-dom'],
     modules: [path.resolve(__dirname, '../node_modules'), 'node_modules'],
@@ -50,9 +69,6 @@ export default defineConfig({
     host: '0.0.0.0',
     strictPort: true,
     port: 5173,
-    headers: {
-      'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
-    },
     hmr: {
       host: 'localhost',
       clientPort: 5173,
