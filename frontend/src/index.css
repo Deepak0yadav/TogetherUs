@@ -868,19 +868,19 @@ body {
   }
 
   .lobby-directory-card > :nth-child(3) {
-    gap: 7px !important;
+    gap: 5px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div {
-    min-width: 48px !important;
+    min-width: 40px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div > div:first-child {
-    font-size: 12px !important;
+    font-size: 10px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div > div:last-child {
-    font-size: 7px !important;
+    font-size: 6px !important;
   }
 
   .lobby-directory-card button {
@@ -949,7 +949,7 @@ body {
   }
 
   .lobby-directory-info {
-    flex: 1 1 122px;
+    flex: 0 0 132px;
     max-width: none;
   }
 
@@ -961,11 +961,23 @@ body {
   }
 
   .lobby-directory-name {
-    font-size: 8px !important;
+    font-size: 7px !important;
     max-width: 100%;
     width: 100%;
     line-height: 1.15;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: nowrap !important;
   }
+
+  .lobby-directory-name--permanent {
+    width: min-content;
+    font-size: 6px !important;
+    line-height: 1.15;
+    white-space: normal !important;
+    word-break: normal;
+    overflow-wrap: normal;
+   }
 
   .lobby-directory-info > span {
     display: none !important;
@@ -1029,19 +1041,19 @@ body {
   }
 
   .lobby-directory-card > :nth-child(3) {
-    gap: 4px !important;
+    gap: 3px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div {
-    min-width: 34px !important;
+    min-width: 28px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div > div:first-child {
-    font-size: 10px !important;
+    font-size: 8px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div > div:last-child {
-    font-size: 6px !important;
+    font-size: 5px !important;
   }
 
   .lobby-directory-card button {

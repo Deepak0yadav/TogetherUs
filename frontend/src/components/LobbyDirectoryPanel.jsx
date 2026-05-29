@@ -51,7 +51,7 @@ function LobbyCard({ lobby, onJoin, isCurrentLobby, isPermanent = false }) {
       {/* Left: Lobby info */}
       <div className="lobby-directory-info flex-1 min-w-0">
         <div className="lobby-directory-title-row flex items-center gap-2 mb-1">
-          <h3 className="lobby-directory-name font-pixel text-xs text-[#111] uppercase truncate">
+          <h3 className={`lobby-directory-name ${isPermanent ? "lobby-directory-name--permanent" : ""} font-pixel text-xs text-[#111] uppercase truncate`}>
             {lobby.name || `Lobby ${lobby.lobby_id.slice(0, 6).toUpperCase()}`}
           </h3>
           {/* {isPermanent && (
