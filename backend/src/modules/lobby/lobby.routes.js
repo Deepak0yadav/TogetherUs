@@ -12,6 +12,7 @@ import {
   getLobbyAnalytics,
   expireInactiveLobbies,
 } from './public-lobby.service.js';
+import { incrementMatchedPairs, incrementLobbyMatchedPairs } from '../stats/stats.service.js';
 import {
   getRedis,
   trialRoomKey,
@@ -486,6 +487,18 @@ router.post('/invite/:inviteCode/accept', async (req, res, next) => {
       userId,
       roomId
     );
+
+    try {
+      await incrementMatchedPairs();
+    } catch (err) {
+      console.error('Pairs counter failed:', err);
+    }
+
+    try {
+      await incrementLobbyMatchedPairs(inviteData?.lobbyId);
+    } catch (err) {
+      console.error('Lobby pairs counter failed:', err);
+    }
 
     const fromKey = lobbyInviteFromKey(inviteData.fromUserId);
     const ops = [
