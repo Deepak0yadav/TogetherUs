@@ -928,33 +928,38 @@ body {
 }
 
 @media (max-width: 420px) {
+  /* 361-420px range: bridge between ≤360px (36px buttons) and ≤760px (24px).
+     The ≤360px rule is declared last so it still wins for widths ≤360px.
+     Previously this rule used 20px buttons which caused a jarring V-dip:
+     36px (≤360) → 20px (361-420) → 24px (421-760). Now it's smooth:
+     36px (≤360) → 28px (361-420) → 24px (421-760). */
   .lobby-topbar {
     grid-template-columns: minmax(52px, auto) minmax(78px, 1fr) minmax(0, auto);
   }
 
   .lobby-nav-control {
-    height: 20px !important;
-    padding-left: 3px !important;
-    padding-right: 3px !important;
-    min-width: 20px !important;
-    font-size: 7px !important;
+    height: 28px !important;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+    min-width: 26px !important;
+    font-size: 8px !important;
     letter-spacing: 0 !important;
-    border-width: 1px !important;
+    border-width: 1.5px !important;
   }
 
   .lobby-topbar-actions svg,
   .lobby-topbar-right svg {
-    width: 10px !important;
-    height: 10px !important;
+    width: 12px !important;
+    height: 12px !important;
   }
 
   .lobby-pairs-badge {
     max-width: none;
-    gap: 1px !important;
+    gap: 2px !important;
   }
 
   .lobby-pairs-badge .lobby-pairs-short {
-    font-size: 4.5px !important;
+    font-size: 5px !important;
     line-height: 0.9;
   }
 
@@ -970,8 +975,8 @@ body {
   }
 
   .lobby-topbar-right .profile-avatar-circle {
-    width: 22px !important;
-    height: 22px !important;
+    width: 26px !important;
+    height: 26px !important;
   }
 
   .lobby-directory-compact-shell {
