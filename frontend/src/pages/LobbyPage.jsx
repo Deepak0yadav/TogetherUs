@@ -329,6 +329,8 @@ export default function LobbyPage() {
   const [lobbyExpiredToast, setLobbyExpiredToast] = useState(false);
   const lobbyExpiredToastTimerRef = useRef(null);
   const mobileChatOpenRef = useRef(false);
+  // Join notifications — each entry: { id, displayName, avatarUrl }
+  const [joinToasts, setJoinToasts] = useState([]);
   const [totalPairs, setTotalPairs] = useState(null);
   const [pairsLoading, setPairsLoading] = useState(true);
   // Clear the lobby-return sessionStorage key if present (no toast shown).
@@ -819,6 +821,23 @@ export default function LobbyPage() {
         data.vibeTag,
         data.direction || "down",
       );
+
+      // Show join notification
+      const toastId = `${data.userId}-${Date.now()}`;
+      setJoinToasts((prev) => {
+        const next = [
+          ...prev,
+          {
+            id: toastId,
+            displayName: data.displayName || "Someone",
+            avatarUrl: data.avatar_url || null,
+          },
+        ];
+        return next.slice(-3); // keep at most 3 visible at once
+      });
+      setTimeout(() => {
+        setJoinToasts((prev) => prev.filter((t) => t.id !== toastId));
+      }, 3000);
     },
     [getOnlineCountFromUsers, syncLobbyRoster, user?.id],
   );
@@ -3460,6 +3479,42 @@ export default function LobbyPage() {
           }}
         />
       )}
+      {/* User joined notifications — stacked at bottom-left, slide in/out */}
+      <div className="fixed bottom-6 left-3 sm:left-4 z-[300] flex flex-col-reverse gap-1.5 pointer-events-none">
+        <AnimatePresence initial={false}>
+          {joinToasts.map((toast) => (
+            <motion.div
+              key={toast.id}
+              initial={{ opacity: 0, x: -28 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -28 }}
+              transition={{ duration: 0.18 }}
+              className="flex items-center gap-2 pl-1.5 pr-3 py-1 border-4 border-ink bg-cloud shadow-neo max-w-[180px] sm:max-w-[220px]"
+            >
+              {/* avatar */}
+              <div className="w-6 h-6 sm:w-7 sm:h-7 flex-shrink-0 rounded-full border-2 border-ink overflow-hidden bg-sky flex items-center justify-center">
+                {toast.avatarUrl ? (
+                  <img
+                    src={toast.avatarUrl}
+                    alt=""
+                    className="w-full h-full object-cover"
+                    onError={(e) => { e.currentTarget.style.display = "none"; }}
+                  />
+                ) : (
+                  <span className="font-pixel text-[7px] uppercase text-ink leading-none">
+                    {(toast.displayName?.[0] || "?").toUpperCase()}
+                  </span>
+                )}
+              </div>
+              {/* label */}
+              <span className="font-pixel text-[8px] sm:text-[9px] uppercase text-ink leading-none truncate">
+                {toast.displayName} joined
+              </span>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+
       {/* Character updated toast */}
       <AnimatePresence>
         {charSaveToast && (
