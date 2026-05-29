@@ -2436,6 +2436,7 @@ export default function Apartment() {
         onToggleChat={toggleChat}
         unreadCount={unreadCount}
         activeZone={activeInteractableZone}
+        isListenTogetherOpen={isMusicOverlayOpen}
         hideBottomToolbar={activeFeature?.feature === "garden-call"}
         hideBottomStrip={tutorialOpen}
       />
