@@ -14,6 +14,7 @@ import LobbyJukeboxPanel, {
 } from "../components/LobbyJukeboxPanel";
 import LobbyChatPanel from "../components/LobbyChatPanel";
 import LobbyDirectChatPanel from "../components/LobbyDirectChatPanel";
+import ProximityKeyHint from "../components/ProximityKeyHint";
 import LobbyInfoModal from "../components/LobbyInfoModal";
 import LobbyDirectoryPanel from "../components/LobbyDirectoryPanel";
 import FullProfileModal from "../components/FullProfileModal";
@@ -55,6 +56,7 @@ import MusicPlayer from "../components/MusicPlayer";
 import { FaMars, FaVenus } from "react-icons/fa";
 import { Users, Copy, Share2, Loader2, Globe, Plus } from "lucide-react";
 import { API_ORIGIN } from "../lib/runtimeConfig";
+import { readDmChatHistory, writeDmChatHistory } from "../lib/dmChatStorage";
 
 // Fixed logical canvas size matching the private room (Game.jsx).
 // FIT mode letterboxes this to the available container while preserving the aspect ratio.
@@ -257,6 +259,8 @@ export default function LobbyPage() {
   const gameRef = useRef(null);
   const sceneRef = useRef(null);
   const canvasRef = useRef(null);
+  const proxHintRef = useRef(null);
+  const proxHintRafRef = useRef(null);
   const musicPlayerRef = useRef(null);
   const sessionIdRef = useRef(null);
   const navigatingToPrivateRoomRef = useRef(false);
@@ -315,6 +319,10 @@ export default function LobbyPage() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const membersRef = useRef(null);
   const lobbyDock = useDraggableLobbyDock();
+  const mapActions = Array.isArray(mobileMapAction) ? mobileMapAction : mobileMapAction ? [mobileMapAction] : [];
+  const desktopMapAction = mapActions.find((action) => action.type === 'feature')
+    || mapActions.find((action) => action.type === 'proximity')
+    || null;
 
   // Pending outgoing invite: { roomId, displayName }
   const [pendingInvite, setPendingInvite] = useState(null);
@@ -513,6 +521,48 @@ export default function LobbyPage() {
     }
     setBetaPopupOpen(true);
   }, [activeLobbyId, lobbyJoined]);
+
+  // Drive the desktop key hint position above the player nametag in real time.
+  useEffect(() => {
+    if (!desktopMapAction) {
+      if (proxHintRafRef.current) {
+        cancelAnimationFrame(proxHintRafRef.current);
+        proxHintRafRef.current = null;
+      }
+      return;
+    }
+
+    const keyOffsetTs = desktopMapAction.type === 'proximity' ? 2.55 : 2.35;
+    const tick = () => {
+      const el = proxHintRef.current;
+      const scene = sceneRef.current;
+      if (el && scene) {
+        const container = scene._myContainer;
+        const cam = scene.cameras?.main;
+        const canvas = scene.scale?.canvas;
+        if (container && cam && canvas) {
+          const rect = canvas.getBoundingClientRect();
+          const cssScaleX = canvas.width ? rect.width / canvas.width : 1;
+          const cssScaleY = canvas.height ? rect.height / canvas.height : 1;
+          const wv = cam.worldView;
+          const ts = scene._tileSize || 32;
+          const canvasX = (container.x - wv.x) * cam.zoom;
+          const canvasY = (container.y - ts * keyOffsetTs - wv.y) * cam.zoom;
+          el.style.left = `${Math.round(rect.left + canvasX * cssScaleX)}px`;
+          el.style.top = `${Math.round(rect.top + canvasY * cssScaleY)}px`;
+        }
+      }
+      proxHintRafRef.current = requestAnimationFrame(tick);
+    };
+
+    proxHintRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (proxHintRafRef.current) {
+        cancelAnimationFrame(proxHintRafRef.current);
+        proxHintRafRef.current = null;
+      }
+    };
+  }, [desktopMapAction]);
 
   useEffect(() => {
     sceneRef.current?.setMovementLocked?.(leaderboardOpen);
@@ -1146,18 +1196,39 @@ export default function LobbyPage() {
   const { queue, queueError, addToQueue, upvote, clearQueueError } =
     useLobbyMusicQueue(socket, lobbyJoined);
 
+  const selfUserIdRef = useRef(user?.id);
+  useEffect(() => { selfUserIdRef.current = user?.id; }, [user?.id]);
+
   const appendDirectMessage = useCallback((peerUserId, message) => {
     const key = String(peerUserId || "");
     if (!key || !message?.id) return;
     setDirectMessages((prev) => {
       const existing = prev[key] || [];
       if (existing.some((item) => item.id === message.id)) return prev;
-      return {
-        ...prev,
-        [key]: [...existing.slice(-49), message],
-      };
+      const updated = [...existing.slice(-49), message];
+      writeDmChatHistory(selfUserIdRef.current, key, updated);
+      return { ...prev, [key]: updated };
     });
   }, []);
+
+  // Load persisted DM history when opening a chat panel with a peer.
+  useEffect(() => {
+    const peerId = String(directChatPeer?.userId || "");
+    const selfId = selfUserIdRef.current;
+    if (!peerId || !selfId) return;
+    const saved = readDmChatHistory(selfId, peerId);
+    if (!saved.length) return;
+    setDirectMessages((prev) => {
+      const existing = prev[peerId] || [];
+      const merged = [...saved, ...existing];
+      const seen = new Set();
+      const deduped = [];
+      for (const m of merged) {
+        if (m?.id && !seen.has(m.id)) { seen.add(m.id); deduped.push(m); }
+      }
+      return { ...prev, [peerId]: deduped.slice(-50) };
+    });
+  }, [directChatPeer?.userId]);
 
   // Opens the chat panel directly — only call when the pair is already approved
   // (e.g. when receiving an incoming DM message or after consent is granted).
@@ -3248,6 +3319,24 @@ export default function LobbyPage() {
           style={{ background: "#ffffff" }}
         />
       )}
+
+      {/* Desktop proximity key hint — tracks player position via rAF, shown above nametag */}
+      {!charSelectOpen &&
+        !leaderboardOpen &&
+        !jukeboxOpen &&
+        desktopMapAction && (
+          <ProximityKeyHint
+            ref={proxHintRef}
+            keyText={desktopMapAction.type === 'proximity' ? 'E' : 'X'}
+            label={
+              desktopMapAction.type === 'proximity'
+                ? 'Personal Chat'
+                : desktopMapAction.feature === 'music'
+                  ? 'Add Song'
+                  : 'Leaderboard'
+            }
+          />
+        )}
 
       {/* Support + Feedback — float over the white strip, same as private room */}
       {mobileMapAction &&

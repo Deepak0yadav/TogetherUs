@@ -124,6 +124,7 @@ export class InteractionManager {
       color: '#000000',
       resolution: 2,
     }).setOrigin(0, 0.5);
+    this.hintActionText.setScale(1 / (this.scene.cameras?.main?.zoom || 1));
     this.hintActionText.setPadding(0, 1, 0, 0);
 
     const textGap = Math.max(5, Math.round(5 * uiScale));
@@ -140,6 +141,7 @@ export class InteractionManager {
         color: '#000000',
         resolution: 2,
       }).setOrigin(0.5, 0.5);
+      this.hintKeyText.setScale(1 / (this.scene.cameras?.main?.zoom || 1));
       this.hintKeyText.setPadding(0, 0, 0, 0);
 
       keyBoxW = Math.max(Math.round(12 * uiScale), this.hintKeyText.width + Math.round(6 * uiScale));

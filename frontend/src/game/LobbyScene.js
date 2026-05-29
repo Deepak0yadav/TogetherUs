@@ -543,6 +543,27 @@ export class LobbyScene extends Phaser.Scene {
     };
   }
 
+  _getHudTextScale() {
+    const zoom = this.cameras?.main?.zoom || 1;
+    return 1 / zoom;
+  }
+
+  _createHudText(x, y, text, style, origin = [0.5, 0.5]) {
+    const hudText = this.add.text(x, y, text, {
+      ...style,
+      resolution: 4,
+    });
+    hudText.setOrigin(origin[0], origin[1]);
+    hudText.setScale(this._getHudTextScale());
+    return hudText;
+  }
+
+  _createHudGraphics() {
+    const graphics = this.add.graphics();
+    graphics.setScale(this._getHudTextScale());
+    return graphics;
+  }
+
   // Draws two graphic layers for every disabled zone:
   //  • _disabledZoneOutline  — faint dashed border, always visible (passive hint)
   //  • _disabledZoneHighlight — bright red glow, shown only while the player is inside
@@ -704,86 +725,11 @@ export class LobbyScene extends Phaser.Scene {
   _syncZonePrompt(activeZone) {
     if (activeZone?.feature === 'leaderboard') {
       this._setMobileFeatureAction(activeZone, 'leaderboard');
-      this._showZonePrompt('Press X to Leaderboard');
     } else if (activeZone?.feature === 'music') {
       this._setMobileFeatureAction(activeZone, 'music');
-      this._showZonePrompt('Press X to Add Song');
     } else {
       this._setMobileFeatureAction(null);
-      this._hideZonePrompt();
     }
-  }
-
-  _showZonePrompt(text) {
-    if (!this._myContainer || this._zonePrompt?.text === text) return;
-    this._hideZonePrompt();
-    if (this._usesResponsiveActionUi) return;
-    this._myContainer.setDepth(120);
-
-    const cameraZoom = this.cameras?.main?.zoom || 1;
-    const uiScale = Phaser.Math.Clamp(1 / cameraZoom, 1, 1.7);
-    const promptMatch = String(text).trim().match(/^press\s+([a-z0-9])\s+to\s+(.+)$/i);
-    const keyText = (promptMatch?.[1] || 'X').trim().toUpperCase();
-    const actionText = (promptMatch?.[2] || text).trim().toUpperCase();
-    const actionLabel = ` ${actionText}`;
-    const actionFontSize = Math.max(7, Math.round(7 * uiScale));
-    const keyFontSize = Math.max(6, Math.round(6 * uiScale));
-    const textGap = Math.max(5, Math.round(5 * uiScale));
-    const padX = Math.max(7, Math.round(7 * uiScale));
-    const actionPadLeft = Math.max(2, Math.round(2 * uiScale));
-    const actionInset = Math.max(3, Math.round(3 * uiScale));
-
-    const action = this.add.text(0, 0, actionLabel, {
-      fontSize: actionFontSize,
-      fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
-      color: '#000000',
-      resolution: 2,
-    }).setOrigin(0, 0.5);
-    action.setPadding(actionPadLeft, 1, 0, 1);
-
-    const key = this.add.text(0, 0, keyText, {
-      fontSize: keyFontSize,
-      fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
-      color: '#000000',
-      resolution: 2,
-    }).setOrigin(0.5, 0.5);
-
-    const keyBoxW = Math.max(Math.round(12 * uiScale), key.width + Math.round(6 * uiScale));
-    const keyBoxH = Math.max(Math.round(10 * uiScale), key.height + Math.round(2 * uiScale));
-    const contentH = Math.max(action.height || 10, key.height || 10);
-    const h = Math.max(Math.round(18 * uiScale), contentH + Math.round(8 * uiScale));
-    const w = action.width + padX * 2 + keyBoxW + textGap + actionInset;
-    const leftX = Math.round(-w / 2);
-    const keyBoxX = leftX + padX;
-    const nameTagTopY = NAMETAG_OFFSET_Y - Math.max(16, Math.round(16 * uiScale));
-    const labelGap = Math.max(8, Math.round(8 * uiScale));
-    const hintY = Math.round(nameTagTopY - labelGap - h / 2);
-
-    const bg = this.add.graphics();
-    bg.fillStyle(0x000000, 1);
-    bg.fillRect(leftX + 2, hintY - h / 2 + 2, w, h);
-    bg.fillStyle(0xffffff, 0.98);
-    bg.fillRect(leftX, hintY - h / 2, w, h);
-    bg.lineStyle(2, 0x000000, 1);
-    bg.strokeRect(leftX, hintY - h / 2, w, h);
-    bg.fillStyle(0xffd12b, 1);
-    bg.fillRect(keyBoxX, hintY - keyBoxH / 2, keyBoxW, keyBoxH);
-    bg.lineStyle(2, 0x000000, 1);
-    bg.strokeRect(keyBoxX, hintY - keyBoxH / 2, keyBoxW, keyBoxH);
-
-    key.setPosition(Math.round(keyBoxX + keyBoxW / 2), hintY);
-    action.setPosition(Math.round(keyBoxX + keyBoxW + textGap + actionInset), hintY);
-    this._myContainer.add([bg, key, action]);
-    this._zonePrompt = { text, bg, key, action };
-  }
-
-  _hideZonePrompt() {
-    if (!this._zonePrompt) return;
-    this._zonePrompt.bg?.destroy();
-    this._zonePrompt.key?.destroy();
-    this._zonePrompt.action?.destroy();
-    this._zonePrompt = null;
-    this._myContainer?.setDepth(10);
   }
 
   _setMobileFeatureAction(zone = null, action = '') {
@@ -1448,7 +1394,7 @@ export class LobbyScene extends Phaser.Scene {
       wx = pt.x; wy = pt.y;
     }
 
-    const container = this._createAvatarContainer(userId, avatarId, '▶ You', '', true);
+    const container = this._createAvatarContainer(userId, avatarId, 'You', '', true);
     container.setPosition(wx, wy);
 
     this.physics.world.enable(container);
@@ -1541,25 +1487,25 @@ export class LobbyScene extends Phaser.Scene {
     }
     container._sparkles = sparkles;
 
-    // Name tag - hidden by default, will be shown only when stationary
-    const nameTxt = this.add.text(0, NAMETAG_OFFSET_Y, displayName, {
+    // Name tag — scene-level objects (NOT container children) so they always
+    // render above characters, map tiles and objects regardless of character
+    // depth. Position is synced to the container every frame in _syncNametags.
+    // nameBg depth 10000, nameTxt depth 10001 ensures text paints above its bg.
+    const nameBg = this.add.graphics().setDepth(10000).setVisible(false);
+    const nameTxt = this.add.text(0, 0, displayName, {
       fontFamily: 'monospace',
-      fontSize: '11px',
+      fontSize: '13px',
       color: '#ffffff',
-      backgroundColor: isMe ? 'rgba(0, 0, 0, 0)' : '#000000aa',
+      backgroundColor: 'rgba(0,0,0,0)',
       padding: { x: 5, y: 2 },
-    }).setOrigin(0.5, 1).setDepth(100).setVisible(false);
-    container.add(nameTxt);
-
-    const nameBg = isMe ? this.add.graphics().setDepth(99).setVisible(false) : null;
-    if (nameBg) {
+    }).setOrigin(0.5, 1).setDepth(10001).setVisible(false);
+    {
       const bgWidth = nameTxt.width + 12;
-      const pad = 3; // equal vertical padding so text is centred in the pill
-      nameBg.fillStyle(0x000000, 0.58);
+      const pad = 3;
+      nameBg.fillStyle(0x000000, 0.75);
       nameBg.fillRoundedRect(-bgWidth / 2, -(nameTxt.height + pad), bgWidth, nameTxt.height + pad * 2, 6);
-      nameBg.setPosition(0, NAMETAG_OFFSET_Y);
-      container.add(nameBg);
     }
+    // Do NOT add to container — they live in the scene's own display list.
     container._nameBg = nameBg;
 
     // Vibe tags intentionally disabled — do not render any vibe label
@@ -1706,7 +1652,17 @@ export class LobbyScene extends Phaser.Scene {
       const remainDist = Phaser.Math.Distance.Between(
         entry.container.x, entry.container.y, entry.targetX, entry.targetY
       );
-      const isWalking = movedDist > 0.02 || remainDist > 0.4;
+
+      // Snap to exact target when within 2 px.  Exponential lerp asymptotically
+      // approaches the target and would otherwise keep the walk animation running
+      // for ~25 extra frames of imperceptible micro-movement.
+      if (remainDist < 2.0) {
+        entry.container.x = entry.targetX;
+        entry.container.y = entry.targetY;
+      }
+
+      // Walking only when the avatar actually moved a visible amount this frame.
+      const isWalking = movedDist > 0.5;
 
       const sprite = entry.container._sprite;
       if (!sprite) return;
@@ -1730,6 +1686,7 @@ export class LobbyScene extends Phaser.Scene {
     const entry = this._avatars.get(userId);
     if (!entry) return;
     const { container } = entry;
+    if (container._nameBg) { container._nameBg.destroy(); container._nameBg = null; }
     if (container._nameTxt) { container._nameTxt.destroy(); container._nameTxt = null; }
     if (container._vibeTxt) { container._vibeTxt.destroy(); container._vibeTxt = null; }
     container.destroy();
@@ -2086,25 +2043,24 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   _syncNametags() {
-    const syncContainer = (container) => {
-      if (!container || !container._nameTxt) return;
-      
-      // Check if character is moving
-      const isMoving = container.body && (Math.abs(container.body.velocity.x) > 1 || Math.abs(container.body.velocity.y) > 1);
-      
-      // Hide nametags during movement, show when stationary
-      const shouldShow = !isMoving;
-      container._nameTxt.setVisible(shouldShow);
-      if (container._nameBg) {
-        container._nameBg.setVisible(shouldShow);
-      }
-      if (container._vibeTxt) {
-        container._vibeTxt.setVisible(shouldShow);
-      }
+    // Sync scene-level name tags to their container's world position every frame
+    // and apply Y-depth so characters lower on screen render in front.
+    const hudScale = this._getHudTextScale();
+    const syncOne = (container) => {
+      if (!container) return;
+      // Y-sort: characters at higher Y appear in front. +100 keeps all avatars
+      // above tile layers which sit at depth 0.
+      container.setDepth(100 + container.y);
+      if (!container._nameTxt) return;
+      const wx = Math.round(container.x);
+      const wy = Math.round(container.y + NAMETAG_OFFSET_Y);
+      container._nameTxt.setScale(hudScale).setPosition(wx, wy).setVisible(true);
+      if (container._nameBg) container._nameBg.setScale(hudScale).setPosition(wx, wy).setVisible(true);
+      if (container._vibeTxt) container._vibeTxt.setScale(hudScale).setPosition(wx, Math.round(wy - 20)).setVisible(true);
     };
 
-    syncContainer(this._myContainer);
-    this._avatars.forEach(({ container }) => syncContainer(container));
+    if (this._myContainer) syncOne(this._myContainer);
+    this._avatars.forEach(({ container }) => syncOne(container));
   }
 
   _updateLightBlinks(delta) {
@@ -2148,63 +2104,16 @@ export class LobbyScene extends Phaser.Scene {
   // ── Proximity Chat ──────────────────────────────────────────────────────────
 
   _buildProxHint() {
-    if (!this._myContainer) return;
-    if (this._usesResponsiveActionUi) return;
-    const ts = this._tileSize || 32;
-    const hintY = -(ts * 2.55);
-    const keyW = 14; const keyH = 11; const gap = 5; const totalH = 18;
-
-    const actionObj = this.add.text(0, 0, 'CHAT', {
-      fontSize: '7px', fontFamily: '"Press Start 2P", monospace',
-      color: '#000000', resolution: 2,
-    }).setOrigin(0, 0.5);
-
-    const keyObj = this.add.text(0, 0, 'E', {
-      fontSize: '6px', fontFamily: '"Press Start 2P", monospace',
-      color: '#000000', resolution: 2,
-    }).setOrigin(0.5, 0.5);
-
-    const totalW = keyW + gap + actionObj.width + 8;
-    const halfW = totalW / 2;
-
-    const bg = this.add.graphics();
-    bg.fillStyle(0x000000, 1);
-    bg.fillRect(-halfW + 2, -totalH / 2 + 2, totalW, totalH);
-    bg.fillStyle(0xffffff, 0.97);
-    bg.fillRect(-halfW, -totalH / 2, totalW, totalH);
-    bg.lineStyle(2, 0x000000, 1);
-    bg.strokeRect(-halfW, -totalH / 2, totalW, totalH);
-    bg.fillStyle(0xffd12b, 1);
-    bg.fillRect(-halfW, -keyH / 2, keyW, keyH);
-    bg.strokeRect(-halfW, -keyH / 2, keyW, keyH);
-
-    bg.setPosition(0, hintY);
-    keyObj.setPosition(-halfW + keyW / 2, hintY);
-    actionObj.setPosition(-halfW + keyW + gap, hintY);
-
-    bg.setAlpha(0);
-    keyObj.setAlpha(0);
-    actionObj.setAlpha(0);
-
-    this._myContainer.add([bg, keyObj, actionObj]);
-    this._proxHintBg = bg;
-    this._proxHintKey = keyObj;
-    this._proxHintLabel = actionObj;
+    // Replaced by the React <ProximityKeyHint> DOM overlay in LobbyPage.
   }
 
   _updatePlayerProximity() {
     const RADIUS = 96;
-    const hints = [this._proxHintBg, this._proxHintKey, this._proxHintLabel];
-    const hasHints = hints.every(Boolean);
 
     if (!this._myContainer || !this._eKey || !this._avatars?.size) {
       if (this._proxAvatar) {
         this._proxAvatar = null;
         this._setMobileProximityAction(null);
-        if (hasHints) {
-          hints.forEach((h) => this.tweens.killTweensOf(h));
-          hints.forEach((h) => h.setAlpha(0));
-        }
       }
       return;
     }
@@ -2225,10 +2134,6 @@ export class LobbyScene extends Phaser.Scene {
     if (prevId !== nextId) {
       this._proxAvatar = nearest;
       this._setMobileProximityAction(nearest?.userId || null);
-      if (hasHints) {
-        hints.forEach((h) => this.tweens.killTweensOf(h));
-        this.tweens.add({ targets: hints, alpha: nearest ? 1 : 0, duration: 150 });
-      }
     }
 
     if (nearest && Phaser.Input.Keyboard.JustDown(this._eKey)) {
@@ -2239,13 +2144,9 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   shutdown() {
-    this._proxHintBg = null;
-    this._proxHintKey = null;
-    this._proxHintLabel = null;
     this._proxAvatar = null;
     this._setMobileFeatureAction(null);
     this._setMobileProximityAction(null);
-    this._hideZonePrompt();
     this._musicDanceFloorGlow?.destroy();
     this._musicDanceFloorGlow = null;
     this._musicDanceFloorSpotlight?.forEach((item) => item?.destroy());
@@ -2259,6 +2160,7 @@ export class LobbyScene extends Phaser.Scene {
     this._waterShimmer = null;
     this._waterShimmerState = null;
     this._avatars.forEach(({ container, idleTween }) => {
+      if (container._nameBg) container._nameBg.destroy();
       if (container._nameTxt) container._nameTxt.destroy();
       if (container._vibeTxt) container._vibeTxt.destroy();
       if (idleTween) idleTween.stop();

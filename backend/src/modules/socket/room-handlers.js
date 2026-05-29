@@ -136,13 +136,8 @@ function isRedisQuotaError(error) {
   return /max requests limit exceeded/i.test(msg);
 }
 
-function logRoomLifecycle(socket, eventName, extra = {}) {
-  console.info(`[room] ${eventName}`, {
-    socketId: socket.id,
-    userId: socket.user?.id || null,
-    roomId: socket.roomId || null,
-    ...extra,
-  });
+function logRoomLifecycle(_socket, _eventName, _extra = {}) {
+  // Lifecycle events suppressed in production to avoid log noise.
 }
 
 export function registerRoomHandlers(io, socket) {
