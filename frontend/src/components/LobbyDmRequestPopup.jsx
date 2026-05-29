@@ -11,6 +11,7 @@ export default function LobbyDmRequestPopup({ request, onAccept, onDecline, onBl
     if (!request) return;
     setSecondsLeft(TIMEOUT_SECONDS);
 
+    // Update the count down every 1 second
     const interval = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
