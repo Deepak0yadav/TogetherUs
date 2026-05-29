@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Loader2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import LobbyDirectoryPanel from '../components/LobbyDirectoryPanel';
+import PixelNavBar from '../components/PixelNavBar';
 import FloatingHearts from '../components/FloatingHearts';
 import { createPublicLobby } from '../api/client';
 
@@ -186,7 +187,8 @@ export default function LobbyDirectoryPage() {
   };
 
   return (
-    <div className="min-h-[100dvh] relative overflow-hidden px-3 sm:px-6 py-4 sm:py-5 pb-24 bg-[#5DA9F6]">
+    <div className="min-h-[100dvh] relative overflow-hidden px-3 sm:px-6 pt-14 sm:pt-16 pb-24 bg-[#5DA9F6]">
+      <PixelNavBar />
       {/* Floating pixel heart confetti */}
       <FloatingHearts count={8} />
 
