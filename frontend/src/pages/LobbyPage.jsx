@@ -2368,13 +2368,13 @@ export default function LobbyPage() {
   })();
 
   const navButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[9px] sm:text-[11px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[9px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navInviteButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[9px] sm:text-[11px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[9px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navAudioButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[9px] sm:text-[11px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[9px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navLeaveButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[9px] sm:text-[11px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[9px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
 
   return (
     <div className="w-screen h-screen bg-[rgb(92,185,255)] overflow-hidden flex flex-col relative">
