@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { X } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
 import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
 import {
@@ -55,7 +56,7 @@ function MessageText({ text }) {
   );
 }
 
-export default function LobbyChatPanel({ socket, lobbyId, connected, myProfile, lobbyRoster = [] }) {
+export default function LobbyChatPanel({ socket, lobbyId, connected, myProfile, lobbyRoster = [], onClose }) {
   const selfUserId = useAuthStore((s) => s.user?.id);
   const selfName = useAuthStore(
     (s) =>
@@ -208,6 +209,17 @@ export default function LobbyChatPanel({ socket, lobbyId, connected, myProfile, 
           <span className="font-pixel text-[7px] text-ink/50 border border-ink px-1 py-0.5">
             Slowmode 6s
           </span>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="xl:hidden w-6 h-6 border-2 border-ink bg-cloud text-ink flex items-center justify-center"
+              aria-label="Close public chat"
+              title="Close public chat"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
       </div>
 
