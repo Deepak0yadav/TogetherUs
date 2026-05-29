@@ -608,6 +608,7 @@ export class LobbyScene extends Phaser.Scene {
     this._disabledZoneHighlight = highlight;
   }
 
+  
   _updateMusicDanceFloorGlow(time = 0) {
     if (!this._musicDanceFloorActive || !this._musicDanceFloorGlow || !this._musicDanceFloorBounds) return;
 
