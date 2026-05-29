@@ -1,19 +1,17 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import {
   Maximize,
   Minimize,
   X,
   Settings,
-  LogOut,
   Copy,
   ArrowRightLeft,
   Video,
   MessageSquare,
   GripHorizontal,
   Share2,
-  Info,
   Menu,
 } from "lucide-react";
 import {
@@ -62,11 +60,43 @@ function HudButton({
   );
 }
 
-function useDraggableBar() {
-  const [pos, setPos] = useState({ bottom: 18, left: null, right: null });
+function useDraggableBar(isListenTogetherOpen = false) {
+  const [pos, setPos] = useState(() => ({
+    top: typeof window !== "undefined" ? window.innerHeight - 80 : null,
+    bottom: null,
+    left: null,
+    right: null,
+  }));
   const [dragging, setDragging] = useState(false);
   const startRef = useRef({ x: 0, y: 0, elX: 0, elY: 0 });
   const barRef = useRef(null);
+
+  useEffect(() => {
+    if (isListenTogetherOpen) {
+      const toolbarWidth = barRef.current?.offsetWidth || 180;
+      const musicPanelWidth = Math.min(window.innerWidth * 0.96, 620);
+      const nextLeft = Math.min(
+        window.innerWidth - toolbarWidth - 16,
+        window.innerWidth / 2 + musicPanelWidth / 2 - 190,
+      );
+
+      setPos((prev) => ({
+        ...prev,
+        left: Math.max(16, nextLeft),
+        top: window.innerHeight - 80,
+        bottom: null,
+        right: null,
+      }));
+    } else {
+      setPos((prev) => ({
+        ...prev,
+        left: null,
+        top: window.innerHeight - 80,
+        bottom: null,
+        right: null,
+      }));
+    }
+  }, [isListenTogetherOpen]);
 
   const onGripDown = useCallback((e) => {
     e.preventDefault();
@@ -123,6 +153,12 @@ function useDraggableBar() {
   const posStyle =
     pos.left != null
       ? { left: pos.left, top: pos.top }
+      : pos.top != null
+        ? {
+            top: pos.top,
+            left: isSmallScreen ? "42%" : "50%",
+            transform: "translateX(-50%)",
+          }
       : {
           bottom: pos.bottom,
           left: isSmallScreen ? "42%" : "50%",
@@ -150,12 +186,12 @@ export default function GameHUD({
   onToggleChat,
   unreadCount = 0,
   activeZone = null,
+  isListenTogetherOpen = false,
   hideBottomToolbar = false,
   hideBottomStrip = false,
 }) {
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
-  const location = useLocation();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
   const [isTabletViewport, setIsTabletViewport] = useState(false);
@@ -168,7 +204,7 @@ export default function GameHUD({
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [exitIntent, setExitIntent] = useState(null);
   const feedbackTriggeredRef = useRef(false);
-  const { barRef, posStyle, onGripDown, dragging } = useDraggableBar();
+  const { barRef, posStyle, onGripDown, dragging } = useDraggableBar(isListenTogetherOpen);
 
   const runAndReleaseButton = useCallback(
     (action) => (event) => {
@@ -347,12 +383,6 @@ export default function GameHUD({
   
   const partnerNameMaxWidth = `${Math.min(160, Math.max(72, partnerLabel.length * 9))}px`;
 
-  const openAboutUs = useCallback(() => {
-    navigate("/aboutUs", {
-      state: { backgroundLocation: location },
-    });
-  }, [location, navigate]);
-
   return (
     <>
       {/* ── Top bar ─────────────────────────────────────────── */}
@@ -410,7 +440,15 @@ export default function GameHUD({
             <div
               className="flex items-center bg-cloud px-1 lg:px-2 py-1 gap-1 lg:gap-2 cursor-default flex-shrink min-w-0"
               style={
-                isTabletViewport
+                !isTabletViewport && !isCompactResponsiveNav
+                  ? {
+                      position: "absolute",
+                      left: "50%",
+                      top: "50%",
+                      transform: "translate(-50%, -50%)",
+                      zIndex: 1,
+                    }
+                  : isTabletViewport
                   ? { gap: 4 }
                   : isCompactResponsiveNav
                     ? {
@@ -564,13 +602,6 @@ export default function GameHUD({
               {/* Desktop Buttons */}
               <div className="hidden md:flex items-center gap-2">
                 <button
-                  onClick={openAboutUs}
-                  title="About Us"
-                  className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-ink hover:text-cloud hover:-translate-y-1 hover:shadow-neo active:translate-y-0.5 active:translate-x-0.5 active:shadow-none shadow-neo-sm transition-all">
-                  <Info size={12} />
-                </button>
-
-                <button
                   onClick={onOpenSettings}
                   title="Settings"
                   className="bg-cloud border-2 border-ink text-ink flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-sm cursor-pointer hover:bg-sunny hover:-translate-y-1 hover:shadow-neo active:translate-y-0.5 active:translate-x-0.5 active:shadow-none shadow-neo-sm transition-all">
@@ -589,17 +620,6 @@ export default function GameHUD({
                   />
                 </PixelButton>
 
-                <PixelButton
-                  onClick={() => interceptExit("logout")}
-                  title="Logout"
-                  variant="secondary"
-                  className="!px-0 !py-0 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 shadow-neo-sm flex items-center justify-center p-0">
-                  <LogOut
-                    size={15}
-                    strokeWidth={3}
-                    className="text-ink"
-                  />
-                </PixelButton>
               </div>
 
               {/* Mobile Hamburger Menu */}
@@ -628,14 +648,6 @@ export default function GameHUD({
                       <button
                         onClick={() => {
                           setIsMenuOpen(false);
-                          openAboutUs();
-                        }}
-                        className="flex items-center gap-3 px-4 py-3.5 border-b-4 border-ink hover:bg-grass hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
-                        <Info size={17} strokeWidth={3} /> About Us
-                      </button>
-                      <button
-                        onClick={() => {
-                          setIsMenuOpen(false);
                           onOpenSettings();
                         }}
                         className="flex items-center gap-3 px-4 py-3.5 border-b-4 border-ink hover:bg-sunny hover:text-ink text-ink text-left uppercase leading-none transition-colors">
@@ -648,14 +660,6 @@ export default function GameHUD({
                         }}
                         className="flex items-center gap-3 px-4 py-3.5 border-b-4 border-ink hover:bg-alert hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
                         <X size={17} strokeWidth={3} /> Leave Room
-                      </button>
-                      <button
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          interceptExit("logout");
-                        }}
-                        className="flex items-center gap-3 px-4 py-3.5 hover:bg-action hover:text-cloud text-ink text-left uppercase leading-none transition-colors">
-                        <LogOut size={17} strokeWidth={3} /> Logout
                       </button>
                     </div>
                   </>

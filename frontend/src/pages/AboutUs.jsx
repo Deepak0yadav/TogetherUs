@@ -76,7 +76,8 @@ export default function AboutUs({ isModal = false, onClose = null }) {
 
   return (
     <div
-      className={`${isModal ? "fixed inset-0 z-[25000] overflow-y-auto" : "min-h-screen flex flex-col"} lp-root relative overflow-x-hidden`}
+      className={`${isModal ? "fixed inset-0 z-[25000] overflow-y-auto overscroll-contain" : "relative min-h-screen flex flex-col"} lp-root overflow-x-hidden`}
+      style={isModal ? { WebkitOverflowScrolling: "touch", touchAction: "pan-y" } : undefined}
     >
       {!isModal ? <LandingSiteHeader links={LANDING_HEADER_LINKS} /> : null}
 
