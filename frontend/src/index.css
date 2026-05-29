@@ -868,19 +868,19 @@ body {
   }
 
   .lobby-directory-card > :nth-child(3) {
-    gap: 7px !important;
+    gap: 5px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div {
-    min-width: 48px !important;
+    min-width: 40px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div > div:first-child {
-    font-size: 12px !important;
+    font-size: 10px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div > div:last-child {
-    font-size: 7px !important;
+    font-size: 6px !important;
   }
 
   .lobby-directory-card button {
@@ -949,7 +949,7 @@ body {
   }
 
   .lobby-directory-info {
-    flex: 1 1 122px;
+    flex: 0 0 132px;
     max-width: none;
   }
 
@@ -961,11 +961,23 @@ body {
   }
 
   .lobby-directory-name {
-    font-size: 8px !important;
+    font-size: 7px !important;
     max-width: 100%;
     width: 100%;
     line-height: 1.15;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: nowrap !important;
   }
+
+  .lobby-directory-name--permanent {
+    width: min-content;
+    font-size: 6px !important;
+    line-height: 1.15;
+    white-space: normal !important;
+    word-break: normal;
+    overflow-wrap: normal;
+   }
 
   .lobby-directory-info > span {
     display: none !important;
@@ -1029,19 +1041,19 @@ body {
   }
 
   .lobby-directory-card > :nth-child(3) {
-    gap: 4px !important;
+    gap: 3px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div {
-    min-width: 34px !important;
+    min-width: 28px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div > div:first-child {
-    font-size: 10px !important;
+    font-size: 8px !important;
   }
 
   .lobby-directory-card > :nth-child(3) > div > div:last-child {
-    font-size: 6px !important;
+    font-size: 5px !important;
   }
 
   .lobby-directory-card button {
@@ -1278,6 +1290,66 @@ body {
 }
 
 @media (max-width: 640px) {
+  .profile-photo-tile .profile-photo-actions {
+    inset: 0 !important;
+    display: block !important;
+    background: transparent !important;
+    opacity: 1 !important;
+  }
+
+  .profile-photo-tile .profile-photo-action {
+    min-width: 0;
+    height: 22px !important;
+    padding: 2px 5px !important;
+    font-size: 5px !important;
+    line-height: 1 !important;
+    letter-spacing: 0 !important;
+    text-align: center;
+    justify-content: center;
+    overflow: hidden;
+    position: absolute;
+  }
+
+  .profile-photo-tile .profile-photo-action--crop {
+    left: 3px;
+    bottom: 3px;
+    gap: 2px !important;
+    width: calc(50% - 5px);
+  }
+
+  .profile-photo-tile .profile-photo-action--crop svg {
+    width: 8px !important;
+    height: 8px !important;
+    flex: 0 0 auto;
+  }
+
+  .profile-photo-tile .profile-photo-action--main {
+    right: 3px;
+    bottom: 3px;
+    width: calc(50% - 5px);
+    white-space: normal;
+  }
+
+  .profile-photo-tile .profile-photo-action--crop:nth-last-child(2) {
+    left: 50%;
+    transform: translateX(-50%);
+    width: auto;
+    min-width: 48px;
+  }
+
+  .profile-photo-tile .profile-photo-action--remove {
+    top: 3px;
+    right: 3px;
+    width: 20px !important;
+    height: 20px !important;
+    padding: 0 !important;
+  }
+
+  .profile-photo-tile .profile-photo-action--remove svg {
+    width: 10px !important;
+    height: 10px !important;
+  }
+
   .lobby-mobile-public-chat {
     left: 10px !important;
     right: 10px !important;
