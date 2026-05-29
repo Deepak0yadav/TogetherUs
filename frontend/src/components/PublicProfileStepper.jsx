@@ -2430,16 +2430,15 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                     ))}
                   </div>
 
-                  <div className="relative aspect-video overflow-hidden border-4 border-black bg-ink">
+                  <div className="relative aspect-[3/4] overflow-hidden border-4 border-black bg-ink sm:aspect-video">
                     <video ref={videoRef} autoPlay playsInline muted className="h-full w-full scale-x-[-1] object-cover" />
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                       <div
-                        className={`rounded-[50%] border-[5px] transition-all duration-300 ${challengeIndex >= LIVENESS_CHALLENGES.length
+                        className={`rounded-[50%] border-[5px] transition-all duration-300 w-[70%] h-[90%] sm:w-[58%] sm:h-[88%] ${challengeIndex >= LIVENESS_CHALLENGES.length
                           ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.45),0_0_24px_6px_rgba(74,222,128,0.55)]'
                           : cameraFaceAligned
                             ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.50),0_0_18px_4px_rgba(74,222,128,0.35)]'
                             : 'border-white/80 shadow-[0_0_0_9999px_rgba(15,23,42,0.55)]'}`}
-                        style={{ width: '40%', height: '88%' }}
                       />
                     </div>
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pb-2">

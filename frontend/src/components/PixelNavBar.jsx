@@ -400,6 +400,12 @@ export default function PixelNavBar() {
     "w-full h-8 px-2 border-2 border-white/55 bg-white/18 text-cloud rounded-md backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.22)] font-pixel text-[8px] uppercase inline-flex items-center justify-between gap-2 no-underline transition-all hover:-translate-y-[1px] hover:bg-white/28 active:translate-y-[1px]";
   const appMenuDangerItemClass =
     "w-full h-8 px-2 border-2 border-white/55 bg-[#ef4444]/78 text-cloud rounded-md backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.28)] font-pixel text-[8px] uppercase inline-flex items-center justify-between gap-2 transition-all hover:-translate-y-[1px] hover:bg-[#ef4444]/90 active:translate-y-[1px]";
+  const pixelMenuDropdownClass =
+    "absolute right-0 top-[calc(100%+8px)] z-[80] w-44 border-4 border-ink bg-cloud shadow-neo p-2 flex flex-col gap-2";
+  const pixelMenuItemClass =
+    "w-full h-8 px-2 border-2 border-ink bg-white text-ink font-pixel text-[8px] uppercase inline-flex items-center justify-between gap-2 no-underline shadow-neo-sm transition-all hover:-translate-y-[1px] hover:bg-[#FFF3C4] active:translate-y-[1px]";
+  const pixelMenuDangerItemClass =
+    "w-full h-8 px-2 border-2 border-ink bg-alert text-cloud font-pixel text-[8px] uppercase inline-flex items-center justify-between gap-2 shadow-neo-sm transition-all hover:-translate-y-[1px] hover:bg-[#e11d48] active:translate-y-[1px]";
 
   if (user && isSkyDescentRoute) {
     return (
@@ -575,6 +581,27 @@ export default function PixelNavBar() {
               )}
             </button>
 
+            {isMenuOpen ? (
+              <div className={isSkyDescentRoute ? appMenuDropdownClass : pixelMenuDropdownClass}>
+                <Link
+                  to="/profile"
+                  onClick={() => setIsMenuOpen(false)}
+                  className={isSkyDescentRoute ? appMenuItemClass : pixelMenuItemClass}
+                >
+                  View Profile
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    setExitModalOpen(true);
+                  }}
+                  className={isSkyDescentRoute ? appMenuDangerItemClass : pixelMenuDangerItemClass}
+                >
+                  Logout
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : (
           <nav
