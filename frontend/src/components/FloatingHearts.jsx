@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Heart } from 'lucide-react';
 
 /**
  * <FloatingHearts count={20} />
@@ -34,7 +35,7 @@ export default function FloatingHearts({ count = 18 }) {
                         color: h.color,
                     }}
                 >
-                    ❤
+                    <Heart size="1em" fill="currentColor" strokeWidth={0} />
                 </span>
             ))}
         </div>

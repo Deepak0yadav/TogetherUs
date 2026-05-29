@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, MapPin, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MapPin, Pause, Play, Sparkles, X } from 'lucide-react';
 import { DotLottieReact } from '@lottiefiles/dotlottie-react';
 import { getProfileInitial } from '../lib/profileAvatar';
 
@@ -662,7 +662,7 @@ export default function LobbyProfileCard({
                 className="absolute top-3 left-3 flex items-center gap-1.5 px-3 py-1.5 rounded-full"
                 style={{ background: '#FFD700', boxShadow: '0 2px 8px rgba(255,215,0,0.35)' }}
               >
-                <span style={{ fontFamily: PIXEL, fontSize: '8px', color: '#111', fontWeight: 700 }}>▶ YOU</span>
+                <span style={{ fontFamily: PIXEL, fontSize: '8px', color: '#111', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 3 }}><Play size={8} fill="currentColor" strokeWidth={0} /> YOU</span>
               </div>
             )}
 
@@ -941,7 +941,7 @@ export default function LobbyProfileCard({
                 >
                   <span className="anthem-label">ANTHEM</span>
                   <div className="anthem-row">
-                    <span className="anthem-play-btn">{isPlaying ? '⏸' : '▶'}</span>
+                    <span className="anthem-play-btn">{isPlaying ? <Pause size={14} fill="currentColor" strokeWidth={0} /> : <Play size={14} fill="currentColor" strokeWidth={0} />}</span>
                     <div className="anthem-text">
                       <span className="anthem-song">{songName || 'Profile Anthem'}</span>
                       <span className="anthem-artist">{artistName}</span>

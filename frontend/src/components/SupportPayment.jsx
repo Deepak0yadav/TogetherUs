@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Heart, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { PixelPanel } from "./PixelUIComponents";
 
@@ -89,7 +90,7 @@ export default function SupportPayment({ chatOpen = false }) {
               transform: "translateY(-2px)",
               color: isOpen ? undefined : "#ff3b30",
             }}>
-            {isOpen ? "X" : "❤"}
+            {isOpen ? <X size={18} /> : <Heart size={18} fill="currentColor" strokeWidth={0} />}
           </span>
           <span className="hidden md:inline leading-none">
             {isOpen ? "Close" : "Support Us"}
@@ -103,14 +104,14 @@ export default function SupportPayment({ chatOpen = false }) {
           <PixelPanel className="flex flex-col w-full !p-0 overflow-hidden">
             <div className="bg-action text-cloud border-b-4 border-ink p-3 flex justify-between items-center">
               <h3 className="font-pixel text-[12px] uppercase tracking-wide m-0">
-                Support Us <span style={{ color: "#ff3b30" }}>❤</span>
+                Support Us <Heart size={12} style={{ display: 'inline', color: "#ff3b30" }} fill="#ff3b30" strokeWidth={0} />
               </h3>
               <button
                 type="button"
                 onClick={closeSupportPanel}
                 className="text-cloud hover:text-sunny transition-colors cursor-pointer"
                 aria-label="Close support panel">
-                X
+                <X size={14} />
               </button>
             </div>
 

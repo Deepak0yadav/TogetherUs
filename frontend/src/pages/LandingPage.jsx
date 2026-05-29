@@ -5,10 +5,11 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Users,
-  Calendar,
   Gamepad2,
   Lock,
+  Play,
+  Users,
+  Calendar,
 } from "lucide-react";
 import SiteFooter from "../components/SiteFooter";
 
@@ -230,7 +231,7 @@ function VideoPlaceholder({ label = "Video coming soon", src = "" }) {
         />
         {!src && (
           <div className="lp-video-placeholder">
-          <div className="lp-video-icon">▶</div>
+          <div className="lp-video-icon"><Play size={32} fill="currentColor" strokeWidth={0} /></div>
           <p className="lp-video-label">{label}</p>
           </div>
         )}

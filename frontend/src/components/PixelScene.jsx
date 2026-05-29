@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Heart } from 'lucide-react';
 
 /**
  * <PixelScene />
@@ -48,7 +49,7 @@ export default function PixelScene({
                     filter: 'drop-shadow(0 0 4px rgba(255,77,109,0.8))',
                     zIndex: 10,
                 }}>
-                    ❤
+                    <Heart size="1em" fill="currentColor" strokeWidth={0} />
                 </span>
             ))}
             

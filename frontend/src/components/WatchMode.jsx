@@ -5,7 +5,7 @@ import netflixIcon from "../../assets/icons/netflix.png";
 import primeVideoIcon from "../../assets/icons/primevideo.png";
 import youtubeIcon from "../../assets/icons/youtube.png";
 import { createPortal } from "react-dom";
-import { Loader2, Search } from "lucide-react";
+import { Loader2, Maximize, Pause, Play, Search } from "lucide-react";
 import { createSession } from "../api/client";
 import { API_ORIGIN } from "../lib/runtimeConfig";
 import {
@@ -986,7 +986,7 @@ function YouTubeWatchPlayer({ socket }) {
               boxShadow: hasVideo ? "2px 2px 0 rgba(0,0,0,0.85)" : "none",
               transition: "all 0.15s",
             }}>
-            {playing ? "⏸" : "▶"}
+            {playing ? <Pause size={17} fill="currentColor" strokeWidth={0} /> : <Play size={17} fill="currentColor" strokeWidth={0} />}
           </button>
           <button
             onClick={handleFullscreen}
@@ -1005,7 +1005,7 @@ function YouTubeWatchPlayer({ socket }) {
               color: hasVideo ? "#111827" : "#64748b",
               transition: "all 0.15s",
             }}>
-            ⛶
+            <Maximize size={14} />
           </button>
           <div style={{ position: "relative" }}>
             <button
@@ -1382,7 +1382,7 @@ function YouTubeWatchPlayer({ socket }) {
                       color: "#fff",
                       paddingLeft: 2,
                     }}>
-                    ▶
+                    <Play size={13} fill="currentColor" strokeWidth={0} />
                   </div>
                 </div>
                 {r.duration && (
@@ -1439,7 +1439,7 @@ function YouTubeWatchPlayer({ socket }) {
                       color: "#fff",
                       flexShrink: 0,
                     }}>
-                    ▶
+                    <Play size={7} fill="currentColor" strokeWidth={0} />
                   </span>
                   <span
                     style={{
