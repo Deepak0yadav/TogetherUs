@@ -74,7 +74,7 @@ export default function EventsHub() {
               <button
                 type="button"
                 onClick={() => navigate("/lobby/directory")}
-                className="w-full border-4 border-[#111] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3">
+                className="events-hub-card w-full border-4 border-[#111] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3">
                 <div className="border-2 border-[#111] bg-[#FFF4B8] p-2 flex-shrink-0">
                   <Gamepad2
                     size={28}
@@ -105,7 +105,7 @@ export default function EventsHub() {
               <button
                 type="button"
                 onClick={() => navigate("/events")}
-                className="min-h-[80px] w-full border-4 border-[#111] border-l-8 border-l-[#6B21A8] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3">
+                className="events-hub-card min-h-[80px] w-full border-4 border-[#111] border-l-8 border-l-[#6B21A8] bg-white text-[#111] px-5 py-4 text-left shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 cursor-pointer flex items-center gap-3">
                 <div className="border-2 border-[#111] bg-purple-100 p-2 flex-shrink-0">
                   <Zap
                     size={28}

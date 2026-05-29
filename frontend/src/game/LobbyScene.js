@@ -306,7 +306,7 @@ export class LobbyScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, worldW, worldH);
     this.cameras.main.setBounds(0, TOP_CLIP, worldW, worldH - TOP_CLIP - BOTTOM_CLIP);
     this.cameras.main.roundPixels = true;
-    this.cameras.main.setZoom(1.5);
+    this.cameras.main.setZoom(this._usesResponsiveActionUi ? ZOOM_MIN : 1.5);
     this._targetZoom = this.cameras.main.zoom;
     // Dark background — blends with map edges; water is handled by CSS panels
     this.cameras.main.setBackgroundColor('#0a0f1e');
@@ -741,7 +741,7 @@ export class LobbyScene extends Phaser.Scene {
         action,
         label: action === 'music'
           ? 'ADD SONG'
-          : 'LEADERBOARD',
+          : 'VIEW LEADERBOARD',
       }
       : null;
     const currentKey = this._mobileFeatureAction
