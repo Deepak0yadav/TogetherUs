@@ -301,7 +301,7 @@ export class LobbyScene extends Phaser.Scene {
     // to compete with the zoom interpolation and produce jitter.
 
     // Clip the empty border rows/cols of the TMX so no background bleed shows
-    const TOP_CLIP = 18 * this._tileSize;
+    const TOP_CLIP = this._usesResponsiveActionUi ? 0 : 18 * this._tileSize;
     const BOTTOM_CLIP = 5 * this._tileSize;
     this.physics.world.setBounds(0, 0, worldW, worldH);
 
