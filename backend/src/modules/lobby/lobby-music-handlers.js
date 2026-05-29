@@ -1,4 +1,4 @@
-import { getRedis, musicStateKey, lobbyMusicQueueKey } from '../../db/redis.js';
+import { getRedis, musicStateKey, lobbyMusicQueueKey, lobbyMusicSkipVotesKey } from '../../db/redis.js';
 
 const QUEUE_MAX = 5;
 const AUTO_PLAY_DELAY_MS = 350;
@@ -150,6 +150,121 @@ export function registerLobbyMusicHandlers(io, socket) {
       await redis.set(qKey, JSON.stringify(queue), 'EX', 3600);
       io.to(socket.roomId).emit('lobby:music:queue:updated', { queue });
       cb?.({ ok: true, queue });
+    } catch (err) {
+      cb?.({ error: err.message });
+    }
+  });
+
+  // ── Sync skip-vote state on join ──────────────────────────────────────────
+  socket.on('lobby:music:skip:state', async (_, cb) => {
+    try {
+      if (!socket.roomId) return cb?.({ votes: 0, voters: [], needed: 1, trackUri: null });
+      const redis = getRedis();
+      const [mRaw, sRaw] = await Promise.all([
+        redis.get(musicStateKey(socket.roomId)),
+        redis.get(lobbyMusicSkipVotesKey(socket.roomId)),
+      ]);
+      const musicState = mRaw ? JSON.parse(mRaw) : null;
+      const totalCount = io.sockets.adapter.rooms.get(socket.roomId)?.size || 1;
+      const needed = Math.floor(totalCount / 2) + 1;
+      if (!musicState?.trackUri) return cb?.({ votes: 0, voters: [], needed, trackUri: null });
+      if (!sRaw) return cb?.({ votes: 0, voters: [], needed, trackUri: musicState.trackUri });
+      const skipState = JSON.parse(sRaw);
+      if (skipState.trackUri !== musicState.trackUri) {
+        return cb?.({ votes: 0, voters: [], needed, trackUri: musicState.trackUri });
+      }
+      cb?.({ votes: skipState.voters.length, voters: skipState.voters, needed, trackUri: musicState.trackUri });
+    } catch (err) {
+      cb?.({ votes: 0, voters: [], needed: 1, error: err.message });
+    }
+  });
+
+  // ── Vote to skip the currently playing song ───────────────────────────────
+  socket.on('lobby:music:skip:vote', async (_, cb) => {
+    try {
+      const lobbyId = getLobbyId(socket.roomId);
+      if (!lobbyId) return cb?.({ error: 'Not in a lobby room' });
+
+      const redis = getRedis();
+      const mRaw = await redis.get(musicStateKey(socket.roomId));
+      const musicState = mRaw ? JSON.parse(mRaw) : null;
+      if (!musicState?.trackUri || !musicState?.isPlaying) {
+        return cb?.({ error: 'No song is currently playing' });
+      }
+
+      const skipKey = lobbyMusicSkipVotesKey(socket.roomId);
+      const sRaw = await redis.get(skipKey);
+      let skipState = sRaw ? JSON.parse(sRaw) : { trackUri: musicState.trackUri, voters: [] };
+
+      // Reset if a new track started since votes were cast
+      if (skipState.trackUri !== musicState.trackUri) {
+        skipState = { trackUri: musicState.trackUri, voters: [] };
+      }
+
+      if (skipState.voters.includes(socket.user.id)) {
+        return cb?.({ error: 'Already voted', alreadyVoted: true });
+      }
+
+      skipState.voters.push(socket.user.id);
+      await redis.set(skipKey, JSON.stringify(skipState), 'EX', 3600);
+
+      const totalCount = io.sockets.adapter.rooms.get(socket.roomId)?.size || 1;
+      const needed = Math.floor(totalCount / 2) + 1;
+      const votes = skipState.voters.length;
+
+      io.to(socket.roomId).emit('lobby:music:skip:updated', {
+        trackUri: musicState.trackUri,
+        votes,
+        voters: skipState.voters,
+        needed,
+        totalCount,
+      });
+
+      if (votes >= needed) {
+        // Clear skip votes before loading next track
+        await redis.del(skipKey);
+
+        const qKey = lobbyMusicQueueKey(lobbyId);
+        const qRaw = await redis.get(qKey);
+        const queue = qRaw ? JSON.parse(qRaw) : [];
+
+        if (queue.length > 0) {
+          queue.sort((a, b) => b.votes - a.votes || a.addedAt - b.addedAt);
+          const next = queue.shift();
+          await redis.set(qKey, JSON.stringify(queue), 'EX', 3600);
+
+          const state = {
+            trackUri: next.videoId,
+            trackMeta: { videoId: next.videoId, title: next.title, channel: next.channel, thumbnail: next.thumbnail, duration: next.duration || '' },
+            isPlaying: true,
+            position: 0,
+            updatedAt: Date.now(),
+          };
+          await redis.set(musicStateKey(socket.roomId), JSON.stringify(state), 'EX', 3600);
+
+          io.to(socket.roomId).emit('music:load', { trackUri: state.trackUri, trackMeta: state.trackMeta, userId: socket.user.id, skipped: true });
+          io.to(socket.roomId).emit('lobby:music:queue:updated', { queue });
+          setTimeout(() => {
+            io.to(socket.roomId).emit('music:play', { position: 0, updatedAt: Date.now(), userId: socket.user.id, skipped: true });
+          }, AUTO_PLAY_DELAY_MS);
+        } else {
+          // Queue empty — stop playback
+          const mKey = musicStateKey(socket.roomId);
+          const currentMRaw = await redis.get(mKey);
+          if (currentMRaw) {
+            const mState = JSON.parse(currentMRaw);
+            mState.isPlaying = false;
+            mState.trackUri = null;
+            mState.trackMeta = null;
+            await redis.set(mKey, JSON.stringify(mState), 'EX', 3600);
+          }
+          io.to(socket.roomId).emit('music:load', { trackUri: null, trackMeta: null, skipped: true });
+        }
+
+        return cb?.({ ok: true, skipped: true, votes, needed });
+      }
+
+      cb?.({ ok: true, votes, needed, totalCount });
     } catch (err) {
       cb?.({ error: err.message });
     }

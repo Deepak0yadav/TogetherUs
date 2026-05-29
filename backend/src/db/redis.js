@@ -51,6 +51,8 @@ export const lobbyInviteCodeKey = (inviteCode) => `lobby:invite:code:${inviteCod
 
 // Lobby jukebox queue (shared song queue per lobby shard)
 export const lobbyMusicQueueKey = (lobbyId) => `lobby:${lobbyId}:music:queue`;
+// Skip-vote state for the currently playing track (keyed by roomId)
+export const lobbyMusicSkipVotesKey = (roomId) => `room:${roomId}:music:skip-votes`;
 
 // Lobby ephemeral chat — used only in the cluster-resilient (Redis-backed) path.
 // The single-server path uses in-memory state; see lobby-chat-handlers.js.

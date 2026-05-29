@@ -15,6 +15,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  SkipForward,
 } from "lucide-react";
 import { API_ORIGIN } from "../lib/runtimeConfig";
 
@@ -273,13 +274,17 @@ function QueueList({ queue, myUserId, onUpvote }) {
 
 // ── Now-playing strip ─────────────────────────────────────────────────────────
 
-function NowPlayingStrip({ roomState, queue = [], isMuted, onMuteToggle, onClose, onHelp, helpOpen }) {
+function NowPlayingStrip({ roomState, queue = [], isMuted, onMuteToggle, onClose, onHelp, helpOpen, skipVotes, onVoteSkip, myUserId }) {
   const isPlaying = Boolean(roomState?.isPlaying);
   const nothingActive = !isPlaying && !queue.length;
   const hasTrack = Boolean(roomState?.trackUri) && !nothingActive;
 
   const ctrlBase =
     "h-7 w-7 border-2 border-ink bg-cloud text-ink grid place-items-center flex-shrink-0 cursor-pointer shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[1px] hover:shadow-[2px_3px_0px_0px_rgba(0,0,0,1)] active:translate-y-[1px] active:shadow-none transition-all";
+
+  const hasVotedSkip = Array.isArray(skipVotes?.voters) && skipVotes.voters.includes(myUserId);
+  const skipVoteCount = skipVotes?.votes ?? 0;
+  const skipNeeded = skipVotes?.needed ?? 1;
 
   const controls = (
     <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
@@ -293,6 +298,22 @@ function NowPlayingStrip({ roomState, queue = [], isMuted, onMuteToggle, onClose
           title="How it works"
         >
           ?
+        </button>
+      )}
+      {isPlaying && onVoteSkip && (
+        <button
+          type="button"
+          onClick={hasVotedSkip ? undefined : onVoteSkip}
+          disabled={hasVotedSkip}
+          title={hasVotedSkip ? `You voted to skip (${skipVoteCount}/${skipNeeded})` : `Vote to skip (${skipVoteCount}/${skipNeeded})`}
+          className={`relative h-7 border-2 border-ink px-1.5 flex items-center gap-1 flex-shrink-0 transition-all shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] ${
+            hasVotedSkip
+              ? "bg-action/20 text-action border-action/60 cursor-default"
+              : "bg-cloud text-ink cursor-pointer hover:-translate-y-[1px] hover:shadow-[2px_3px_0px_0px_rgba(0,0,0,1)] active:translate-y-[1px] active:shadow-none"
+          }`}
+        >
+          <SkipForward size={10} strokeWidth={2.5} />
+          <span className="font-pixel text-[7px] leading-none">{skipVoteCount}/{skipNeeded}</span>
         </button>
       )}
       {onMuteToggle && (
@@ -407,6 +428,8 @@ export default function LobbyJukeboxPanel({
   onClose,
   onMuteToggle,
   isMuted = false,
+  skipVotes,
+  onVoteSkip,
 }) {
   const [tab, setTab] = useState("queue"); // 'queue' | 'search'
   const [helpOpen, setHelpOpen] = useState(false);
@@ -427,6 +450,9 @@ export default function LobbyJukeboxPanel({
         onClose={onClose}
         onHelp={() => setHelpOpen((v) => !v)}
         helpOpen={helpOpen}
+        skipVotes={skipVotes}
+        onVoteSkip={onVoteSkip}
+        myUserId={myUserId}
       />
       <AnimatePresence>
         {helpOpen && (
@@ -443,11 +469,12 @@ export default function LobbyJukeboxPanel({
             </div>
             <div className="bg-[#f7f3e8] px-3 py-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
               {[
-                [Music2,     "#e0f0ff", "#3b82f6", "Music Zone",   "Walk into the glowing zone on the map to unlock the Search tab."],
-                [Search,     "#e8f5e9", "#22c55e", "Search",        "Search YouTube for any song and add it to the shared queue."],
-                [ChevronUp,  "#fef9c3", "#eab308", "Upvote",        "Upvote tracks — the highest-voted song plays next."],
-                [ListMusic,  "#fce7f3", "#ec4899", "Queue",         "Up to 5 tracks can be queued by anyone in the lobby."],
-                [VolumeX,    "#fef2f2", "#ef4444", "Mute",          "Mute silences music only for you — others still hear it."],
+                [Music2,       "#e0f0ff", "#3b82f6", "Music Zone",   "Walk into the glowing zone on the map to unlock the Search tab."],
+                [Search,       "#e8f5e9", "#22c55e", "Search",        "Search YouTube for any song and add it to the shared queue."],
+                [ChevronUp,    "#fef9c3", "#eab308", "Upvote",        "Upvote tracks — the highest-voted song plays next."],
+                [SkipForward,  "#ede9fe", "#7c3aed", "Skip Vote",     "Vote to skip the current song — skips when over 50% of lobby votes."],
+                [ListMusic,    "#fce7f3", "#ec4899", "Queue",         "Up to 5 tracks can be queued by anyone in the lobby."],
+                [VolumeX,      "#fef2f2", "#ef4444", "Mute",          "Mute silences music only for you — others still hear it."],
               ].map(([Icon, bg, color, label, text]) => (
                 <div key={label} className="flex items-start gap-2.5 bg-white border-2 border-ink/15 px-2.5 py-2 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.08)]">
                   <div className="w-7 h-7 flex-shrink-0 flex items-center justify-center border-2 border-ink/20 mt-px" style={{ background: bg }}>

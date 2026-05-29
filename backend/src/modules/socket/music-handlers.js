@@ -1,4 +1,4 @@
-import { getRedis, musicStateKey, lobbyMusicQueueKey } from '../../db/redis.js';
+import { getRedis, musicStateKey, lobbyMusicQueueKey, lobbyMusicSkipVotesKey } from '../../db/redis.js';
 
 const AUTO_NEXT_LOCK_MS = 5000;
 const AUTO_NEXT_PLAY_DELAY_MS = 350;
@@ -138,6 +138,7 @@ export function registerMusicHandlers(io, socket) {
             updatedAt: Date.now(),
           };
           await redis.set(key, JSON.stringify(state), 'EX', 3600);
+          await redis.del(lobbyMusicSkipVotesKey(socket.roomId));
 
           io.to(socket.roomId).emit('music:load', {
             trackUri: state.trackUri,

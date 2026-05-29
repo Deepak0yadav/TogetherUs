@@ -1284,7 +1284,7 @@ export default function LobbyPage() {
     return { ...base, isPlaying: localMusicState?.isPlaying ?? base.isPlaying };
   })();
 
-  const { queue, queueError, addToQueue, upvote, clearQueueError } =
+  const { queue, queueError, addToQueue, upvote, voteSkip, skipVotes, clearQueueError } =
     useLobbyMusicQueue(socket, lobbyJoined);
 
   const selfUserIdRef = useRef(user?.id);
@@ -3597,6 +3597,8 @@ export default function LobbyPage() {
                 onClose={() => setJukeboxOpen(false)}
                 onMuteToggle={handleMuteToggle}
                 isMuted={musicIsMuted}
+                skipVotes={skipVotes}
+                onVoteSkip={voteSkip}
               />
             </motion.div>
           </motion.div>
