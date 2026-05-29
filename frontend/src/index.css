@@ -1359,6 +1359,14 @@ body {
     padding: 0 !important;
   }
 
+  .events-hub-stage {
+    padding-top: 112px !important;
+  }
+
+  .events-hub-panel-wrap {
+    max-height: calc(100dvh - 120px - var(--events-safe-bottom)) !important;
+  }
+
   .lobby-chat-composer {
     padding: 7px !important;
   }
@@ -1438,8 +1446,8 @@ body {
   }
 
   .home-selection-wrap--details {
-    margin-top: 34px;
-    max-height: calc(100dvh - var(--home-nav-space) - var(--home-safe-bottom) - 34px);
+    margin-top: 50px;
+    max-height: calc(100dvh - var(--home-nav-space) - var(--home-safe-bottom) - 50px);
     width: calc(100vw - 28px);
   }
 
@@ -1558,8 +1566,8 @@ body {
   }
 
   .home-selection-wrap--details {
-    margin-top: 30px;
-    max-height: calc(100dvh - var(--home-nav-space) - var(--home-safe-bottom) - 30px);
+    margin-top: 44px;
+    max-height: calc(100dvh - var(--home-nav-space) - var(--home-safe-bottom) - 44px);
   }
 
   .home-selection-content {
@@ -1626,8 +1634,8 @@ body {
   }
 
   .home-selection-wrap--details {
-    margin-top: 28px;
-    max-height: calc(100dvh - var(--home-nav-space) - var(--home-safe-bottom) - 28px);
+    margin-top: 40px;
+    max-height: calc(100dvh - var(--home-nav-space) - var(--home-safe-bottom) - 40px);
   }
 
   .home-selection-content {
@@ -1773,10 +1781,13 @@ body {
 
   .events-hub-content {
     padding-inline: clamp(18px, 8vw, 28px);
+    overflow-y: auto;
+    overflow-x: hidden;
   }
 
   .events-hub-card {
     gap: 12px;
+    min-height: 0 !important;
     box-shadow: 5px 5px 0px 0px rgba(0, 0, 0, 1);
   }
 }
