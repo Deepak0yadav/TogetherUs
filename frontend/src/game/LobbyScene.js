@@ -304,7 +304,27 @@ export class LobbyScene extends Phaser.Scene {
     const TOP_CLIP = 18 * this._tileSize;
     const BOTTOM_CLIP = 5 * this._tileSize;
     this.physics.world.setBounds(0, 0, worldW, worldH);
-    this.cameras.main.setBounds(0, TOP_CLIP, worldW, worldH - TOP_CLIP - BOTTOM_CLIP);
+
+    // On mobile the CSS water-band overlays cover the top and bottom of the canvas.
+    // If we don't account for them in the camera bounds the character can slide behind
+    // the overlay when in the upper/lower edges of the map, making the camera look stuck.
+    // clamp() mirrors the CSS: clamp(76px, 15dvh, 132px) top / clamp(76px, 16dvh, 140px) bottom.
+    const screenH = typeof window !== 'undefined' ? (window.visualViewport?.height || window.innerHeight) : 667;
+    const isMobileLayout = this._usesResponsiveActionUi; // viewport < 1280px
+    const topBandPx    = isMobileLayout ? Math.min(132, Math.max(76, screenH * 0.15)) : 0;
+    const bottomBandPx = isMobileLayout ? Math.min(140, Math.max(76, screenH * 0.16)) : 0;
+    const zoom = this.cameras.main.zoom || 1.5;
+    // Convert CSS-pixel band heights to world units so the camera never lets the
+    // player character slide behind the overlay.
+    const topBandWorld    = Math.ceil(topBandPx    / zoom);
+    const bottomBandWorld = Math.ceil(bottomBandPx / zoom);
+
+    const camBoundsY = TOP_CLIP + topBandWorld;
+    const camBoundsH = worldH - TOP_CLIP - BOTTOM_CLIP - topBandWorld - bottomBandWorld;
+    this.cameras.main.setBounds(0, camBoundsY, worldW, Math.max(1, camBoundsH));
+    // Store so getClampedCameraScroll can stay in sync after zoom changes.
+    this._topBandWorld    = topBandWorld;
+    this._bottomBandWorld = bottomBandWorld;
     this.cameras.main.roundPixels = true;
     this.cameras.main.setZoom(this._usesResponsiveActionUi ? ZOOM_MIN : 1.5);
     this._targetZoom = this.cameras.main.zoom;
@@ -1783,11 +1803,14 @@ export class LobbyScene extends Phaser.Scene {
       return { x: scrollX, y: scrollY };
     }
 
-    const cameraWidth = camera.width / camera.zoom;
+    const cameraWidth  = camera.width  / camera.zoom;
     const cameraHeight = camera.height / camera.zoom;
 
-    const maxScrollX = Math.max(camera.bounds.x, camera.bounds.width - cameraWidth);
-    const maxScrollY = Math.max(camera.bounds.y, camera.bounds.height - cameraHeight);
+    // Correct formula: max scroll = bounds origin + bounds size - viewport size.
+    // The old code used (bounds.width - cameraWidth) for Y, omitting bounds.y,
+    // which caused the camera to stop ~TOP_CLIP pixels too early at the bottom.
+    const maxScrollX = Math.max(camera.bounds.x, camera.bounds.x + camera.bounds.width  - cameraWidth);
+    const maxScrollY = Math.max(camera.bounds.y, camera.bounds.y + camera.bounds.height - cameraHeight);
     return {
       x: Phaser.Math.Clamp(scrollX, camera.bounds.x, maxScrollX),
       y: Phaser.Math.Clamp(scrollY, camera.bounds.y, maxScrollY),
