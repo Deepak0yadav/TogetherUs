@@ -1582,6 +1582,27 @@ export default function LobbyPage() {
     const game = new Phaser.Game(config);
     gameRef.current = game;
 
+    let resizeObserver = null;
+    let lastResize = { w: 0, h: 0 };
+    const resizeTarget = canvasRef.current;
+    const handleResize = (width, height) => {
+      const nextW = Math.max(1, Math.floor(width));
+      const nextH = Math.max(1, Math.floor(height));
+      if (nextW === lastResize.w && nextH === lastResize.h) return;
+      lastResize = { w: nextW, h: nextH };
+      gameRef.current?.scale?.resize?.(nextW, nextH);
+      gameRef.current?.scale?.refresh?.();
+    };
+    if (resizeTarget && typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const rect = entry?.contentRect;
+          if (rect) handleResize(rect.width, rect.height);
+        }
+      });
+      resizeObserver.observe(resizeTarget);
+    }
+
     // On programmatic return-navigation (e.g. leaving a private room back to lobby)
     // the flex container may not have its final dimensions when Phaser reads them at
     // init time, producing a squished canvas. game.scale.refresh() re-measures the
@@ -1671,6 +1692,10 @@ export default function LobbyPage() {
       clearTimeout(scaleFixTimer1);
       clearTimeout(scaleFixTimer2);
       wheelTarget.removeEventListener("wheel", onWheelEvent);
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+        resizeObserver = null;
+      }
       game.destroy(true);
       gameRef.current = null;
       sceneRef.current = null;
@@ -2701,6 +2726,7 @@ export default function LobbyPage() {
 
         {/* Game canvas — center, takes remaining horizontal space */}
         <div
+          id="lobby-phaser-container"
           ref={canvasRef}
           className="flex-1 min-w-0 min-h-0 h-full relative touch-none overflow-hidden"
         >
