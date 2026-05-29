@@ -33,7 +33,6 @@ const ZOOM_MAX = 2.0;
 const RESPONSIVE_DEFAULT_ZOOM = 1.15;
 const ZOOM_STEP = 0.003;  // zoom units per ms while key held
 const ZOOM_WHEEL_STEP = 0.12;
-const ZOOM_CONTROL_STEP = 0.15;
 const REMOTE_LERP_TIME_MS = 90;   // exponential smoothing window for remote avatars
 const SNAPSHOT_COOLDOWN_MS = 1500; // ignore snapshot updates when live events are fresher
 const MOBILE_JOYSTICK_RADIUS = 54;
@@ -131,6 +130,9 @@ export class LobbyScene extends Phaser.Scene {
     this._waterShimmerState = null;
     this._waterStripW = 0;
     this._virtualJoystick = null;
+    this._activeTouchPointers = new Map();
+    this._pinchZoomStartDistance = 0;
+    this._pinchZoomStartZoom = 0;
     this._virtualInputState = { left: false, right: false, up: false, down: false };
     this._isMobileDevice = false;
     this._usesResponsiveActionUi = false;
@@ -160,6 +162,9 @@ export class LobbyScene extends Phaser.Scene {
     this._musicDanceFloorSpotlightActive = false;
     this._leaderboardSpotlightActive = false;
     this._virtualInputState = { left: false, right: false, up: false, down: false };
+    this._activeTouchPointers = new Map();
+    this._pinchZoomStartDistance = 0;
+    this._pinchZoomStartZoom = 0;
     this._mobileFeatureAction = null;
     this._mobileProximityAction = null;
     this._lastMobileActionKey = '';
@@ -1769,19 +1774,6 @@ export class LobbyScene extends Phaser.Scene {
     }
   }
 
-  adjustZoomFromControl(direction = 1) {
-    const camera = this.cameras.main;
-    if (!camera) return;
-    const amount = direction >= 0 ? ZOOM_CONTROL_STEP : -ZOOM_CONTROL_STEP;
-    const nextZoom = Phaser.Math.Clamp(camera.zoom + amount, ZOOM_MIN, ZOOM_MAX);
-    if (nextZoom !== camera.zoom) {
-      camera.setZoom(nextZoom);
-      this._targetZoom = nextZoom;
-      this._zoomDiscrete = true;
-      this.applyCameraPixelSnap();
-    }
-  }
-
   _updateZoom(delta) {
     const cam = this.cameras.main;
     let keyHeld = false;
@@ -1878,6 +1870,8 @@ export class LobbyScene extends Phaser.Scene {
 
     this._handleJoystickPointerDown = (pointer) => {
       if (pointer.pointerType === 'mouse') return;
+      this._trackTouchPointer(pointer);
+      if (this._updatePinchZoomGesture()) return;
       if (!this._virtualJoystick || this._virtualJoystick.pointerId !== null) return;
       if (this._movementLocked) return;
       if (this._virtualJoystick.fadeTween) {
@@ -1898,11 +1892,15 @@ export class LobbyScene extends Phaser.Scene {
     };
 
     this._handleJoystickPointerMove = (pointer) => {
+      this._trackTouchPointer(pointer);
+      if (this._updatePinchZoomGesture()) return;
       if (!this._virtualJoystick || this._virtualJoystick.pointerId !== pointer.id) return;
       this._updateMobileVirtualJoystick(pointer);
     };
 
     this._handleJoystickPointerUp = (pointer) => {
+      this._untrackTouchPointer(pointer);
+      this._resetPinchZoomGesture();
       if (!this._virtualJoystick || this._virtualJoystick.pointerId !== pointer.id) return;
       this._resetMobileVirtualJoystick();
     };
@@ -1914,6 +1912,58 @@ export class LobbyScene extends Phaser.Scene {
 
     this.events.once('shutdown', () => this._destroyMobileVirtualJoystick());
     this.events.once('destroy', () => this._destroyMobileVirtualJoystick());
+  }
+
+  _trackTouchPointer(pointer) {
+    if (!this._usesResponsiveActionUi || pointer.pointerType === 'mouse') return;
+    this._activeTouchPointers.set(pointer.id, { x: pointer.x, y: pointer.y });
+  }
+
+  _untrackTouchPointer(pointer) {
+    this._activeTouchPointers?.delete(pointer.id);
+  }
+
+  _getPinchDistance() {
+    const pointers = Array.from(this._activeTouchPointers?.values?.() || []);
+    if (pointers.length < 2) return 0;
+    const [a, b] = pointers;
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  _updatePinchZoomGesture() {
+    if (!this._usesResponsiveActionUi) return false;
+    const distance = this._getPinchDistance();
+    if (!distance) return false;
+
+    if (this._virtualJoystick?.pointerId !== null) {
+      this._resetMobileVirtualJoystick();
+    }
+
+    const camera = this.cameras.main;
+    if (!camera) return true;
+
+    if (!this._pinchZoomStartDistance) {
+      this._pinchZoomStartDistance = distance;
+      this._pinchZoomStartZoom = camera.zoom || this._targetZoom || RESPONSIVE_DEFAULT_ZOOM;
+      return true;
+    }
+
+    const nextZoom = Phaser.Math.Clamp(
+      this._pinchZoomStartZoom * (distance / this._pinchZoomStartDistance),
+      ZOOM_MIN,
+      ZOOM_MAX,
+    );
+    camera.setZoom(nextZoom);
+    this._targetZoom = nextZoom;
+    this._zoomDiscrete = true;
+    this.applyCameraPixelSnap();
+    return true;
+  }
+
+  _resetPinchZoomGesture() {
+    if ((this._activeTouchPointers?.size || 0) >= 2) return;
+    this._pinchZoomStartDistance = 0;
+    this._pinchZoomStartZoom = 0;
   }
 
   _updateMobileVirtualJoystick(pointer) {
@@ -1982,6 +2032,9 @@ export class LobbyScene extends Phaser.Scene {
     }
     this._virtualJoystick?.container?.destroy(true);
     this._virtualJoystick = null;
+    this._activeTouchPointers?.clear();
+    this._pinchZoomStartDistance = 0;
+    this._pinchZoomStartZoom = 0;
     this._virtualInputState = { left: false, right: false, up: false, down: false };
   }
 
