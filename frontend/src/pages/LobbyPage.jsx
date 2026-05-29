@@ -344,7 +344,7 @@ export default function LobbyPage() {
 
     const fetchPairs = async () => {
       try {
-        const res = await fetch(`/api/stats/lobbies/${encodeURIComponent(activeLobbyId)}/matched-pairs`);
+        const res = await fetch(`${API_BASE}/stats/lobbies/${encodeURIComponent(activeLobbyId)}/matched-pairs`);
         const data = await res.json();
         if (!cancelled) setTotalPairs(data.totalPairsMatched ?? 0);
       } catch {
@@ -647,6 +647,9 @@ export default function LobbyPage() {
     sceneRef.current?.setMovementLocked?.(false);
     return () => sceneRef.current?.setMovementLocked?.(false);
   }, []);
+
+  const handleZoomIn  = useCallback(() => { sceneRef.current?.stepZoom?.(1);  }, []);
+  const handleZoomOut = useCallback(() => { sceneRef.current?.stepZoom?.(-1); }, []);
 
   useEffect(() => {
     if (!membersOpen) return;
@@ -3532,6 +3535,42 @@ export default function LobbyPage() {
             >
               {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
             </button>
+            {/* Zoom controls */}
+            <div className="flex items-center border-2 border-black overflow-hidden" style={{ borderRadius: "10px", boxShadow: "3px 3px 0px 0px rgba(0,0,0,1)" }}>
+              <button
+                type="button"
+                onClick={handleZoomOut}
+                className="hud-btn flex items-center justify-center transition-all duration-200 active:translate-y-0.5"
+                title="Zoom out"
+                aria-label="Zoom out"
+                style={{
+                  width: 36,
+                  height: 36,
+                  background: "linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%)",
+                  color: "#1e293b",
+                  borderRight: "2px solid black",
+                  borderRadius: 0,
+                }}
+              >
+                <span className="font-bold text-lg leading-none select-none">−</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleZoomIn}
+                className="hud-btn flex items-center justify-center transition-all duration-200 active:translate-y-0.5"
+                title="Zoom in"
+                aria-label="Zoom in"
+                style={{
+                  width: 36,
+                  height: 36,
+                  background: "linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%)",
+                  color: "#1e293b",
+                  borderRadius: 0,
+                }}
+              >
+                <span className="font-bold text-lg leading-none select-none">+</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1764,6 +1764,12 @@ export class LobbyScene extends Phaser.Scene {
 
   // Called by the non-passive DOM wheel listener in LobbyPage.jsx.
   // deltaMode: 0 = pixel (Chrome/Safari, touchpad/mouse), 1 = line (Firefox mouse), 2 = page.
+  stepZoom(direction) {
+    const step = direction > 0 ? ZOOM_WHEEL_STEP : -ZOOM_WHEEL_STEP;
+    this._targetZoom = Phaser.Math.Clamp(this._targetZoom + step, ZOOM_MIN, ZOOM_MAX);
+    this._zoomDiscrete = true;
+  }
+
   adjustZoomFromWheel(deltaY, deltaMode = 0) {
     const camera = this.cameras.main;
     if (!camera || !Number.isFinite(deltaY) || deltaY === 0) return;
