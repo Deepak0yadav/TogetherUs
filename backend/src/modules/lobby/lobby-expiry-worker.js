@@ -9,13 +9,9 @@ let isRunning = false;
  * Start the lobby expiry worker
  */
 export function startLobbyExpiryWorker() {
-      if (isRunning) {
-            console.log('[lobby-expiry-worker] Already running');
-            return;
-      }
+      if (isRunning) return;
 
       isRunning = true;
-      console.log('[lobby-expiry-worker] Starting lobby expiry worker');
 
       // Run immediately on start
       runExpiryCheck();
@@ -40,7 +36,6 @@ export function stopLobbyExpiryWorker() {
             workerInterval = null;
       }
       isRunning = false;
-      console.log('[lobby-expiry-worker] Stopped lobby expiry worker');
 }
 
 /**
@@ -51,9 +46,6 @@ async function runExpiryCheck() {
             const expiredCount = await expireInactiveLobbies();
 
             if (expiredCount.system > 0 || expiredCount.user > 0) {
-                  console.log(
-                        `[lobby-expiry-worker] Expired ${expiredCount.system} system lobbies and ${expiredCount.user} user lobbies`
-                  );
                   // Dynamic import avoids circular dep (socket.js imports this module)
                   import('../../socket.js').then(({ getIO }) => {
                         getIO()?.emit('lobby:directory_update', {});

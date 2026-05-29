@@ -310,31 +310,16 @@ export async function upsertMyPublicProfile(data) {
 export async function upsertMyPublicProfileFormData(formData) {
   const token = getStoredAuthToken();
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
-  const attempts = [
-    { url: `${BASE}/profile`, method: 'POST' },
-    { url: `${BASE}/public-room/profile/form-data`, method: 'PATCH' },
-  ];
-
-  let lastError = null;
-  for (const attempt of attempts) {
-    const res = await fetch(attempt.url, {
-      method: attempt.method,
-      credentials: 'include',
-      headers,
-      body: formData,
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 401) useAuthStore.getState().logout();
-    if (!res.ok) {
-      lastError = new Error(data.error || res.statusText || 'Failed to save public profile');
-      if (res.status === 404 || res.status === 405) continue;
-      throw lastError;
-    }
-    return data;
-  }
-
-  throw lastError || new Error('Failed to save public profile');
+  const res = await fetch(`${BASE}/public-room/profile/form-data`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers,
+    body: formData,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) useAuthStore.getState().logout();
+  if (!res.ok) throw new Error(data.error || res.statusText || 'Failed to save public profile');
+  return data;
 }
 
 export async function verifySelfieForProfile(selfieDescriptor, referenceDescriptors) {

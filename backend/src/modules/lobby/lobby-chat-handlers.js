@@ -257,7 +257,11 @@ export function registerLobbyChatHandlers(io, socket, deps = {}) {
 
       const r = getR();
       if (r) {
-        await r.del(lobbyDmRequestKey(requesterUid, String(userId)));
+        await r.del(
+          lobbyDmRequestKey(requesterUid, String(userId)),
+          lobbyDmApprovedKey(requesterUid, String(userId)),
+          lobbyDmApprovedKey(String(userId), requesterUid),
+        );
       }
 
       io.to(`user:${requesterUid}`).emit('lobby:dm:request:blocked', {

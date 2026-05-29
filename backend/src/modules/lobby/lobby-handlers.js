@@ -277,9 +277,6 @@ async function getLobbyUsers(redis, lobbyId) {
     }
   });
   if (staleUserIds.length) {
-    if (process.env.NODE_ENV !== 'production') {
-      try { console.debug(`[getLobbyUsers] pruning stale userIds=${staleUserIds.join(',')} for lobby=${lobbyId}`); } catch { }
-    }
     await redis.srem(lobbyInstanceActiveKey(lobbyId), ...staleUserIds);
   }
   const overallTimeByUserId = await getOverallTimeByUserId(users.map((u) => u.userId));
@@ -573,9 +570,6 @@ export function registerLobbyHandlers(io, socket) {
 
   socket.on('lobby:join', async ({ avatarId, x, y, lobbyId: requestedLobbyId } = {}, cb) => {
     try {
-      if (process.env.NODE_ENV !== 'production') {
-        console.debug(`[lobby:join] incoming user=${userId} requested=${String(requestedLobbyId || '')}`);
-      }
       const eligibility = await getLobbyEligibility(userId);
       if (!eligibility.eligible) {
         return cb?.({ error: 'Complete your public profile and community rules before entering the lobby.' });
@@ -630,10 +624,6 @@ export function registerLobbyHandlers(io, socket) {
 
       const lobbyRoomName = `lobby:${lobbyId}`;
 
-      if (process.env.NODE_ENV !== 'production') {
-        console.debug(`[lobby:join] user=${userId} assignedLobby=${lobbyId} restored=${!!restoredPos}`);
-      }
-
       // Use restored position on reconnect; find a safe spawn only for first join
       const safe = restoredPos ?? await findSafePosition(redis, lobbyId, userId, Number(x) || 400, Number(y) || 300);
       const posData = {
@@ -677,9 +667,7 @@ export function registerLobbyHandlers(io, socket) {
       try {
         await createSession({ userId, roomId: lobbyRoomName });
       } catch (err) {
-        if (process.env.NODE_ENV !== 'production') {
-          console.warn('[lobby:join] failed to start session timer', err?.message || err);
-        }
+        // session timer start failure is non-critical; swallow silently
       }
 
       // For compatibility with existing room-scoped handlers (music, watch, etc.)
@@ -695,12 +683,6 @@ export function registerLobbyHandlers(io, socket) {
         getBlockList(userId),
       ]);
 
-      if (process.env.NODE_ENV !== 'production') {
-        try {
-          console.debug(`[lobby:join] emitting snapshot to ${userId} users=${allUsers.map(u => u.userId).join(',')}`);
-        } catch { }
-      }
-
       const blockSet = new Set(myBlockList);
       const filteredUsers = allUsers.filter((u) => !blockSet.has(u.userId));
       socket.emit('lobby:snapshot', { users: filteredUsers });
@@ -711,9 +693,6 @@ export function registerLobbyHandlers(io, socket) {
         socket.emit('lobby:pairs_count', { count: pairsCount });
       } catch (_) {}
 
-      if (process.env.NODE_ENV !== 'production') {
-        console.debug(`[lobby:user_joined] user=${userId} lobby=${lobbyId}`);
-      }
       socket.to(lobbyRoomName).emit('lobby:user_joined', posData);
 
       cb?.({ ok: true, self: posData, users: allUsers });
@@ -934,17 +913,6 @@ export function registerLobbyHandlers(io, socket) {
         redis.setex(lobbyInviteCodeKey(inviteCode), INVITE_TTL, roomId),
       ]);
 
-      if (process.env.NODE_ENV !== 'production') {
-        try {
-          console.debug('[lobby:invite] emitting invite', {
-            roomId,
-            fromUserId: userId,
-            toUserId,
-            receiverSocketIds,
-          });
-        } catch { }
-      }
-
       const deliveredToSocketId = await emitInviteWithDeliveryAck(io, receiverSocketIds, invitePayload);
       if (!deliveredToSocketId) {
         await Promise.all([
@@ -988,17 +956,6 @@ export function registerLobbyHandlers(io, socket) {
           // best effort
         }
       }, INVITE_TTL * 1000);
-
-      if (process.env.NODE_ENV !== 'production') {
-        try {
-          console.debug('[lobby:invite] delivered', {
-            roomId,
-            fromUserId: userId,
-            toUserId,
-            deliveredToSocketId,
-          });
-        } catch { }
-      }
 
       cb?.({ ok: true, roomId, inviteCode, deliveredToSocketId });
     } catch (err) {
@@ -1108,18 +1065,6 @@ export function registerLobbyHandlers(io, socket) {
           io.to(`lobby:${pairLobbyId}`).emit('lobby:pairs_count', { count: pairsCount });
         }
       } catch (_) {}
-
-      if (process.env.NODE_ENV !== 'production') {
-        try {
-          console.debug('[lobby:invite_respond] room activated', {
-            inviteRoomId: roomId,
-            privateRoomId,
-            coupleId,
-            fromUserId: inviteData.fromUserId,
-            toUserId: inviteData.toUserId,
-          });
-        } catch { }
-      }
 
       const receiverParticipant = inviteParticipants.find((participant) => participant.userId === userId);
       cb?.({

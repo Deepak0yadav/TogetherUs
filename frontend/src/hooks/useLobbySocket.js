@@ -76,19 +76,15 @@ export function useLobbySocket({
     socket.on('disconnect', () => setConnected(false));
 
     socket.on('lobby:snapshot', ({ users }) => {
-      try { console.debug && console.debug('socket:lobby:snapshot', (users || []).map(u => u.userId)); } catch { }
       cbRef.current.onSnapshot?.(users);
     });
     socket.on('lobby:user_joined', (data) => {
-      try { console.debug && console.debug('socket:lobby:user_joined', data?.userId); } catch { }
       cbRef.current.onUserJoined?.(data);
     });
     socket.on('lobby:user_moved', (data) => {
-      try { console.debug && console.debug('socket:lobby:user_moved', data?.userId); } catch { }
       cbRef.current.onUserMoved?.(data);
     });
     socket.on('lobby:user_left', ({ userId }) => {
-      try { console.debug && console.debug('socket:lobby:user_left', userId); } catch { }
       cbRef.current.onUserLeft?.(userId);
     });
     const onInvite = (data, ack) => {
@@ -102,7 +98,6 @@ export function useLobbySocket({
       if (isDuplicate) return;
 
       lastInviteRef.current = { roomId, at: now };
-      try { console.debug && console.debug('socket:invite_received', data); } catch { }
       cbRef.current.onInviteReceived?.(data);
     };
 
@@ -124,7 +119,6 @@ export function useLobbySocket({
           }
         } catch { }
       }
-      try { console.debug && console.debug('socket:join_private_room', { roomId, roomUrl, spawnData }); } catch { }
       cbRef.current.onTrialRoomStarted?.(roomId, roomUrl, spawnData);
     };
 
@@ -200,7 +194,6 @@ export function useLobbySocket({
   const sendInvite = useCallback((toUserId) => {
     return new Promise((resolve, reject) => {
       socketRef.current?.emit('lobby:invite', { toUserId }, (res) => {
-        try { console.debug && console.debug('socket:invite_sent', res); } catch { }
         if (res?.error) reject(new Error(res.error));
         else resolve(res);
       });

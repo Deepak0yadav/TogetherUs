@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as faceapi from '@vladmandic/face-api';
-import { Camera, Check, Crop, ImagePlus, Music2, Plus, Search, X } from 'lucide-react';
+import { Camera, Check, Crop, ImagePlus, Lock, Music2, Plus, Search, X } from 'lucide-react';
 import {
   PixelButton,
   PixelInput,
@@ -33,11 +33,11 @@ const INTEREST_GENRE_OPTIONS = {
 };
 
 const GENDER_OPTIONS = [
-  { value: 'male', label: 'Man' },
-  { value: 'female', label: 'Woman' },
+  { value: 'male', label: 'Male' },
+  { value: 'female', label: 'Female' },
   { value: 'other', label: 'Other' },
 ];
-const INTERESTED_IN_OPTIONS = ['Men', 'Women', 'Everyone', 'Custom'];
+const INTERESTED_IN_OPTIONS = ['Men', 'Women'];
 const RELATIONSHIP_INTENT_OPTIONS = [
   { value: 'Serious relationship', label: 'Serious' },
   { value: 'Casual dating', label: 'Casual' },
@@ -183,39 +183,70 @@ function findMatchingCities(cityOptions, rawQuery) {
   return matches.slice(0, CITY_SEARCH_LIMIT).map((entry) => entry.option);
 }
 
-function PixelSelectField({
-  value,
-  onChange,
-  options,
-  placeholder,
-  className = '',
-}) {
+function PixelSelectField({ value, onChange, options, placeholder, className = '' }) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function handleOutside(e) {
+      if (containerRef.current && !containerRef.current.contains(e.target)) setOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [open]);
+
+  const selectedLabel = (() => {
+    if (!value || !options.length) return null;
+    if (typeof options[0] === 'string') return value;
+    const match = options.find((o) => o.value === value);
+    return match ? match.label : null;
+  })();
+
   return (
-    <div className={`relative ${className}`}>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${RETRO_FIELD_CLASS} appearance-none pr-10`}
+    <div ref={containerRef} className={`relative ${className}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className={`${RETRO_FIELD_CLASS} pr-10 text-left ${!value ? 'text-black/40' : 'text-black'}`}
       >
-        <option value="">{placeholder}</option>
-        {options.map((option) => {
-          if (typeof option === 'string') {
-            return (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            );
-          }
-          return (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          );
-        })}
-      </select>
-      <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center justify-center">
-        <span className="block h-2.5 w-2.5 rotate-45 border-b-[3px] border-r-[3px] border-black" />
+        {selectedLabel || placeholder || 'Select...'}
+      </button>
+      <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center">
+        <span
+          className={`block h-2.5 w-2.5 border-b-[3px] border-r-[3px] border-black transition-transform duration-150 ${open ? '-rotate-[135deg] translate-y-[3px]' : 'rotate-45'}`}
+        />
       </div>
+      {open && (
+        <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden border-4 border-black bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+          {placeholder && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { onChange(''); setOpen(false); }}
+              className="w-full border-b-2 border-black/10 px-3 py-2.5 text-left font-pixel text-[8px] uppercase text-black/35 hover:bg-[#FFD12B] hover:text-black"
+            >
+              {placeholder}
+            </button>
+          )}
+          {options.map((option) => {
+            const optValue = typeof option === 'string' ? option : option.value;
+            const optLabel = typeof option === 'string' ? option : option.label;
+            const isSelected = optValue === value;
+            return (
+              <button
+                key={optValue}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { onChange(optValue); setOpen(false); }}
+                className={`w-full border-b border-black/10 px-3 py-2.5 text-left font-pixel text-[9px] uppercase last:border-b-0 ${isSelected ? 'bg-[#FFD12B] text-black' : 'text-black hover:bg-[#FFD12B]'}`}
+              >
+                {optLabel}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -298,7 +329,7 @@ function buildCroppedDataUrl(image, cropBox, offset, zoom) {
   const sourceHeight = clampValue(cropBox.height / scale, 1, image.height - sourceY);
 
   const outputWidth = CROP_OUTPUT_WIDTH;
-  const outputHeight = Math.round(outputWidth / CARD_PHOTO_RATIO);
+  const outputHeight = outputWidth;
   const canvas = document.createElement('canvas');
   canvas.width = outputWidth;
   canvas.height = outputHeight;
@@ -338,12 +369,9 @@ function splitListInput(value) {
 
 function getInterestedInDropdownValue(values) {
   if (!Array.isArray(values) || !values.length) return '';
-  if (values.includes('Everyone')) return 'Everyone';
-  if (values.includes('Custom')) return 'Custom';
-  if (values.includes('Men') && values.includes('Women')) return 'Everyone';
   if (values.includes('Men')) return 'Men';
   if (values.includes('Women')) return 'Women';
-  return 'Custom';
+  return '';
 }
 
 function calculateAgeFromDob(value) {
@@ -418,7 +446,7 @@ function VerificationResultCard({ photo, matched, loading, result, status }) {
     return (
       <div className="mt-2 border-4 border-black bg-[#10b981] px-3 py-3 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
         <p className="font-pixel text-[9px] uppercase leading-relaxed text-black">
-          {String.fromCodePoint(0x2705)} Identity Confirmed! Real person verified.
+          {String.fromCodePoint(0x2705)} Verified
         </p>
       </div>
     );
@@ -1047,7 +1075,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       formData.append('dateOfBirth', deriveDobFromAge(ageInput) || '');
       formData.append('gender', gender);
       formData.append('interestedIn', JSON.stringify(getInterestedInValues()));
-      formData.append('city', cityRegion.trim());
+      formData.append('cityRegion', cityRegion.trim());
       formData.append('quest', currentQuest.trim());
       const mainPhoto = photos[0];
       const mainPhotoUrl = typeof mainPhoto === 'string' ? mainPhoto : mainPhoto?.url ?? '';
@@ -1055,13 +1083,14 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       formData.append('bio', bio.trim());
       formData.append('relationshipIntent', relationshipIntent || '');
       formData.append('vibeTags', JSON.stringify(interests));
+      formData.append('interestGenres', JSON.stringify(interestGenres));
       const anthemLabel = profileAnthemArtist
         ? `${profileAnthem.trim()} - ${profileAnthemArtist.trim()}`
         : profileAnthem.trim();
       formData.append('anthem', anthemLabel || profileAnthemUrl.trim());
       formData.append('anthemUrl', profileAnthemUrl || '');
       formData.append('anthemVideoId', '');
-      formData.append('photoCaptions', JSON.stringify(photoCaptions.map((caption) => String(caption || ''))));
+      formData.append('photoCaptions', JSON.stringify(['', '', '']));
       const nextSelfieVerified = requiresLiveVerification
         ? Boolean(selfieVerified)
         : Boolean(initialProfile?.selfie_verified || selfieVerified);
@@ -1252,7 +1281,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const cropReady = cropBoxSize.width > 0 && cropImageSize.width > 0;
   const cropBaseScale = cropReady ? getBaseScale(cropBoxSize, cropImageSize) : 1;
   const cropTransform = cropReady
-    ? `translate(-50%, -50%) translate(${cropOffset.x}px, ${cropOffset.y}px) scale(${cropBaseScale * cropZoom})`
+    ? `translate(-50%, -50%) translate(${cropOffset.x}px, ${cropOffset.y}px)`
     : 'translate(-50%, -50%)';
 
   async function handlePrimaryPhotoChange(event) {
@@ -1279,6 +1308,10 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   }
 
   async function openCamera() {
+    if (photos.length < 1) {
+      setCameraError('Upload a profile photo first to enable live verification.');
+      return;
+    }
     setCameraError('');
     setError('');
     setCameraFaceAligned(false);
@@ -1510,8 +1543,8 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         const faceCenterY = y + height / 2;
         const ovalCenterX = videoWidth / 2;
         const ovalCenterY = videoHeight / 2;
-        const ovalWidth = videoWidth * 0.68;
-        const ovalHeight = videoHeight * 0.78;
+        const ovalWidth = videoWidth * 0.40;
+        const ovalHeight = videoHeight * 0.88;
         const ovalRadiusX = ovalWidth / 2;
         const ovalRadiusY = ovalHeight / 2;
         const normalizedDist =
@@ -1521,8 +1554,8 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
         const faceHeightCoverage = height / ovalHeight;
         const aligned =
           normalizedDist <= 1 &&
-          faceWidthCoverage >= 0.44 && faceWidthCoverage <= 0.82 &&
-          faceHeightCoverage >= 0.5 && faceHeightCoverage <= 0.84;
+          faceWidthCoverage >= 0.40 && faceWidthCoverage <= 0.90 &&
+          faceHeightCoverage >= 0.38 && faceHeightCoverage <= 0.90;
 
         const noseRatio = getNoseTurnRatio(landmarks);
 
@@ -1560,8 +1593,8 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
             }
           } else {
             challengeStableCountRef.current = 0;
-            if (faceWidthCoverage < 0.44 || faceHeightCoverage < 0.5) setGuideText('Move closer to the camera');
-            else if (faceWidthCoverage > 0.82 || faceHeightCoverage > 0.84) setGuideText('Move back slightly');
+            if (faceWidthCoverage < 0.40 || faceHeightCoverage < 0.38) setGuideText('Move closer to the camera');
+            else if (faceWidthCoverage > 0.90 || faceHeightCoverage > 0.90) setGuideText('Move back slightly');
             else setGuideText(challenge.hint);
           }
         } else if (challenge.id === 'turn_left') {
@@ -1726,8 +1759,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
     runVerification();
     return () => { cancelled = true; };
   }, [
-    photoFiles,
-    photoSetSignature,
     replacedAllVerificationPhotos,
     requiresLiveVerification,
     verificationPhoto,
@@ -1841,7 +1872,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         value={gender}
                         onChange={setGender}
                         options={GENDER_OPTIONS}
-                        placeholder="Select gender"
                       />
                     </div>
 
@@ -1851,18 +1881,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         value={interestedInDropdownValue}
                         onChange={handleInterestedInSelectionChange}
                         options={INTERESTED_IN_OPTIONS}
-                        placeholder="Select preference"
                       />
-                      {interestedIn.includes('Custom') && (
-                        <div className="mt-2">
-                          <PixelInput
-                            value={interestedInCustom}
-                            onChange={(e) => setInterestedInCustom(e.target.value)}
-                            placeholder="e.g. Non-binary, Trans women..."
-                            className={`${RETRO_FIELD_CLASS} rounded-none`}
-                          />
-                        </div>
-                      )}
                     </div>
                   </div>
 
@@ -1973,6 +1992,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                     <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
                       {[0, 1, 2].map((slot) => {
                         const photo = photos[slot];
+                        const photosLocked = selfieVerified;
                         return (
                           <div key={`photo-slot-${slot}`} className="grid gap-1.5 sm:gap-2">
                             {photo ? (
@@ -1986,32 +2006,47 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                                     <span className="font-pixel text-[7px] uppercase text-white">Main</span>
                                   </div>
                                 )}
-                                <div className="absolute inset-0 flex items-center justify-center gap-2 bg-ink/0 opacity-0 transition-all duration-150 group-hover:bg-ink/50 group-hover:opacity-100">
-                                  <button
-                                    type="button"
-                                    onClick={() => openCropForSlot(slot)}
-                                    className="flex items-center gap-1 border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
-                                  >
-                                    <Crop size={11} />
-                                    Crop
-                                  </button>
-                                  {slot !== 0 && (
+                                {photosLocked ? (
+                                  <div className="absolute bottom-0 right-0 flex items-center gap-1 bg-[#10b981] px-1.5 py-0.5">
+                                    <Lock size={8} className="text-white" />
+                                    <span className="font-pixel text-[6px] uppercase text-white">Verified</span>
+                                  </div>
+                                ) : (
+                                  <div className="absolute inset-0 flex items-center justify-center gap-2 bg-ink/0 opacity-0 transition-all duration-150 group-hover:bg-ink/50 group-hover:opacity-100">
                                     <button
                                       type="button"
-                                      onClick={() => movePhotoToFront(slot)}
-                                      className="border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
+                                      onClick={() => openCropForSlot(slot)}
+                                      className="flex items-center gap-1 border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
                                     >
-                                      Make Main
+                                      <Crop size={11} />
+                                      Crop
                                     </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => removePhoto(slot)}
-                                    className="flex h-8 w-8 items-center justify-center border-2 border-black bg-alert"
-                                  >
-                                    <X size={13} strokeWidth={3} className="text-white" />
-                                  </button>
-                                </div>
+                                    {slot !== 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => movePhotoToFront(slot)}
+                                        className="border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
+                                      >
+                                        Make Main
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => removePhoto(slot)}
+                                      className="flex h-8 w-8 items-center justify-center border-2 border-black bg-alert"
+                                    >
+                                      <X size={13} strokeWidth={3} className="text-white" />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            ) : photosLocked ? (
+                              <div
+                                className="flex flex-col items-center justify-center gap-1 border-4 border-dashed border-black/15 bg-black/5 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] sm:gap-2 sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
+                                style={{ aspectRatio: CARD_PHOTO_RATIO }}
+                              >
+                                <Lock size={14} className="text-ink/20 sm:h-5 sm:w-5" />
+                                <span className="font-pixel text-[6px] uppercase text-ink/30 sm:text-[7px]">Locked</span>
                               </div>
                             ) : (
                               <label
@@ -2025,16 +2060,6 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                               </label>
                             )}
 
-                            <PixelInput
-                              value={photoCaptions[slot] || ''}
-                              onChange={(e) => setPhotoCaptions((prev) => {
-                                const next = [...prev];
-                                next[slot] = e.target.value.slice(0, 80);
-                                return next;
-                              })}
-                              placeholder="Add a caption, e.g., Me in my element..."
-                              className="rounded-none border-2 border-black bg-white px-1 py-0.5 text-[9px] shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] sm:px-2 sm:py-1 sm:text-xs sm:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
-                            />
                           </div>
                         );
                       })}
@@ -2059,7 +2084,9 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                               ? 'Identity confirmed for lobby access.'
                               : verificationLoading
                                 ? 'Analyzing your selfie against photos...'
-                                : 'Pass all liveness checks to verify'}
+                                : photos.length < 1
+                                  ? 'Upload a profile photo above to enable live verification.'
+                                  : 'Pass all liveness checks to verify'}
                           </p>
                         </div>
                       </div>
@@ -2068,7 +2095,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                           variant="action"
                           className="shrink-0 px-2 py-1 text-[7px] sm:px-3 sm:py-1.5 sm:text-[8px]"
                           onClick={openCamera}
-                          disabled={verificationLoading}
+                          disabled={verificationLoading || photos.length < 1}
                         >
                           <Camera size={12} />
                           {verificationLoading ? 'Analyzing...' : verificationPhoto ? 'Retake' : 'Start Check'}
@@ -2362,7 +2389,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                 initial={{ opacity: 0, y: 14, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 14, scale: 0.98 }}
-                className="w-full max-w-2xl border-4 border-black bg-white p-4 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]"
+                className="w-full max-w-3xl border-4 border-black bg-white p-5 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]"
               >
                 <div className="grid gap-3">
                   <div className="flex justify-center gap-6">
@@ -2382,12 +2409,12 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                     <video ref={videoRef} autoPlay playsInline muted className="h-full w-full scale-x-[-1] object-cover" />
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                       <div
-                        className={`rounded-[50%] border-[3px] transition-colors duration-150 ${challengeIndex >= LIVENESS_CHALLENGES.length
-                          ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.45),0_0_14px_rgba(74,222,128,0.5)]'
+                        className={`rounded-[50%] border-[5px] transition-all duration-300 ${challengeIndex >= LIVENESS_CHALLENGES.length
+                          ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.45),0_0_24px_6px_rgba(74,222,128,0.55)]'
                           : cameraFaceAligned
-                            ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.52)]'
-                            : 'border-white/50 shadow-[0_0_0_9999px_rgba(15,23,42,0.52)]'}`}
-                        style={{ width: '68%', height: '78%' }}
+                            ? 'border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.50),0_0_18px_4px_rgba(74,222,128,0.35)]'
+                            : 'border-white/80 shadow-[0_0_0_9999px_rgba(15,23,42,0.55)]'}`}
+                        style={{ width: '40%', height: '88%' }}
                       />
                     </div>
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pb-2">
@@ -2444,7 +2471,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                   <div
                     ref={cropBoxRef}
                     className="relative mx-auto w-full max-w-md overflow-hidden border-4 border-black bg-black"
-                    style={{ aspectRatio: CARD_PHOTO_RATIO, touchAction: 'none', cursor: cropDragRef.current.dragging ? 'grabbing' : 'grab' }}
+                    style={{ aspectRatio: 1, touchAction: 'none', cursor: cropDragRef.current.dragging ? 'grabbing' : 'grab' }}
                     onPointerDown={handleCropPointerDown}
                     onPointerMove={handleCropPointerMove}
                     onPointerUp={handleCropPointerUp}
@@ -2459,10 +2486,9 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         style={{
                           top: '50%',
                           left: '50%',
-                          width: cropReady ? cropImageSize.width : '100%',
-                          height: cropReady ? cropImageSize.height : '100%',
+                          width: cropReady ? `${Math.round(cropImageSize.width * cropBaseScale)}px` : '100%',
+                          height: cropReady ? `${Math.round(cropImageSize.height * cropBaseScale)}px` : '100%',
                           transform: cropTransform,
-                          transformOrigin: 'center',
                           transition: cropDragRef.current.dragging ? 'none' : 'transform 120ms ease-out',
                           opacity: cropReady ? 1 : 0,
                         }}
@@ -2475,35 +2501,24 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         Loading...
                       </div>
                     )}
-                    <div
-                      className="absolute inset-0"
-                      style={{
-                        border: '2px solid rgba(255,255,255,0.75)',
-                        boxShadow: 'inset 0 0 0 999px rgba(0,0,0,0.25)',
-                        pointerEvents: 'none',
-                      }}
-                    />
-                  </div>
-
-                  <div className="mt-4">
-                    <div className="mb-2 flex items-center justify-between">
-                      <label className="font-pixel text-[7px] uppercase text-black">Zoom</label>
-                      <span className="font-pixel text-[7px] uppercase text-ink/60">{Math.round(cropZoom * 100)}%</span>
+                    <div className="pointer-events-none absolute inset-0">
+                      {/* rule-of-thirds grid */}
+                      <div className="absolute inset-y-0" style={{ left: '33.333%', width: 1, background: 'rgba(255,255,255,0.45)' }} />
+                      <div className="absolute inset-y-0" style={{ left: '66.666%', width: 1, background: 'rgba(255,255,255,0.45)' }} />
+                      <div className="absolute inset-x-0" style={{ top: '33.333%', height: 1, background: 'rgba(255,255,255,0.45)' }} />
+                      <div className="absolute inset-x-0" style={{ top: '66.666%', height: 1, background: 'rgba(255,255,255,0.45)' }} />
+                      {/* outer border */}
+                      <div className="absolute inset-0" style={{ border: '2px solid rgba(255,255,255,0.85)' }} />
+                      {/* corner brackets */}
+                      <div className="absolute top-0 left-0" style={{ width: 18, height: 18, borderTop: '3px solid #fff', borderLeft: '3px solid #fff' }} />
+                      <div className="absolute top-0 right-0" style={{ width: 18, height: 18, borderTop: '3px solid #fff', borderRight: '3px solid #fff' }} />
+                      <div className="absolute bottom-0 left-0" style={{ width: 18, height: 18, borderBottom: '3px solid #fff', borderLeft: '3px solid #fff' }} />
+                      <div className="absolute bottom-0 right-0" style={{ width: 18, height: 18, borderBottom: '3px solid #fff', borderRight: '3px solid #fff' }} />
                     </div>
-                    <input
-                      type="range"
-                      min="1"
-                      max="3"
-                      step="0.01"
-                      value={cropZoom}
-                      onChange={(event) => handleCropZoomChange(event.target.value)}
-                      className="w-full"
-                      aria-label="Zoom photo"
-                    />
                   </div>
 
                   <p className="mt-3 font-sans text-[11px] text-ink/70">
-                    Drag to reposition your photo. This crop matches the lobby profile card ratio.
+                    Drag to select the square region to show.
                   </p>
 
                   <div className="mt-4 flex items-center justify-end gap-2">
