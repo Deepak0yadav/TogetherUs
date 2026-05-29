@@ -3450,7 +3450,7 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: 18, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.98 }}
-            className="lobby-mobile-public-chat xl:hidden fixed inset-x-3 bottom-[88px] z-[1000] pointer-events-auto border-4 border-ink bg-[rgb(78,164,235)] p-2 shadow-neo overflow-hidden"
+            className="lobby-mobile-public-chat xl:hidden fixed inset-x-3 bottom-[88px] z-[1000] pointer-events-auto overflow-hidden"
           >
             <LobbyChatPanel
               socket={socket}

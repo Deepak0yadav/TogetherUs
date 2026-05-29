@@ -1080,7 +1080,7 @@ body {
     bottom: calc(84px + env(safe-area-inset-bottom)) !important;
     height: min(430px, calc(100dvh - 134px - env(safe-area-inset-bottom)));
     max-height: min(430px, calc(100dvh - 134px - env(safe-area-inset-bottom)));
-    padding: 6px !important;
+    padding: 0 !important;
   }
 
   .lobby-chat-composer {
@@ -1266,7 +1266,7 @@ body {
     bottom: calc(86px + env(safe-area-inset-bottom)) !important;
     height: min(460px, calc(100dvh - 142px - env(safe-area-inset-bottom)));
     max-height: min(460px, calc(100dvh - 142px - env(safe-area-inset-bottom)));
-    padding: 7px !important;
+    padding: 0 !important;
   }
 
   .lobby-chat-composer {
