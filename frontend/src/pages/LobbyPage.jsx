@@ -3458,6 +3458,7 @@ export default function LobbyPage() {
               connected={connected}
               myProfile={myProfile}
               lobbyRoster={lobbyRoster}
+              onClose={() => setMobileChatOpen(false)}
             />
           </motion.div>
         )}
