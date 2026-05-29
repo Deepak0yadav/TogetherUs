@@ -935,6 +935,15 @@ body {
 @media (max-width: 639px) {
   .lobby-topbar {
     height: 50px !important;
+    column-gap: 6px !important;
+  }
+
+  .lobby-topbar-actions {
+    gap: 6px !important;
+  }
+
+  .lobby-topbar-right {
+    gap: 6px !important;
   }
 
   .lobby-nav-control {
