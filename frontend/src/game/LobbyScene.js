@@ -24,7 +24,7 @@ function isLoaderBusy(scene) {
     : true;
 }
 
-const AVATAR_SPEED = 195;
+const AVATAR_SPEED = 230;
 const NAMETAG_OFFSET_Y = -42;
 const SPRITE_SCALE = 0.75;
 const WALK_FRAME_MS = 180;
