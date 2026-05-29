@@ -40,10 +40,18 @@
       content="A real-time virtual hangout to watch, chat, and study with friends." />
     <meta name="twitter:image" content="https://www.togetherus.in/logo.png" />
 
-    <!-- Fonts -->
+    <!-- Fonts: preconnect first, then load all families in one request -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Space+Grotesk:wght@400;500;600;700&family=VT323&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Space+Grotesk:wght@400;500;600;700&family=VT323&display=swap" />
+    </noscript>
 
     <!-- Schema (Structured Data) -->
     <script type="application/ld+json">
@@ -98,6 +106,7 @@
         border-top-color: #ffffff;
         border-radius: 50%;
         animation: boot-spin 0.9s linear infinite;
+        will-change: transform;
       }
 
       @keyframes boot-spin {

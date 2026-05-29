@@ -9,39 +9,44 @@ import {
 } from "react-router-dom";
 import { useAuthStore } from "./store/authStore";
 import Layout from "./components/Layout";
-import Home from "./pages/Home";
-import LandingPage from "./pages/LandingPage";
-import Login from "./pages/Login";
-import ForgotPassword from "./pages/ForgotPassword";
-import Register from "./pages/Register";
-import ResetPassword from "./pages/ResetPassword";
-import SignupSuccess from "./pages/SignupSuccess";
-import VerifyEmail from "./pages/VerifyEmail";
-import Apartment from "./pages/Apartment";
-import InviteRedirect from "./pages/InviteRedirect";
-import AboutUs from "./pages/AboutUs";
-import PublicRoom from "./pages/PublicRoom";
-import PublicProfile from "./pages/PublicProfile";
-import EventsHub from "./pages/EventsHub";
-import FindAMatch from "./pages/FindAMatch";
-import CreateProfilePage from "./pages/CreateProfilePage";
-import CharacterSelectPage from "./pages/CharacterSelectPage";
-import LobbyDirectoryPage from "./pages/LobbyDirectoryPage";
-import LobbyPage from "./pages/LobbyPage";
-import LobbyInviteRedirect from "./pages/LobbyInviteRedirect";
-import TrialRoom from "./pages/TrialRoom";
-import JoinEvent from "./pages/JoinEvent";
-import PrivacyPolicy from "./pages/PrivacyPolicy";
-import TermsOfService from "./pages/TermsOfService";
-import AdminLogin from "./pages/AdminLogin";
-import AdminDashboard from "./pages/AdminDashboard";
-import AdminRoute from "./components/AdminRoute";
 import AppErrorBoundary from "./components/AppErrorBoundary";
 import RequireProfile from "./components/RequireProfile";
 import PixelLoadingScreen from "./components/PixelLoadingScreen";
 import { OverlayProvider } from "./context/OverlayContext";
 import { initializeAnalytics, trackPageView } from "./lib/analytics";
 import { authMe } from "./api/client";
+
+// ── Critical path — loaded eagerly (always needed on first paint) ──
+import LandingPage from "./pages/LandingPage";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+
+// ── All other pages lazy-loaded — split into separate chunks ──
+const Home           = lazy(() => import("./pages/Home"));
+const Apartment      = lazy(() => import("./pages/Apartment"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword  = lazy(() => import("./pages/ResetPassword"));
+const SignupSuccess   = lazy(() => import("./pages/SignupSuccess"));
+const VerifyEmail    = lazy(() => import("./pages/VerifyEmail"));
+const InviteRedirect = lazy(() => import("./pages/InviteRedirect"));
+const AboutUs        = lazy(() => import("./pages/AboutUs"));
+const PublicRoom     = lazy(() => import("./pages/PublicRoom"));
+const PublicProfile  = lazy(() => import("./pages/PublicProfile"));
+const EventsHub      = lazy(() => import("./pages/EventsHub"));
+const FindAMatch     = lazy(() => import("./pages/FindAMatch"));
+const CreateProfilePage   = lazy(() => import("./pages/CreateProfilePage"));
+const CharacterSelectPage = lazy(() => import("./pages/CharacterSelectPage"));
+const LobbyDirectoryPage  = lazy(() => import("./pages/LobbyDirectoryPage"));
+const LobbyPage           = lazy(() => import("./pages/LobbyPage"));
+const LobbyInviteRedirect = lazy(() => import("./pages/LobbyInviteRedirect"));
+const TrialRoom    = lazy(() => import("./pages/TrialRoom"));
+const JoinEvent    = lazy(() => import("./pages/JoinEvent"));
+// Rarely visited — smallest chunks, lowest priority
+const PrivacyPolicy  = lazy(() => import("./pages/PrivacyPolicy"));
+const TermsOfService = lazy(() => import("./pages/TermsOfService"));
+const AdminLogin     = lazy(() => import("./pages/AdminLogin"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const AdminRoute     = lazy(() => import("./components/AdminRoute"));
 
 function RouteLoader() {
   return (
@@ -318,6 +323,7 @@ export default function App() {
 
   return (
     <AppErrorBoundary>
+      <Suspense fallback={<RouteLoader />}>
       <Routes location={backgroundLocation || location}>
         <Route
           path="/"
@@ -537,6 +543,7 @@ export default function App() {
           />
         </Routes>
       ) : null}
+      </Suspense>
     </AppErrorBoundary>
   );
 }

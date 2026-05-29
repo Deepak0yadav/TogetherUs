@@ -65,6 +65,80 @@ export default defineConfig({
     dedupe: ['react', 'react-dom'],
     modules: [path.resolve(__dirname, '../node_modules'), 'node_modules'],
   },
+  build: {
+    // Raise the warning threshold slightly — Phaser is unavoidably large
+    chunkSizeWarningLimit: 700,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          // Phaser — largest dep, separate chunk so it caches independently
+          if (id.includes('node_modules/phaser')) {
+            return 'vendor-phaser';
+          }
+          // Framer Motion
+          if (id.includes('node_modules/framer-motion')) {
+            return 'vendor-framer';
+          }
+          // Socket.IO client
+          if (id.includes('node_modules/socket.io-client') || id.includes('node_modules/engine.io-client')) {
+            return 'vendor-socket';
+          }
+          // Zustand state
+          if (id.includes('node_modules/zustand')) {
+            return 'vendor-zustand';
+          }
+          // Lucide icons
+          if (id.includes('node_modules/lucide-react')) {
+            return 'vendor-icons';
+          }
+          // Firebase — heavy, only used in specific features
+          if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+            return 'vendor-firebase';
+          }
+          // face-api (both face-api.js and @vladmandic/face-api)
+          if (id.includes('node_modules/face-api') || id.includes('node_modules/@vladmandic')) {
+            return 'vendor-faceapi';
+          }
+          // TensorFlow (pulled in by face-api)
+          if (id.includes('node_modules/@tensorflow')) {
+            return 'vendor-tensorflow';
+          }
+          // Excalidraw — already lazy-loaded, split vendor chunk too
+          if (id.includes('node_modules/@excalidraw')) {
+            return 'vendor-excalidraw';
+          }
+          // react-icons — large icon library
+          if (id.includes('node_modules/react-icons')) {
+            return 'vendor-react-icons';
+          }
+          // Emoji picker
+          if (id.includes('node_modules/emoji-picker-react')) {
+            return 'vendor-emoji';
+          }
+          // Google AI / Generative AI SDK
+          if (id.includes('node_modules/@google/generative-ai')) {
+            return 'vendor-google-ai';
+          }
+          // WebRTC / simple-peer
+          if (id.includes('node_modules/simple-peer')) {
+            return 'vendor-webrtc';
+          }
+          // PDF.js
+          if (id.includes('node_modules/pdfjs-dist')) {
+            return 'vendor-pdfjs';
+          }
+          // country-state-city — data-heavy lookup lib
+          if (id.includes('node_modules/country-state-city')) {
+            return 'vendor-geo';
+          }
+          // Everything else in node_modules → shared vendor chunk
+          if (id.includes('node_modules/')) {
+            return 'vendor-misc';
+          }
+        },
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     strictPort: true,
