@@ -9,6 +9,9 @@ export default function FeedbackWidget({
   iconSize = 20,
   borderWidth = 3,
   compactOffset = false,
+  showLabel = false,
+  label = "Feedback",
+  inline = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [text, setText] = useState('');
@@ -61,27 +64,44 @@ export default function FeedbackWidget({
   return (
     <>
       <div
-        className="fixed z-[45]"
-        style={{
-          bottom: compactOffset ? 14 : 18,
-          right: compactOffset ? 14 : 20,
-        }}
+        className={inline ? "relative z-[45]" : "fixed z-[45]"}
+        style={
+          inline
+            ? undefined
+            : {
+                bottom: compactOffset ? 14 : 18,
+                right: compactOffset ? 14 : 20,
+              }
+        }
       >
         <button
           id="hud-feedback"
           onClick={() => setIsOpen(!isOpen)}
-          className={`hud-btn${isOpen ? " active" : ""}`}
-          style={{
-            position: "relative",
-            width: buttonSize,
-            height: buttonSize,
-            borderWidth,
-          }}
+          className={
+            showLabel
+              ? `bg-sunny border-4 border-ink text-ink shadow-neo h-10 px-2 md:px-3 font-pixel text-[10px] uppercase cursor-pointer hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all inline-flex items-center justify-center gap-1.5${
+                  isOpen ? " active bg-action text-cloud" : ""
+                }`
+              : `hud-btn${isOpen ? " active" : ""}`
+          }
+          style={
+            showLabel
+              ? { position: "relative", minWidth: "40px" }
+              : {
+                  position: "relative",
+                  width: buttonSize,
+                  height: buttonSize,
+                  borderWidth,
+                }
+          }
         >
-          <span className="tooltip">Feedback</span>
+          {!showLabel && <span className="tooltip">{label}</span>}
           <span style={{ fontSize: iconSize, lineHeight: 1 }}>
             <MessageSquarePlus size={iconSize} strokeWidth={2.5} color="currentColor" />
           </span>
+          {showLabel && (
+            <span className="hidden md:inline leading-none">{label}</span>
+          )}
         </button>
       </div>
 
