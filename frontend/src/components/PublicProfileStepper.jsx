@@ -210,6 +210,12 @@ const VIBE_TAG_OPTIONS = [
 ];
 const FACE_API_MODEL_URL =
   "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model";
+const CAMERA_VIDEO_CONSTRAINTS = {
+  facingMode: "user",
+  width: { ideal: 640, max: 960 },
+  height: { ideal: 480, max: 720 },
+  frameRate: { ideal: 30, max: 30 },
+};
 const HEAD_TURN_THRESHOLD = 0.34;
 const HEAD_CENTER_MIN = 0.4;
 const HEAD_CENTER_MAX = 0.6;
@@ -650,7 +656,7 @@ function VerificationResultCard({ photo, matched, loading, result, status }) {
     return (
       <div className="mt-2 border-4 border-black bg-[#10b981] px-3 py-3 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
         <p className="font-pixel text-[9px] uppercase leading-relaxed text-black">
-          {String.fromCodePoint(0x2705)} Verified
+          Verified
         </p>
       </div>
     );
@@ -1690,7 +1696,7 @@ export default function PublicProfileStepper({
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user" },
+          video: CAMERA_VIDEO_CONSTRAINTS,
           audio: false,
         });
       } catch (constraintErr) {
@@ -1700,7 +1706,11 @@ export default function PublicProfileStepper({
           n === "ConstraintNotSatisfiedError"
         ) {
           stream = await navigator.mediaDevices.getUserMedia({
-            video: true,
+            video: {
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+              frameRate: { ideal: 30, max: 30 },
+            },
             audio: false,
           });
         } else {
@@ -1736,6 +1746,7 @@ export default function PublicProfileStepper({
   async function ensureFaceApiModelsLoaded() {
     if (!faceModelsPromiseRef.current) {
       faceModelsPromiseRef.current = Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(FACE_API_MODEL_URL),
         faceapi.nets.ssdMobilenetv1.loadFromUri(FACE_API_MODEL_URL),
         faceapi.nets.faceLandmark68Net.loadFromUri(FACE_API_MODEL_URL),
         faceapi.nets.faceRecognitionNet.loadFromUri(FACE_API_MODEL_URL),
@@ -1903,8 +1914,14 @@ export default function PublicProfileStepper({
       readyStateRetries = 0;
 
       try {
-        const detectionOptions = new faceapi.SsdMobilenetv1Options({
-          minConfidence: 0.5,
+        await new Promise((resolve) =>
+          window.requestAnimationFrame(resolve),
+        );
+        if (cancelled) return;
+
+        const detectionOptions = new faceapi.TinyFaceDetectorOptions({
+          inputSize: 224,
+          scoreThreshold: 0.45,
         });
         const detection = await faceapi
           .detectSingleFace(video, detectionOptions)
@@ -1934,19 +1951,19 @@ export default function PublicProfileStepper({
         const ovalCenterY = videoHeight / 2;
         const isSmUp =
           typeof window !== "undefined" && (window.innerWidth || 0) >= 640;
-        const ovalWidth = videoWidth * (isSmUp ? 0.66 : 0.78);
-        const ovalHeight = videoHeight * (isSmUp ? 0.82 : 0.84);
+        const ovalWidth = videoWidth * (isSmUp ? 0.74 : 0.86);
+        const ovalHeight = videoHeight * (isSmUp ? 0.86 : 0.9);
         const ovalRadiusX = ovalWidth / 2;
         const ovalRadiusY = ovalHeight / 2;
-        const centerScale = isSmUp ? 0.6 : 0.66;
+        const centerScale = isSmUp ? 0.72 : 0.76;
         const normalizedDist =
           (faceCenterX - ovalCenterX) ** 2 / (ovalRadiusX * centerScale) ** 2 +
           (faceCenterY - ovalCenterY) ** 2 / (ovalRadiusY * centerScale) ** 2;
         const faceWidthCoverage = width / ovalWidth;
         const faceHeightCoverage = height / ovalHeight;
-        const minFaceWidthCoverage = isSmUp ? 0.24 : 0.22;
-        const minFaceHeightCoverage = isSmUp ? 0.24 : 0.22;
-        const maxFaceCoverage = 1.0;
+        const minFaceWidthCoverage = isSmUp ? 0.2 : 0.18;
+        const minFaceHeightCoverage = isSmUp ? 0.2 : 0.18;
+        const maxFaceCoverage = 1.12;
         const aligned =
           normalizedDist <= 1 &&
           faceWidthCoverage >= minFaceWidthCoverage &&
@@ -3065,7 +3082,7 @@ export default function PublicProfileStepper({
                     />
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                       <div
-                        className={`rounded-[50%] border-[5px] transition-all duration-300 w-[78%] h-[84%] sm:w-[66%] sm:h-[82%] ${
+                        className={`rounded-[50%] border-[6px] transition-all duration-300 w-[86%] h-[90%] sm:w-[74%] sm:h-[86%] ${
                           challengeIndex >= LIVENESS_CHALLENGES.length
                             ? "border-grass shadow-[0_0_0_9999px_rgba(15,23,42,0.45),0_0_24px_6px_rgba(74,222,128,0.55)]"
                             : cameraFaceAligned
