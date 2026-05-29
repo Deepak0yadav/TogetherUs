@@ -749,6 +749,7 @@ body {
 @media (max-width: 760px) {
   .lobby-topbar {
     grid-template-columns: minmax(58px, auto) minmax(86px, 1fr) minmax(0, auto);
+    height: 52px !important;   /* tighter than h-[72px] so buttons fill it properly */
     column-gap: 2px;
     padding-left: 2px !important;
     padding-right: 2px !important;
@@ -928,29 +929,29 @@ body {
 }
 
 @media (max-width: 420px) {
-  /* 361-420px range: bridge between ≤360px (36px buttons) and ≤760px (24px).
-     The ≤360px rule is declared last so it still wins for widths ≤360px.
-     Previously this rule used 20px buttons which caused a jarring V-dip:
-     36px (≤360) → 20px (361-420) → 24px (421-760). Now it's smooth:
-     36px (≤360) → 28px (361-420) → 24px (421-760). */
+  /* 361-420px: use 32px buttons — nearly matches ≤360px (36px) so the
+     jump crossing 361px is invisible. Old value was 20px which caused
+     a jarring drop: 36 → 20 → 24. Now: 36 → 32 → 24. */
   .lobby-topbar {
     grid-template-columns: minmax(52px, auto) minmax(78px, 1fr) minmax(0, auto);
+    height: 50px !important;
   }
 
   .lobby-nav-control {
-    height: 28px !important;
-    padding-left: 4px !important;
-    padding-right: 4px !important;
-    min-width: 26px !important;
+    height: 32px !important;
+    padding-left: 5px !important;
+    padding-right: 5px !important;
+    min-width: 30px !important;
     font-size: 8px !important;
     letter-spacing: 0 !important;
     border-width: 1.5px !important;
+    gap: 3px !important;
   }
 
   .lobby-topbar-actions svg,
   .lobby-topbar-right svg {
-    width: 12px !important;
-    height: 12px !important;
+    width: 13px !important;
+    height: 13px !important;
   }
 
   .lobby-pairs-badge {
@@ -975,8 +976,8 @@ body {
   }
 
   .lobby-topbar-right .profile-avatar-circle {
-    width: 26px !important;
-    height: 26px !important;
+    width: 30px !important;
+    height: 30px !important;
   }
 
   .lobby-directory-compact-shell {
@@ -1225,6 +1226,7 @@ body {
 @media (max-width: 360px) {
   .lobby-topbar {
     grid-template-columns: minmax(46px, auto) minmax(72px, 1fr) minmax(0, auto);
+    height: 52px !important;
     column-gap: 1px;
     padding-left: 2px !important;
     padding-right: 2px !important;
