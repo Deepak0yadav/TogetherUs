@@ -2406,13 +2406,13 @@ export default function LobbyPage() {
   })();
 
   const navButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[9px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-5 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[8px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navInviteButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[9px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-5 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[8px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navAudioButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[9px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-5 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[8px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navLeaveButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[9px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-5 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[8px] sm:text-[11px] lg:text-[8px] xl:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
 
   const mobileActions = mapActions.flatMap((action) => {
     if (!action) return [];
@@ -2533,15 +2533,15 @@ export default function LobbyPage() {
               className={navButtonClass}
               title="Browse all lobbies"
             >
-              <Globe size={16} />
+              <Globe size={12} className="sm:w-[16px] sm:h-[16px]" />
               <span className="hidden sm:inline">Lobbies</span>
             </button>
             {!pairsLoading && totalPairs !== null && (
               <div
-                className={`${navButtonClass} lobby-pairs-badge cursor-default pointer-events-none flex items-center gap-2`}
+                className={`${navButtonClass} lobby-pairs-badge cursor-default pointer-events-none flex items-center gap-1`}
                 aria-hidden>
-                <span className="h-2 w-2 rounded-full bg-green-500 inline-block" />
-                <span className="lobby-pairs-count h-4 min-w-[18px] px-1 border border-ink bg-cloud text-[7px] sm:h-5 sm:min-w-[22px] sm:text-[8px] inline-flex items-center justify-center leading-none font-bold text-blue-600">
+                <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-green-500 inline-block flex-shrink-0" />
+                <span className="lobby-pairs-count h-4 min-w-[16px] px-0.5 border border-ink bg-cloud text-[7px] sm:h-5 sm:min-w-[22px] sm:text-[8px] inline-flex items-center justify-center leading-none font-bold text-blue-600">
                   {totalPairs.toLocaleString()}
                 </span>
                 <span className="lobby-pairs-full">
@@ -2559,8 +2559,8 @@ export default function LobbyPage() {
               className={navButtonClass}
               title="Copy lobby invite link"
             >
-              <Copy size={15} className="sm:h-[16px] sm:w-[16px]" />
-              <span className="lobby-mobile-hide">
+              <Copy size={12} className="sm:h-[16px] sm:w-[16px]" />
+              <span className="hidden sm:inline">
                 {codeCopied ? "Copied" : "Copy"}
               </span>
             </button>
@@ -2570,8 +2570,8 @@ export default function LobbyPage() {
               className={navInviteButtonClass}
               title="Share lobby invite link"
             >
-              <Share2 size={15} className="sm:h-[16px] sm:w-[16px]" />
-              <span className="lobby-mobile-hide">Invite</span>
+              <Share2 size={12} className="sm:h-[16px] sm:w-[16px]" />
+              <span className="hidden sm:inline">Invite</span>
             </button>
           </div>
         </div>
@@ -2581,20 +2581,20 @@ export default function LobbyPage() {
           <button
             type="button"
             onClick={() => setInfoOpen(true)}
-            className={`${navButtonClass} hidden min-[420px]:inline-flex`}
+            className={`${navButtonClass} !hidden sm:!inline-flex`}
             title="How to use the lobby"
           >
-            <Info size={15} className="sm:h-[16px] sm:w-[16px]" />
+            <Info size={12} className="sm:h-[16px] sm:w-[16px]" />
             <span className="hidden sm:inline">INFO</span>
           </button>
 
           <button
             type="button"
             onClick={() => interceptExit("leave")}
-            className={navLeaveButtonClass}
+            className={`${navLeaveButtonClass} !hidden sm:!inline-flex`}
             title="Leave lobby"
           >
-            <LogOut size={15} className="sm:h-[16px] sm:w-[16px]" />
+            <LogOut size={12} className="sm:h-[16px] sm:w-[16px]" />
             <span className="hidden sm:inline">Leave</span>
           </button>
 
@@ -2648,7 +2648,7 @@ export default function LobbyPage() {
                   }}
                   className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors"
                 >
-                  View My Card
+                  My Card
                 </button>
                 <button
                   type="button"
@@ -2669,6 +2669,29 @@ export default function LobbyPage() {
                   className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5"
                 >
                   Change Character
+                </button>
+                {/* Mobile-only: Info + Leave */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setInfoOpen(true);
+                  }}
+                  className="sm:hidden w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5 flex items-center gap-2"
+                >
+                  <Info size={11} />
+                  Info
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    interceptExit("leave");
+                  }}
+                  className="sm:hidden w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-alert text-cloud hover:bg-red-600 transition-colors mt-1.5 flex items-center gap-2"
+                >
+                  <LogOut size={11} />
+                  Leave
                 </button>
               </div>
             )}
@@ -2917,6 +2940,30 @@ export default function LobbyPage() {
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* Zoom controls — bottom-left corner of the canvas */}
+          <div className="absolute bottom-3 left-3 z-30 flex items-center border-2 border-black overflow-hidden" style={{ borderRadius: 8, boxShadow: "2px 2px 0px 0px rgba(0,0,0,0.85)" }}>
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              className="flex items-center justify-center transition-all duration-150 active:brightness-90"
+              title="Zoom out"
+              aria-label="Zoom out"
+              style={{ width: 32, height: 32, background: "linear-gradient(180deg,#ffffff 0%,#e2e8f0 100%)", color: "#1e293b", borderRight: "2px solid black" }}
+            >
+              <span className="font-bold text-base leading-none select-none">−</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              className="flex items-center justify-center transition-all duration-150 active:brightness-90"
+              title="Zoom in"
+              aria-label="Zoom in"
+              style={{ width: 32, height: 32, background: "linear-gradient(180deg,#ffffff 0%,#e2e8f0 100%)", color: "#1e293b" }}
+            >
+              <span className="font-bold text-base leading-none select-none">+</span>
+            </button>
+          </div>
         </div>
 
         {/* Right sidebar: Chat */}
@@ -3542,42 +3589,6 @@ export default function LobbyPage() {
             >
               {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
             </button>
-            {/* Zoom controls */}
-            <div className="flex items-center border-2 border-black overflow-hidden" style={{ borderRadius: "10px", boxShadow: "3px 3px 0px 0px rgba(0,0,0,1)" }}>
-              <button
-                type="button"
-                onClick={handleZoomOut}
-                className="hud-btn flex items-center justify-center transition-all duration-200 active:translate-y-0.5"
-                title="Zoom out"
-                aria-label="Zoom out"
-                style={{
-                  width: 36,
-                  height: 36,
-                  background: "linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%)",
-                  color: "#1e293b",
-                  borderRight: "2px solid black",
-                  borderRadius: 0,
-                }}
-              >
-                <span className="font-bold text-lg leading-none select-none">−</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleZoomIn}
-                className="hud-btn flex items-center justify-center transition-all duration-200 active:translate-y-0.5"
-                title="Zoom in"
-                aria-label="Zoom in"
-                style={{
-                  width: 36,
-                  height: 36,
-                  background: "linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%)",
-                  color: "#1e293b",
-                  borderRadius: 0,
-                }}
-              >
-                <span className="font-bold text-lg leading-none select-none">+</span>
-              </button>
-            </div>
           </div>
         </div>
       )}
