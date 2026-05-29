@@ -218,6 +218,8 @@ body {
   aspect-ratio: 1 / 1;
   border-radius: 9999px;
   overflow: hidden;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .profile-avatar-circle img {
@@ -741,31 +743,47 @@ body {
     gap: 2px !important;
   }
 
+  .lobby-topbar-title {
+    display: none !important;
+  }
+
+  .lobby-topbar-dot {
+    display: none !important;
+  }
+
   .lobby-topbar-left > span:last-of-type {
     font-size: 8px !important;
   }
 
   .lobby-topbar-actions,
   .lobby-topbar-right {
-    gap: 2px !important;
+    gap: 6px !important;
   }
 
   .lobby-nav-control {
     height: 26px !important;
-    padding-left: 3px !important;
-    padding-right: 3px !important;
+    padding-left: 5px !important;
+    padding-right: 5px !important;
+    min-width: 28px !important;
     border-width: 2px !important;
     font-size: 6px !important;
     gap: 2px !important;
   }
 
   .lobby-pairs-full {
-    display: inline !important;
-    white-space: nowrap;
+    display: none !important;
   }
 
   .lobby-pairs-short {
-    display: none !important;
+    display: inline-flex !important;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+    font-size: 6px;
+    line-height: 0.95;
+    letter-spacing: 0;
+    white-space: normal;
   }
 
   .lobby-mobile-hide {
@@ -897,8 +915,8 @@ body {
   }
 
   .lobby-topbar-right .profile-avatar-circle {
-    width: 18px !important;
-    height: 18px !important;
+    width: 26px !important;
+    height: 26px !important;
   }
 
   .lobby-directory-compact-shell {
