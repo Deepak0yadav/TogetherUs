@@ -134,12 +134,15 @@ jobs:
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
           VM_USER: ${{ secrets.VM_USER }}
+          VM_SSH_PORT: ${{ secrets.VM_SSH_PORT }}
         run: |
           normalized_host="$(printf '%s' "$VM_HOST" | tr -d '\r\n')"
           normalized_user="$(printf '%s' "$VM_USER" | tr -d '\r\n')"
+          normalized_port="$(printf '%s' "$VM_SSH_PORT" | tr -d '\r\n')"
 
           normalized_host="$(printf '%s' "$normalized_host" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
           normalized_user="$(printf '%s' "$normalized_user" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          normalized_port="$(printf '%s' "$normalized_port" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
 
           normalized_host="${normalized_host#\"}"
           normalized_host="${normalized_host%\"}"
@@ -150,6 +153,11 @@ jobs:
           normalized_user="${normalized_user%\"}"
           normalized_user="${normalized_user#\'}"
           normalized_user="${normalized_user%\'}"
+
+          normalized_port="${normalized_port#\"}"
+          normalized_port="${normalized_port%\"}"
+          normalized_port="${normalized_port#\'}"
+          normalized_port="${normalized_port%\'}"
 
           if [[ "$normalized_host" == *"@"* ]]; then
             host_user="${normalized_host%@*}"
@@ -174,16 +182,30 @@ jobs:
             exit 1
           fi
 
+          if [[ -z "$normalized_port" ]]; then
+            normalized_port="22"
+          fi
+          if ! [[ "$normalized_port" =~ ^[0-9]+$ ]] || (( normalized_port < 1 || normalized_port > 65535 )); then
+            echo "::error::VM_SSH_PORT must be a number between 1 and 65535. Current value: '$normalized_port'" >&2
+            exit 1
+          fi
+
           echo "VM_HOST_NORMALIZED=$normalized_host" >> "$GITHUB_ENV"
           echo "VM_USER_NORMALIZED=$normalized_user" >> "$GITHUB_ENV"
+          echo "VM_SSH_PORT_NORMALIZED=$normalized_port" >> "$GITHUB_ENV"
 
-          ssh-keyscan -H "$normalized_host" >> ~/.ssh/known_hosts
+          ssh_scan_err="$(mktemp)"
+          if ! ssh-keyscan -H -p "$normalized_port" -T 10 "$normalized_host" >> ~/.ssh/known_hosts 2>"$ssh_scan_err"; then
+            echo "::error::ssh-keyscan failed for $normalized_host:$normalized_port. Check VM_HOST, VM_SSH_PORT, or firewall rules." >&2
+            cat "$ssh_scan_err" >&2
+            exit 1
+          fi
 
       - name: Optional host fingerprint guardrail
         env:
           EXPECTED_VM_HOST_ED25519_FP: ${{ secrets.VM_HOST_ED25519_FINGERPRINT }}
         run: |
-          remote_host_fp="$(ssh-keyscan -t ed25519 "$VM_HOST_NORMALIZED" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk 'NR==1 {print $2}')"
+          remote_host_fp="$(ssh-keyscan -t ed25519 -p "$VM_SSH_PORT_NORMALIZED" "$VM_HOST_NORMALIZED" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk 'NR==1 {print $2}')"
           if [[ -z "${remote_host_fp:-}" ]]; then
             echo "::error::Could not read remote ED25519 host fingerprint from $VM_HOST_NORMALIZED." >&2
             exit 1
@@ -197,20 +219,20 @@ jobs:
 
       - name: Preflight SSH auth
         run: |
-          if ! ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" "echo 'ssh preflight ok'"; then
+          if ! ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 -p "$VM_SSH_PORT_NORMALIZED" "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" "echo 'ssh preflight ok'"; then
             echo "::error::SSH preflight failed for $VM_USER_NORMALIZED@$VM_HOST_NORMALIZED. Check VM_HOST/VM_USER/VM_SSH_PRIVATE_KEY secrets and ensure the same public key exists in ~/.ssh/authorized_keys on the target VM." >&2
             echo "::error::The VM accepted the network connection and host key, but rejected the offered deploy public key. Verify the VM_USER account, ~/.ssh and ~/.ssh/authorized_keys ownership/modes, and the public key printed by the Validate SSH key step." >&2
             echo "--- ssh -vv preflight diagnostic ---"
-            ssh -vv -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" "echo 'ssh preflight ok'" || true
+            ssh -vv -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 -p "$VM_SSH_PORT_NORMALIZED" "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" "echo 'ssh preflight ok'" || true
             exit 1
           fi
 
       - name: Sync deploy scripts to VM
         run: |
-          scp -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
+          scp -P "$VM_SSH_PORT_NORMALIZED" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
             deploy/vm-deploy.sh deploy/vm-refresh-infra.sh "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED:/opt/TogetherUs/deploy/"
 
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" \
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 -p "$VM_SSH_PORT_NORMALIZED" "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" \
             "chmod +x /opt/TogetherUs/deploy/vm-deploy.sh /opt/TogetherUs/deploy/vm-refresh-infra.sh"
 
       - name: Deploy backend image on VM
@@ -222,5 +244,5 @@ jobs:
             exit 1
           fi
 
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" \
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 -p "$VM_SSH_PORT_NORMALIZED" "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" \
             "cd /opt/TogetherUs && APP_IMAGE='$APP_IMAGE' bash deploy/vm-deploy.sh"
