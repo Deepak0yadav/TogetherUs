@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Loader2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import LobbyDirectoryPanel from '../components/LobbyDirectoryPanel';
 import FloatingHearts from '../components/FloatingHearts';
 import { createPublicLobby } from '../api/client';
@@ -139,6 +139,32 @@ export default function LobbyDirectoryPage() {
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [totalPairsMatched, setTotalPairsMatched] = useState(null);
+  const [pairsLoading, setPairsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchTotalPairs = async () => {
+      try {
+        const res = await fetch('/api/stats/matched-pairs');
+        const data = await res.json();
+        if (!cancelled) setTotalPairsMatched(data.totalPairsMatched ?? 0);
+      } catch {
+        if (!cancelled) setTotalPairsMatched(null);
+      } finally {
+        if (!cancelled) setPairsLoading(false);
+      }
+    };
+
+    fetchTotalPairs();
+
+    const interval = setInterval(fetchTotalPairs, 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, []);
 
   const handleCreateLobby = async (formData) => {
     try {
@@ -184,6 +210,14 @@ export default function LobbyDirectoryPage() {
           <p className="mt-2 text-xs sm:text-sm text-black/60 leading-relaxed max-w-xl">
             Browse active spaces, check their vibe, and create a new lobby when the room list is full.
           </p>
+          {!pairsLoading && totalPairsMatched !== null && (
+            <div className="mt-3 inline-flex items-center gap-2 border-4 border-[#111] bg-[#FFFBEA] px-3 py-2 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+              <span className="font-pixel text-[8px] uppercase text-[#111]">Total pairs matched</span>
+              <span className="font-pixel text-sm text-[#111]">
+                {totalPairsMatched.toLocaleString()}
+              </span>
+            </div>
+          )}
         </div>
 
         <motion.div

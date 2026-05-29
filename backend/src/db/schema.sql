@@ -708,18 +708,27 @@ INSERT INTO matched_pairs_stats (id, total_pairs_matched)
 VALUES (1, 0)
 ON CONFLICT (id) DO NOTHING;
 
-UPDATE matched_pairs_stats
-SET
-  total_pairs_matched = GREATEST(
-    total_pairs_matched,
-    (
-      SELECT COUNT(*)
-      FROM trial_room_outcomes
-      WHERE resulted_in_couple = TRUE
-    )
-  ),
-  last_updated_at = NOW()
-WHERE id = 1;
+-- One-time reset: start counting from zero going forward.
+CREATE TABLE IF NOT EXISTS stats_resets (
+  reset_name TEXT PRIMARY KEY,
+  reset_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM stats_resets WHERE reset_name = 'pairs_reset_2026_05_29'
+  ) THEN
+    UPDATE matched_pairs_stats
+    SET total_pairs_matched = 0,
+        last_updated_at = NOW()
+    WHERE id = 1;
+
+    DELETE FROM public_room_pair_stats;
+
+    INSERT INTO stats_resets (reset_name) VALUES ('pairs_reset_2026_05_29');
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_trial_room_outcomes_room_id ON trial_room_outcomes(room_id);
 CREATE INDEX IF NOT EXISTS idx_trial_room_outcomes_users ON trial_room_outcomes(user1_id, user2_id);

@@ -38,3 +38,18 @@ export async function incrementLobbyMatchedPairs(lobbyId) {
     [String(lobbyId)]
   );
 }
+
+export async function getLobbyMatchedPairsCount(lobbyId) {
+  if (!lobbyId) return 0;
+
+  const result = await query(
+    `
+    SELECT total_pairs_matched
+    FROM public_room_pair_stats
+    WHERE lobby_id = $1
+    `,
+    [String(lobbyId)]
+  );
+
+  return Number(result.rows[0]?.total_pairs_matched ?? 0);
+}

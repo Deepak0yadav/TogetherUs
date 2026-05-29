@@ -328,23 +328,35 @@ export default function LobbyPage() {
   const [pairsLoading, setPairsLoading] = useState(true);
 
   useEffect(() => {
+    if (!activeLobbyId) {
+      setTotalPairs(null);
+      setPairsLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setPairsLoading(true);
+
     const fetchPairs = async () => {
       try {
-        const res = await fetch('/api/stats/matched-pairs');
+        const res = await fetch(`/api/stats/lobbies/${encodeURIComponent(activeLobbyId)}/matched-pairs`);
         const data = await res.json();
-        setTotalPairs(data.totalPairsMatched ?? 0);
+        if (!cancelled) setTotalPairs(data.totalPairsMatched ?? 0);
       } catch {
-        setTotalPairs(null);
+        if (!cancelled) setTotalPairs(null);
       } finally {
-        setPairsLoading(false);
+        if (!cancelled) setPairsLoading(false);
       }
     };
 
     fetchPairs();
 
     const interval = setInterval(fetchPairs, 60_000);
-    return () => clearInterval(interval);
-  }, []);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [activeLobbyId]);
 
   useEffect(() => {
     if (!charSelectOpen) return undefined;
