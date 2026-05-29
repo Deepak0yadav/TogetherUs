@@ -1,4 +1,4 @@
-import { expireInactiveLobbies } from './public-lobby.service.js';
+import { expireInactiveLobbies, removeStaleMembers } from './public-lobby.service.js';
 
 const EXPIRY_CHECK_INTERVAL_MS = 30 * 1000; // 30 seconds
 
@@ -53,5 +53,12 @@ async function runExpiryCheck() {
             }
       } catch (err) {
             console.error('[lobby-expiry-worker] Error during expiry check:', err);
+      }
+
+      // Clean up stale lobby member records (best-effort, non-critical)
+      try {
+            await removeStaleMembers();
+      } catch (err) {
+            console.error('[lobby-expiry-worker] Stale member cleanup failed:', err);
       }
 }

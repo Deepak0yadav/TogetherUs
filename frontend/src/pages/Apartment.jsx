@@ -13,6 +13,9 @@ import {
   createCouple,
   joinCouple,
   updateProfile,
+  heartbeatLobby,
+  reactivateLobbySlot,
+  getPrivateRoomOriginLobby,
 } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 import { getCharacterById } from "../game/characters.config";
@@ -448,6 +451,10 @@ export default function Apartment() {
       }
     } catch {}
   }, [showSelectionScreen]);
+
+  // Origin lobby — set when this is a lobby-invite room so we can return the user there
+  const [originLobby, setOriginLobby] = useState(null); // { lobbyId, lobbyName }
+  const originLobbyHeartbeatRef = useRef(null);
 
   // Core state (not moved to context)
   const [couple, setCouple] = useState(null);
@@ -1624,6 +1631,8 @@ export default function Apartment() {
     try { sessionStorage.removeItem("togetherus-private-room"); } catch {}
     clearLobbyInviteRoomStorage();
     hasLeftIntentionallyRef.current = true;
+    clearInterval(originLobbyHeartbeatRef.current);
+    originLobbyHeartbeatRef.current = null;
     try {
       socketRef.current?.emit("room:leave");
       socketRef.current?.disconnect();
@@ -1635,8 +1644,16 @@ export default function Apartment() {
     setActiveInteractableZone(null);
     setActiveFeature(null);
     setIncomingSharedPdf(null);
-    navigate("/lobby", { replace: true, state: { reason: "partner_left" } });
-  }, [navigate, closeAllOverlays, setChatOpen, setIncomingSharedPdf]);
+    if (isLobbyInviteRoom && originLobby?.lobbyId) {
+      reactivateLobbySlot(originLobby.lobbyId).catch(() => {});
+      navigate(`/lobby/${encodeURIComponent(originLobby.lobbyId)}`, {
+        replace: true,
+        state: { returnedFromPrivateRoom: true, lobbyName: originLobby.lobbyName || '' },
+      });
+    } else {
+      navigate("/lobby", { replace: true, state: { reason: "partner_left" } });
+    }
+  }, [navigate, closeAllOverlays, setChatOpen, setIncomingSharedPdf, isLobbyInviteRoom, originLobby]);
 
   // 5-second countdown that fires when the "They wandered off" overlay appears.
   useEffect(() => {
@@ -1875,6 +1892,30 @@ export default function Apartment() {
     loadSpaceData();
   }, []);
 
+  // Fetch origin lobby once room is loaded for lobby-invite rooms
+  useEffect(() => {
+    if (!isLobbyInviteRoom || !room?.id) return;
+    let cancelled = false;
+    getPrivateRoomOriginLobby(room.id)
+      .then((data) => {
+        if (!cancelled && data?.lobbyId) setOriginLobby(data);
+      })
+      .catch(() => {}); // non-critical
+    return () => { cancelled = true; };
+  }, [isLobbyInviteRoom, room?.id]);
+
+  // Keep the reserved lobby slot alive while in a lobby-invite private room
+  useEffect(() => {
+    if (!isLobbyInviteRoom || !originLobby?.lobbyId) return;
+    const beat = () => heartbeatLobby(originLobby.lobbyId).catch(() => {});
+    beat(); // immediate on first load
+    originLobbyHeartbeatRef.current = setInterval(beat, 30_000);
+    return () => {
+      clearInterval(originLobbyHeartbeatRef.current);
+      originLobbyHeartbeatRef.current = null;
+    };
+  }, [isLobbyInviteRoom, originLobby?.lobbyId]);
+
   useEffect(() => {
     if (!showSelectionScreen || !room?.id) return;
 
@@ -2003,7 +2044,27 @@ export default function Apartment() {
       setError(null);
       setNotice(null);
       if (isLobbyInviteRoom) {
-        navigate("/lobby", { replace: true, state: { reason: "left_private_room" } });
+        // Stop lobby heartbeat before navigating away
+        clearInterval(originLobbyHeartbeatRef.current);
+        originLobbyHeartbeatRef.current = null;
+
+        if (originLobby?.lobbyId) {
+          // Reactivate reserved slot so the user counts as active again
+          try {
+            await reactivateLobbySlot(originLobby.lobbyId);
+          } catch {
+            // best-effort — still navigate even if reactivation fails
+          }
+          navigate(`/lobby/${encodeURIComponent(originLobby.lobbyId)}`, {
+            replace: true,
+            state: {
+              returnedFromPrivateRoom: true,
+              lobbyName: originLobby.lobbyName || '',
+            },
+          });
+        } else {
+          navigate("/lobby/directory", { replace: true });
+        }
         return;
       }
       setShowSelectionScreen(true);

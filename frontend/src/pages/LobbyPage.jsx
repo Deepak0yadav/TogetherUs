@@ -331,6 +331,24 @@ export default function LobbyPage() {
   const mobileChatOpenRef = useRef(false);
   const [totalPairs, setTotalPairs] = useState(null);
   const [pairsLoading, setPairsLoading] = useState(true);
+  const [returnMessage, setReturnMessage] = useState("");
+  const returnMessageTimerRef = useRef(null);
+
+  // Detect when user navigated back from a private room and show a welcome toast
+  useEffect(() => {
+    if (!location.state?.returnedFromPrivateRoom) return;
+
+    const lobbyName = location.state?.lobbyName;
+    setReturnMessage(lobbyName ? `Welcome back to ${lobbyName}!` : "Welcome back!");
+
+    // Clear nav state so toast doesn't re-fire on re-render
+    navigate(location.pathname, { replace: true, state: {} });
+
+    if (returnMessageTimerRef.current) clearTimeout(returnMessageTimerRef.current);
+    returnMessageTimerRef.current = setTimeout(() => setReturnMessage(""), 3000);
+    return () => clearTimeout(returnMessageTimerRef.current);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state?.returnedFromPrivateRoom]);
 
   useEffect(() => {
     if (!activeLobbyId) {
@@ -3432,6 +3450,20 @@ export default function LobbyPage() {
             className="fixed bottom-24 left-0 right-0 mx-auto w-[90%] sm:w-max max-w-md z-[300] px-3 py-2 sm:px-4 sm:py-2.5 border-4 border-ink bg-sky shadow-neo font-pixel text-[8px] sm:text-[9px] uppercase text-white text-center"
           >
             Click on other players to view their profile!
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {/* Welcome-back toast — shown when user returns from a private room */}
+      <AnimatePresence>
+        {returnMessage && (
+          <motion.div
+            key="return-toast"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            className="fixed bottom-24 left-0 right-0 mx-auto w-max z-[300] px-4 py-2 border-4 border-ink bg-sunny shadow-neo font-pixel text-[9px] uppercase text-ink whitespace-nowrap"
+          >
+            {returnMessage}
           </motion.div>
         )}
       </AnimatePresence>

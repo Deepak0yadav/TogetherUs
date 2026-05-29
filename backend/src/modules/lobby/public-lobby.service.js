@@ -346,3 +346,97 @@ export async function ensureLobbyInDb(lobbyId) {
     );
   }
 }
+
+// ── Slot Reservation ─────────────────────────────────────────────────────────
+
+/**
+ * Mark both users' lobby_members records as 'reserved' (they're in a private room).
+ * Call after invite is accepted and couple is created.
+ */
+export async function reserveLobbySlots(lobbyId, userIdA, userIdB, privateRoomId) {
+  if (!lobbyId || !privateRoomId) return;
+  await query(
+    `UPDATE public_lobby_members
+     SET status          = 'reserved',
+         private_room_id = $3,
+         reserved_at     = NOW(),
+         last_seen       = NOW()
+     WHERE lobby_id = $1
+       AND user_id = ANY($2::uuid[])
+       AND status  = 'active'`,
+    [lobbyId, [userIdA, userIdB], privateRoomId],
+  );
+}
+
+/**
+ * Delete a user's reservation when they permanently leave (logout / close browser).
+ */
+export async function freeReservedSlot(userId, privateRoomId) {
+  if (!userId || !privateRoomId) return;
+  await query(
+    `DELETE FROM public_lobby_members WHERE user_id = $1 AND private_room_id = $2`,
+    [userId, privateRoomId],
+  );
+}
+
+/**
+ * Reactivate a reserved slot when the user returns to the lobby from a private room.
+ * If the reservation was already cleaned up, re-inserts a fresh active record.
+ */
+export async function reactivateLobbySlot(lobbyId, userId, gender = 'other') {
+  if (!lobbyId || !userId) return;
+  const { rows } = await query(
+    `UPDATE public_lobby_members
+     SET status          = 'active',
+         private_room_id = NULL,
+         reserved_at     = NULL,
+         last_seen       = NOW()
+     WHERE lobby_id = $1 AND user_id = $2
+     RETURNING user_id`,
+    [lobbyId, userId],
+  );
+  if (!rows.length) {
+    await query(
+      `INSERT INTO public_lobby_members (lobby_id, user_id, gender, status, joined_at, last_seen)
+       VALUES ($1, $2, $3, 'active', NOW(), NOW())
+       ON CONFLICT (lobby_id, user_id)
+       DO UPDATE SET status = 'active', last_seen = NOW()`,
+      [lobbyId, userId, gender],
+    );
+  }
+}
+
+/**
+ * Upsert a lobby member record (called from heartbeat endpoint).
+ * Does NOT downgrade 'reserved' records back to 'active'.
+ */
+export async function upsertLobbyMember(lobbyId, userId, gender = 'other') {
+  if (!lobbyId || !userId) return;
+  await query(
+    `INSERT INTO public_lobby_members (lobby_id, user_id, gender, status, joined_at, last_seen)
+     VALUES ($1, $2, $3, 'active', NOW(), NOW())
+     ON CONFLICT (lobby_id, user_id) DO UPDATE
+       SET last_seen = NOW(),
+           status    = CASE
+             WHEN public_lobby_members.status = 'reserved' THEN 'reserved'
+             ELSE 'active'
+           END`,
+    [lobbyId, userId, gender],
+  );
+}
+
+/**
+ * Remove stale lobby member records.
+ * - Active members with no heartbeat in 2 minutes are removed.
+ * - Reserved slots older than 2 hours (abandoned private rooms) are freed.
+ */
+export async function removeStaleMembers() {
+  await query(
+    `DELETE FROM public_lobby_members
+     WHERE status = 'active' AND last_seen < NOW() - INTERVAL '2 minutes'`,
+  );
+  await query(
+    `DELETE FROM public_lobby_members
+     WHERE status = 'reserved' AND reserved_at < NOW() - INTERVAL '2 hours'`,
+  );
+}

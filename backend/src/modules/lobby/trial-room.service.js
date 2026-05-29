@@ -33,7 +33,10 @@ export async function markStayLonger(roomId, userId) {
   return { bothStayed, data };
 }
 
-export async function createCoupleFromTrial(user1Id, user2Id, trialId) {
+export async function createCoupleFromTrial(user1Id, user2Id, trialId, {
+  originLobbyId = null,
+  originLobbyName = null,
+} = {}) {
   const client = await pool.connect();
   let coupleId, newRoomId;
 
@@ -56,10 +59,12 @@ export async function createCoupleFromTrial(user1Id, user2Id, trialId) {
       [coupleId, user1Id, user2Id]
     );
 
-    // Create their shared room
+    // Create their shared room, storing where both users came from so they can return
     const { rows: roomRows } = await client.query(
-      `INSERT INTO rooms (couple_id, layout_json) VALUES ($1, '{"furniture":[],"theme":"night"}') RETURNING id`,
-      [coupleId]
+      `INSERT INTO rooms (couple_id, layout_json, origin_lobby_id, origin_lobby_name)
+       VALUES ($1, '{"furniture":[],"theme":"night"}', $2, $3)
+       RETURNING id`,
+      [coupleId, originLobbyId || null, originLobbyName || null]
     );
     newRoomId = roomRows[0].id;
 

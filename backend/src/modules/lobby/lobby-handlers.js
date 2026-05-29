@@ -25,6 +25,8 @@ import {
   getLobbyDirectory,
   ensureDefaultLobby,
   DEFAULT_LOBBY_ID,
+  reserveLobbySlots,
+  getLobbyMetadata,
 } from './public-lobby.service.js';
 import crypto from 'crypto';
 
@@ -1072,11 +1074,38 @@ export function registerLobbyHandlers(io, socket) {
         socket.emit('lobby:join_private_room_failed', failPayload);
         return cb?.({ error: 'User left before you could join', reason: 'sender_left' });
       }
+      // Resolve origin lobby name for storage on the room record
+      let originLobbyName = null;
+      try {
+        if (inviteData.lobbyId) {
+          const meta = await getLobbyMetadata(inviteData.lobbyId);
+          originLobbyName = meta?.name || null;
+        }
+      } catch { /* best-effort */ }
+
       const { roomId: privateRoomId, coupleId } = await createCoupleFromTrial(
         inviteData.fromUserId,
         inviteData.toUserId,
-        roomId
+        roomId,
+        {
+          originLobbyId:   inviteData.lobbyId   || null,
+          originLobbyName: originLobbyName,
+        },
       );
+
+      // Reserve lobby slots so both users' positions are held during private room
+      try {
+        if (inviteData.lobbyId) {
+          await reserveLobbySlots(
+            inviteData.lobbyId,
+            inviteData.fromUserId,
+            inviteData.toUserId,
+            privateRoomId,
+          );
+        }
+      } catch (err) {
+        console.error('Slot reservation failed:', err);
+      }
 
       try {
         await incrementMatchedPairs();

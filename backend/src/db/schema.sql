@@ -817,3 +817,28 @@ ON CONFLICT (lobby_id) DO UPDATE
   SET is_default = TRUE,
       status     = 'active',
       name       = EXCLUDED.name;
+
+-- ============================================================
+-- LOBBY SLOT RESERVATION FEATURE
+-- ============================================================
+
+-- Persistent per-user lobby membership record.
+-- status: 'active' = present in lobby; 'reserved' = in private room, slot held.
+CREATE TABLE IF NOT EXISTS public_lobby_members (
+  lobby_id        TEXT        NOT NULL,
+  user_id         UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  gender          TEXT,
+  status          VARCHAR(20) NOT NULL DEFAULT 'active',
+  private_room_id UUID        REFERENCES rooms(id) ON DELETE SET NULL,
+  reserved_at     TIMESTAMPTZ,
+  joined_at       TIMESTAMPTZ DEFAULT NOW(),
+  last_seen       TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (lobby_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_lobby_members_status  ON public_lobby_members(lobby_id, status);
+CREATE INDEX IF NOT EXISTS idx_lobby_members_priv_rm ON public_lobby_members(private_room_id);
+
+-- Origin lobby tracking on couple rooms so users can return after private room.
+ALTER TABLE rooms ADD COLUMN IF NOT EXISTS origin_lobby_id   TEXT;
+ALTER TABLE rooms ADD COLUMN IF NOT EXISTS origin_lobby_name VARCHAR(80);

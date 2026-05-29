@@ -460,3 +460,11 @@ export async function heartbeatLobby(lobbyId) {
 export async function leaveLobby(lobbyId) {
   return api.delete(`/lobby/lobbies/${encodeURIComponent(lobbyId)}/leave`);
 }
+
+export async function reactivateLobbySlot(lobbyId) {
+  return api.patch(`/lobby/lobbies/${encodeURIComponent(lobbyId)}/reactivate`, {});
+}
+
+export async function getPrivateRoomOriginLobby(roomId) {
+  return api.get(`/rooms/${encodeURIComponent(roomId)}/origin-lobby`);
+}

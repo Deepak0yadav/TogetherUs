@@ -14,6 +14,9 @@ import {
   ensureDefaultLobby,
   DEFAULT_LOBBY_ID,
   touchLobbyActivity,
+  reserveLobbySlots,
+  reactivateLobbySlot,
+  upsertLobbyMember,
 } from './public-lobby.service.js';
 import { incrementMatchedPairs, incrementLobbyMatchedPairs } from '../stats/stats.service.js';
 import {
@@ -96,23 +99,40 @@ router.get('/lobbies/default', async (req, res, next) => {
   }
 });
 
-// Heartbeat — keeps lobby alive in DB; call every 30 s while user is present
+// Heartbeat — keeps lobby alive in DB; call every 30 s while user is present.
+// Also handles reserved members sending heartbeats from inside a private room.
 router.patch('/lobbies/:lobbyId/heartbeat', async (req, res, next) => {
   try {
     const { lobbyId } = req.params;
+    const userId = req.user.id;
+
     await touchLobbyActivity(lobbyId);
-    // Also re-add default lobby to Redis active set if it was somehow removed
+
+    // Re-add default lobby to Redis active set if it was somehow removed
     if (lobbyId === DEFAULT_LOBBY_ID) {
       const redis = getRedis();
       await redis.sadd(lobbyRoomsKey(), DEFAULT_LOBBY_ID);
     }
+
+    // Upsert member record — preserves 'reserved' status for users in private rooms
+    try {
+      const { rows } = await query(
+        `SELECT gender FROM public_profiles WHERE user_id = $1`,
+        [userId],
+      );
+      const gender = rows[0]?.gender || 'other';
+      await upsertLobbyMember(lobbyId, userId, gender);
+    } catch {
+      // Non-critical — don't fail the heartbeat if member upsert fails
+    }
+
     res.json({ ok: true });
   } catch (err) {
     next(err);
   }
 });
 
-// Leave — best-effort Redis cleanup (socket disconnect already handles the main flow)
+// Leave — best-effort Redis + DB cleanup (socket disconnect handles the main flow)
 router.delete('/lobbies/:lobbyId/leave', async (req, res, next) => {
   try {
     const { lobbyId } = req.params;
@@ -122,8 +142,37 @@ router.delete('/lobbies/:lobbyId/leave', async (req, res, next) => {
       redis.srem(lobbyInstanceActiveKey(lobbyId), userId),
       redis.del(lobbyInstancePositionKey(lobbyId, userId)),
       redis.del(lobbyUserRoomKey(userId)),
+      // Remove the member record entirely on explicit leave (slot freed permanently)
+      query(
+        `DELETE FROM public_lobby_members WHERE lobby_id = $1 AND user_id = $2`,
+        [lobbyId, userId],
+      ).catch(() => {}),
     ]);
     res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Reactivate a reserved slot when user returns to their origin lobby from a private room
+router.patch('/lobbies/:lobbyId/reactivate', async (req, res, next) => {
+  try {
+    const { lobbyId } = req.params;
+    const userId = req.user.id;
+
+    const lobby = await getLobbyMetadata(lobbyId);
+    if (!lobby || lobby.status !== 'active') {
+      return res.status(404).json({ error: 'Origin lobby no longer exists.' });
+    }
+
+    const { rows } = await query(
+      `SELECT gender FROM public_profiles WHERE user_id = $1`,
+      [userId],
+    );
+    const gender = rows[0]?.gender || 'other';
+    await reactivateLobbySlot(lobbyId, userId, gender);
+
+    res.json({ ok: true, lobbyId });
   } catch (err) {
     next(err);
   }
@@ -402,6 +451,20 @@ router.post('/invite/create', async (req, res, next) => {
     const roomId = crypto.randomUUID();
     const inviteCode = crypto.randomBytes(6).toString('hex'); // 12-char hex, same format as couple codes
 
+    // Capture the lobby the inviter is currently in (so we can return both users there)
+    let originLobbyId = null;
+    let originLobbyName = null;
+    try {
+      const currentLobbyId = await redis.get(lobbyUserRoomKey(userId));
+      if (currentLobbyId) {
+        originLobbyId = currentLobbyId;
+        const lobbyMeta = await getLobbyMetadata(currentLobbyId);
+        originLobbyName = lobbyMeta?.name || null;
+      }
+    } catch {
+      // Non-critical — invite still works without origin tracking
+    }
+
     const inviteData = {
       roomId,
       inviteCode,
@@ -415,6 +478,8 @@ router.post('/invite/create', async (req, res, next) => {
         age: profile.age,
         city_region: profile.city_region,
       },
+      originLobbyId,
+      originLobbyName,
       status: 'pending',
       createdAt: Date.now(),
     };
@@ -537,8 +602,26 @@ router.post('/invite/:inviteCode/accept', async (req, res, next) => {
     const { roomId: privateRoomId, coupleId } = await createCoupleFromTrial(
       inviteData.fromUserId,
       userId,
-      roomId
+      roomId,
+      {
+        originLobbyId:   inviteData.originLobbyId   || null,
+        originLobbyName: inviteData.originLobbyName || null,
+      },
     );
+
+    // Reserve lobby slots so origin lobby count stays consistent
+    try {
+      if (inviteData.originLobbyId) {
+        await reserveLobbySlots(
+          inviteData.originLobbyId,
+          inviteData.fromUserId,
+          userId,
+          privateRoomId,
+        );
+      }
+    } catch (err) {
+      console.error('Slot reservation failed:', err);
+    }
 
     try {
       await incrementMatchedPairs();
