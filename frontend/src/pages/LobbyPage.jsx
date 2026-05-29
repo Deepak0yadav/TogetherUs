@@ -1049,7 +1049,7 @@ export default function LobbyPage() {
     const entry =
       usersRef.current.get(id) ||
       lobbyRosterRef.current.find((row) => String(row?.userId || "") === id);
-    return entry?.displayName || entry?.display_name || entry?.name || "Player";
+    return entry?.name || entry?.displayName || entry?.display_name || "Player";
   }, []);
 
   // ── DM consent handlers ────────────────────────────────────────────────────
@@ -2331,8 +2331,6 @@ export default function LobbyPage() {
 
   const displayName = (
     myProfile?.display_name ||
-    user?.name ||
-    user?.email?.split("@")[0] ||
     "Explorer"
   ).split(" ")[0];
 
