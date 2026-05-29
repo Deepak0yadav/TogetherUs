@@ -4,7 +4,6 @@ import crypto from 'crypto';
 
 const LOBBY_EXPIRY_MINUTES = 2;
 const MAX_LOBBY_NAME_LENGTH = 50;
-const MAX_VIBE_TAG_LENGTH = 30;
 
 /**
  * Create a new public lobby (user-created or system-generated)
@@ -24,10 +23,6 @@ export async function createPublicLobby({
 
       if (name && name.length > MAX_LOBBY_NAME_LENGTH) {
             throw new Error(`Lobby name cannot exceed ${MAX_LOBBY_NAME_LENGTH} characters`);
-      }
-
-      if (vibeTag && vibeTag.length > MAX_VIBE_TAG_LENGTH) {
-            throw new Error(`Vibe tag cannot exceed ${MAX_VIBE_TAG_LENGTH} characters`);
       }
 
       // Generate unique lobby ID

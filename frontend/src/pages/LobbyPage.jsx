@@ -2333,7 +2333,8 @@ export default function LobbyPage() {
                 {connectedPairsCount === 1 || connectedPairsCount === 0 ? "pair matched" : "pairs matched"}
               </span>
               <span className="lobby-pairs-short">
-                {connectedPairsCount === 1 || connectedPairsCount === 0 ? "pair matched" : "pairs matched"}
+                <span>{connectedPairsCount === 1 || connectedPairsCount === 0 ? "pair" : "pairs"}</span>
+                <span>matched</span>
               </span>
             </div>
             <button

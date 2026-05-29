@@ -425,6 +425,12 @@ export async function getActiveLobbies() {
   return api.get('/lobby/lobbies');
 }
 
-export async function createPublicLobby({ name, vibeTag, capacity } = {}) {
-  return api.post('/lobby/lobbies/create', { name, vibeTag, capacity: 20, genderBalanceEnabled: true });
+export async function createPublicLobby({ name, vibeTag, vibeTags, capacity } = {}) {
+  return api.post('/lobby/lobbies/create', {
+    name,
+    vibeTag,
+    vibeTags: Array.isArray(vibeTags) ? vibeTags.slice(0, 3) : undefined,
+    capacity: 20,
+    genderBalanceEnabled: true,
+  });
 }

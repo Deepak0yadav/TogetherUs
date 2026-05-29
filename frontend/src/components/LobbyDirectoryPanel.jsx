@@ -29,27 +29,44 @@ function LobbyCard({ lobby, onJoin, isCurrentLobby }) {
   const maleCount = lobby.gender_breakdown?.male || 0;
   const femaleCount = lobby.gender_breakdown?.female || 0;
   const otherCount = lobby.gender_breakdown?.other || 0;
+  const vibeTags = String(lobby.vibe_tag || "")
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter(Boolean)
+    .slice(0, 3);
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="border-4 border-[#111] bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all duration-75 flex items-center gap-3 p-3"
+      className="lobby-directory-card border-4 border-[#111] bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all duration-75 flex items-center gap-3 p-3"
     >
       {/* Left: Lobby info */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-1">
-          <h3 className="font-pixel text-xs text-[#111] uppercase truncate">
+      <div className="lobby-directory-info flex-1 min-w-0">
+        <div className="lobby-directory-title-row flex items-center gap-2 mb-1">
+          <h3 className="lobby-directory-name font-pixel text-xs text-[#111] uppercase truncate">
             {lobby.name || `Lobby ${lobby.lobby_id.slice(0, 6).toUpperCase()}`}
           </h3>
           {isCurrentLobby && (
-            <span className="px-2 py-0.5 border-2 border-[#111] bg-[#FFD84D] font-pixel text-[7px] uppercase text-[#111] whitespace-nowrap">
-              YOU'RE HERE
+            <span className="lobby-directory-current-badge px-2 py-0.5 border-2 border-[#111] bg-[#FFD84D] font-pixel text-[7px] uppercase text-[#111] whitespace-nowrap">
+              <span className="lobby-directory-current-desktop">YOU'RE HERE</span>
+              <span className="lobby-directory-current-mobile">YOU</span>
             </span>
           )}
         </div>
         {lobby.vibe_tag && (
           <span className="text-[10px] text-gray-500">★ {lobby.vibe_tag}</span>
+        )}
+        {vibeTags.length > 0 && (
+          <div className="lobby-directory-vibes">
+            {vibeTags.map((tag) => (
+              <span
+                key={tag}
+                className="lobby-directory-vibe-tag text-[10px] text-gray-500">
+                * {tag}
+              </span>
+            ))}
+          </div>
         )}
       </div>
 
@@ -130,7 +147,12 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!name.trim() || vibeTags.length === 0) return;
-    onSubmit({ name: name.trim(), vibeTag: vibeTags.join(", "), capacity: 20 });
+    onSubmit({
+      name: name.trim(),
+      vibeTag: vibeTags.join(", "),
+      vibeTags,
+      capacity: 20,
+    });
   };
 
   return (
@@ -141,7 +163,7 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/35 backdrop-blur-sm"
       onClick={onCancel}>
       <div
-        className="bg-[#F7F1DD] border-4 border-[#111] p-6 max-w-md w-full shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]"
+        className="create-lobby-modal bg-[#F7F1DD] border-4 border-[#111] p-6 max-w-md w-full shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]"
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4 pb-3 border-b-2 border-[#111]">
           <h2 className="font-pixel text-sm text-[#111] uppercase">Create New Lobby</h2>
@@ -173,7 +195,7 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-pixel text-[#111] uppercase">Vibe Tags</label>
-              <span className="border-2 border-[#111] bg-white px-2 py-0.5 font-pixel text-[8px] uppercase text-[#111] shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
+              <span className="create-lobby-selected-count border-2 border-[#111] bg-white px-2 py-0.5 font-pixel text-[8px] uppercase text-[#111] shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
                 {vibeTags.length}/3 selected
               </span>
             </div>
@@ -207,13 +229,13 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
               )}
             </div>
             {vibeTags.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              <div className="create-lobby-tags mt-2 flex flex-wrap gap-1.5">
                 {vibeTags.map((tag) => (
                   <button
                     key={tag}
                     type="button"
                     onClick={() => removeTag(tag)}
-                    className="inline-flex items-center gap-1 border-2 border-[#111] bg-[#FFD84D] px-2 py-1 font-pixel text-[8px] uppercase text-[#111] shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-[#ffe070] transition-colors">
+                    className="create-lobby-tag inline-flex items-center gap-1 border-2 border-[#111] bg-[#FFD84D] px-2 py-1 font-pixel text-[8px] uppercase text-[#111] shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-[#ffe070] transition-colors">
                     {tag}
                     <X size={9} />
                   </button>
@@ -223,9 +245,9 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
           </div>
 
           {/* Capacity */}
-          <div className="border-2 border-[#111] bg-[#FFD84D]/30 px-3 py-2">
+          <div className="create-lobby-capacity border-2 border-[#111] bg-[#FFD84D]/30 px-3 py-2">
             <div className="text-xs font-pixel text-[#111] uppercase mb-2">Capacity</div>
-            <div className="flex items-center gap-3">
+            <div className="create-lobby-capacity-row flex items-center gap-3">
               <div className="flex items-center gap-1.5">
                 <div className="w-5 h-5 border-2 border-[#111] bg-blue-100 flex items-center justify-center">
                   <span className="text-blue-600 text-xs">♂</span>
@@ -247,7 +269,7 @@ function CreateLobbyForm({ onSubmit, onCancel, loading, error }) {
             <div className="p-3 bg-red-100 border-2 border-red-400 text-xs text-red-700">{error}</div>
           )}
 
-          <div className="flex gap-3 pt-2">
+          <div className="create-lobby-actions flex gap-3 pt-2">
             <button
               type="button"
               onClick={onCancel}
@@ -362,13 +384,13 @@ export default function LobbyDirectoryPanel({
   const content = (
     <>
       {/* Header - cream/yellow strip */}
-      <div className="border-b-2 border-[#111] bg-white px-5 py-3 flex items-center justify-between">
+      <div className="lobby-directory-header border-b-2 border-[#111] bg-white px-5 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <span className="font-pixel text-sm text-[#111] uppercase">Lobby Directory</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="lobby-directory-header-actions flex items-center gap-2">
           {directory?.network_stats && (
-            <span className="text-[10px] text-gray-500">
+            <span className="lobby-directory-stats text-[10px] text-gray-500">
               {directory.network_stats.total_users_online} online · {directory.network_stats.active_lobbies} active
             </span>
           )}
@@ -400,7 +422,7 @@ export default function LobbyDirectoryPanel({
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4 bg-[#F7F1DD]">
+      <div className="lobby-directory-content flex-1 overflow-y-auto p-4 bg-[#F7F1DD]">
         {loading && !directory ? (
           <div className="flex flex-col items-center justify-center h-full gap-4">
             <div className="flex items-center gap-2">
@@ -501,7 +523,7 @@ export default function LobbyDirectoryPanel({
         }
         onClick={(e) => e.stopPropagation()}>
         {compact ? (
-          <div className="flex w-[min(92vw,760px)] max-h-[80vh] flex-col bg-[#F7F1DD] border-4 border-[#111] overflow-hidden shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+          <div className="lobby-directory-compact-shell flex w-[min(92vw,760px)] max-h-[80vh] flex-col bg-[#F7F1DD] border-4 border-[#111] overflow-hidden shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
             {content}
           </div>
         ) : (
