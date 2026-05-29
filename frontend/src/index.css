@@ -645,6 +645,20 @@ body {
   scroll-snap-align: start;
 }
 
+.lobby-mobile-public-chat {
+  height: min(440px, calc(100dvh - 150px - env(safe-area-inset-bottom)));
+  max-height: min(440px, calc(100dvh - 150px - env(safe-area-inset-bottom)));
+}
+
+.lobby-chat-panel {
+  min-height: 0;
+}
+
+.lobby-chat-input-row,
+.lobby-chat-input {
+  min-width: 0;
+}
+
 .character-select-modal {
   --character-sprite-scale: 3;
 }
@@ -1047,6 +1061,31 @@ body {
     font-size: 10px !important;
   }
 
+  .lobby-mobile-public-chat {
+    left: 8px !important;
+    right: 8px !important;
+    bottom: calc(84px + env(safe-area-inset-bottom)) !important;
+    height: min(430px, calc(100dvh - 134px - env(safe-area-inset-bottom)));
+    max-height: min(430px, calc(100dvh - 134px - env(safe-area-inset-bottom)));
+    padding: 6px !important;
+  }
+
+  .lobby-chat-composer {
+    padding: 6px !important;
+  }
+
+  .lobby-chat-input {
+    height: 29px;
+    font-size: 11px !important;
+    line-height: 29px;
+  }
+
+  .lobby-chat-send {
+    min-height: 29px;
+    padding: 5px 7px !important;
+    font-size: 6.5px !important;
+  }
+
   .lobby-profile-card {
     width: calc(100vw - 20px) !important;
     max-width: calc(100vw - 20px) !important;
@@ -1208,6 +1247,51 @@ body {
 }
 
 @media (max-width: 640px) {
+  .lobby-mobile-public-chat {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: calc(86px + env(safe-area-inset-bottom)) !important;
+    height: min(460px, calc(100dvh - 142px - env(safe-area-inset-bottom)));
+    max-height: min(460px, calc(100dvh - 142px - env(safe-area-inset-bottom)));
+    padding: 7px !important;
+  }
+
+  .lobby-chat-composer {
+    padding: 7px !important;
+  }
+
+  .lobby-chat-input-row {
+    align-items: center;
+    padding: 5px 6px !important;
+  }
+
+  .lobby-chat-input {
+    height: 30px;
+    font-size: 12px !important;
+    line-height: 30px;
+  }
+
+  .lobby-chat-send {
+    min-height: 30px;
+    padding: 5px 8px !important;
+    font-size: 7px !important;
+    flex: 0 0 auto;
+  }
+
+  .lobby-profile-vibe-cell {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+
+  .lobby-profile-vibe-value {
+    font-size: 6.5px !important;
+    line-height: 1.12 !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: anywhere;
+  }
+
   .lobby-profile-card {
     width: min(100%, calc(100vw - 24px)) !important;
     max-width: calc(100vw - 24px) !important;

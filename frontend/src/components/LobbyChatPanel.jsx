@@ -188,7 +188,7 @@ export default function LobbyChatPanel({ socket, lobbyId, connected, myProfile, 
   const canClear = messages.length > 0;
 
   return (
-    <div className="border-4 border-ink bg-cloud shadow-neo flex flex-col h-full min-h-0">
+    <div className="lobby-chat-panel border-4 border-ink bg-cloud shadow-neo flex flex-col h-full min-h-0">
       {/* Header */}
       <div className="flex-shrink-0 border-b-4 border-ink bg-sunny px-3 py-2 flex items-center justify-between">
         <span className="font-pixel text-[10px] text-ink uppercase">Lobby Chat</span>
@@ -268,13 +268,13 @@ export default function LobbyChatPanel({ socket, lobbyId, connected, myProfile, 
       </div>
 
       {/* Composer */}
-      <div className="flex-shrink-0 border-t-4 border-ink bg-cloud px-2 py-2">
+      <div className="lobby-chat-composer flex-shrink-0 border-t-4 border-ink bg-cloud px-2 py-2">
         {(error || cooldownMs > 0) && (
           <div className="font-pixel text-[8px] text-alert mb-1 px-0.5 truncate">
             {cooldownMs > 0 ? `Slowmode — wait ${cooldownSec}s` : error}
           </div>
         )}
-        <div className="flex gap-1.5 border-2 border-ink bg-cloud px-2 py-1">
+        <div className="lobby-chat-input-row flex gap-1.5 border-2 border-ink bg-cloud px-2 py-1">
           <input
             ref={inputRef}
             type="text"
@@ -294,12 +294,12 @@ export default function LobbyChatPanel({ socket, lobbyId, connected, myProfile, 
                   ? "Joining lobby…"
                   : "Message the lobby…"
             }
-            className="flex-1 bg-transparent border-none text-ink text-xs outline-none font-sans placeholder:text-ink/30 disabled:opacity-40"
+            className="lobby-chat-input flex-1 bg-transparent border-none text-ink text-xs outline-none font-sans placeholder:text-ink/30 disabled:opacity-40"
           />
           <button
             onClick={send}
             disabled={sendDisabled}
-            className="font-pixel text-[8px] uppercase px-2 py-0.5 border-2 border-ink bg-action text-cloud shadow-neo-sm hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-40 disabled:pointer-events-none transition-none"
+            className="lobby-chat-send font-pixel text-[8px] uppercase px-2 py-0.5 border-2 border-ink bg-action text-cloud shadow-neo-sm hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-40 disabled:pointer-events-none transition-none"
           >
             Send
           </button>

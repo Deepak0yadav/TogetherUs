@@ -758,6 +758,7 @@ export default function LobbyProfileCard({
               }}
             >
               <div
+                className="lobby-profile-vibe-cell"
                 style={{
                   fontFamily: PIXEL,
                   fontSize: '8px',
@@ -885,15 +886,16 @@ export default function LobbyProfileCard({
                 }}
               >
                 <div
+                  className="lobby-profile-vibe-value"
                   style={{
                     fontFamily: PIXEL,
                     fontSize: '8px',
                     color: '#f0f0f0',
-                    lineHeight: 1.3,
+                    lineHeight: 1.15,
                     textAlign: 'center',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
+                    whiteSpace: 'normal',
+                    overflow: 'visible',
+                    textOverflow: 'clip',
                     maxWidth: '100%',
                   }}
                 >
