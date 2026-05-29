@@ -12,7 +12,7 @@ function buildUpiUri(amount) {
   return `upi://pay?pa=${PAYEE_UPI_ID}&pn=${encodeURIComponent(PAYEE_NAME)}&am=${amount}&cu=INR`;
 }
 
-export default function SupportPayment({ chatOpen = false }) {
+export default function SupportPayment({ chatOpen = false, inline = false }) {
   const [isOpen, setIsOpen] = useState(false);
   const [amountInput, setAmountInput] = useState("10");
   const [errorMessage, setErrorMessage] = useState("");
@@ -64,9 +64,13 @@ export default function SupportPayment({ chatOpen = false }) {
     }
   }
 
+  const triggerWrapperClass = inline
+    ? "relative"
+    : `${closedDockClass} ${triggerSideClass}`;
+
   return (
     <>
-      <div className={`${closedDockClass} ${triggerSideClass}`}>
+      <div className={triggerWrapperClass}>
         <button
           id="hud-support"
           type="button"

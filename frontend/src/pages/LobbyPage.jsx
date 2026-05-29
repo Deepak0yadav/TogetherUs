@@ -369,6 +369,8 @@ export default function LobbyPage() {
   const [charSelectOpen, setCharSelectOpen] = useState(false);
   const [charSaveToast, setCharSaveToast] = useState(false);
   const charSaveToastTimerRef = useRef(null);
+  const [profileHintToast, setProfileHintToast] = useState(false);
+  const profileHintToastTimerRef = useRef(null);
   const [connectedPairsCount, setConnectedPairsCount] = useState(0);
 
   useEffect(() => {
@@ -401,6 +403,10 @@ export default function LobbyPage() {
         clearTimeout(charSaveToastTimerRef.current);
         charSaveToastTimerRef.current = null;
       }
+      if (profileHintToastTimerRef.current) {
+        clearTimeout(profileHintToastTimerRef.current);
+        profileHintToastTimerRef.current = null;
+      }
     },
     [],
   );
@@ -419,6 +425,43 @@ export default function LobbyPage() {
       disabledZoneTimerRef.current = null;
     }
   }, []);
+
+  // Lobby entry profile click guide toast (shows every time the user joins, auto-dismisses after 6s)
+  useEffect(() => {
+    if (!lobbyJoined) return;
+
+    const showTimer = setTimeout(() => {
+      setProfileHintToast(true);
+
+      if (profileHintToastTimerRef.current) clearTimeout(profileHintToastTimerRef.current);
+      profileHintToastTimerRef.current = setTimeout(() => {
+        setProfileHintToast(false);
+        profileHintToastTimerRef.current = null;
+      }, 6000);
+    }, 1500);
+
+    return () => {
+      clearTimeout(showTimer);
+      if (profileHintToastTimerRef.current) {
+        clearTimeout(profileHintToastTimerRef.current);
+        profileHintToastTimerRef.current = null;
+      }
+    };
+  }, [lobbyJoined]);
+
+  // Monitor cardProfile opening to dismiss Phaser floating hints and React toast
+  useEffect(() => {
+    if (cardProfile) {
+      if (sceneRef.current?.dismissProfileHints) {
+        sceneRef.current.dismissProfileHints();
+      }
+      setProfileHintToast(false);
+      if (profileHintToastTimerRef.current) {
+        clearTimeout(profileHintToastTimerRef.current);
+        profileHintToastTimerRef.current = null;
+      }
+    }
+  }, [cardProfile]);
 
   const showSessionNotice = useCallback((message, duration = 4200) => {
     setSessionNotice(message);
@@ -2728,50 +2771,6 @@ export default function LobbyPage() {
         </div>
       )}
 
-      <AnimatePresence>
-        {betaPopupOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 z-30 flex items-center justify-center"
-            style={{
-              background: "rgba(9, 16, 30, 0.65)",
-              backdropFilter: "blur(4px)",
-              WebkitBackdropFilter: "blur(4px)",
-            }}
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setBetaPopupOpen(false);
-            }}>
-            <motion.div
-              initial={{ scale: 0.92, y: 16 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.96, y: 10, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="w-[min(440px,92vw)] border-4 border-ink bg-cloud shadow-neo overflow-hidden">
-              <div className="border-b-4 border-ink bg-sunny px-4 py-3">
-                <div className="font-pixel text-[10px] sm:text-[12px] uppercase text-ink tracking-wider">
-                  Beta Notice
-                </div>
-              </div>
-              <div className="px-4 py-4 text-center">
-                <p className="font-pixel text-[9px] sm:text-[10px] uppercase text-ink leading-relaxed">
-                  This is the beta version. Your valuable feedback is required.
-                </p>
-                <p className="mt-2 text-[12px] text-ink/70">
-                  Tap the feedback button anytime to share thoughts.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setBetaPopupOpen(false)}
-                  className="mt-4 w-full border-4 border-ink bg-ink text-cloud font-pixel text-[9px] sm:text-[10px] uppercase py-2 shadow-neo-sm hover:-translate-y-[1px] active:translate-y-[1px]">
-                  Got it
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Pending DM request — outgoing */}
       <AnimatePresence>
@@ -3194,9 +3193,24 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-4 py-2 border-4 border-ink bg-sunny shadow-neo font-pixel text-[9px] uppercase text-ink whitespace-nowrap"
+            className="fixed bottom-24 left-0 right-0 mx-auto w-max z-[300] px-4 py-2 border-4 border-ink bg-sunny shadow-neo font-pixel text-[9px] uppercase text-ink whitespace-nowrap"
           >
             Character updated! 
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Profile click hint guide toast */}
+      <AnimatePresence>
+        {profileHintToast && (
+          <motion.div
+            key="profile-hint-toast"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            className="fixed bottom-24 left-0 right-0 mx-auto w-[90%] sm:w-max max-w-md z-[300] px-3 py-2 sm:px-4 sm:py-2.5 border-4 border-ink bg-sky shadow-neo font-pixel text-[8px] sm:text-[9px] uppercase text-white text-center"
+          >
+            Click on other players to view their profile!
           </motion.div>
         )}
       </AnimatePresence>
@@ -3247,6 +3261,16 @@ export default function LobbyPage() {
           className="fixed left-0 right-0 bottom-0 h-[76px] border-t-4 border-black z-[40] pointer-events-none"
           style={{ background: "#ffffff" }}
         />
+      )}
+
+      {!charSelectOpen && (
+        <div className="fixed left-0 right-0 top-11 sm:top-12 xl:top-auto xl:bottom-0 xl:h-[76px] z-[45] flex items-center justify-center px-3 pointer-events-none">
+          <div className="pointer-events-auto w-full max-w-[560px] flex items-center justify-center px-3 py-2 mt-2 xl:mt-0">
+            <div className="font-pixel text-[7px] sm:text-[8px] uppercase text-ink leading-snug text-center bg-white/90 xl:bg-transparent px-2.5 py-1.5 xl:p-0 rounded">
+              This is beta version. Tap feedback anytime to share thoughts.
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Support + Feedback — float over the white strip, same as private room */}
@@ -3336,8 +3360,14 @@ export default function LobbyPage() {
 
       {!charSelectOpen && (
         <>
-          <SupportPayment chatOpen={false} />
-          <FeedbackWidget />
+          <div className="hidden md:flex fixed bottom-[18px] right-5 z-[45] items-center gap-2">
+            <SupportPayment chatOpen={false} inline />
+            <FeedbackWidget showLabel label="FEEDBACK" inline />
+          </div>
+          <div className="md:hidden">
+            <SupportPayment chatOpen={false} />
+            <FeedbackWidget />
+          </div>
         </>
       )}
 
