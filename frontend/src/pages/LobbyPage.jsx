@@ -1786,6 +1786,27 @@ export default function LobbyPage() {
     return () => clearInterval(intervalId);
   }, [lobbyJoined]);
 
+  // One-shot sync: fires once when BOTH the Phaser scene and the lobby socket join are
+  // ready. Handles the race where the scene's `create` event fired before the join ACK
+  // populated usersRef, or vice-versa, leaving remote avatars unspawned.
+  useEffect(() => {
+    if (!mapReady || !lobbyJoined) return;
+    const scene = sceneRef.current;
+    if (!scene) return;
+    usersRef.current.forEach((u) => {
+      if (u.userId === user?.id) return;
+      scene.spawnRemoteAvatar(
+        u.userId,
+        u.avatarId,
+        u.x,
+        u.y,
+        u.displayName,
+        u.vibeTag,
+        u.direction || 'down',
+      );
+    });
+  }, [mapReady, lobbyJoined, user?.id]);
+
   // Periodic snapshot recovery — re-hydrates avatars that were missed while offline/joining
   useEffect(() => {
     if (!mapReady || !connected) return;

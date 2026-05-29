@@ -609,8 +609,12 @@ body {
   display: none;
 }
 
+.lobby-directory-current-desktop {
+  display: inline !important;
+}
+
 .lobby-directory-current-mobile {
-  display: none;
+  display: none !important;
 }
 
 .create-lobby-modal,
