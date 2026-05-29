@@ -2958,29 +2958,6 @@ export default function LobbyPage() {
             )}
           </AnimatePresence>
 
-          {/* Zoom controls — bottom-left corner of the canvas */}
-          <div className="absolute bottom-3 left-3 z-30 flex items-center border-2 border-black overflow-hidden" style={{ borderRadius: 8, boxShadow: "2px 2px 0px 0px rgba(0,0,0,0.85)" }}>
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              className="flex items-center justify-center transition-all duration-150 active:brightness-90"
-              title="Zoom out"
-              aria-label="Zoom out"
-              style={{ width: 32, height: 32, background: "linear-gradient(180deg,#ffffff 0%,#e2e8f0 100%)", color: "#1e293b", borderRight: "2px solid black" }}
-            >
-              <span className="font-bold text-base leading-none select-none">−</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              className="flex items-center justify-center transition-all duration-150 active:brightness-90"
-              title="Zoom in"
-              aria-label="Zoom in"
-              style={{ width: 32, height: 32, background: "linear-gradient(180deg,#ffffff 0%,#e2e8f0 100%)", color: "#1e293b" }}
-            >
-              <span className="font-bold text-base leading-none select-none">+</span>
-            </button>
-          </div>
         </div>
 
         {/* Right sidebar: Chat */}
@@ -2997,6 +2974,34 @@ export default function LobbyPage() {
           </div>
         </aside>
       </div>
+      {/* Zoom controls — fixed above the bottom action bar on mobile, bottom-left on desktop */}
+      {!charSelectOpen && (
+        <div
+          className="fixed bottom-[88px] left-3 z-[45] flex items-center border-2 border-black overflow-hidden xl:bottom-3"
+          style={{ borderRadius: 8, boxShadow: "2px 2px 0px 0px rgba(0,0,0,0.85)" }}
+        >
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            className="flex items-center justify-center transition-all duration-150 active:brightness-90"
+            title="Zoom out"
+            aria-label="Zoom out"
+            style={{ width: 32, height: 32, background: "linear-gradient(180deg,#ffffff 0%,#e2e8f0 100%)", color: "#1e293b", borderRight: "2px solid black" }}
+          >
+            <span className="font-bold text-base leading-none select-none">−</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            className="flex items-center justify-center transition-all duration-150 active:brightness-90"
+            title="Zoom in"
+            aria-label="Zoom in"
+            style={{ width: 32, height: 32, background: "linear-gradient(180deg,#ffffff 0%,#e2e8f0 100%)", color: "#1e293b" }}
+          >
+            <span className="font-bold text-base leading-none select-none">+</span>
+          </button>
+        </div>
+      )}
       {/* Loading overlay */}
       {(!lobbySceneStarted || !mapReady) && (
         <div
