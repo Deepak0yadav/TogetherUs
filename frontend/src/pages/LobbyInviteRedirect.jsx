@@ -8,7 +8,7 @@ export default function LobbyInviteRedirect() {
   const navigate = useNavigate();
 
   const [invite, setInvite] = useState(null);
-  const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'error' | 'accepting'
+  const [status, setStatus] = useState('loading'); 
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
