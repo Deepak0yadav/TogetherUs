@@ -11,6 +11,9 @@ import {
   getRecommendedLobby,
   getLobbyAnalytics,
   expireInactiveLobbies,
+  ensureDefaultLobby,
+  DEFAULT_LOBBY_ID,
+  touchLobbyActivity,
 } from './public-lobby.service.js';
 import { incrementMatchedPairs, incrementLobbyMatchedPairs } from '../stats/stats.service.js';
 import {
@@ -19,6 +22,9 @@ import {
   lobbyInviteFromKey,
   lobbyInviteToKey,
   lobbyInviteCodeKey,
+  lobbyRoomsKey,
+  lobbyInstanceActiveKey,
+  lobbyInstancePositionKey,
 } from '../../db/redis.js';
 import { query } from '../../db/client.js';
 import { getIO } from '../../socket.js';
@@ -72,6 +78,50 @@ router.get('/lobbies', async (req, res, next) => {
   try {
     const lobbies = await getActiveLobbies();
     res.json({ lobbies });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Get the permanent default lobby with live occupancy
+router.get('/lobbies/default', async (req, res, next) => {
+  try {
+    await ensureDefaultLobby();
+    const lobbies = await getActiveLobbies();
+    const def = lobbies.find((l) => l.lobby_id === DEFAULT_LOBBY_ID) || null;
+    res.json({ lobby: def });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Heartbeat — keeps lobby alive in DB; call every 30 s while user is present
+router.patch('/lobbies/:lobbyId/heartbeat', async (req, res, next) => {
+  try {
+    const { lobbyId } = req.params;
+    await touchLobbyActivity(lobbyId);
+    // Also re-add default lobby to Redis active set if it was somehow removed
+    if (lobbyId === DEFAULT_LOBBY_ID) {
+      const redis = getRedis();
+      await redis.sadd(lobbyRoomsKey(), DEFAULT_LOBBY_ID);
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Leave — best-effort Redis cleanup (socket disconnect already handles the main flow)
+router.delete('/lobbies/:lobbyId/leave', async (req, res, next) => {
+  try {
+    const { lobbyId } = req.params;
+    const userId = req.user.id;
+    const redis = getRedis();
+    await Promise.all([
+      redis.srem(lobbyInstanceActiveKey(lobbyId), userId),
+      redis.del(lobbyInstancePositionKey(lobbyId, userId)),
+    ]);
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

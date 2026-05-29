@@ -802,3 +802,18 @@ END $$;
 CREATE INDEX IF NOT EXISTS idx_reports_reporter ON reports(reporter_id);
 CREATE INDEX IF NOT EXISTS idx_reports_reported ON reports(reported_id);
 CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status);
+
+-- ============================================================
+-- PUBLIC LOBBY IMPROVEMENTS
+-- ============================================================
+
+-- Add is_default flag so the permanent lobby is never expired
+ALTER TABLE public_lobbies ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Permanent default lobby — fixed id, always active, never expired
+INSERT INTO public_lobbies (lobby_id, name, vibe_tag, is_system_generated, is_default, status)
+VALUES ('DEFAULT-LOBBY-001', 'Default Lobby', 'Chill Vibes', TRUE, TRUE, 'active')
+ON CONFLICT (lobby_id) DO UPDATE
+  SET is_default = TRUE,
+      status     = 'active',
+      name       = EXCLUDED.name;
