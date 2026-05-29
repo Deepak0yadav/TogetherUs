@@ -1290,6 +1290,66 @@ body {
 }
 
 @media (max-width: 640px) {
+  .profile-photo-tile .profile-photo-actions {
+    inset: 0 !important;
+    display: block !important;
+    background: transparent !important;
+    opacity: 1 !important;
+  }
+
+  .profile-photo-tile .profile-photo-action {
+    min-width: 0;
+    height: 22px !important;
+    padding: 2px 5px !important;
+    font-size: 5px !important;
+    line-height: 1 !important;
+    letter-spacing: 0 !important;
+    text-align: center;
+    justify-content: center;
+    overflow: hidden;
+    position: absolute;
+  }
+
+  .profile-photo-tile .profile-photo-action--crop {
+    left: 3px;
+    bottom: 3px;
+    gap: 2px !important;
+    width: calc(50% - 5px);
+  }
+
+  .profile-photo-tile .profile-photo-action--crop svg {
+    width: 8px !important;
+    height: 8px !important;
+    flex: 0 0 auto;
+  }
+
+  .profile-photo-tile .profile-photo-action--main {
+    right: 3px;
+    bottom: 3px;
+    width: calc(50% - 5px);
+    white-space: normal;
+  }
+
+  .profile-photo-tile .profile-photo-action--crop:nth-last-child(2) {
+    left: 50%;
+    transform: translateX(-50%);
+    width: auto;
+    min-width: 48px;
+  }
+
+  .profile-photo-tile .profile-photo-action--remove {
+    top: 3px;
+    right: 3px;
+    width: 20px !important;
+    height: 20px !important;
+    padding: 0 !important;
+  }
+
+  .profile-photo-tile .profile-photo-action--remove svg {
+    width: 10px !important;
+    height: 10px !important;
+  }
+
   .lobby-mobile-public-chat {
     left: 10px !important;
     right: 10px !important;

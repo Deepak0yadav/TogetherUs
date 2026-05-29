@@ -2014,7 +2014,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                       These photos are used for face verification. Please make sure your face is clearly visible.
                     </p>
 
-                    <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
+                    <div className="profile-photo-grid grid grid-cols-3 gap-1.5 sm:gap-3">
                       {[0, 1, 2].map((slot) => {
                         const photo = photos[slot];
                         const photosLocked = selfieVerified && !photosUnlocked;
@@ -2022,7 +2022,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                           <div key={`photo-slot-${slot}`} className="grid gap-1.5 sm:gap-2">
                             {photo ? (
                               <div
-                                className="group relative overflow-hidden border-4 border-black bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
+                                className="profile-photo-tile group relative overflow-hidden border-4 border-black bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
                                 style={{ aspectRatio: CARD_PHOTO_RATIO }}
                               >
                                 <img src={photo} alt={`Photo ${slot + 1}`} className="h-full w-full object-cover" />
@@ -2037,11 +2037,11 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                                     <span className="font-pixel text-[6px] uppercase text-white">Verified</span>
                                   </div>
                                 ) : (
-                                  <div className="absolute inset-0 flex items-center justify-center gap-2 bg-ink/0 opacity-0 transition-all duration-150 group-hover:bg-ink/50 group-hover:opacity-100">
+                                  <div className="profile-photo-actions absolute inset-0 flex items-center justify-center gap-2 bg-ink/0 opacity-0 transition-all duration-150 group-hover:bg-ink/50 group-hover:opacity-100">
                                     <button
                                       type="button"
                                       onClick={() => openCropForSlot(slot)}
-                                      className="flex items-center gap-1 border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
+                                      className="profile-photo-action profile-photo-action--crop flex items-center gap-1 border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
                                     >
                                       <Crop size={11} />
                                       Crop
@@ -2050,7 +2050,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                                       <button
                                         type="button"
                                         onClick={() => movePhotoToFront(slot)}
-                                        className="border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
+                                        className="profile-photo-action profile-photo-action--main border-2 border-black bg-white px-2 py-1 font-pixel text-[7px] uppercase text-black"
                                       >
                                         Make Main
                                       </button>
@@ -2058,7 +2058,8 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                                     <button
                                       type="button"
                                       onClick={() => removePhoto(slot)}
-                                      className="flex h-8 w-8 items-center justify-center border-2 border-black bg-alert"
+                                      className="profile-photo-action profile-photo-action--remove flex h-8 w-8 items-center justify-center border-2 border-black bg-alert"
+                                      aria-label={`Remove photo ${slot + 1}`}
                                     >
                                       <X size={13} strokeWidth={3} className="text-white" />
                                     </button>
