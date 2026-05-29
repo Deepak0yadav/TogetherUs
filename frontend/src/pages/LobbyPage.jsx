@@ -2389,7 +2389,7 @@ export default function LobbyPage() {
                 size={9}
                 className="sm:h-[10px] sm:w-[10px]"
               />
-              {codeCopied ? "Copied" : "Copy"}
+              <span className="lobby-mobile-hide">{codeCopied ? "Copied" : "Copy"}</span>
             </button>
             <button
               type="button"
@@ -2400,7 +2400,7 @@ export default function LobbyPage() {
                 size={9}
                 className="sm:h-[10px] sm:w-[10px]"
               />
-              Invite
+              <span className="lobby-mobile-hide">Invite</span>
             </button>
           </div>
         </div>

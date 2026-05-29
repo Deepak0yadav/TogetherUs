@@ -759,8 +759,21 @@ body {
     gap: 2px !important;
   }
 
+  .lobby-pairs-full {
+    display: inline !important;
+    white-space: nowrap;
+  }
+
+  .lobby-pairs-short {
+    display: none !important;
+  }
+
+  .lobby-mobile-hide {
+    display: none !important;
+  }
+
   .lobby-pairs-badge {
-    max-width: 54px;
+    max-width: none;
     gap: 2px !important;
   }
 
@@ -874,7 +887,7 @@ body {
   }
 
   .lobby-pairs-badge {
-    max-width: 48px;
+    max-width: none;
     gap: 1px !important;
   }
 

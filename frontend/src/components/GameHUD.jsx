@@ -328,6 +328,7 @@ export default function GameHUD({
     isCompactResponsiveNav && mobileViewportWidth > 0 && mobileViewportWidth <= 260;
   const isExtremeMobileNav =
     isCompactResponsiveNav && mobileViewportWidth > 0 && mobileViewportWidth <= 230;
+  const showInviteLabels = !isMobileDevice && !isTabletViewport && !isCompactResponsiveNav;
   const topBarIconSize = isExtremeMobileNav
     ? 10
     : isUltraNarrowMobileNav
@@ -487,7 +488,7 @@ export default function GameHUD({
                             : "h-7 px-2.5 md:px-3"
                   }`}>
                   <Copy size={topBarIconSize} />
-                  {!isTabletViewport && !isCompactResponsiveNav ? <span className="hidden sm:inline ml-1">Copy</span> : null}
+                  {showInviteLabels ? <span className="hidden sm:inline ml-1">Copy</span> : null}
                 </PixelButton>
                 <PixelButton
                   onClick={runAndReleaseButton(onShareInviteLink)}
@@ -505,7 +506,7 @@ export default function GameHUD({
                             : "h-7 px-2.5 md:px-3"
                   }`}>
                   <Share2 size={topBarIconSize} />
-                  {!isTabletViewport && !isCompactResponsiveNav ? <span className="hidden sm:inline ml-1">Invite Link</span> : null}
+                  {showInviteLabels ? <span className="hidden sm:inline ml-1">Invite Link</span> : null}
                 </PixelButton>
                 <div
                   className="hidden sm:block w-[2px] h-4 bg-ink mx-0.5"
