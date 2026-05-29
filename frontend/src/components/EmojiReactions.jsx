@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 
 const REACTIONS = ['👋', '❤️', '😂', '🎉', '👍', '🔥', '😮', '💜'];
 
@@ -74,7 +75,7 @@ export default function EmojiReactions({ socket, open, onClose }) {
             onClick={onClose}
             className="bg-cloud border-2 border-ink text-ink cursor-pointer text-xs w-7 h-7 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none ml-1"
           >
-            ✕
+            <X size={12} />
           </button>
         </div>
       )}

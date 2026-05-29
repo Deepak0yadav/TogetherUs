@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Gamepad2, Play } from "lucide-react";
 import { useArcadeStore } from "../store/arcadeStore";
 
 const AUTO_DISMISS_MS = 20_000;
@@ -51,7 +52,7 @@ export default function GameInvitePopup() {
           Game Invite
         </p>
         <p className="mb-4 font-['Press_Start_2P'] text-[11px] leading-6 text-white">
-          🎮 {hostName} wants to play{" "}
+          <Gamepad2 size={11} className="inline mr-1 align-middle" /> {hostName} wants to play{" "}
           <span className="text-pink-300">{gameTitle}</span>!
         </p>
 
@@ -62,7 +63,7 @@ export default function GameInvitePopup() {
             onClick={acceptGameSelect}
             className="flex-1 rounded-lg border border-pink-400/40 bg-gradient-to-r from-pink-600 to-purple-600 py-2.5 font-['Press_Start_2P'] text-[9px] text-white shadow-[0_4px_16px_rgba(219,39,119,0.3)] transition-all hover:from-pink-500 hover:to-purple-500 active:scale-95"
           >
-            ▶ Join
+            <Play size={9} className="inline mr-1 align-middle" fill="currentColor" strokeWidth={0} /> Join
           </button>
           <button
             type="button"

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CHARACTERS, getCharactersByGender } from '../game/characters.config';
 import boySpriteSheet from '../../assets/characters/character_boy.png';
 import boy2SpriteSheet from '../../assets/characters/character_boy2.png';
@@ -93,7 +94,7 @@ function CharacterSelectInner({
             zIndex: 10,
           }}
         >
-          ✕
+          <X size={14} />
         </button>
       )}
 
@@ -131,7 +132,7 @@ function CharacterSelectInner({
             e.currentTarget.style.boxShadow = 'none';
           }}
         >
-          ◀
+          <ChevronLeft size={18} />
         </button>
 
         {/* Character container with platform - centered */}
@@ -183,7 +184,7 @@ function CharacterSelectInner({
             e.currentTarget.style.boxShadow = 'none';
           }}
         >
-          ▶
+          <ChevronRight size={18} />
         </button>
       </div>
 
