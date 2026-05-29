@@ -94,19 +94,13 @@ function ProtectedRoute({ children }) {
 
 function RequireLobbySelection({ children }) {
   const { lobbyId } = useParams();
-  const location = useLocation();
-  const fromDirectory = location.state?.fromDirectory;
-  const storedId = sessionStorage.getItem('selectedLobbyId');
 
   useEffect(() => {
-    if (fromDirectory && lobbyId) {
+    if (lobbyId) {
       sessionStorage.setItem('selectedLobbyId', lobbyId);
     }
-  }, [fromDirectory, lobbyId]);
+  }, [lobbyId]);
 
-  if (!fromDirectory && storedId !== lobbyId) {
-    return <Navigate to="/lobby/directory" replace />;
-  }
   return children;
 }
 

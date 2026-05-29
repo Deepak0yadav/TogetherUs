@@ -323,6 +323,8 @@ export default function LobbyPage() {
   const charSaveToastTimerRef = useRef(null);
   const [profileHintToast, setProfileHintToast] = useState(false);
   const profileHintToastTimerRef = useRef(null);
+  const [lobbyExpiredToast, setLobbyExpiredToast] = useState(false);
+  const lobbyExpiredToastTimerRef = useRef(null);
   const mobileChatOpenRef = useRef(false);
   const [totalPairs, setTotalPairs] = useState(null);
   const [pairsLoading, setPairsLoading] = useState(true);
@@ -391,6 +393,10 @@ export default function LobbyPage() {
       if (profileHintToastTimerRef.current) {
         clearTimeout(profileHintToastTimerRef.current);
         profileHintToastTimerRef.current = null;
+      }
+      if (lobbyExpiredToastTimerRef.current) {
+        clearTimeout(lobbyExpiredToastTimerRef.current);
+        lobbyExpiredToastTimerRef.current = null;
       }
     },
     [],
@@ -1708,6 +1714,17 @@ export default function LobbyPage() {
           const joinedLobbyId = String(result.self.lobbyId);
           if (joinedLobbyId && joinedLobbyId !== routeLobbyId) {
             navigate(`/lobby/${joinedLobbyId}`, { replace: true });
+            // If the user came via a direct invite link for a specific lobby that
+            // no longer exists, the server assigns a fallback — surface a toast.
+            if (requestedLobbyId && requestedLobbyId !== joinedLobbyId) {
+              setLobbyExpiredToast(true);
+              if (lobbyExpiredToastTimerRef.current)
+                clearTimeout(lobbyExpiredToastTimerRef.current);
+              lobbyExpiredToastTimerRef.current = setTimeout(() => {
+                setLobbyExpiredToast(false);
+                lobbyExpiredToastTimerRef.current = null;
+              }, 4000);
+            }
           }
         }
         // Correct spawn if scene is already up; otherwise create effect handles it
@@ -3292,6 +3309,20 @@ export default function LobbyPage() {
             className="fixed bottom-24 left-0 right-0 mx-auto w-[90%] sm:w-max max-w-md z-[300] px-3 py-2 sm:px-4 sm:py-2.5 border-4 border-ink bg-sky shadow-neo font-pixel text-[8px] sm:text-[9px] uppercase text-white text-center"
           >
             Click on other players to view their profile!
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {/* Lobby expired / not found toast */}
+      <AnimatePresence>
+        {lobbyExpiredToast && (
+          <motion.div
+            key="lobby-expired-toast"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            className="fixed bottom-24 left-0 right-0 mx-auto w-max z-[300] px-4 py-2 border-4 border-ink bg-red-400 shadow-neo font-pixel text-[9px] uppercase text-white whitespace-nowrap"
+          >
+            That lobby has expired — joining another one!
           </motion.div>
         )}
       </AnimatePresence>
