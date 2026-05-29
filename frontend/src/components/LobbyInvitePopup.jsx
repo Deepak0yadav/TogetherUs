@@ -148,7 +148,7 @@ export default function LobbyInvitePopup({ invite, onAccept, onDecline, onBlock 
                 {photo ? (
                   <img
                     src={photo}
-                    alt={fromProfile?.display_name}
+                    alt={fromProfile?.display_name || fromProfile?.name}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 ) : (
@@ -184,7 +184,7 @@ export default function LobbyInvitePopup({ invite, onAccept, onDecline, onBlock 
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
               }}>
-                {fromProfile?.display_name || 'Someone'}
+                {fromProfile?.display_name || fromProfile?.name || 'Someone'}
               </span>
               {fromProfile?.bio && (
                 <span style={{

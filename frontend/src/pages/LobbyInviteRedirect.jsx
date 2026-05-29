@@ -92,7 +92,7 @@ export default function LobbyInviteRedirect() {
         {avatarSrc ? (
           <img
             src={avatarSrc}
-            alt={fromProfile.display_name}
+            alt={fromProfile.display_name || fromProfile.name}
             className="w-20 h-20 rounded-full border-4 border-ink object-cover"
           />
         ) : (
@@ -103,7 +103,7 @@ export default function LobbyInviteRedirect() {
 
         <div className="flex flex-col items-center gap-1 text-center">
           <span className="font-pixel text-[13px] text-ink leading-none">
-            {fromProfile?.display_name || 'Someone'}
+            {fromProfile?.display_name || fromProfile?.name || 'Someone'}
           </span>
           {fromProfile?.age && fromProfile?.city_region && (
             <span className="font-pixel text-[9px] text-ink/60 leading-none">

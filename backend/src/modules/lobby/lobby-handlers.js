@@ -94,6 +94,16 @@ function getInviteSpawnPosition(role) {
   return PRIVATE_ROOM_INVITE_SPAWN[role] || PRIVATE_ROOM_INVITE_SPAWN.receiver;
 }
 
+function getLobbyDisplayName(socket, profile, fallback = 'Wanderer') {
+  const profileName = String(profile?.display_name || profile?.displayName || '').trim();
+  if (profileName) return profileName;
+
+  const directName = String(socket?.user?.name || '').trim();
+  if (directName) return directName;
+
+  return fallback;
+}
+
 async function getLiveUserSocketIds(io, targetUserId) {
   if (!targetUserId) return [];
   try {
@@ -138,7 +148,10 @@ function emitPrivateRoomJoin(io, participants, roomId) {
     const payload = {
       ...privateRoomPayload(roomId),
       spawnData: {
-        character: deriveCharacterFromGender(participant?.gender),
+        character: {
+          ...deriveCharacterFromGender(participant?.gender),
+          name: String(participant?.display_name || participant?.displayName || '').trim(),
+        },
         position: getInviteSpawnPosition(participant?.role),
       },
     };
@@ -641,7 +654,8 @@ export function registerLobbyHandlers(io, socket) {
         avatarId: String(avatarId || 'char_1'),
         x: safe.x,
         y: safe.y,
-        displayName: profile.display_name || 'Wanderer',
+        displayName: getLobbyDisplayName(socket, profile),
+        name: getLobbyDisplayName(socket, profile),
         vibeTag: Array.isArray(profile.interests) ? (profile.interests[0] || '') : '',
         likesCount: Number(profile.likes_count) || 0,
         likes_count: Number(profile.likes_count) || 0,
@@ -931,7 +945,8 @@ export function registerLobbyHandlers(io, socket) {
         toUserId,
         lobbyId: socket.lobbyId,
         fromProfile: {
-          display_name: myProfile.display_name,
+          display_name: getLobbyDisplayName(socket, myProfile),
+          name: getLobbyDisplayName(socket, myProfile),
           avatar_url: myProfile.avatar_url,
           bio: myProfile.bio,
           interests: myProfile.interests,
@@ -1106,11 +1121,13 @@ export function registerLobbyHandlers(io, socket) {
           userId: inviteData.fromUserId,
           role: 'sender',
           gender: senderProfile?.gender,
+          display_name: senderProfile?.display_name,
         },
         {
           userId: inviteData.toUserId,
           role: 'receiver',
           gender: receiverProfile?.gender,
+          display_name: receiverProfile?.display_name,
         },
       ];
 
@@ -1141,7 +1158,10 @@ export function registerLobbyHandlers(io, socket) {
         roomUrl: privateRoomUrl(privateRoomId),
         coupleId,
         spawnData: {
-          character: deriveCharacterFromGender(receiverParticipant?.gender),
+          character: {
+            ...deriveCharacterFromGender(receiverParticipant?.gender),
+            name: String(receiverParticipant?.display_name || '').trim(),
+          },
           position: getInviteSpawnPosition(receiverParticipant?.role),
         },
       });
