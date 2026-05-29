@@ -472,6 +472,14 @@ export default function PublicRoom() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
           className="max-w-6xl mx-auto">
+          <button
+            type="button"
+            onClick={() => navigate('/public-space')}
+            className="mb-5 inline-flex items-center justify-center border-4 border-ink bg-cloud px-4 py-2 font-pixel text-[10px] uppercase text-ink shadow-neo-sm transition-all duration-75 hover:-translate-y-[1px] hover:shadow-neo active:translate-y-[1px] active:shadow-none sm:text-xs"
+          >
+            Back
+          </button>
+
           {/* Page header */}
           <div className="mb-7 sm:mb-8">
             <h1 className="font-pixel text-2xl sm:text-3xl md:text-4xl text-ink leading-snug">
