@@ -257,17 +257,44 @@ function getNavResponsiveProfile({
     };
   }
 
+// Compute all viewport-dependent values in one place so both the lazy
+// useState initialiser and the resize handler use identical logic.
+function readNavViewport() {
+  if (typeof window === "undefined") {
+    return { w: 0, h: 0, isTablet: false, isPhone: false, isCompact: false };
+  }
+  const isTablet = detectTabletLikeDevice();
+  const ua = navigator.userAgent || "";
+  const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches ?? false;
+  const w = Math.min(
+    window.innerWidth  || Number.MAX_SAFE_INTEGER,
+    window.visualViewport?.width  || Number.MAX_SAFE_INTEGER,
+  );
+  const h = Math.min(
+    window.innerHeight || Number.MAX_SAFE_INTEGER,
+    window.visualViewport?.height || Number.MAX_SAFE_INTEGER,
+  );
+  // Narrow the UA regex — the old "|Mobile" clause matched almost everything
+  const isPhoneUa = /Android.*Mobile|iPhone|iPod/i.test(ua) && !/iPad/i.test(ua);
+  const isPhone = Boolean(!isTablet && coarsePointer && isPhoneUa && w < 768);
+  return { w, h, isTablet, isPhone, isCompact: w < 1100 || isTablet };
+}
+
 export default function PixelNavBar() {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
   const isSkyDescentRoute = location.pathname === "/app";
   const isHome = location.pathname === "/";
   const isRoomSelectionPage = location.pathname === "/home";
-  const [isTabletLikeDevice, setIsTabletLikeDevice] = useState(false);
-  const [isPhoneViewport, setIsPhoneViewport] = useState(false);
-  const [phoneViewportHeight, setPhoneViewportHeight] = useState(0);
-  const [viewportWidth, setViewportWidth] = useState(0);
-  const [isCompactNav, setIsCompactNav] = useState(false);
+
+  // Initialise with real viewport values so the first render already uses the
+  // correct responsive profile — avoids the desktop-layout flash on production
+  // mobile (where useEffect fires after the first paint on slower devices).
+  const [isTabletLikeDevice, setIsTabletLikeDevice] = useState(() => readNavViewport().isTablet);
+  const [isPhoneViewport, setIsPhoneViewport] = useState(() => readNavViewport().isPhone);
+  const [phoneViewportHeight, setPhoneViewportHeight] = useState(() => readNavViewport().h);
+  const [viewportWidth, setViewportWidth] = useState(() => readNavViewport().w);
+  const [isCompactNav, setIsCompactNav] = useState(() => readNavViewport().isCompact);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [hasPublicProfile, setHasPublicProfile] = useState(
@@ -277,32 +304,23 @@ export default function PixelNavBar() {
 
   useEffect(() => {
     const handleResize = () => {
-      const isTablet = detectTabletLikeDevice();
+      const { w, h, isTablet, isPhone, isCompact } = readNavViewport();
       setIsTabletLikeDevice(isTablet);
-      const ua = navigator.userAgent || "";
-      const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
-      const viewportWidth = Math.min(
-        window.innerWidth || Number.MAX_SAFE_INTEGER,
-        window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
-      );
-      const viewportHeight = Math.min(
-        window.innerHeight || Number.MAX_SAFE_INTEGER,
-        window.visualViewport?.height || Number.MAX_SAFE_INTEGER,
-      );
-      const isPhoneUa = /Android.*Mobile|iPhone|iPod|Mobile/i.test(ua) && !/iPad/i.test(ua);
-      setIsPhoneViewport(Boolean(!isTablet && coarsePointer && isPhoneUa && viewportWidth < 768));
-      setPhoneViewportHeight(viewportHeight);
-      setViewportWidth(viewportWidth);
-      const compactMode = viewportWidth < 1100 || isTablet;
-      setIsCompactNav(compactMode);
-      if (!compactMode) {
-        setIsMenuOpen(false);
-      }
+      setIsPhoneViewport(isPhone);
+      setPhoneViewportHeight(h);
+      setViewportWidth(w);
+      setIsCompactNav(isCompact);
+      if (!isCompact) setIsMenuOpen(false);
     };
 
     handleResize();
     window.addEventListener("resize", handleResize);
     window.visualViewport?.addEventListener("resize", handleResize);
+
+    // Re-run when the pixel font finishes loading on a cold production visit —
+    // the font changes text metrics which can affect element sizing.
+    document.fonts?.ready?.then(handleResize).catch(() => {});
+
     return () => {
       window.removeEventListener("resize", handleResize);
       window.visualViewport?.removeEventListener("resize", handleResize);
