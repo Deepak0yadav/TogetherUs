@@ -294,7 +294,8 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     const currentPath = location.pathname;
-    if (currentPath.startsWith("/home")) return;
+    // Never redirect away from the private room itself or from any lobby page
+    if (currentPath.startsWith("/home") || currentPath.startsWith("/lobby")) return;
     try {
       const raw = sessionStorage.getItem("togetherus-private-room");
       if (!raw) return;

@@ -1242,7 +1242,7 @@ export default function LobbyPage() {
     (intent) => {
       if (intent === "leave") {
         leaveLobby();
-        navigate(-1);
+        navigate("/lobby/directory", { replace: true });
         return;
       }
       setExitIntent(intent);
@@ -1549,7 +1549,7 @@ export default function LobbyPage() {
     setExitIntent(null);
     if (intent === "leave") {
       leaveLobby();
-      navigate(-1);
+      navigate("/lobby/directory", { replace: true });
     } else if (intent === "logout") {
       leaveLobby();
       useAuthStore.getState().logout();

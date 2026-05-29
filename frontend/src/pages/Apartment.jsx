@@ -1629,6 +1629,7 @@ export default function Apartment() {
     setPartnerLeftState(null);
     setPartnerLeftCountdown(5);
     try { sessionStorage.removeItem("togetherus-private-room"); } catch {}
+    try { sessionStorage.removeItem("togetherus-in-room"); } catch {}
     clearLobbyInviteRoomStorage();
     hasLeftIntentionallyRef.current = true;
     clearInterval(originLobbyHeartbeatRef.current);
@@ -2034,6 +2035,7 @@ export default function Apartment() {
     } catch (e) {
     } finally {
       try { sessionStorage.removeItem("togetherus-private-room"); } catch {}
+      try { sessionStorage.removeItem("togetherus-in-room"); } catch {}
       clearLobbyInviteRoomStorage();
       setPartnerLeftState(null);
       closeAllOverlays();
