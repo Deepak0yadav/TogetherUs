@@ -1646,10 +1646,13 @@ export default function Apartment() {
     setIncomingSharedPdf(null);
     if (isLobbyInviteRoom && originLobby?.lobbyId) {
       reactivateLobbySlot(originLobby.lobbyId).catch(() => {});
-      navigate(`/lobby/${encodeURIComponent(originLobby.lobbyId)}`, {
-        replace: true,
-        state: { returnedFromPrivateRoom: true, lobbyName: originLobby.lobbyName || '' },
-      });
+      try {
+        window.sessionStorage.setItem(
+          "togetherus-lobby-return",
+          JSON.stringify({ lobbyName: originLobby.lobbyName || '' }),
+        );
+      } catch { /* best-effort */ }
+      window.location.href = `/lobby/${encodeURIComponent(originLobby.lobbyId)}`;
     } else {
       navigate("/lobby", { replace: true, state: { reason: "partner_left" } });
     }
@@ -2055,13 +2058,15 @@ export default function Apartment() {
           } catch {
             // best-effort — still navigate even if reactivation fails
           }
-          navigate(`/lobby/${encodeURIComponent(originLobby.lobbyId)}`, {
-            replace: true,
-            state: {
-              returnedFromPrivateRoom: true,
-              lobbyName: originLobby.lobbyName || '',
-            },
-          });
+          // Store return info before hard-navigating so the toast survives the
+          // page reload that LobbyPage needs to give Phaser a clean DOM.
+          try {
+            window.sessionStorage.setItem(
+              "togetherus-lobby-return",
+              JSON.stringify({ lobbyName: originLobby.lobbyName || '' }),
+            );
+          } catch { /* best-effort */ }
+          window.location.href = `/lobby/${encodeURIComponent(originLobby.lobbyId)}`;
         } else {
           navigate("/lobby/directory", { replace: true });
         }

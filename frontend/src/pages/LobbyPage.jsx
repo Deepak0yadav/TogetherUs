@@ -331,24 +331,12 @@ export default function LobbyPage() {
   const mobileChatOpenRef = useRef(false);
   const [totalPairs, setTotalPairs] = useState(null);
   const [pairsLoading, setPairsLoading] = useState(true);
-  const [returnMessage, setReturnMessage] = useState("");
-  const returnMessageTimerRef = useRef(null);
-
-  // Detect when user navigated back from a private room and show a welcome toast
+  // Clear the lobby-return sessionStorage key if present (no toast shown).
   useEffect(() => {
-    if (!location.state?.returnedFromPrivateRoom) return;
-
-    const lobbyName = location.state?.lobbyName;
-    setReturnMessage(lobbyName ? `Welcome back to ${lobbyName}!` : "Welcome back!");
-
-    // Clear nav state so toast doesn't re-fire on re-render
-    navigate(location.pathname, { replace: true, state: {} });
-
-    if (returnMessageTimerRef.current) clearTimeout(returnMessageTimerRef.current);
-    returnMessageTimerRef.current = setTimeout(() => setReturnMessage(""), 3000);
-    return () => clearTimeout(returnMessageTimerRef.current);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.state?.returnedFromPrivateRoom]);
+    try {
+      window.sessionStorage?.removeItem("togetherus-lobby-return");
+    } catch { /* best-effort */ }
+  }, []);
 
   useEffect(() => {
     if (!activeLobbyId) {
@@ -3453,20 +3441,7 @@ export default function LobbyPage() {
           </motion.div>
         )}
       </AnimatePresence>
-      {/* Welcome-back toast — shown when user returns from a private room */}
-      <AnimatePresence>
-        {returnMessage && (
-          <motion.div
-            key="return-toast"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-24 left-0 right-0 mx-auto w-max z-[300] px-4 py-2 border-4 border-ink bg-sunny shadow-neo font-pixel text-[9px] uppercase text-ink whitespace-nowrap"
-          >
-            {returnMessage}
-          </motion.div>
-        )}
-      </AnimatePresence>
+
       {/* Lobby expired / not found toast */}
       <AnimatePresence>
         {lobbyExpiredToast && (
