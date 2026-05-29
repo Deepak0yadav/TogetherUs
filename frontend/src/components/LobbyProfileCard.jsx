@@ -627,7 +627,7 @@ export default function LobbyProfileCard({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 60 }}
           transition={{ type: 'spring', damping: 22, stiffness: 280 }}
-          className="relative w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl"
+          className="lobby-profile-card relative w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl"
           style={{ background: '#111', border: '3px solid #000', boxShadow: '0 0 0 3px #000, 0 25px 50px rgba(0,0,0,0.6)', minHeight: 'fit-content', pointerEvents: 'all' }}
           onClick={blockEvent}
           onMouseDown={blockEvent}
@@ -975,11 +975,12 @@ export default function LobbyProfileCard({
                   borderBottom: '1px solid rgba(255,215,0,0.12)',
                   flexWrap: 'nowrap',
                 }}
-                className="lobby-tags-scroll"
+                className="lobby-tags-scroll lobby-profile-vibe-row"
               >
                 {vibeTags.map((tag) => (
                   <span
                     key={tag}
+                    className="lobby-profile-vibe-tag"
                     style={{
                       fontFamily: PIXEL,
                       fontSize: '7px',

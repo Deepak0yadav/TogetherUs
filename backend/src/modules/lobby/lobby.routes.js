@@ -95,10 +95,18 @@ router.get('/lobbies/:lobbyId', async (req, res, next) => {
 // Create a new public lobby
 router.post('/lobbies/create', async (req, res, next) => {
   try {
-    const { name, vibeTag } = req.body;
+    const { name, vibeTag, vibeTags } = req.body;
 
     const normalizedName = String(name || '').trim();
-    const normalizedVibeTag = String(vibeTag || '').trim();
+    const rawSelectedVibeTags = Array.isArray(vibeTags)
+      ? vibeTags
+          .map((tag) => String(tag || '').trim())
+          .filter(Boolean)
+      : [];
+    const selectedVibeTags = rawSelectedVibeTags.slice(0, 3);
+    const normalizedVibeTag = selectedVibeTags.length
+      ? selectedVibeTags.join(', ')
+      : String(vibeTag || '').trim();
 
     if (!normalizedName) {
       return res.status(400).json({ error: 'Lobby name is required' });
@@ -106,6 +114,10 @@ router.post('/lobbies/create', async (req, res, next) => {
 
     if (!normalizedVibeTag) {
       return res.status(400).json({ error: 'Vibe tag is required' });
+    }
+
+    if (rawSelectedVibeTags.length > 3) {
+      return res.status(400).json({ error: 'You can select up to 3 vibe tags' });
     }
 
     // Validate eligibility
