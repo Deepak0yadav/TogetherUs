@@ -10,12 +10,11 @@ import {
 import {
   getLobbyDirectory,
   getActiveLobbies,
+  getDefaultLobby,
   createPublicLobby,
+  heartbeatLobby,
+  leaveLobby,
 } from "../api/client";
-
-const DEFAULT_LOBBY_KEY = 'togetherous_default_lobby_id';
-const DEFAULT_LOBBY_NAME = 'Default Lobby';
-const DEFAULT_LOBBY_VIBE = 'Chill Vibes';
 
 const VIBE_TAG_OPTIONS = [
   'Night Owl','Study Dates','Music Nerd','Movie Marathons','Bookworm','Gaming',
@@ -29,7 +28,11 @@ const VIBE_TAG_OPTIONS = [
 ];
 
 function LobbyCard({ lobby, onJoin, isCurrentLobby, isPermanent = false }) {
-  const isFull = lobby.is_full || lobby.current_occupancy >= lobby.capacity;
+  const capacity = lobby.capacity ?? 20;
+  const currentOccupancy = lobby.current_occupancy ?? 0;
+  // Always compute seats from server field first; fall back to arithmetic if missing
+  const availableSeats = lobby.available_seats ?? Math.max(0, capacity - currentOccupancy);
+  const isFull = lobby.is_full ?? currentOccupancy >= capacity;
   const maleCount = lobby.gender_breakdown?.male || 0;
   const femaleCount = lobby.gender_breakdown?.female || 0;
   const otherCount = lobby.gender_breakdown?.other || 0;
@@ -77,6 +80,11 @@ function LobbyCard({ lobby, onJoin, isCurrentLobby, isPermanent = false }) {
             ))}
           </div>
         )}
+        {lobby.total_pairs_matched > 0 && (
+          <div className="mt-0.5">
+            <span className="text-[9px] text-pink-500 font-pixel">♥ {lobby.total_pairs_matched} pairs matched</span>
+          </div>
+        )}
       </div>
 
       {/* Center: Gender breakdown */}
@@ -107,10 +115,10 @@ function LobbyCard({ lobby, onJoin, isCurrentLobby, isPermanent = false }) {
       <div className="flex items-center gap-3">
         <div className="text-center min-w-[60px]">
           <div className={`font-pixel text-sm ${isFull ? 'text-red-600' : 'text-green-600'}`}>
-            {lobby.current_occupancy}/{lobby.capacity}
+            {currentOccupancy}/{capacity}
           </div>
           <div className="text-[8px] text-gray-400 uppercase font-pixel">
-            {isFull ? 'FULL' : `${lobby.available_seats} LEFT`}
+            {isFull ? 'FULL' : `${availableSeats} LEFT`}
           </div>
         </div>
         <button
@@ -322,72 +330,39 @@ export default function LobbyDirectoryPanel({
 
   const loadDirectory = async (showRefreshing = false) => {
     try {
-      if (showRefreshing) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-      }
+      if (showRefreshing) setRefreshing(true);
+      else setLoading(true);
       setError("");
-      const data = pageMode
-        ? await getActiveLobbies()
-        : await getLobbyDirectory();
+
+      const data = pageMode ? await getActiveLobbies() : await getLobbyDirectory();
+
       if (pageMode) {
         let lobbies = Array.isArray(data?.lobbies) ? data.lobbies : [];
 
         if (predefined) {
-          const storedId = localStorage.getItem(DEFAULT_LOBBY_KEY);
-
-          if (!storedId) {
-            // First time only — create the default lobby and store its ID
-            setPermanentLoading(true);
-            try {
-              const result = await createPublicLobby({
-                name: DEFAULT_LOBBY_NAME,
-                vibeTag: DEFAULT_LOBBY_VIBE,
-                capacity: 20,
-              });
-              if (result.lobby?.lobby_id) {
-                localStorage.setItem(DEFAULT_LOBBY_KEY, result.lobby.lobby_id);
-                localStorage.setItem(DEFAULT_LOBBY_KEY + '_data', JSON.stringify(result.lobby));
-                setPermanentLobby(result.lobby);
-              }
-            } catch (e) {
-              console.warn('[LobbyDirectory] Could not create permanent lobby:', e?.message);
-            } finally {
-              setPermanentLoading(false);
+          // Load default lobby from the server — always the same seeded row
+          setPermanentLoading(true);
+          try {
+            const defResult = await getDefaultLobby();
+            setPermanentLobby(defResult?.lobby ?? null);
+            // Exclude default lobby from the regular list to avoid duplication
+            if (defResult?.lobby?.lobby_id) {
+              lobbies = lobbies.filter((l) => l.lobby_id !== defResult.lobby.lobby_id);
             }
-          } else {
-            // Already created — find it in the active list for live occupancy,
-            // fall back to stored static data if it has no users right now
-            const activeVersion = lobbies.find((l) => l.lobby_id === storedId);
-            if (activeVersion) {
-              setPermanentLobby(activeVersion);
-            } else {
-              const stored = localStorage.getItem(DEFAULT_LOBBY_KEY + '_data');
-              const fallback = stored ? JSON.parse(stored) : { lobby_id: storedId, name: DEFAULT_LOBBY_NAME, vibe_tag: DEFAULT_LOBBY_VIBE, current_occupancy: 0, capacity: 20, available_seats: 20 };
-              setPermanentLobby(fallback);
-            }
+          } catch (e) {
+            console.warn('[LobbyDirectory] Could not fetch default lobby:', e?.message);
+          } finally {
+            setPermanentLoading(false);
           }
-
-          // exclude permanent lobby from the regular list to avoid duplication
-          lobbies = lobbies.filter((l) => l.lobby_id !== localStorage.getItem(DEFAULT_LOBBY_KEY));
         }
 
         setDirectory({
           lobbies,
           network_stats: {
-            total_users_online: lobbies.reduce(
-              (sum, lobby) => sum + Number(lobby.current_occupancy || 0),
-              0,
-            ),
+            total_users_online: lobbies.reduce((sum, l) => sum + Number(l.current_occupancy || 0), 0),
             total_lobbies: lobbies.length,
-            active_lobbies: lobbies.filter(
-              (lobby) => Number(lobby.current_occupancy || 0) > 0,
-            ).length,
-            available_seats: lobbies.reduce(
-              (sum, lobby) => sum + Number(lobby.available_seats || 0),
-              0,
-            ),
+            active_lobbies: lobbies.filter((l) => Number(l.current_occupancy || 0) > 0).length,
+            available_seats: lobbies.reduce((sum, l) => sum + Number(l.available_seats || 0), 0),
           },
         });
       } else {
@@ -403,10 +378,26 @@ export default function LobbyDirectoryPanel({
 
   useEffect(() => {
     loadDirectory();
-    // Refresh every 10 seconds
-    const interval = setInterval(() => loadDirectory(true), 10000);
+    // Poll every 15 s for live counts
+    const interval = setInterval(() => loadDirectory(true), 15_000);
     return () => clearInterval(interval);
   }, []);
+
+  // Heartbeat — keep the current lobby alive every 30 s while panel is open
+  useEffect(() => {
+    if (!currentLobbyId) return;
+    const beat = () => heartbeatLobby(currentLobbyId).catch(() => {});
+    beat();
+    const id = setInterval(beat, 30_000);
+    return () => clearInterval(id);
+  }, [currentLobbyId]);
+
+  // Leave — best-effort cleanup when the panel unmounts or lobby changes
+  useEffect(() => {
+    return () => {
+      if (currentLobbyId) leaveLobby(currentLobbyId).catch(() => {});
+    };
+  }, [currentLobbyId]);
 
   const handleCreateLobby = async (formData) => {
     try {
@@ -444,6 +435,9 @@ export default function LobbyDirectoryPanel({
           {directory?.network_stats && (
             <span className="lobby-directory-stats text-[10px] text-gray-500">
               {directory.network_stats.total_users_online} online · {directory.network_stats.active_lobbies} active
+              {directory.network_stats.total_pairs_matched > 0 && (
+                <> · <span className="text-pink-500">♥ {directory.network_stats.total_pairs_matched} matched</span></>
+              )}
             </span>
           )}
           {pageMode && (

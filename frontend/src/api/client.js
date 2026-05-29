@@ -425,6 +425,10 @@ export async function getActiveLobbies() {
   return api.get('/lobby/lobbies');
 }
 
+export async function getDefaultLobby() {
+  return api.get('/lobby/lobbies/default');
+}
+
 export async function createPublicLobby({ name, vibeTag, vibeTags, capacity } = {}) {
   return api.post('/lobby/lobbies/create', {
     name,
@@ -433,4 +437,12 @@ export async function createPublicLobby({ name, vibeTag, vibeTags, capacity } = 
     capacity: 20,
     genderBalanceEnabled: true,
   });
+}
+
+export async function heartbeatLobby(lobbyId) {
+  return api.patch(`/lobby/lobbies/${encodeURIComponent(lobbyId)}/heartbeat`, {});
+}
+
+export async function leaveLobby(lobbyId) {
+  return api.delete(`/lobby/lobbies/${encodeURIComponent(lobbyId)}/leave`);
 }
