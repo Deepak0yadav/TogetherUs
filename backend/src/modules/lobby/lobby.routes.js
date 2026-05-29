@@ -25,6 +25,7 @@ import {
   lobbyRoomsKey,
   lobbyInstanceActiveKey,
   lobbyInstancePositionKey,
+  lobbyUserRoomKey,
 } from '../../db/redis.js';
 import { query } from '../../db/client.js';
 import { getIO } from '../../socket.js';
@@ -120,6 +121,7 @@ router.delete('/lobbies/:lobbyId/leave', async (req, res, next) => {
     await Promise.all([
       redis.srem(lobbyInstanceActiveKey(lobbyId), userId),
       redis.del(lobbyInstancePositionKey(lobbyId, userId)),
+      redis.del(lobbyUserRoomKey(userId)),
     ]);
     res.json({ ok: true });
   } catch (err) {

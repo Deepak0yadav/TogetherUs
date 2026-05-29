@@ -10,10 +10,8 @@ import {
 import {
   getLobbyDirectory,
   getActiveLobbies,
-  getDefaultLobby,
   createPublicLobby,
   heartbeatLobby,
-  leaveLobby,
 } from "../api/client";
 
 const VIBE_TAG_OPTIONS = [
@@ -66,9 +64,6 @@ function LobbyCard({ lobby, onJoin, isCurrentLobby, isPermanent = false }) {
             </span>
           )}
         </div>
-        {lobby.vibe_tag && (
-          <span className="text-[10px] text-gray-500">★ {lobby.vibe_tag}</span>
-        )}
         {vibeTags.length > 0 && (
           <div className="lobby-directory-vibes">
             {vibeTags.map((tag) => (
@@ -326,7 +321,6 @@ export default function LobbyDirectoryPanel({
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState("");
   const [permanentLobby, setPermanentLobby] = useState(null);
-  const [permanentLoading, setPermanentLoading] = useState(false);
 
   const loadDirectory = async (showRefreshing = false) => {
     try {
@@ -339,30 +333,28 @@ export default function LobbyDirectoryPanel({
       if (pageMode) {
         let lobbies = Array.isArray(data?.lobbies) ? data.lobbies : [];
 
+        let defLobby = null;
         if (predefined) {
-          // Load default lobby from the server — always the same seeded row
-          setPermanentLoading(true);
-          try {
-            const defResult = await getDefaultLobby();
-            setPermanentLobby(defResult?.lobby ?? null);
-            // Exclude default lobby from the regular list to avoid duplication
-            if (defResult?.lobby?.lobby_id) {
-              lobbies = lobbies.filter((l) => l.lobby_id !== defResult.lobby.lobby_id);
-            }
-          } catch (e) {
-            console.warn('[LobbyDirectory] Could not fetch default lobby:', e?.message);
-          } finally {
-            setPermanentLoading(false);
+          // The default lobby is already in the getActiveLobbies() result —
+          // pull it out directly instead of making a second API call.
+          defLobby = lobbies.find((l) => l.lobby_id === 'DEFAULT-LOBBY-001') ?? null;
+          setPermanentLobby(defLobby);
+          if (defLobby) {
+            lobbies = lobbies.filter((l) => l.lobby_id !== 'DEFAULT-LOBBY-001');
           }
         }
 
+        // Use the freshly fetched defLobby (local var), not the React state
+        // which hasn't updated yet at this point in the render cycle.
+        const allLobbiesForStats = defLobby ? [...lobbies, defLobby] : lobbies;
         setDirectory({
           lobbies,
           network_stats: {
-            total_users_online: lobbies.reduce((sum, l) => sum + Number(l.current_occupancy || 0), 0),
-            total_lobbies: lobbies.length,
-            active_lobbies: lobbies.filter((l) => Number(l.current_occupancy || 0) > 0).length,
-            available_seats: lobbies.reduce((sum, l) => sum + Number(l.available_seats || 0), 0),
+            total_users_online: allLobbiesForStats.reduce((sum, l) => sum + Number(l.current_occupancy || 0), 0),
+            total_lobbies: allLobbiesForStats.length,
+            active_lobbies: allLobbiesForStats.filter((l) => Number(l.current_occupancy || 0) > 0).length,
+            available_seats: allLobbiesForStats.reduce((sum, l) => sum + Number(l.available_seats || 0), 0),
+            total_pairs_matched: allLobbiesForStats.reduce((sum, l) => sum + Number(l.total_pairs_matched || 0), 0),
           },
         });
       } else {
@@ -390,13 +382,6 @@ export default function LobbyDirectoryPanel({
     beat();
     const id = setInterval(beat, 30_000);
     return () => clearInterval(id);
-  }, [currentLobbyId]);
-
-  // Leave — best-effort cleanup when the panel unmounts or lobby changes
-  useEffect(() => {
-    return () => {
-      if (currentLobbyId) leaveLobby(currentLobbyId).catch(() => {});
-    };
   }, [currentLobbyId]);
 
   const handleCreateLobby = async (formData) => {
@@ -527,12 +512,7 @@ export default function LobbyDirectoryPanel({
             {predefined && (
               <div className="mb-3">
                 <p className="font-pixel text-[8px] uppercase text-[#111]/40 tracking-widest mb-2">■ Default Lobby</p>
-                {permanentLoading ? (
-                  <div className="border-4 border-[#111] bg-[#FFFBEA] p-4 flex items-center gap-2 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-                    <Loader2 size={12} className="animate-spin" />
-                    <span className="font-pixel text-[8px] uppercase text-gray-400">Setting up main lobby…</span>
-                  </div>
-                ) : permanentLobby ? (
+                {permanentLobby ? (
                   <LobbyCard
                     key={permanentLobby.lobby_id}
                     lobby={permanentLobby}

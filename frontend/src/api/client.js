@@ -7,6 +7,8 @@ function getStoredAuthToken() {
   return useAuthStore.getState().token || null;
 }
 
+const REQUEST_TIMEOUT_MS = 10_000; // 10 s — prevents indefinite hangs
+
 async function request(path, options = {}) {
   const hasBody = options.body !== undefined && options.body !== null;
   const method = String(options.method || 'GET').toUpperCase();
@@ -22,11 +24,23 @@ async function request(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${BASE}${path}`, {
-    ...options,
-    credentials: 'include',
-    headers,
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...options,
+      credentials: 'include',
+      headers,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Request timed out — please try again');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 
   const responseText = await res.text();
   let data = {};

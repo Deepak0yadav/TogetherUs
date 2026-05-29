@@ -1,6 +1,8 @@
 const STORAGE_PREFIX = "togetherus:lobby-chat";
 const STORAGE_VERSION = 1;
 const FALLBACK_MAX_MESSAGES = 50;
+// Lobby chat is ephemeral — discard history older than this on next read.
+const MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 function normalizeLobbyId(lobbyId) {
       const normalized = String(lobbyId || "").trim();
@@ -80,6 +82,13 @@ export function readLobbyChatHistory(lobbyId, options = {}) {
             if (!raw) return [];
 
             const parsed = JSON.parse(raw);
+
+            // Lobby chat is ephemeral — discard sessions older than MAX_AGE_MS.
+            if (parsed?.savedAt && Date.now() - parsed.savedAt > MAX_AGE_MS) {
+                  window.localStorage.removeItem(key);
+                  return [];
+            }
+
             const incoming = Array.isArray(parsed)
                   ? parsed
                   : Array.isArray(parsed?.messages)

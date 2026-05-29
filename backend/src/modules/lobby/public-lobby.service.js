@@ -13,28 +13,31 @@ export const DEFAULT_LOBBY_ID = 'DEFAULT-LOBBY-001';
  * Redis active-lobby set.  Called before every directory fetch.
  */
 export async function ensureDefaultLobby() {
-  // Use only columns guaranteed to exist in the base schema.
-  // The is_default column is added by the migration but may not exist yet
-  // on older deployments — we handle it in a separate best-effort UPDATE.
+  const redis = getRedis();
+
+  // Fast path: already in the Redis active set — skip all DB writes.
+  // This turns every repeated call (15 s poll × N clients) into a single
+  // cheap O(1) Redis SISMEMBER instead of 2 sequential DB round-trips.
+  const alreadyActive = await redis.sismember(lobbyRoomsKey(), DEFAULT_LOBBY_ID);
+  if (alreadyActive) return;
+
+  // Slow path (cold start / Redis flush): upsert the DB row then re-add.
+  // Use only columns guaranteed to exist in the base schema; is_default is
+  // stamped separately so older deployments without the column don't break.
   await query(
     `INSERT INTO public_lobbies (lobby_id, name, vibe_tag, is_system_generated, status)
      VALUES ($1, 'Default Lobby', 'Chill Vibes', TRUE, 'active')
      ON CONFLICT (lobby_id) DO UPDATE
-       SET status      = 'active',
-           last_active_at = NOW()`,
+       SET status = 'active', last_active_at = NOW()`,
     [DEFAULT_LOBBY_ID],
   );
-
-  // Best-effort: stamp is_default=TRUE once the column exists.
   try {
     await query(
       `UPDATE public_lobbies SET is_default = TRUE WHERE lobby_id = $1`,
       [DEFAULT_LOBBY_ID],
     );
-  } catch { /* column not yet migrated — harmless, expiry uses lobby_id check */ }
+  } catch { /* column not yet migrated — harmless */ }
 
-  // Redis: add to the active set so it shows up in every lobby query
-  const redis = getRedis();
   await redis.sadd(lobbyRoomsKey(), DEFAULT_LOBBY_ID);
 }
 
@@ -102,7 +105,8 @@ export async function getLobbyMetadata(lobbyId) {
  * The default lobby is always included even when it has 0 users.
  */
 export async function getActiveLobbies({ includeExpired = false } = {}) {
-  await ensureDefaultLobby();
+  // Best-effort: a DB/Redis hiccup here must not kill the entire directory.
+  try { await ensureDefaultLobby(); } catch { /* non-fatal — serve what Redis has */ }
 
   const redis = getRedis();
   const lobbyIds = await redis.smembers(lobbyRoomsKey());

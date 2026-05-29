@@ -1,6 +1,7 @@
 const STORAGE_PREFIX = "togetherus:dm-chat";
 const STORAGE_VERSION = 1;
 const MAX_MESSAGES = 50;
+const MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 function normalizeId(id) {
   const s = String(id || "").trim();
@@ -22,12 +23,15 @@ function sanitizeMessage(message) {
           photoUrl: typeof message.fromUser?.photoUrl === "string" ? message.fromUser.photoUrl : "",
         }
       : null,
+    // Server sends `ts` (unix ms); client ack writes `createdAt`. Accept either.
     createdAt:
       typeof message.createdAt === "number"
         ? message.createdAt
         : typeof message.createdAt === "string"
           ? message.createdAt
-          : Date.now(),
+          : typeof message.ts === "number"
+            ? message.ts
+            : Date.now(),
   };
 }
 
@@ -61,6 +65,13 @@ export function readDmChatHistory(selfUserId, peerId) {
     const raw = window.localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
+
+    // Discard DM history older than MAX_AGE_MS.
+    if (parsed?.savedAt && Date.now() - parsed.savedAt > MAX_AGE_MS) {
+      window.localStorage.removeItem(key);
+      return [];
+    }
+
     const incoming = Array.isArray(parsed)
       ? parsed
       : Array.isArray(parsed?.messages)

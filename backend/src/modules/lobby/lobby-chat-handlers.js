@@ -209,8 +209,15 @@ export function registerLobbyChatHandlers(io, socket, deps = {}) {
       if (!requesterUid) return cb?.({ error: 'Missing requesterId', code: 400 });
 
       const r = getR();
+
+      // Verify the request actually exists before deleting — prevents any
+      // authenticated socket from cancelling another user's pending DM request
+      // by spoofing requesterId.
       if (r) {
-        await r.del(lobbyDmRequestKey(requesterUid, String(userId)));
+        const reqKey = lobbyDmRequestKey(requesterUid, String(userId));
+        const owner = await r.get(reqKey);
+        if (!owner) return cb?.({ error: 'No pending request found', code: 404 });
+        await r.del(reqKey);
       }
 
       if (accept) {

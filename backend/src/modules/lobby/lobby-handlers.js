@@ -47,7 +47,6 @@ const PRIVATE_ROOM_INVITE_SPAWN = {
 
 // Lua: release lock only if we still own it
 const LUA_RELEASE_LOCK = `
-import { incrementMatchedPairs, incrementLobbyMatchedPairs } from '../stats/stats.service.js';
   if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('del', KEYS[1])
   else
@@ -1115,6 +1114,9 @@ export function registerLobbyHandlers(io, socket) {
         },
       ];
 
+      // Notify the sender that their invite was accepted (clears pending-invite UI).
+      io.to(`user:${inviteData.fromUserId}`).emit('lobby:invite_accepted', { roomId });
+
       // Invite accepted -> both users join the 2-user private apartment room.
       await markLobbyUsersInPrivateRoom(redis, io, inviteData.lobbyId, inviteParticipants, privateRoomId);
       emitPrivateRoomJoin(io, inviteParticipants, privateRoomId);
@@ -1259,19 +1261,19 @@ export function registerLobbyHandlers(io, socket) {
           }
         }
 
-        if (isExplicit) {
-          // Explicit leave: cancel pending invites and wipe all Redis state
-          const fromKey = lobbyInviteFromKey(userId);
-          const pendingRoomId = await redis.get(fromKey);
-          if (pendingRoomId) {
-            const inviteRaw = await redis.get(trialRoomKey(pendingRoomId));
-            if (inviteRaw) {
+        // Cancel any pending outgoing invite regardless of explicit/disconnect —
+        // an accepted invite from a disconnected sender creates a broken couple.
+        const fromKey = lobbyInviteFromKey(userId);
+        const pendingRoomId = await redis.get(fromKey).catch(() => null);
+        if (pendingRoomId) {
+          const inviteRaw = await redis.get(trialRoomKey(pendingRoomId)).catch(() => null);
+          if (inviteRaw) {
+            try {
               const invite = JSON.parse(inviteRaw);
               if (invite.status === 'pending') {
                 const ops = [redis.del(trialRoomKey(pendingRoomId))];
                 if (invite.toUserId) ops.push(redis.del(lobbyInviteToKey(invite.toUserId)));
                 if (invite.inviteCode) ops.push(redis.del(lobbyInviteCodeKey(invite.inviteCode)));
-                io.to(`user:${userId}`).emit('lobby:invite_expired', { roomId: pendingRoomId, reason: 'sender_left' });
                 if (invite.toUserId) {
                   io.to(`user:${invite.toUserId}`).emit('lobby:invite_expired', {
                     roomId: pendingRoomId,
@@ -1280,17 +1282,18 @@ export function registerLobbyHandlers(io, socket) {
                 }
                 await Promise.all(ops);
               }
-            }
-            await redis.del(fromKey);
+            } catch { /* best-effort */ }
           }
+          await redis.del(fromKey).catch(() => {});
+        }
 
+        if (isExplicit) {
           await redis.del(lobbyInviteToKey(userId));
           await removeLobbyMembership(redis, io, socket, userId, lobbyId, lobbyRoomName, true);
         }
-        // On disconnect: Redis data intentionally preserved so the user can
-        // reconnect within the posData TTL (45 s) and restore their position.
-        // The posData TTL acts as the cleanup deadline; snapshot recovery on
-        // other clients removes the ghost avatar once it expires.
+        // On disconnect: Redis presence (position + active-set) is intentionally
+        // preserved so the user can reconnect within the posData TTL and restore
+        // their position. Invite keys are always cleaned up (see above).
       }
 
       if (isExplicit) {
