@@ -928,6 +928,43 @@ body {
   }
 }
 
+/* 421–639px: icon-only phone range (sm: text labels not yet visible).
+   Keep buttons the same size as the ≤420px rule so there is no jump
+   when crossing 421px. At 640px+ the sm: text labels appear on buttons
+   and the ≤760px 24px height looks fine with the extra text content. */
+@media (max-width: 639px) {
+  .lobby-topbar {
+    height: 50px !important;
+  }
+
+  .lobby-nav-control {
+    height: 32px !important;
+    padding-left: 5px !important;
+    padding-right: 5px !important;
+    min-width: 30px !important;
+    border-width: 1.5px !important;
+    font-size: 8px !important;
+    gap: 3px !important;
+  }
+
+  .lobby-topbar-actions svg,
+  .lobby-topbar-right svg {
+    width: 13px !important;
+    height: 13px !important;
+  }
+
+  .lobby-topbar-right .profile-avatar-circle {
+    width: 30px !important;
+    height: 30px !important;
+  }
+
+  .lobby-pairs-count {
+    min-height: 20px !important;
+    min-width: 22px !important;
+    font-size: 8px !important;
+  }
+}
+
 @media (max-width: 420px) {
   /* 361-420px: use 32px buttons — nearly matches ≤360px (36px) so the
      jump crossing 361px is invisible. Old value was 20px which caused
