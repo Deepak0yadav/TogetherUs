@@ -299,6 +299,7 @@ export default function LobbyDirectoryPanel({
   currentLobbyId,
   pageMode = false,
   compact = false,
+  predefined = false,
 }) {
   const [directory, setDirectory] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -479,7 +480,7 @@ export default function LobbyDirectoryPanel({
 
             {/* Vertical list layout */}
             <div className="flex flex-col gap-3">
-              {directory.lobbies.map((lobby) => (
+              {(predefined ? directory.lobbies.slice(0, 1) : directory.lobbies).map((lobby) => (
                 <LobbyCard
                   key={lobby.lobby_id}
                   lobby={lobby}

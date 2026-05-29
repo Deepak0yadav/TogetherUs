@@ -5,6 +5,7 @@ import {
   Navigate,
   useLocation,
   useNavigate,
+  useParams,
 } from "react-router-dom";
 import { useAuthStore } from "./store/authStore";
 import Layout from "./components/Layout";
@@ -87,6 +88,24 @@ function ProtectedRoute({ children }) {
         state={{ from }}
       />
     );
+  }
+  return children;
+}
+
+function RequireLobbySelection({ children }) {
+  const { lobbyId } = useParams();
+  const location = useLocation();
+  const fromDirectory = location.state?.fromDirectory;
+  const storedId = sessionStorage.getItem('selectedLobbyId');
+
+  useEffect(() => {
+    if (fromDirectory && lobbyId) {
+      sessionStorage.setItem('selectedLobbyId', lobbyId);
+    }
+  }, [fromDirectory, lobbyId]);
+
+  if (!fromDirectory && storedId !== lobbyId) {
+    return <Navigate to="/lobby/directory" replace />;
   }
   return children;
 }
@@ -452,20 +471,16 @@ export default function App() {
           />
           <Route
             path="lobby"
-            element={
-              <ProtectedRoute>
-                <RequireProfile>
-                  <LobbyPage />
-                </RequireProfile>
-              </ProtectedRoute>
-            }
+            element={<Navigate to="/lobby/directory" replace />}
           />
           <Route
             path="lobby/:lobbyId"
             element={
               <ProtectedRoute>
                 <RequireProfile>
-                  <LobbyPage />
+                  <RequireLobbySelection>
+                    <LobbyPage />
+                  </RequireLobbySelection>
                 </RequireProfile>
               </ProtectedRoute>
             }
