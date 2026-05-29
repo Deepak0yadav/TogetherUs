@@ -555,6 +555,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const [showAnthemResults, setShowAnthemResults] = useState(false);
   const [anthemAutoPlaySeed, setAnthemAutoPlaySeed] = useState(0);
   const [selfieVerified, setSelfieVerified] = useState(Boolean(initialProfile?.selfie_verified));
+  const [photosUnlocked, setPhotosUnlocked] = useState(false);
   const [verificationPhoto, setVerificationPhoto] = useState('');
   const [verificationStatus, setVerificationStatus] = useState('');
   const [verificationPopup, setVerificationPopup] = useState(null);
@@ -585,6 +586,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const citySearchBlurTimeoutRef = useRef(null);
   const citySearchRequestRef = useRef(0);
   const replacedAllPrevRef = useRef(false);
+  const requiresVerifPrevRef = useRef(false);
   const cropBoxRef = useRef(null);
   const cropDragRef = useRef({ dragging: false, startX: 0, startY: 0, baseX: 0, baseY: 0 });
   // Track last-rendered values so the detection loop only calls setState when something
@@ -608,8 +610,11 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
   const requiresLiveVerification = useMemo(() => {
     if (!isEditMode) return true;
     if (!initialProfile?.selfie_verified) return true;
-    return replacedAllVerificationPhotos;
-  }, [initialProfile?.selfie_verified, isEditMode, replacedAllVerificationPhotos]);
+    if (replacedAllVerificationPhotos) return true;
+    // Re-verify if photos were unlocked for editing and the main photo was removed or replaced
+    if (photosUnlocked && initialVerificationPhotos.length > 0 && !photos.includes(initialVerificationPhotos[0])) return true;
+    return false;
+  }, [initialProfile?.selfie_verified, isEditMode, replacedAllVerificationPhotos, photosUnlocked, initialVerificationPhotos, photos]);
   const availableVibeTags = useMemo(
     () => [...new Set([...VIBE_TAG_OPTIONS, ...interests])],
     [interests],
@@ -1668,8 +1673,16 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
       setVerificationResult(null);
       setVerificationPopup(null);
       setVerificationStatus('All 3 verification photos changed. Please complete a fresh live selfie check.');
+    } else if (requiresLiveVerification && !requiresVerifPrevRef.current) {
+      // Main photo removed or changed — also requires fresh verification
+      setSelfieVerified(false);
+      setVerificationPhoto('');
+      setVerificationResult(null);
+      setVerificationPopup(null);
+      setVerificationStatus('Main photo changed. Please complete a fresh live selfie check.');
     }
     replacedAllPrevRef.current = replacedAllVerificationPhotos;
+    requiresVerifPrevRef.current = requiresLiveVerification;
 
     if (!requiresLiveVerification && !verificationPhoto) {
       setSelfieVerified(Boolean(initialProfile?.selfie_verified));
@@ -1977,13 +1990,25 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                         Profile Photos *{' '}
                         <span className="font-sans text-[10px] font-normal normal-case text-ink/40">({photos.length}/3)</span>
                       </PixelLabel>
-                      {photos.length < 3 && (
-                        <label className="flex cursor-pointer items-center gap-1.5 border-4 border-black bg-white px-2.5 py-1 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]">
-                          <ImagePlus size={11} />
-                          <span className="font-pixel text-[7px] uppercase">Add photo</span>
-                          <input type="file" accept="image/*" multiple className="hidden" onChange={handlePrimaryPhotoChange} />
-                        </label>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {isEditMode && selfieVerified && !photosUnlocked && (
+                          <button
+                            type="button"
+                            onClick={() => setPhotosUnlocked(true)}
+                            className="flex cursor-pointer items-center gap-1.5 border-4 border-black bg-white px-2.5 py-1 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]"
+                          >
+                            <ImagePlus size={11} />
+                            <span className="font-pixel text-[7px] uppercase">Edit Photos</span>
+                          </button>
+                        )}
+                        {(!selfieVerified || photosUnlocked) && photos.length < 3 && (
+                          <label className="flex cursor-pointer items-center gap-1.5 border-4 border-black bg-white px-2.5 py-1 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-colors hover:bg-[#fff3c4]">
+                            <ImagePlus size={11} />
+                            <span className="font-pixel text-[7px] uppercase">Add photo</span>
+                            <input type="file" accept="image/*" multiple className="hidden" onChange={handlePrimaryPhotoChange} />
+                          </label>
+                        )}
+                      </div>
                     </div>
                     <p className="mb-2 hidden font-sans text-[11px] text-ink/70 sm:block">
                       These photos are used for face verification. Please make sure your face is clearly visible.
@@ -1992,7 +2017,7 @@ export default function PublicProfileStepper({ onComplete, onClose, initialProfi
                     <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
                       {[0, 1, 2].map((slot) => {
                         const photo = photos[slot];
-                        const photosLocked = selfieVerified;
+                        const photosLocked = selfieVerified && !photosUnlocked;
                         return (
                           <div key={`photo-slot-${slot}`} className="grid gap-1.5 sm:gap-2">
                             {photo ? (
