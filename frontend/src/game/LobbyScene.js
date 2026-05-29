@@ -251,6 +251,7 @@ export class LobbyScene extends Phaser.Scene {
         }
       });
       this.applyCameraPixelSnap();
+      this._syncNametags();
     });
     this._wasd = this.input.keyboard.addKeys({
       up: Phaser.Input.Keyboard.KeyCodes.W,
@@ -1509,6 +1510,7 @@ export class LobbyScene extends Phaser.Scene {
       color: '#ffffff',
       backgroundColor: 'rgba(0,0,0,0)',
       padding: { x: 5, y: 2 },
+      resolution: 3,
     }).setOrigin(0.5, 1).setDepth(10001).setVisible(false);
     {
       const bgWidth = nameTxt.width + 12;
@@ -1719,7 +1721,6 @@ export class LobbyScene extends Phaser.Scene {
     this._updateMyMovement(delta);
     this.updateRemoteAvatarSmoothing(delta);
     this.applyCameraPixelSnap();
-    this._syncNametags();
     this._updatePlayerProximity();
     this._updateLightBlinks(delta);
   }
