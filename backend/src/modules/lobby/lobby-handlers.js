@@ -35,6 +35,8 @@ const INVITE_COOLDOWN_TTL = 45;
 const INVITE_DELIVERY_TIMEOUT_MS = 5000;
 const MOVE_RATE_LIMIT = 20;      // max moves per 1-second window per socket
 const TILE_SIZE = 32;
+const LOBBY_WORLD_MAX_X = 6400;  // ~200 tiles at 32 px — rejects clearly invalid coordinates
+const LOBBY_WORLD_MAX_Y = 6400;
 const PRIVATE_ROOM_INVITE_SPAWN = {
   sender: { x: 22 * TILE_SIZE + TILE_SIZE / 2, y: 13 * TILE_SIZE + TILE_SIZE / 2 },
   receiver: { x: 24 * TILE_SIZE + TILE_SIZE / 2, y: 13 * TILE_SIZE + TILE_SIZE / 2 },
@@ -569,6 +571,7 @@ export function registerLobbyHandlers(io, socket) {
   });
 
   socket.on('lobby:join', async ({ avatarId, x, y, lobbyId: requestedLobbyId } = {}, cb) => {
+    socket._joiningLobby = true;
     try {
       const eligibility = await getLobbyEligibility(userId);
       if (!eligibility.eligible) {
@@ -677,6 +680,31 @@ export function registerLobbyHandlers(io, socket) {
       socket.lobbyUserId = userId;
       socket.lobbyId = lobbyId;
       socket.lobbyRoomName = lobbyRoomName;
+      socket._joiningLobby = false;
+
+      // Apply any move that arrived while lobby:join was still in-flight
+      if (socket._pendingMove) {
+        const { x: pmx, y: pmy, direction: pmd } = socket._pendingMove;
+        socket._pendingMove = null;
+        const pmNx = Number(pmx), pmNy = Number(pmy);
+        if (Number.isFinite(pmNx) && Number.isFinite(pmNy) && pmNx >= 0 && pmNy >= 0 && pmNx <= LOBBY_WORLD_MAX_X && pmNy <= LOBBY_WORLD_MAX_Y) {
+          try {
+            const rawPos = await redis.get(lobbyInstancePositionKey(lobbyId, userId));
+            if (rawPos) {
+              const cur = JSON.parse(rawPos);
+              if (!cur?.__reserved && !isHiddenFromLobby(cur)) {
+                const updated = { ...cur, x: pmNx, y: pmNy, direction: pmd || cur.direction, updatedAt: Date.now() };
+                await redis.setex(lobbyInstancePositionKey(lobbyId, userId), POSITION_TTL, JSON.stringify(updated));
+                socket.to(lobbyRoomName).emit('lobby:user_moved', {
+                  userId, avatarId: updated.avatarId, displayName: updated.displayName,
+                  vibeTag: updated.vibeTag, x: updated.x, y: updated.y,
+                  direction: updated.direction, updatedAt: updated.updatedAt,
+                });
+              }
+            }
+          } catch { /* best effort */ }
+        }
+      }
 
       const [allUsers, myBlockList] = await Promise.all([
         getLobbyUsers(redis, lobbyId),
@@ -700,16 +728,24 @@ export function registerLobbyHandlers(io, socket) {
       // Notify all clients watching the directory about the occupancy change
       io.emit('lobby:directory_update', {});
     } catch (err) {
+      socket._joiningLobby = false;
+      socket._pendingMove = null;
       cb?.({ error: err.message });
     }
   });
 
   socket.on('lobby:move', async ({ x, y, direction } = {}) => {
-    if (!socket.lobbyUserId || !socket.lobbyId) return;
-
     const nx = Number(x);
     const ny = Number(y);
     if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
+    if (nx < 0 || ny < 0 || nx > LOBBY_WORLD_MAX_X || ny > LOBBY_WORLD_MAX_Y) return;
+
+    if (!socket.lobbyUserId || !socket.lobbyId) {
+      // Buffer the latest position while lobby:join is still in-flight so the
+      // first move is applied as soon as the join completes rather than dropped.
+      if (socket._joiningLobby) socket._pendingMove = { x: nx, y: ny, direction };
+      return;
+    }
 
     const now = Date.now();
     if (now - moveWindowStart > 1000) {
@@ -989,6 +1025,15 @@ export function registerLobbyHandlers(io, socket) {
         return cb?.({ ok: true, accepted: false });
       }
 
+      // Distributed lock prevents duplicate couples when the receiver double-taps
+      // or when the sender leaves between the visibility check and couple creation.
+      const inviteLockKey = `lobby:invite:lock:${roomId}`;
+      const inviteLockToken = crypto.randomUUID();
+      const lockAcquired = await redis.set(inviteLockKey, inviteLockToken, 'NX', 'EX', 10);
+      if (!lockAcquired) return cb?.({ error: 'Invite is already being processed' });
+
+      try {
+
       const senderLobbyId = await redis.get(lobbyUserRoomKey(inviteData.fromUserId));
       const receiverLobbyId = socket.lobbyId || await redis.get(lobbyUserRoomKey(userId));
       const senderSocketIds = await getLiveUserSocketIds(io, inviteData.fromUserId);
@@ -1078,6 +1123,12 @@ export function registerLobbyHandlers(io, socket) {
           position: getInviteSpawnPosition(receiverParticipant?.role),
         },
       });
+
+      } finally {
+        // Release the accept lock — Lua ensures we only delete our own token
+        await redis.eval(LUA_RELEASE_LOCK, 1, inviteLockKey, inviteLockToken).catch(() => {});
+      }
+
     } catch (err) {
       cb?.({ error: err.message });
     }
@@ -1222,7 +1273,17 @@ export function registerLobbyHandlers(io, socket) {
         // other clients removes the ghost avatar once it expires.
       }
 
-      await broadcastLobbySnapshot(io, redis, lobbyId, lobbyRoomName);
+      if (isExplicit) {
+        // Explicit leave: user has been removed from the active set by
+        // removeLobbyMembership above, so the snapshot correctly excludes them.
+        await broadcastLobbySnapshot(io, redis, lobbyId, lobbyRoomName);
+      } else {
+        // Disconnect (refresh/drop): Redis presence is intentionally kept for
+        // the TTL reconnect window. Emit a targeted user_left so other clients
+        // remove the ghost avatar immediately instead of waiting ~300 s for the
+        // position key to expire and the next snapshot prune to fire.
+        socket.to(lobbyRoomName).emit('lobby:user_left', { userId, reason: 'disconnect' });
+      }
 
       socket.leave(lobbyRoomName);
       socket.roomId = null;

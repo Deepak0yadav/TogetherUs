@@ -11,6 +11,8 @@ import {
   pdfStateKey,
   chatE2EEKeysKey,
   chatHistoryVisibleSinceKey,
+  privateRoomLobbyKey,
+  lobbyPrivatePairsKey,
 } from '../../db/redis.js';
 import { clearWhiteboardRoomState } from '../socket/whiteboard-handlers.js';
 import { PRIVATE_ROOM_EMPTY_GRACE_MS, PRIVATE_ROOM_EMPTY_GRACE_SECONDS } from './constants.js';
@@ -187,7 +189,23 @@ async function cleanupRoomRedisState(roomId) {
   const normalizedRoomId = normalizeRoomId(roomId);
   if (!normalizedRoomId) return;
 
+  // Remove the room from the originating lobby's private-pairs set so the
+  // lobby pair-count stays accurate when rooms are expired by the sweep/timer
+  // (i.e. the normal `leaveCurrentRoom` path was never called, e.g. after a
+  // server restart or abrupt dual-disconnect).
+  try {
+    const pairLobbyId = await redis.get(privateRoomLobbyKey(normalizedRoomId));
+    if (pairLobbyId) {
+      const removed = await redis.srem(lobbyPrivatePairsKey(pairLobbyId), normalizedRoomId);
+      if (removed > 0 && ioRef) {
+        const pairsCount = await redis.scard(lobbyPrivatePairsKey(pairLobbyId));
+        ioRef.to(`lobby:${pairLobbyId}`).emit('lobby:pairs_count', { count: pairsCount });
+      }
+    }
+  } catch (_) { /* lobby cleanup is best-effort */ }
+
   await redis.del(
+    privateRoomLobbyKey(normalizedRoomId),
     roomPositionsKey(normalizedRoomId),
     activeZoneKey(normalizedRoomId),
     watchStateKey(normalizedRoomId),

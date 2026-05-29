@@ -1,4 +1,4 @@
-const DEFAULT_PRIVATE_ROOM_EMPTY_GRACE_MS = 5 * 60 * 1000;
+const DEFAULT_PRIVATE_ROOM_EMPTY_GRACE_MS = 30 * 60 * 1000;
 
 function parseGraceMs(value) {
   const parsed = Number.parseInt(String(value || ''), 10);

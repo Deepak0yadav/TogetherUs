@@ -1996,11 +1996,13 @@ class RoomScene extends Phaser.Scene {
       fontSize: '7px', fontFamily: '"Press Start 2P", monospace',
       color: '#000000', resolution: 2,
     }).setOrigin(0, 0.5);
+    actionObj.setScale(1 / (this.cameras?.main?.zoom || 1));
 
     const keyObj = this.add.text(0, 0, 'E', {
       fontSize: '6px', fontFamily: '"Press Start 2P", monospace',
       color: '#000000', resolution: 2,
     }).setOrigin(0.5, 0.5);
+    keyObj.setScale(1 / (this.cameras?.main?.zoom || 1));
 
     const totalW = keyW + gap + actionObj.width + 8;
     const halfW = totalW / 2;

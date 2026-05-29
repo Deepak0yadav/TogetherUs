@@ -14,6 +14,7 @@ import LobbyJukeboxPanel, {
 } from "../components/LobbyJukeboxPanel";
 import LobbyChatPanel from "../components/LobbyChatPanel";
 import LobbyDirectChatPanel from "../components/LobbyDirectChatPanel";
+import ProximityKeyHint from "../components/ProximityKeyHint";
 import LobbyInfoModal from "../components/LobbyInfoModal";
 import LobbyDirectoryPanel from "../components/LobbyDirectoryPanel";
 import FullProfileModal from "../components/FullProfileModal";
@@ -54,6 +55,7 @@ import MusicPlayer from "../components/MusicPlayer";
 import { FaMars, FaVenus } from "react-icons/fa";
 import { Users, Copy, Share2, Loader2, Globe, Plus } from "lucide-react";
 import { API_ORIGIN } from "../lib/runtimeConfig";
+import { readDmChatHistory, writeDmChatHistory } from "../lib/dmChatStorage";
 
 // Fixed logical canvas size matching the private room (Game.jsx).
 // FIT mode letterboxes this to the available container while preserving the aspect ratio.
@@ -80,7 +82,10 @@ function PhotoAvatar({ src, name, className = "", style }) {
   }
 
   return (
-    <div className={`flex items-center justify-center bg-[#111] font-pixel uppercase text-white ${avatarClassName}`} style={style}>
+    <div
+      className={`flex items-center justify-center bg-[#111] font-pixel uppercase text-white ${avatarClassName}`}
+      style={style}
+    >
       {initial}
     </div>
   );
@@ -179,8 +184,6 @@ function getLiveOverallTimeSeconds(source, nowMs = Date.now()) {
   return baseSeconds + elapsedSeconds;
 }
 
-
-
 export default function LobbyPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -191,13 +194,18 @@ export default function LobbyPage() {
   const gameRef = useRef(null);
   const sceneRef = useRef(null);
   const canvasRef = useRef(null);
+  const proxHintRef = useRef(null);
+  const proxHintRafRef = useRef(null);
   const musicPlayerRef = useRef(null);
   const sessionIdRef = useRef(null);
   const navigatingToPrivateRoomRef = useRef(false);
 
   // Automatic page refresh on switch space from private room
   useEffect(() => {
-    if (typeof window !== "undefined" && window.sessionStorage?.getItem("togetherus-refresh-on-lobby") === "true") {
+    if (
+      typeof window !== "undefined" &&
+      window.sessionStorage?.getItem("togetherus-refresh-on-lobby") === "true"
+    ) {
       window.sessionStorage.removeItem("togetherus-refresh-on-lobby");
       window.location.reload();
     }
@@ -249,6 +257,15 @@ export default function LobbyPage() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const membersRef = useRef(null);
   const [hasUnreadChat, setHasUnreadChat] = useState(false);
+  const mapActions = Array.isArray(mobileMapAction)
+    ? mobileMapAction
+    : mobileMapAction
+      ? [mobileMapAction]
+      : [];
+  const desktopMapAction =
+    mapActions.find((action) => action.type === "feature") ||
+    mapActions.find((action) => action.type === "proximity") ||
+    null;
 
   // Pending outgoing invite: { roomId, displayName }
   const [pendingInvite, setPendingInvite] = useState(null);
@@ -378,7 +395,8 @@ export default function LobbyPage() {
     const showTimer = setTimeout(() => {
       setProfileHintToast(true);
 
-      if (profileHintToastTimerRef.current) clearTimeout(profileHintToastTimerRef.current);
+      if (profileHintToastTimerRef.current)
+        clearTimeout(profileHintToastTimerRef.current);
       profileHintToastTimerRef.current = setTimeout(() => {
         setProfileHintToast(false);
         profileHintToastTimerRef.current = null;
@@ -413,8 +431,6 @@ export default function LobbyPage() {
     mobileChatOpenRef.current = mobileChatOpen;
     if (mobileChatOpen) setHasUnreadChat(false);
   }, [mobileChatOpen]);
-
-
 
   const showSessionNotice = useCallback((message, duration = 4200) => {
     setSessionNotice(message);
@@ -509,6 +525,48 @@ export default function LobbyPage() {
     }
     setBetaPopupOpen(true);
   }, [activeLobbyId, lobbyJoined]);
+
+  // Drive the desktop key hint position above the player nametag in real time.
+  useEffect(() => {
+    if (!desktopMapAction) {
+      if (proxHintRafRef.current) {
+        cancelAnimationFrame(proxHintRafRef.current);
+        proxHintRafRef.current = null;
+      }
+      return;
+    }
+
+    const keyOffsetTs = desktopMapAction.type === "proximity" ? 2.55 : 2.35;
+    const tick = () => {
+      const el = proxHintRef.current;
+      const scene = sceneRef.current;
+      if (el && scene) {
+        const container = scene._myContainer;
+        const cam = scene.cameras?.main;
+        const canvas = scene.scale?.canvas;
+        if (container && cam && canvas) {
+          const rect = canvas.getBoundingClientRect();
+          const cssScaleX = canvas.width ? rect.width / canvas.width : 1;
+          const cssScaleY = canvas.height ? rect.height / canvas.height : 1;
+          const wv = cam.worldView;
+          const ts = scene._tileSize || 32;
+          const canvasX = (container.x - wv.x) * cam.zoom;
+          const canvasY = (container.y - ts * keyOffsetTs - wv.y) * cam.zoom;
+          el.style.left = `${Math.round(rect.left + canvasX * cssScaleX)}px`;
+          el.style.top = `${Math.round(rect.top + canvasY * cssScaleY)}px`;
+        }
+      }
+      proxHintRafRef.current = requestAnimationFrame(tick);
+    };
+
+    proxHintRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (proxHintRafRef.current) {
+        cancelAnimationFrame(proxHintRafRef.current);
+        proxHintRafRef.current = null;
+      }
+    };
+  }, [desktopMapAction]);
 
   useEffect(() => {
     sceneRef.current?.setMovementLocked?.(leaderboardOpen);
@@ -1108,16 +1166,18 @@ export default function LobbyPage() {
     };
   }, [socket]);
 
-
-  const interceptExit = useCallback((intent) => {
-    if (intent === "leave") {
-      leaveLobby();
-      navigate(-1);
-      return;
-    }
-    setExitIntent(intent);
-    setExitModalOpen(true);
-  }, [leaveLobby, navigate]);
+  const interceptExit = useCallback(
+    (intent) => {
+      if (intent === "leave") {
+        leaveLobby();
+        navigate(-1);
+        return;
+      }
+      setExitIntent(intent);
+      setExitModalOpen(true);
+    },
+    [leaveLobby, navigate],
+  );
 
   // Called when the LOCAL user clicks Block inside the chat panel.
   // Must be after useLobbySocket so sendDmBlock is in scope.
@@ -1155,18 +1215,44 @@ export default function LobbyPage() {
   const { queue, queueError, addToQueue, upvote, clearQueueError } =
     useLobbyMusicQueue(socket, lobbyJoined);
 
+  const selfUserIdRef = useRef(user?.id);
+  useEffect(() => {
+    selfUserIdRef.current = user?.id;
+  }, [user?.id]);
+
   const appendDirectMessage = useCallback((peerUserId, message) => {
     const key = String(peerUserId || "");
     if (!key || !message?.id) return;
     setDirectMessages((prev) => {
       const existing = prev[key] || [];
       if (existing.some((item) => item.id === message.id)) return prev;
-      return {
-        ...prev,
-        [key]: [...existing.slice(-49), message],
-      };
+      const updated = [...existing.slice(-49), message];
+      writeDmChatHistory(selfUserIdRef.current, key, updated);
+      return { ...prev, [key]: updated };
     });
   }, []);
+
+  // Load persisted DM history when opening a chat panel with a peer.
+  useEffect(() => {
+    const peerId = String(directChatPeer?.userId || "");
+    const selfId = selfUserIdRef.current;
+    if (!peerId || !selfId) return;
+    const saved = readDmChatHistory(selfId, peerId);
+    if (!saved.length) return;
+    setDirectMessages((prev) => {
+      const existing = prev[peerId] || [];
+      const merged = [...saved, ...existing];
+      const seen = new Set();
+      const deduped = [];
+      for (const m of merged) {
+        if (m?.id && !seen.has(m.id)) {
+          seen.add(m.id);
+          deduped.push(m);
+        }
+      }
+      return { ...prev, [peerId]: deduped.slice(-50) };
+    });
+  }, [directChatPeer?.userId]);
 
   // Opens the chat panel directly — only call when the pair is already approved
   // (e.g. when receiving an incoming DM message or after consent is granted).
@@ -2228,24 +2314,20 @@ export default function LobbyPage() {
           <span className="font-pixel text-[8px] sm:text-[11px] md:text-[12px] text-ink whitespace-nowrap">
             Lobby
           </span>
-          <div
-            ref={membersRef}
-            className="relative">
+          <div ref={membersRef} className="relative">
             <button
               type="button"
               onClick={() => setMembersOpen((v) => !v)}
               aria-label="Show lobby members"
               title="Show lobby members"
-              className={`flex h-6 items-center gap-0.5 border-2 border-ink bg-cloud px-0.5 shadow-neo-sm transition-all hover:-translate-y-px active:translate-y-px sm:h-auto sm:gap-1 sm:px-2 sm:py-1 ${membersOpen ? "bg-sunny" : ""}`}>
+              className={`flex h-6 items-center gap-0.5 border-2 border-ink bg-cloud px-0.5 shadow-neo-sm transition-all hover:-translate-y-px active:translate-y-px sm:h-auto sm:gap-1 sm:px-2 sm:py-1 ${membersOpen ? "bg-sunny" : ""}`}
+            >
               <div
                 className={`h-1.5 w-1.5 rounded-full flex-shrink-0 sm:h-2 sm:w-2 ${
                   connected ? "bg-green-500" : "bg-red-500"
                 }`}
               />
-              <Users
-                size={8}
-                className="text-ink/70 sm:h-[10px] sm:w-[10px]"
-              />
+              <Users size={8} className="text-ink/70 sm:h-[10px] sm:w-[10px]" />
               <span className="font-pixel text-[6px] text-ink leading-none sm:text-[8px] md:text-[9px]">
                 {onlineCount}
               </span>
@@ -2254,10 +2336,7 @@ export default function LobbyPage() {
             {membersOpen && (
               <div className="absolute left-0 top-full mt-1 z-[200] border-4 border-ink bg-cloud shadow-neo min-w-[200px] max-w-[280px]">
                 <div className="px-3 py-2 border-b-4 border-ink bg-sunny flex items-center gap-2">
-                  <Users
-                    size={11}
-                    className="text-ink flex-shrink-0"
-                  />
+                  <Users size={11} className="text-ink flex-shrink-0" />
                   <span className="font-pixel text-[9px] uppercase text-ink">
                     In Lobby ({onlineCount})
                   </span>
@@ -2295,7 +2374,8 @@ export default function LobbyPage() {
                       return (
                         <div
                           key={uid}
-                          className={`flex items-center gap-2 px-3 py-2 border-b-2 border-ink/10 ${isSelf ? "bg-[#FFE28A]" : "hover:bg-sky/10"}`}>
+                          className={`flex items-center gap-2 px-3 py-2 border-b-2 border-ink/10 ${isSelf ? "bg-[#FFE28A]" : "hover:bg-sky/10"}`}
+                        >
                           <PhotoAvatar
                             src={avatarSrc}
                             name={name}
@@ -2327,22 +2407,30 @@ export default function LobbyPage() {
               type="button"
               onClick={() => setLobbyDirectoryOpen(true)}
               className={navButtonClass}
-              title="Browse all lobbies">
+              title="Browse all lobbies"
+            >
               <Globe size={10} />
               <span className="hidden sm:inline">Lobbies</span>
             </button>
             <div
               className={`${navButtonClass} lobby-pairs-badge cursor-default pointer-events-none flex items-center gap-2`}
-              aria-hidden>
+              aria-hidden
+            >
               <span className="h-2 w-2 rounded-full bg-green-500 inline-block" />
               <span className="h-4 min-w-[18px] px-1 border border-ink bg-cloud text-[7px] sm:h-5 sm:min-w-[22px] sm:text-[8px] inline-flex items-center justify-center leading-none font-bold text-blue-600">
                 {connectedPairsCount}
               </span>
               <span className="lobby-pairs-full">
-                {connectedPairsCount === 1 || connectedPairsCount === 0 ? "pair matched" : "pairs matched"}
+                {connectedPairsCount === 1 || connectedPairsCount === 0
+                  ? "pair matched"
+                  : "pairs matched"}
               </span>
               <span className="lobby-pairs-short">
-                <span>{connectedPairsCount === 1 || connectedPairsCount === 0 ? "pair" : "pairs"}</span>
+                <span>
+                  {connectedPairsCount === 1 || connectedPairsCount === 0
+                    ? "pair"
+                    : "pairs"}
+                </span>
                 <span>matched</span>
               </span>
             </div>
@@ -2350,22 +2438,20 @@ export default function LobbyPage() {
               type="button"
               onClick={handleCopyLobbyInvite}
               className={navButtonClass}
-              title="Copy lobby invite link">
-              <Copy
-                size={9}
-                className="sm:h-[10px] sm:w-[10px]"
-              />
-              <span className="lobby-mobile-hide">{codeCopied ? "Copied" : "Copy"}</span>
+              title="Copy lobby invite link"
+            >
+              <Copy size={9} className="sm:h-[10px] sm:w-[10px]" />
+              <span className="lobby-mobile-hide">
+                {codeCopied ? "Copied" : "Copy"}
+              </span>
             </button>
             <button
               type="button"
               onClick={handleShareLobbyInvite}
               className={navInviteButtonClass}
-              title="Share lobby invite link">
-              <Share2
-                size={9}
-                className="sm:h-[10px] sm:w-[10px]"
-              />
+              title="Share lobby invite link"
+            >
+              <Share2 size={9} className="sm:h-[10px] sm:w-[10px]" />
               <span className="lobby-mobile-hide">Invite</span>
             </button>
           </div>
@@ -2377,11 +2463,9 @@ export default function LobbyPage() {
             type="button"
             onClick={() => setInfoOpen(true)}
             className={`${navButtonClass} hidden min-[420px]:inline-flex`}
-            title="How to use the lobby">
-            <Info
-              size={9}
-              className="sm:h-[10px] sm:w-[10px]"
-            />
+            title="How to use the lobby"
+          >
+            <Info size={9} className="sm:h-[10px] sm:w-[10px]" />
             <span className="hidden sm:inline">INFO</span>
           </button>
 
@@ -2389,17 +2473,16 @@ export default function LobbyPage() {
             type="button"
             onClick={() => interceptExit("leave")}
             className={navLeaveButtonClass}
-            title="Leave lobby">
-            <LogOut
-              size={9}
-              className="sm:h-[10px] sm:w-[10px]"
-            />
+            title="Leave lobby"
+          >
+            <LogOut size={9} className="sm:h-[10px] sm:w-[10px]" />
             <span className="hidden sm:inline">Leave</span>
           </button>
 
           <div
             className="relative flex h-full items-center"
-            ref={profileMenuRef}>
+            ref={profileMenuRef}
+          >
             <button
               type="button"
               className={navButtonClass}
@@ -2407,21 +2490,27 @@ export default function LobbyPage() {
               title={`${displayName} profile menu`}
               aria-haspopup="menu"
               aria-expanded={profileMenuOpen}
-              style={{ background: 'none', border: 'none', padding: 0, gap: 0, boxShadow: 'none' }}
+              style={{
+                background: "none",
+                border: "none",
+                padding: 0,
+                gap: 0,
+                boxShadow: "none",
+              }}
               onMouseEnter={(e) => {
-                const img = e.currentTarget.querySelector('img, div');
-                if (img) img.style.boxShadow = '0 0 6px rgba(255,215,0,0.6)';
+                const img = e.currentTarget.querySelector("img, div");
+                if (img) img.style.boxShadow = "0 0 6px rgba(255,215,0,0.6)";
               }}
               onMouseLeave={(e) => {
-                const img = e.currentTarget.querySelector('img, div');
-                if (img) img.style.boxShadow = 'none';
+                const img = e.currentTarget.querySelector("img, div");
+                if (img) img.style.boxShadow = "none";
               }}
             >
               <PhotoAvatar
                 src={profileAvatarSrc}
                 name={displayName}
                 className="h-7 w-7 shrink-0 sm:h-8 sm:w-8 text-[8px]"
-                style={{ border: '2px solid #FFD700', cursor: 'pointer' }}
+                style={{ border: "2px solid #FFD700", cursor: "pointer" }}
               />
             </button>
 
@@ -2438,7 +2527,8 @@ export default function LobbyPage() {
                     });
                     setInviteError("");
                   }}
-                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors">
+                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors"
+                >
                   View My Card
                 </button>
                 <button
@@ -2447,7 +2537,8 @@ export default function LobbyPage() {
                     setProfileMenuOpen(false);
                     navigate("/profile");
                   }}
-                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5">
+                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5"
+                >
                   Edit Profile
                 </button>
                 <button
@@ -2465,10 +2556,10 @@ export default function LobbyPage() {
           </div>
         </div>
       </div>
-
       {/* Main area: left music panel | center canvas | right chat */}
       <div
-        className={`flex-1 min-h-0 flex ${charSelectOpen ? "pb-0" : "pb-[76px]"}`}>
+        className={`flex-1 min-h-0 flex ${charSelectOpen ? "pb-0" : "pb-[76px]"}`}
+      >
         {/* Left sidebar: Music mini player */}
         <aside className="hidden xl:flex w-[220px] shrink-0 border-r-4 border-ink bg-[rgb(78,164,235)] px-3 py-3 flex-col gap-3 overflow-hidden">
           <div className="pointer-events-auto flex flex-col gap-3">
@@ -2489,7 +2580,8 @@ export default function LobbyPage() {
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 8 }}
-                  className="border-4 border-ink bg-cloud shadow-neo-lg overflow-hidden select-none">
+                  className="border-4 border-ink bg-cloud shadow-neo-lg overflow-hidden select-none"
+                >
                   {/* Header */}
                   <div className="flex items-center gap-2 px-3 py-1.5 border-b-4 border-ink bg-cloud">
                     <div className="w-5 h-5 border-2 border-ink/20 bg-ink/5 flex items-center justify-center flex-shrink-0">
@@ -2498,7 +2590,8 @@ export default function LobbyPage() {
                         height="10"
                         viewBox="0 0 10 10"
                         fill="none"
-                        className="text-ink/30">
+                        className="text-ink/30"
+                      >
                         <path
                           d="M3 2h5v5.5a1.5 1.5 0 1 1-1-1.4V3.5H3V2z"
                           fill="currentColor"
@@ -2522,7 +2615,8 @@ export default function LobbyPage() {
                     <button
                       type="button"
                       onClick={() => setJukeboxOpen(true)}
-                      className="w-full font-pixel text-[8px] uppercase py-2 bg-sunny border-4 border-ink shadow-neo-sm text-ink hover:-translate-y-0.5 hover:shadow-neo active:translate-y-0.5 active:shadow-none transition-all">
+                      className="w-full font-pixel text-[8px] uppercase py-2 bg-sunny border-4 border-ink shadow-neo-sm text-ink hover:-translate-y-0.5 hover:shadow-neo active:translate-y-0.5 active:shadow-none transition-all"
+                    >
                       Open Jukebox
                     </button>
                   </div>
@@ -2535,7 +2629,8 @@ export default function LobbyPage() {
         {/* Game canvas — center, takes remaining horizontal space */}
         <div
           ref={canvasRef}
-          className="flex-1 min-w-0 min-h-0 h-full relative touch-none overflow-hidden">
+          className="flex-1 min-w-0 min-h-0 h-full relative touch-none overflow-hidden"
+        >
           <div className="lobby-responsive-water-band lobby-responsive-water-band--top" />
           <div className="lobby-responsive-water-band lobby-responsive-water-band--bottom" />
           {activeMusicState?.trackUri && !jukeboxOpen && (
@@ -2551,9 +2646,11 @@ export default function LobbyPage() {
                     setJukeboxOpen(true);
                   }
                 }}
-                title="Open Jukebox">
+                title="Open Jukebox"
+              >
                 <div
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center border-2 border-ink ${mobileMiniIsPlaying ? "bg-sunny" : "bg-cloud"}`}>
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center border-2 border-ink ${mobileMiniIsPlaying ? "bg-sunny" : "bg-cloud"}`}
+                >
                   {mobileMiniThumbnail ? (
                     <img
                       src={mobileMiniThumbnail}
@@ -2561,10 +2658,7 @@ export default function LobbyPage() {
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <Music2
-                      size={13}
-                      className="text-ink/60"
-                    />
+                    <Music2 size={13} className="text-ink/60" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1 pr-1">
@@ -2592,7 +2686,8 @@ export default function LobbyPage() {
                       ? "bg-alert/10 text-alert"
                       : "bg-cloud text-ink/65"
                   }`}
-                  title={musicIsMuted ? "Unmute" : "Mute"}>
+                  title={musicIsMuted ? "Unmute" : "Mute"}
+                >
                   {musicIsMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
                 </button>
               </div>
@@ -2613,14 +2708,16 @@ export default function LobbyPage() {
                   background: "rgba(8,8,8,0.58)",
                   backdropFilter: "blur(3px)",
                   WebkitBackdropFilter: "blur(3px)",
-                }}>
+                }}
+              >
                 <motion.div
                   initial={{ scale: 0.68, y: 32, rotate: -3 }}
                   animate={{ scale: 1, y: 0, rotate: 0 }}
                   exit={{ scale: 0.8, y: 20, opacity: 0 }}
                   transition={{ duration: 0.3, ease: [0.34, 1.56, 0.64, 1] }}
                   className="w-[min(360px,92vw)] overflow-hidden"
-                  style={{ boxShadow: "8px 8px 0px #000, 0 0 0 4px #000" }}>
+                  style={{ boxShadow: "8px 8px 0px #000, 0 0 0 4px #000" }}
+                >
                   {/* Caution stripe — top */}
                   <div className="wip-caution-stripe h-10" />
 
@@ -2635,7 +2732,8 @@ export default function LobbyPage() {
                           duration: 1.2,
                           ease: "easeInOut",
                         }}
-                        className="text-[30px] sm:text-[36px] leading-none select-none">
+                        className="text-[30px] sm:text-[36px] leading-none select-none"
+                      >
                         🚧
                       </motion.span>
                       <motion.span
@@ -2646,7 +2744,8 @@ export default function LobbyPage() {
                           ease: "easeInOut",
                           delay: 0.15,
                         }}
-                        className="text-[30px] sm:text-[36px] leading-none select-none">
+                        className="text-[30px] sm:text-[36px] leading-none select-none"
+                      >
                         🚧
                       </motion.span>
                     </div>
@@ -2685,7 +2784,8 @@ export default function LobbyPage() {
                         type="button"
                         onClick={() => setDisabledZonePopup(false)}
                         className="w-full border-4 border-ink bg-ink text-[#FFD12B] font-pixel text-[8px] sm:text-[9px] uppercase py-2.5 transition-all hover:-translate-y-[2px] active:translate-y-[1px]"
-                        style={{ boxShadow: "4px 4px 0px #333" }}>
+                        style={{ boxShadow: "4px 4px 0px #333" }}
+                      >
                         ✕ Got It
                       </button>
                     </div>
@@ -2713,7 +2813,6 @@ export default function LobbyPage() {
           </div>
         </aside>
       </div>
-
       {/* Loading overlay */}
       {(!lobbySceneStarted || !mapReady) && (
         <div
@@ -2723,7 +2822,8 @@ export default function LobbyPage() {
               "radial-gradient(circle, rgba(255, 255, 255, 0.28) 1px, transparent 1px), radial-gradient(circle, rgba(255, 255, 255, 0.16) 1px, transparent 1px)",
             backgroundSize: "16px 16px",
             backgroundPosition: "0 0, 8px 8px",
-          }}>
+          }}
+        >
           <div
             className="uppercase text-ink bg-cloud border-4 border-ink px-4 py-3 shadow-neo-sm"
             style={{
@@ -2731,13 +2831,12 @@ export default function LobbyPage() {
               fontSize: "10px",
               lineHeight: "10px",
               letterSpacing: "0.08em",
-            }}>
+            }}
+          >
             Loading map...
           </div>
         </div>
       )}
-
-
       {/* Pending DM request — outgoing */}
       <AnimatePresence>
         {(pendingDmRequest || pendingDmStatus) && (
@@ -2745,7 +2844,8 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 border-4 border-ink bg-cloud shadow-neo">
+            className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 border-4 border-ink bg-cloud shadow-neo"
+          >
             {pendingDmRequest && !pendingDmStatus && (
               <>
                 <div className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
@@ -2756,7 +2856,8 @@ export default function LobbyPage() {
                   type="button"
                   onClick={() => setPendingDmRequest(null)}
                   className="text-ink/40 hover:text-ink ml-1"
-                  aria-label="Cancel chat request">
+                  aria-label="Cancel chat request"
+                >
                   <X size={12} />
                 </button>
               </>
@@ -2769,7 +2870,6 @@ export default function LobbyPage() {
           </motion.div>
         )}
       </AnimatePresence>
-
       {/* Pending invite */}
       <AnimatePresence>
         {(pendingInvite || inviteStatus) && (
@@ -2777,7 +2877,8 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 border-4 border-ink bg-cloud shadow-neo">
+            className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 border-4 border-ink bg-cloud shadow-neo"
+          >
             {pendingInvite && !inviteStatus && (
               <>
                 <div className="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" />
@@ -2797,7 +2898,6 @@ export default function LobbyPage() {
           </motion.div>
         )}
       </AnimatePresence>
-
       {/* Accepted invite — prompt to start private room */}
       <AnimatePresence>
         {pendingTrialRoom && (
@@ -2805,7 +2905,8 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-3 py-2 border-4 border-ink bg-cloud shadow-neo">
+            className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-3 py-2 border-4 border-ink bg-cloud shadow-neo"
+          >
             <div className="w-2 h-2 rounded-full bg-green-500 flex-shrink-0" />
             <span className="font-pixel text-[9px] uppercase text-ink whitespace-nowrap">
               {pendingTrialRoom.displayName} is in the lobby
@@ -2813,18 +2914,19 @@ export default function LobbyPage() {
             <button
               onClick={handleStartTrialRoom}
               disabled={startingRoom}
-              className="font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-ink text-cloud shadow-neo-sm disabled:opacity-50 disabled:pointer-events-none">
+              className="font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-ink text-cloud shadow-neo-sm disabled:opacity-50 disabled:pointer-events-none"
+            >
               {startingRoom ? "Starting..." : "Start Room"}
             </button>
             <button
               onClick={() => setPendingTrialRoom(null)}
-              className="text-ink/50 hover:text-ink">
+              className="text-ink/50 hover:text-ink"
+            >
               <X size={12} />
             </button>
           </motion.div>
         )}
       </AnimatePresence>
-
       {/* Invite error */}
       <AnimatePresence>
         {inviteError && (
@@ -2836,12 +2938,12 @@ export default function LobbyPage() {
             style={{
               background: "rgba(200,50,50,0.2)",
               border: "1px solid rgba(200,50,50,0.3)",
-            }}>
+            }}
+          >
             {inviteError}
           </motion.div>
         )}
       </AnimatePresence>
-
       <AnimatePresence>
         {sessionNotice && (
           <motion.div
@@ -2853,12 +2955,12 @@ export default function LobbyPage() {
               background: "rgba(16,24,40,0.92)",
               color: "#ffffff",
               border: "1px solid rgba(255,255,255,0.18)",
-            }}>
+            }}
+          >
             {sessionNotice}
           </motion.div>
         )}
       </AnimatePresence>
-
       <AnimatePresence>
         {blockedInviteToast && (
           <motion.div
@@ -2870,12 +2972,12 @@ export default function LobbyPage() {
               background: "rgba(0,0,0,0.86)",
               color: "#ffffff",
               border: "1px solid rgba(255,255,255,0.12)",
-            }}>
+            }}
+          >
             {blockedInviteToast}
           </motion.div>
         )}
       </AnimatePresence>
-
       <AnimatePresence>
         {leaderboardOpen && (
           <motion.div
@@ -2886,19 +2988,18 @@ export default function LobbyPage() {
             onMouseDown={(event) => {
               if (event.target === event.currentTarget)
                 setLeaderboardOpen(false);
-            }}>
+            }}
+          >
             <motion.div
               initial={{ opacity: 0, y: 14, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 14, scale: 0.98 }}
-              className="w-full max-w-3xl max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden">
+              className="w-full max-w-3xl max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden"
+            >
               <div className="border-b-4 border-ink bg-sunny px-3 sm:px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="h-9 w-9 border-4 border-ink bg-cloud shadow-neo-sm grid place-items-center flex-shrink-0">
-                    <Trophy
-                      size={18}
-                      className="text-ink"
-                    />
+                    <Trophy size={18} className="text-ink" />
                   </div>
                   <div className="min-w-0">
                     <div className="font-pixel text-[12px] sm:text-[14px] uppercase text-ink leading-tight">
@@ -2913,7 +3014,8 @@ export default function LobbyPage() {
                   type="button"
                   onClick={() => setLeaderboardOpen(false)}
                   className="h-8 w-8 border-2 border-ink bg-cloud text-ink shadow-neo-sm grid place-items-center hover:-translate-y-[1px] active:translate-y-[1px]"
-                  title="Close leaderboard">
+                  title="Close leaderboard"
+                >
                   <X size={16} />
                 </button>
               </div>
@@ -2936,7 +3038,8 @@ export default function LobbyPage() {
                           : index % 2 === 0
                             ? "bg-white"
                             : "bg-[#EAF6FF]"
-                      }`}>
+                      }`}
+                    >
                       <div className="flex items-center gap-1 font-pixel text-[9px] text-ink">
                         {index < 3 ? <Medal size={13} /> : null}#{index + 1}
                       </div>
@@ -2991,7 +3094,6 @@ export default function LobbyPage() {
           </motion.div>
         )}
       </AnimatePresence>
-
       <AnimatePresence>
         {directChatPeer && (
           <LobbyDirectChatPanel
@@ -3008,7 +3110,6 @@ export default function LobbyPage() {
           />
         )}
       </AnimatePresence>
-
       <AnimatePresence>
         {cardProfile && (
           <LobbyProfileCard
@@ -3040,7 +3141,6 @@ export default function LobbyPage() {
           />
         )}
       </AnimatePresence>
-
       <AnimatePresence>
         {selectedFullProfileId && selectedFullProfile && (
           <FullProfileModal
@@ -3049,7 +3149,6 @@ export default function LobbyPage() {
           />
         )}
       </AnimatePresence>
-
       <AnimatePresence>
         {lobbyDirectoryOpen && (
           <LobbyDirectoryPanel
@@ -3063,12 +3162,7 @@ export default function LobbyPage() {
           />
         )}
       </AnimatePresence>
-
-      <LobbyInfoModal
-        open={infoOpen}
-        onClose={() => setInfoOpen(false)}
-      />
-
+      <LobbyInfoModal open={infoOpen} onClose={() => setInfoOpen(false)} />
       <AnimatePresence>
         {incomingInvite && (
           <LobbyInvitePopup
@@ -3079,7 +3173,6 @@ export default function LobbyPage() {
           />
         )}
       </AnimatePresence>
-
       <AnimatePresence>
         {incomingDmRequest && (
           <LobbyDmRequestPopup
@@ -3090,7 +3183,6 @@ export default function LobbyPage() {
           />
         )}
       </AnimatePresence>
-
       <ExitFeedbackModal
         isOpen={exitModalOpen}
         onConfirmExit={handleExitConfirm}
@@ -3099,7 +3191,6 @@ export default function LobbyPage() {
           setExitIntent(null);
         }}
       />
-
       {/* ── Change Character modal ─────────────────────────────────────────── */}
       {charSelectOpen && (
         <CharacterSelect
@@ -3150,7 +3241,6 @@ export default function LobbyPage() {
           }}
         />
       )}
-
       {/* Character updated toast */}
       <AnimatePresence>
         {charSaveToast && (
@@ -3161,11 +3251,10 @@ export default function LobbyPage() {
             exit={{ opacity: 0, y: 20 }}
             className="fixed bottom-24 left-0 right-0 mx-auto w-max z-[300] px-4 py-2 border-4 border-ink bg-sunny shadow-neo font-pixel text-[9px] uppercase text-ink whitespace-nowrap"
           >
-            Character updated! 
+            Character updated!
           </motion.div>
         )}
       </AnimatePresence>
-
       {/* Profile click hint guide toast */}
       <AnimatePresence>
         {profileHintToast && (
@@ -3180,7 +3269,6 @@ export default function LobbyPage() {
           </motion.div>
         )}
       </AnimatePresence>
-
       {/* ── Music zone modal ─────────────────────────────────────────────────
            Centered modal matching leaderboard pattern.
            Auto-opens on zone entry; closes via backdrop click, Escape, or X.
@@ -3195,12 +3283,14 @@ export default function LobbyPage() {
             exit={{ opacity: 0 }}
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) setJukeboxOpen(false);
-            }}>
+            }}
+          >
             <motion.div
               initial={{ opacity: 0, y: 14, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 14, scale: 0.98 }}
-              className="w-full max-w-2xl max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden">
+              className="w-full max-w-2xl max-h-[86vh] border-4 border-ink bg-cloud shadow-neo overflow-hidden"
+            >
               <LobbyJukeboxPanel
                 roomState={activeMusicState}
                 queue={queue}
@@ -3220,7 +3310,6 @@ export default function LobbyPage() {
           </motion.div>
         )}
       </AnimatePresence>
-
       {/* White bottom strip — matches private room GameHUD style */}
       {!charSelectOpen && (
         <div
@@ -3243,8 +3332,9 @@ export default function LobbyPage() {
                   ? "linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%)"
                   : "linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%)",
                 color: mobileChatOpen ? "#ffffff" : "#1e293b",
-                boxShadow: "3px 3px 0px 0px rgba(0,0,0,1)"
-              }}>
+                boxShadow: "3px 3px 0px 0px rgba(0,0,0,1)",
+              }}
+            >
               <MessageSquare size={20} />
               {hasUnreadChat && !mobileChatOpen && (
                 <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-red-500 rounded-full border-2 border-white shadow-md animate-pulse z-10" />
@@ -3260,14 +3350,14 @@ export default function LobbyPage() {
                 borderRadius: "10px",
                 background: "linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%)",
                 color: "#1e293b",
-                boxShadow: "3px 3px 0px 0px rgba(0,0,0,1)"
-              }}>
+                boxShadow: "3px 3px 0px 0px rgba(0,0,0,1)",
+              }}
+            >
               {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
             </button>
           </div>
         </div>
       )}
-
       {/* Desktop Beta Notice (Always visible at the bottom) */}
       {!charSelectOpen && (
         <div className="hidden xl:flex fixed left-0 right-0 bottom-0 h-[76px] z-[45] items-center justify-center px-3 pointer-events-none">
@@ -3278,7 +3368,6 @@ export default function LobbyPage() {
           </div>
         </div>
       )}
-
       {/* Mobile/Tablet Beta Notice Toast (Dismisses 10s after joining) */}
       <AnimatePresence>
         {!charSelectOpen && showBetaNotice && (
@@ -3298,8 +3387,23 @@ export default function LobbyPage() {
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* Mobile map action buttons — float above the white strip */}
+      {/* Desktop proximity key hint — tracks player position via rAF, shown above nametag */}
+      {!charSelectOpen &&
+        !leaderboardOpen &&
+        !jukeboxOpen &&
+        desktopMapAction && (
+          <ProximityKeyHint
+            ref={proxHintRef}
+            keyText={desktopMapAction.type === "proximity" ? "E" : "X"}
+            label={
+              desktopMapAction.type === "proximity"
+                ? "Chat"
+                : desktopMapAction.feature === "music"
+                  ? "Add Song"
+                  : "Leaderboard"
+            }
+          />
+        )}
       {mobileMapAction &&
         !charSelectOpen &&
         !leaderboardOpen &&
@@ -3315,7 +3419,8 @@ export default function LobbyPage() {
                   key={`${action.type}-${action.action || action.userId || action.label}`}
                   type="button"
                   onClick={() => handleMobileMapAction(action)}
-                  className="pointer-events-auto min-h-[40px] w-[136px] max-w-[44vw] border-4 border-ink bg-sunny shadow-neo px-1.5 py-1 flex items-center justify-center active:translate-y-0.5 active:shadow-none">
+                  className="pointer-events-auto min-h-[40px] w-[136px] max-w-[44vw] border-4 border-ink bg-sunny shadow-neo px-1.5 py-1 flex items-center justify-center active:translate-y-0.5 active:shadow-none"
+                >
                   <span className="font-pixel text-[7px] text-ink uppercase tracking-[0.06em] text-center leading-[1.3] whitespace-pre-line">
                     {action.label}
                   </span>
@@ -3324,7 +3429,6 @@ export default function LobbyPage() {
             </div>
           </div>
         )}
-
       <AnimatePresence>
         {mobileChatOpen && !charSelectOpen && (
           <motion.div
@@ -3332,7 +3436,8 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: 18, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.98 }}
-            className="lobby-mobile-public-chat xl:hidden fixed inset-x-3 bottom-[88px] z-[1000] pointer-events-auto border-4 border-ink bg-[rgb(78,164,235)] p-2 shadow-neo overflow-hidden">
+            className="lobby-mobile-public-chat xl:hidden fixed inset-x-3 bottom-[88px] z-[1000] pointer-events-auto border-4 border-ink bg-[rgb(78,164,235)] p-2 shadow-neo overflow-hidden"
+          >
             <LobbyChatPanel
               socket={socket}
               lobbyId={activeLobbyId}
@@ -3343,7 +3448,6 @@ export default function LobbyPage() {
           </motion.div>
         )}
       </AnimatePresence>
-
       {!charSelectOpen && (
         <>
           <div className="hidden md:flex fixed bottom-[18px] right-5 z-[45] items-center gap-2">
@@ -3356,7 +3460,6 @@ export default function LobbyPage() {
           </div>
         </>
       )}
-
       {/* Audio engine — absolutely positioned with real dimensions so the YouTube
           IFrame loads correctly. opacity:0 + pointerEvents:none hides it visually
           without clipping the iframe or preventing audio playback. */}
@@ -3372,7 +3475,8 @@ export default function LobbyPage() {
             pointerEvents: "none",
             zIndex: 1,
           }}
-          aria-hidden>
+          aria-hidden
+        >
           <MusicPlayer
             ref={musicPlayerRef}
             socket={socket}
