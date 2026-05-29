@@ -60,7 +60,7 @@ export default function LobbyChatPanel({ socket, lobbyId, connected, myProfile, 
   const selfUserId = useAuthStore((s) => s.user?.id);
   const selfName = useAuthStore(
     (s) =>
-      (s.user?.name || s.user?.email?.split("@")[0] || "You").split(" ")[0],
+      (s.user?.display_name || s.user?.name || "You").split(" ")[0],
   );
   const selfPhotoUrl = getProfileAvatarSrc(myProfile);
   const selfDisplayName = myProfile?.display_name || selfName;
@@ -76,7 +76,7 @@ export default function LobbyChatPanel({ socket, lobbyId, connected, myProfile, 
 
   const getRosterName = useCallback((userId, fallback) => {
     const entry = getRosterEntry(userId);
-    return entry?.displayName || entry?.display_name || fallback || "?";
+    return entry?.display_name || entry?.displayName || fallback || "?";
   }, [getRosterEntry]);
 
   const [messages, setMessages] = useState([]);

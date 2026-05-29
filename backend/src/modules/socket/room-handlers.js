@@ -119,6 +119,8 @@ function buildSeedPresence(socket, rawPositions, initialPresence = null) {
       typeof initialPresence?.gender === 'string' && initialPresence.gender.trim()
         ? initialPresence.gender.trim()
         : latestKnownPresence?.gender || 'male',
+    selectedCharacterId:
+      initialPresence?.selectedCharacterId ?? latestKnownPresence?.selectedCharacterId ?? null,
     updatedAt: Date.now(),
   };
 }
@@ -420,19 +422,22 @@ export function registerRoomHandlers(io, socket) {
   // room members immediately see the updated display name without reconnecting.
   socket.on('profile:sync', async () => {
     try {
-      // Re-read from DB so we never trust client-supplied name values.
+      // Re-read from DB so we never trust client-supplied values.
       const freshUser = await findUserById(socket.user?.id);
       if (!freshUser?.name) return;
 
       // Patch the live socket user so subsequent avatar:move and chat events
-      // carry the correct name without waiting for reconnect.
+      // carry the correct values without waiting for reconnect.
       socket.user.name = freshUser.name;
       socket.data.name = freshUser.name;
+      if (freshUser.selected_character_id) {
+        socket.user.selectedCharacterId = freshUser.selected_character_id;
+      }
 
       if (!socket.roomId) return;
 
       // Update the Redis position entry so room:positions snapshots also
-      // reflect the new name before the next move event overwrites it.
+      // reflect the new name/character before the next move event overwrites it.
       try {
         const redis = getRedis();
         const key = roomPositionsKey(socket.roomId);
@@ -440,12 +445,22 @@ export function registerRoomHandlers(io, socket) {
         if (raw) {
           const parsed = parseStoredPosition(raw);
           if (parsed) {
-            await redis.hset(key, socket.id, JSON.stringify({ ...parsed, name: freshUser.name }));
+            const patch = { ...parsed, name: freshUser.name };
+            if (freshUser.selected_character_id) {
+              patch.selectedCharacterId = freshUser.selected_character_id;
+            }
+            await redis.hset(key, socket.id, JSON.stringify(patch));
           }
         }
       } catch (_) { /* best-effort */ }
 
-      // Re-broadcast presence so all room members get the updated name right away.
+      // Re-broadcast positions and presence so all room members immediately see
+      // the updated name/character without waiting for the next move event.
+      try {
+        const redis = getRedis();
+        const positions = await redis.hgetall(roomPositionsKey(socket.roomId));
+        io.to(socket.roomId).emit('room:positions', positions || {});
+      } catch (_) { /* best-effort */ }
       await broadcastPresence(socket.roomId);
     } catch (_) { /* best-effort: don't crash the socket on profile sync failure */ }
   });

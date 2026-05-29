@@ -96,8 +96,8 @@ export default function LobbyDirectChatPanel({
     (r) => String(r.userId || r.user_id || r.id || "") === String(peer?.userId || "")
   ) || null;
   const peerDisplayName =
-    peerRosterEntry?.displayName ||
     peerRosterEntry?.display_name ||
+    peerRosterEntry?.displayName ||
     peer?.displayName ||
     "Player";
   const peerPhotoUrl = getProfileAvatarSrc(peerRosterEntry) || peerRosterEntry?.photoUrl || "";
