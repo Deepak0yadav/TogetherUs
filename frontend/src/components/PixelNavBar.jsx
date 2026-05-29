@@ -73,10 +73,10 @@ function getNavResponsiveProfile({
           navClass: "flex-[0_1_42%] gap-1 min-w-0",
           actionsClass: "flex items-center justify-end gap-1 min-w-0 flex-1",
           linkClass:
-            "font-pixel no-underline px-1.5 md:px-2 py-1 md:py-1.5 uppercase border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center flex-1 basis-0 min-w-0 max-w-[74px] overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+            "font-pixel no-underline px-1.5 md:px-2 py-1 md:py-1.5 uppercase border-2 md:border-4 border-ink bg-cloud text-ink shadow-neo-sm hover:-translate-y-1 hover:shadow-neo-lg active:translate-y-1 active:translate-x-1 active:shadow-none transition-all duration-100 cursor-pointer inline-flex items-center justify-center flex-1 basis-0 min-w-0 max-w-[76px] overflow-hidden text-ellipsis whitespace-nowrap leading-none",
           linkStyle: { fontSize: "6px" },
           buttonClass:
-            "!flex-1 !basis-0 min-w-0 max-w-[74px] px-1.5 md:px-2 py-1 md:py-1.5 shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap leading-none",
+            "!flex-1 !basis-0 min-w-0 max-w-[76px] px-1.5 md:px-2 py-1 md:py-1.5 shadow-neo-sm overflow-hidden text-ellipsis whitespace-nowrap leading-none",
           buttonStyle: { fontSize: "6px" },
           logoutLabel: "Exit",
           aboutLabel: "About",
@@ -553,65 +553,28 @@ export default function PixelNavBar() {
               onClick={() => setIsMenuOpen((prev) => !prev)}
               aria-label="Toggle navigation menu"
               aria-expanded={isMenuOpen}
-              className={isSkyDescentRoute ? glassToggleClass : "font-pixel text-[9px] uppercase bg-cloud text-ink border-4 border-ink px-3 py-2 shadow-neo-sm inline-flex items-center gap-2"}
+              className={isSkyDescentRoute
+                ? `profile-avatar-circle inline-flex h-8 w-8 items-center justify-center p-0 border-2 border-white/35 bg-white/10 text-cloud shadow-neo-sm ${glassToggleClass}`
+                : "profile-avatar-circle inline-flex h-8 w-8 items-center justify-center p-0 border-4 border-ink/60 bg-cloud text-ink shadow-neo-sm"}
+              title={displayName || "Profile menu"}
             >
-              Menu
-              <span className="inline-flex flex-col gap-[3px]">
-                <span className={`w-3 h-[2px] ${isSkyDescentRoute ? "bg-cloud" : "bg-ink"}`} />
-                <span className={`w-3 h-[2px] ${isSkyDescentRoute ? "bg-cloud" : "bg-ink"}`} />
-                <span className={`w-3 h-[2px] ${isSkyDescentRoute ? "bg-cloud" : "bg-ink"}`} />
-              </span>
+              {profileAvatarSrc ? (
+                <img
+                  src={profileAvatarSrc}
+                  alt="Your profile avatar"
+                  className="h-full w-full object-contain"
+                  onError={(event) => {
+                    event.currentTarget.style.display = "none";
+                    setProfileAvatarSrc("");
+                  }}
+                />
+              ) : (
+                <span className={`flex h-full w-full items-center justify-center ${isSkyDescentRoute ? "text-cloud" : "bg-[#111] text-white"} font-pixel text-[7px] uppercase`}>
+                  {profileInitial}
+                </span>
+              )}
             </button>
 
-            {isMenuOpen ? (
-              <div className={isSkyDescentRoute ? glassDropdownClass : "absolute right-0 top-[calc(100%+8px)] z-[80] w-[min(92vw,260px)] bg-cloud border-4 border-ink shadow-neo p-2.5 flex flex-col gap-2"}>
-                {displayName || showProfileAvatar ? (
-                  <Link
-                    to="/profile"
-                    onClick={() => setIsMenuOpen(false)}
-                    className={isSkyDescentRoute
-                      ? showProfileAvatar
-                        ? "profile-avatar-circle inline-flex h-10 w-10 items-center justify-center p-0 border-2 border-white/35 bg-white/10 text-cloud no-underline hover:bg-white/20 transition-colors"
-                        : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-white/35 bg-white/10 text-cloud rounded-md truncate no-underline hover:bg-white/20 transition-colors"
-                      : showProfileAvatar
-                          ? "profile-avatar-circle inline-flex h-10 w-10 items-center justify-center p-0 border-2 border-ink bg-sky/25 text-ink no-underline hover:bg-[#FFD12B] transition-colors"
-                        : "font-pixel text-[8px] uppercase px-2 py-1.5 border-2 border-ink bg-sky/25 text-ink truncate no-underline hover:bg-[#FFD12B] transition-colors"}
-                    title={displayName || "Profile"}
-                  >
-                    {showProfileAvatar ? (
-                        <div className="profile-avatar-circle h-full w-full">
-                        <img
-                          src={profileAvatarSrc}
-                          alt="Your profile avatar"
-                          className="h-full w-full object-contain"
-                          onError={(event) => {
-                            event.currentTarget.style.display = "none";
-                            setProfileAvatarSrc("");
-                          }}
-                        />
-                      </div>
-                    ) : (
-                        <div className="profile-avatar-circle h-full w-full">
-                        <span className="flex h-full w-full items-center justify-center bg-[#111] font-pixel text-[8px] uppercase text-white">
-                          {profileInitial}
-                        </span>
-                      </div>
-                    )}
-                  </Link>
-                ) : null}
-
-                <PixelButton
-                  onClick={() => {
-                    setIsMenuOpen(false);
-                    setExitModalOpen(true);
-                  }}
-                  variant={isSkyDescentRoute ? "ghost" : "secondary"}
-                  className={isSkyDescentRoute ? "w-full text-[8px] py-2 !text-cloud !border-white/45 !bg-white/12 !rounded-md hover:!bg-white/20" : "w-full text-[8px] py-2"}
-                >
-                  {responsiveProfile.logoutLabel}
-                </PixelButton>
-              </div>
-            ) : null}
           </div>
         ) : (
           <nav

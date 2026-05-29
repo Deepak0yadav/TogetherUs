@@ -2329,8 +2329,8 @@ export default function LobbyPage() {
       <div className="lobby-topbar flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-0.5 sm:px-3 md:px-4 box-border relative z-50 gap-0.5 sm:gap-2 overflow-visible">
         {/* Left: Lobby + Online */}
         <div className="lobby-topbar-left flex h-full items-center gap-0.5 flex-shrink-0 min-w-0 sm:gap-2">
-          <span className="h-1.5 w-1.5 flex-shrink-0 border border-ink bg-grass sm:h-2 sm:w-2 sm:border-2" />
-          <span className="font-pixel text-[8px] sm:text-[11px] md:text-[12px] text-ink whitespace-nowrap">
+          <span className="lobby-topbar-dot h-1.5 w-1.5 flex-shrink-0 border border-ink bg-grass sm:h-2 sm:w-2 sm:border-2" />
+          <span className="lobby-topbar-title font-pixel text-[8px] sm:text-[11px] md:text-[12px] text-ink whitespace-nowrap">
             Lobby
           </span>
           <div ref={membersRef} className="relative">
@@ -2523,7 +2523,7 @@ export default function LobbyPage() {
               <PhotoAvatar
                 src={profileAvatarSrc}
                 name={displayName}
-                className="h-7 w-7 shrink-0 sm:h-8 sm:w-8 text-[8px]"
+                className="h-9 w-9 shrink-0 sm:h-8 sm:w-8 text-[8px]"
                 style={{ border: "2px solid #FFD700", cursor: "pointer" }}
               />
             </button>
