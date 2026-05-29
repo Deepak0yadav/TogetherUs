@@ -44,7 +44,6 @@ import {
   Maximize,
   Minimize,
   Music2,
-  GripHorizontal,
 } from "lucide-react";
 import { PixelButton } from "../components/PixelUIComponents";
 import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
@@ -180,72 +179,7 @@ function getLiveOverallTimeSeconds(source, nowMs = Date.now()) {
   return baseSeconds + elapsedSeconds;
 }
 
-function useDraggableLobbyDock() {
-  const [position, setPosition] = useState({ left: null, top: null });
-  const [dragging, setDragging] = useState(false);
-  const dockRef = useRef(null);
-  const dragStartRef = useRef({ x: 0, y: 0, left: 0, top: 0 });
 
-  const onGripDown = useCallback((event) => {
-    event.preventDefault();
-    const point = event.touches?.[0] || event;
-    const dock = dockRef.current;
-    if (!dock) return;
-    const rect = dock.getBoundingClientRect();
-    dragStartRef.current = {
-      x: point.clientX || 0,
-      y: point.clientY || 0,
-      left: rect.left,
-      top: rect.top,
-    };
-    setDragging(true);
-  }, []);
-
-  useEffect(() => {
-    if (!dragging) return undefined;
-
-    const getPoint = (event) => event.touches?.[0] || event;
-    const handleMove = (event) => {
-      event.preventDefault?.();
-      const point = getPoint(event);
-      const dock = dockRef.current;
-      if (!dock) return;
-      const nextLeft =
-        dragStartRef.current.left +
-        (point.clientX || 0) -
-        dragStartRef.current.x;
-      const nextTop =
-        dragStartRef.current.top +
-        (point.clientY || 0) -
-        dragStartRef.current.y;
-      const maxLeft = Math.max(0, window.innerWidth - dock.offsetWidth);
-      const maxTop = Math.max(44, window.innerHeight - dock.offsetHeight);
-      setPosition({
-        left: Math.min(Math.max(0, nextLeft), maxLeft),
-        top: Math.min(Math.max(44, nextTop), maxTop),
-      });
-    };
-    const handleUp = () => setDragging(false);
-
-    document.addEventListener("mousemove", handleMove);
-    document.addEventListener("mouseup", handleUp);
-    document.addEventListener("touchmove", handleMove, { passive: false });
-    document.addEventListener("touchend", handleUp);
-    return () => {
-      document.removeEventListener("mousemove", handleMove);
-      document.removeEventListener("mouseup", handleUp);
-      document.removeEventListener("touchmove", handleMove);
-      document.removeEventListener("touchend", handleUp);
-    };
-  }, [dragging]);
-
-  const dockStyle =
-    position.left == null
-      ? { left: "50%", bottom: "18px", transform: "translateX(-50%)" }
-      : { left: `${position.left}px`, top: `${position.top}px` };
-
-  return { dockRef, dockStyle, onGripDown, dragging };
-}
 
 export default function LobbyPage() {
   const navigate = useNavigate();
@@ -314,7 +248,7 @@ export default function LobbyPage() {
   const [mobileMapAction, setMobileMapAction] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const membersRef = useRef(null);
-  const lobbyDock = useDraggableLobbyDock();
+  const [hasUnreadChat, setHasUnreadChat] = useState(false);
 
   // Pending outgoing invite: { roomId, displayName }
   const [pendingInvite, setPendingInvite] = useState(null);
@@ -353,6 +287,7 @@ export default function LobbyPage() {
   const [disabledZonePopup, setDisabledZonePopup] = useState(false);
   const disabledZoneTimerRef = useRef(null);
   const [betaPopupOpen, setBetaPopupOpen] = useState(false);
+  const [showBetaNotice, setShowBetaNotice] = useState(true);
 
   const [mapReady, setMapReady] = useState(false);
   const [lobbySceneStarted, setLobbySceneStarted] = useState(false);
@@ -371,6 +306,7 @@ export default function LobbyPage() {
   const charSaveToastTimerRef = useRef(null);
   const [profileHintToast, setProfileHintToast] = useState(false);
   const profileHintToastTimerRef = useRef(null);
+  const mobileChatOpenRef = useRef(false);
   const [connectedPairsCount, setConnectedPairsCount] = useState(0);
 
   useEffect(() => {
@@ -410,6 +346,15 @@ export default function LobbyPage() {
     },
     [],
   );
+
+  // Auto-dismiss mobile/tablet beta notice toast 10 seconds after user joins
+  useEffect(() => {
+    if (!lobbyJoined) return undefined;
+    const timer = setTimeout(() => {
+      setShowBetaNotice(false);
+    }, 10000); // 10 seconds
+    return () => clearTimeout(timer);
+  }, [lobbyJoined]);
 
   // Fix 5A: Dispatch resize events after mount so Phaser reads correct
   // container dimensions when navigating here programmatically.
@@ -462,6 +407,14 @@ export default function LobbyPage() {
       }
     }
   }, [cardProfile]);
+
+  // Sync mobileChatOpenRef and clear unread indicator when chat is opened
+  useEffect(() => {
+    mobileChatOpenRef.current = mobileChatOpen;
+    if (mobileChatOpen) setHasUnreadChat(false);
+  }, [mobileChatOpen]);
+
+
 
   const showSessionNotice = useCallback((message, duration = 4200) => {
     setSessionNotice(message);
@@ -1142,6 +1095,19 @@ export default function LobbyPage() {
     onDmBlocked: handleDmBlocked,
     onPairsCountUpdated: setConnectedPairsCount,
   });
+
+  // Track unread lobby chat messages — set dot when new message arrives while chat is closed
+  useEffect(() => {
+    if (!socket) return;
+    const onChatRecv = () => {
+      if (!mobileChatOpenRef.current) setHasUnreadChat(true);
+    };
+    socket.on("lobby:chat:recv", onChatRecv);
+    return () => {
+      socket.off("lobby:chat:recv", onChatRecv);
+    };
+  }, [socket]);
+
 
   const interceptExit = useCallback((intent) => {
     if (intent === "leave") {
@@ -3258,22 +3224,82 @@ export default function LobbyPage() {
       {/* White bottom strip — matches private room GameHUD style */}
       {!charSelectOpen && (
         <div
-          className="fixed left-0 right-0 bottom-0 h-[76px] border-t-4 border-black z-[40] pointer-events-none"
+          className="fixed left-0 right-0 bottom-0 h-[76px] border-t-4 border-black z-[40]"
           style={{ background: "#ffffff" }}
-        />
+        >
+          {/* Fixed buttons for mobile/tablet — hidden on desktop (xl+) */}
+          <div className="xl:hidden flex items-center justify-center gap-3 h-full px-4">
+            <button
+              type="button"
+              onClick={() => setMobileChatOpen((open) => !open)}
+              className={`relative hud-btn lobby-mobile-hud-btn flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none ${
+                mobileChatOpen ? "active" : ""
+              }`}
+              title="Lobby chat"
+              aria-label="Lobby chat"
+              style={{
+                borderRadius: "10px",
+                background: mobileChatOpen
+                  ? "linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%)"
+                  : "linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%)",
+                color: mobileChatOpen ? "#ffffff" : "#1e293b",
+                boxShadow: "3px 3px 0px 0px rgba(0,0,0,1)"
+              }}>
+              <MessageSquare size={20} />
+              {hasUnreadChat && !mobileChatOpen && (
+                <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-red-500 rounded-full border-2 border-white shadow-md animate-pulse z-10" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="hud-btn lobby-mobile-hud-btn flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none"
+              title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+              aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+              style={{
+                borderRadius: "10px",
+                background: "linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%)",
+                color: "#1e293b",
+                boxShadow: "3px 3px 0px 0px rgba(0,0,0,1)"
+              }}>
+              {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
+            </button>
+          </div>
+        </div>
       )}
 
+      {/* Desktop Beta Notice (Always visible at the bottom) */}
       {!charSelectOpen && (
-        <div className="fixed left-0 right-0 top-11 sm:top-12 xl:top-auto xl:bottom-0 xl:h-[76px] z-[45] flex items-center justify-center px-3 pointer-events-none">
-          <div className="pointer-events-auto w-full max-w-[560px] flex items-center justify-center px-3 py-2 mt-2 xl:mt-0">
-            <div className="font-pixel text-[7px] sm:text-[8px] uppercase text-ink leading-snug text-center bg-white/90 xl:bg-transparent px-2.5 py-1.5 xl:p-0 rounded">
+        <div className="hidden xl:flex fixed left-0 right-0 bottom-0 h-[76px] z-[45] items-center justify-center px-3 pointer-events-none">
+          <div className="pointer-events-auto w-full max-w-[560px] flex items-center justify-center px-3 py-2">
+            <div className="font-pixel text-[7px] sm:text-[8px] uppercase text-ink leading-snug text-center xl:bg-transparent p-0">
               This is beta version. Tap feedback anytime to share thoughts.
             </div>
           </div>
         </div>
       )}
 
-      {/* Support + Feedback — float over the white strip, same as private room */}
+      {/* Mobile/Tablet Beta Notice Toast (Dismisses 10s after joining) */}
+      <AnimatePresence>
+        {!charSelectOpen && showBetaNotice && (
+          <motion.div
+            key="lobby-beta-notice-mobile"
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            transition={{ type: "spring", damping: 22, stiffness: 140 }}
+            className="xl:hidden fixed left-0 right-0 top-11 sm:top-12 z-[300] flex items-center justify-center px-3 pointer-events-none"
+          >
+            <div className="pointer-events-auto w-full max-w-[560px] flex items-center justify-center px-3 py-2 mt-2">
+              <div className="font-pixel text-[7px] sm:text-[8px] uppercase text-ink leading-snug text-center bg-white/90 px-2.5 py-1.5 rounded">
+                This is beta version. Tap feedback anytime to share thoughts.
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Mobile map action buttons — float above the white strip */}
       {mobileMapAction &&
         !charSelectOpen &&
         !leaderboardOpen &&
@@ -3298,46 +3324,6 @@ export default function LobbyPage() {
             </div>
           </div>
         )}
-
-      {!charSelectOpen && (
-        <div
-          ref={lobbyDock.dockRef}
-          className="xl:hidden fixed z-[1001] pointer-events-auto border-4 border-ink bg-cloud shadow-neo flex items-center gap-1.5 px-2 py-2 select-none"
-          style={lobbyDock.dockStyle}>
-          <div
-            onMouseDown={lobbyDock.onGripDown}
-            onTouchStart={lobbyDock.onGripDown}
-            className="flex h-9 w-5 items-center justify-center border-r-2 border-ink pr-1 text-ink/30"
-            style={{ cursor: lobbyDock.dragging ? "grabbing" : "grab" }}
-            title="Drag controls"
-            aria-label="Drag controls">
-            <GripHorizontal size={15} />
-          </div>
-          <button
-            type="button"
-            onClick={() => setMobileChatOpen((open) => !open)}
-            className={`hud-btn${mobileChatOpen ? " active" : ""}`}
-            title="Lobby chat"
-            aria-label="Lobby chat"
-            style={{ width: 40, height: 40, borderWidth: 3 }}>
-            <span className="tooltip">Chat</span>
-            <MessageSquare size={18} />
-          </button>
-          <div className="h-8 w-[3px] bg-ink mx-0.5" />
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className="hud-btn"
-            title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-            aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-            style={{ width: 40, height: 40, borderWidth: 3 }}>
-            <span className="tooltip">
-              {isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-            </span>
-            {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
-          </button>
-        </div>
-      )}
 
       <AnimatePresence>
         {mobileChatOpen && !charSelectOpen && (
@@ -3364,9 +3350,9 @@ export default function LobbyPage() {
             <SupportPayment chatOpen={false} inline />
             <FeedbackWidget showLabel label="FEEDBACK" inline />
           </div>
-          <div className="md:hidden">
-            <SupportPayment chatOpen={false} />
-            <FeedbackWidget />
+          <div className="md:hidden fixed bottom-[18px] right-5 z-[45] flex items-center gap-3">
+            <SupportPayment chatOpen={false} inline />
+            <FeedbackWidget inline />
           </div>
         </>
       )}
