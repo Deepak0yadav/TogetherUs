@@ -370,9 +370,15 @@ export default function LobbyDirectoryPanel({
 
   useEffect(() => {
     loadDirectory();
-    // Poll every 15 s for live counts
+    // Poll every 15 s as a fallback
     const interval = setInterval(() => loadDirectory(true), 15_000);
-    return () => clearInterval(interval);
+    // Refresh immediately on any lobby join/leave event from the socket
+    const onUpdate = () => loadDirectory(true);
+    window.addEventListener('togetherus:lobby-directory-update', onUpdate);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('togetherus:lobby-directory-update', onUpdate);
+    };
   }, []);
 
   // Heartbeat — keep the current lobby alive every 30 s while panel is open

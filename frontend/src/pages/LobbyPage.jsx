@@ -32,10 +32,12 @@ import {
 } from "../api/client";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Clock,
   Heart,
   Info,
   LogOut,
-  Medal,
+  RefreshCw,
+  Star,
   Trophy,
   X,
   Volume2,
@@ -248,6 +250,7 @@ export default function LobbyPage() {
   const [approvedDmPeers, setApprovedDmPeers] = useState(() => new Set());
   const [blockedDmSenderIds, setBlockedDmSenderIds] = useState(() => new Set());
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [leaderboardHelpOpen, setLeaderboardHelpOpen] = useState(false);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -3074,15 +3077,59 @@ export default function LobbyPage() {
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setLeaderboardOpen(false)}
-                  className="h-8 w-8 border-2 border-ink bg-cloud text-ink shadow-neo-sm grid place-items-center hover:-translate-y-[1px] active:translate-y-[1px]"
-                  title="Close leaderboard"
-                >
-                  <X size={16} />
-                </button>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setLeaderboardHelpOpen((v) => !v)}
+                    className={`h-8 w-8 border-2 border-ink shadow-neo-sm grid place-items-center font-pixel text-[11px] font-bold hover:-translate-y-[1px] active:translate-y-[1px] transition-colors ${leaderboardHelpOpen ? "bg-action text-cloud" : "bg-cloud text-ink"}`}
+                    title="How it works"
+                  >
+                    ?
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setLeaderboardOpen(false); setLeaderboardHelpOpen(false); }}
+                    className="h-8 w-8 border-2 border-ink bg-cloud text-ink shadow-neo-sm grid place-items-center hover:-translate-y-[1px] active:translate-y-[1px]"
+                    title="Close leaderboard"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
+              <AnimatePresence>
+                {leaderboardHelpOpen && (
+                  <motion.div
+                    key="lb-help"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden border-b-4 border-ink"
+                  >
+                    <div className="bg-[#1a1a2e] px-4 py-2 flex items-center gap-2">
+                      <div className="w-1.5 h-1.5 rounded-full bg-sunny animate-pulse" />
+                      <span className="font-pixel text-[8px] uppercase tracking-widest text-sunny">How it works</span>
+                    </div>
+                    <div className="bg-[#f7f3e8] px-3 py-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {[
+                        [Clock,     "#e0f0ff", "#3b82f6", "Score",    "Total time spent across all lobby sessions counts toward your rank."],
+                        [Heart,     "#fce7f3", "#ec4899", "Likes",    "Profile likes from other players add bonus points to your score."],
+                        [Star,      "#fef9c3", "#eab308", "You",      "Your own row is highlighted in yellow — easy to find yourself."],
+                        [RefreshCw, "#e8f5e9", "#22c55e", "Live",     "Rankings refresh every second while the leaderboard is open."],
+                      ].map(([Icon, bg, color, label, text]) => (
+                        <div key={label} className="flex items-start gap-2.5 bg-white border-2 border-ink/15 px-2.5 py-2 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.08)]">
+                          <div className="w-7 h-7 flex-shrink-0 flex items-center justify-center border-2 border-ink/20 mt-px" style={{ background: bg }}>
+                            <Icon size={13} style={{ color }} strokeWidth={2.5} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-pixel text-[8px] uppercase text-ink leading-none mb-0.5">{label}</div>
+                            <div className="font-sans text-[10.5px] text-ink/70 leading-snug">{text}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <div className="bg-[rgb(78,164,235)] border-b-4 border-ink px-3 sm:px-4 py-2 grid grid-cols-[44px_minmax(0,1fr)_52px_52px] sm:grid-cols-[44px_1fr_82px_72px] gap-2 items-center font-pixel text-[8px] uppercase text-cloud">
                 <span>Rank</span>
@@ -3105,7 +3152,15 @@ export default function LobbyPage() {
                       }`}
                     >
                       <div className="flex items-center gap-1 font-pixel text-[9px] text-ink">
-                        {index < 3 ? <Medal size={13} /> : null}#{index + 1}
+                        {index === 0 ? (
+                          <span className="text-[15px] leading-none">🥇</span>
+                        ) : index === 1 ? (
+                          <span className="text-[15px] leading-none">🥈</span>
+                        ) : index === 2 ? (
+                          <span className="text-[15px] leading-none">🥉</span>
+                        ) : (
+                          <span>#{index + 1}</span>
+                        )}
                       </div>
                       <div className="min-w-0 flex items-center gap-2">
                         <PhotoAvatar

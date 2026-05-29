@@ -273,25 +273,33 @@ function QueueList({ queue, myUserId, onUpvote }) {
 
 // ── Now-playing strip ─────────────────────────────────────────────────────────
 
-function NowPlayingStrip({ roomState, queue = [], isMuted, onMuteToggle, onClose }) {
+function NowPlayingStrip({ roomState, queue = [], isMuted, onMuteToggle, onClose, onHelp, helpOpen }) {
   const isPlaying = Boolean(roomState?.isPlaying);
   const nothingActive = !isPlaying && !queue.length;
   const hasTrack = Boolean(roomState?.trackUri) && !nothingActive;
 
   const ctrlBase =
-    "h-7 w-7 border-2 grid place-items-center flex-shrink-0 transition-colors cursor-pointer";
+    "h-7 w-7 border-2 border-ink bg-cloud text-ink grid place-items-center flex-shrink-0 cursor-pointer shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[1px] hover:shadow-[2px_3px_0px_0px_rgba(0,0,0,1)] active:translate-y-[1px] active:shadow-none transition-all";
 
   const controls = (
-    <div className="flex items-center gap-1 flex-shrink-0 ml-1">
+    <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
+      {onHelp && (
+        <button
+          type="button"
+          onClick={onHelp}
+          className={`${ctrlBase} font-pixel text-[11px] font-bold ${
+            helpOpen ? "bg-sunny text-ink border-ink" : ""
+          }`}
+          title="How it works"
+        >
+          ?
+        </button>
+      )}
       {onMuteToggle && (
         <button
           type="button"
           onClick={onMuteToggle}
-          className={`${ctrlBase} ${
-            isMuted
-              ? "border-alert/60 bg-alert/10 text-alert hover:bg-alert/20"
-              : "border-ink/25 bg-ink/5 text-ink/50 hover:bg-ink/10 hover:text-ink"
-          }`}
+          className={`${ctrlBase} ${isMuted ? "bg-red-100 text-red-500 border-red-400" : ""}`}
           title={isMuted ? "Unmute" : "Mute"}
         >
           {isMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
@@ -301,7 +309,7 @@ function NowPlayingStrip({ roomState, queue = [], isMuted, onMuteToggle, onClose
         <button
           type="button"
           onClick={onClose}
-          className={`${ctrlBase} border-ink/25 bg-ink/5 text-ink/50 hover:bg-ink/10 hover:text-ink`}
+          className={ctrlBase}
           title="Close"
         >
           <X size={11} />
@@ -312,13 +320,24 @@ function NowPlayingStrip({ roomState, queue = [], isMuted, onMuteToggle, onClose
 
   if (!hasTrack) {
     return (
-      <div className="flex items-center gap-2.5 px-3 py-2.5 border-b-4 border-ink bg-cloud">
-        <div className="w-7 h-7 border-2 border-ink/20 bg-ink/5 flex items-center justify-center flex-shrink-0">
-          <Music2 className="w-3.5 h-3.5 text-ink/30" strokeWidth={2} />
-        </div>
+      <div className="flex items-center gap-3 px-3 py-2.5 border-b-4 border-ink bg-cloud">
+        {/* idle mini-vinyl */}
+        <motion.div
+          className="w-8 h-8 rounded-full border-2 border-ink flex-shrink-0 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
+          style={{
+            background:
+              "radial-gradient(circle at center,#f5f0e8 0%,#e8e0d0 20%,#2a3159 22%,#12182f 50%,#060914 100%)",
+          }}
+          animate={{ rotate: 360 }}
+          transition={{ duration: 12, repeat: Infinity, ease: "linear" }}
+        />
         <div className="flex-1 min-w-0">
-          <div className="font-pixel text-[8px] text-ink/30 uppercase tracking-wider">♪ Jukebox</div>
-          <div className="font-sans text-[11px] text-ink/40 mt-px">No music playing</div>
+          <div className="flex items-center gap-1.5 mb-0.5">
+            <div className="w-1.5 h-1.5 bg-ink/20 rounded-full" />
+            <span className="font-pixel text-[7px] uppercase tracking-widest text-ink/40">Jukebox</span>
+          </div>
+          <div className="font-pixel text-[9px] text-ink/50 uppercase tracking-wide">No music playing</div>
+          <div className="font-sans text-[10px] text-ink/30 mt-0.5">Walk to the music zone to add songs</div>
         </div>
         {controls}
       </div>
@@ -390,6 +409,7 @@ export default function LobbyJukeboxPanel({
   isMuted = false,
 }) {
   const [tab, setTab] = useState("queue"); // 'queue' | 'search'
+  const [helpOpen, setHelpOpen] = useState(false);
   const queueFull = queue.length >= QUEUE_MAX;
 
   // Auto-switch to queue tab when user leaves the zone
@@ -405,7 +425,44 @@ export default function LobbyJukeboxPanel({
         isMuted={isMuted}
         onMuteToggle={onMuteToggle}
         onClose={onClose}
+        onHelp={() => setHelpOpen((v) => !v)}
+        helpOpen={helpOpen}
       />
+      <AnimatePresence>
+        {helpOpen && (
+          <motion.div
+            key="jukebox-help"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden border-b-4 border-ink"
+          >
+            <div className="bg-[#1a1a2e] px-4 py-2 flex items-center gap-2">
+              <div className="w-1.5 h-1.5 rounded-full bg-sunny animate-pulse" />
+              <span className="font-pixel text-[8px] uppercase tracking-widest text-sunny">How it works</span>
+            </div>
+            <div className="bg-[#f7f3e8] px-3 py-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {[
+                [Music2,     "#e0f0ff", "#3b82f6", "Music Zone",   "Walk into the glowing zone on the map to unlock the Search tab."],
+                [Search,     "#e8f5e9", "#22c55e", "Search",        "Search YouTube for any song and add it to the shared queue."],
+                [ChevronUp,  "#fef9c3", "#eab308", "Upvote",        "Upvote tracks — the highest-voted song plays next."],
+                [ListMusic,  "#fce7f3", "#ec4899", "Queue",         "Up to 5 tracks can be queued by anyone in the lobby."],
+                [VolumeX,    "#fef2f2", "#ef4444", "Mute",          "Mute silences music only for you — others still hear it."],
+              ].map(([Icon, bg, color, label, text]) => (
+                <div key={label} className="flex items-start gap-2.5 bg-white border-2 border-ink/15 px-2.5 py-2 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.08)]">
+                  <div className="w-7 h-7 flex-shrink-0 flex items-center justify-center border-2 border-ink/20 mt-px" style={{ background: bg }}>
+                    <Icon size={13} style={{ color }} strokeWidth={2.5} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-pixel text-[8px] uppercase text-ink leading-none mb-0.5">{label}</div>
+                    <div className="font-sans text-[10.5px] text-ink/70 leading-snug">{text}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Tab bar */}
       <div className="flex border-b-4 border-ink">
