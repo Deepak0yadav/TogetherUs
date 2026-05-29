@@ -21,7 +21,7 @@ export default function LobbyInviteRedirect() {
         setErrorMsg(err.message || 'Invite not found or expired');
         setStatus('error');
       });
-  }, [inviteCode]);
+  }, [inviteCode]); 
 
   async function handleJoinLobby() {
     if (invite?.isOwnInvite) {
