@@ -11,6 +11,7 @@ export default function LobbyInviteRedirect() {
   const [status, setStatus] = useState('loading'); 
   const [errorMsg, setErrorMsg] = useState('');
 
+  
   useEffect(() => {
     getLobbyInvite(inviteCode)
       .then((data) => {
