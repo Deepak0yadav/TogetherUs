@@ -2352,6 +2352,7 @@ class RoomScene extends Phaser.Scene {
           direction: p.direction || 'down',
           emote: p.emote || null,
           gender: p.gender || 'male',
+          selectedCharacterId: p.selectedCharacterId || null,
         }, source);
       }
     });

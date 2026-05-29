@@ -20,7 +20,7 @@ export function registerMovementHandlers(io, socket) {
       }
       return;
     }
-    const { x, y, direction, emote, gender } = payload;
+    const { x, y, direction, emote, gender, selectedCharacterId } = payload;
     if (typeof x !== 'number' || typeof y !== 'number') {
       if (now - lastLogAt > 1500) {
         lastLogAt = now;
@@ -36,6 +36,7 @@ export function registerMovementHandlers(io, socket) {
       direction: direction ?? 'down',
       emote: emote ?? null,
       gender: gender ?? 'male',
+      selectedCharacterId: selectedCharacterId ?? null,
       updatedAt: Date.now(),
     });
 
@@ -65,6 +66,7 @@ export function registerMovementHandlers(io, socket) {
       direction: direction ?? 'down',
       emote: emote ?? null,
       gender: gender ?? 'male',
+      selectedCharacterId: selectedCharacterId ?? null,
     });
   });
 }
