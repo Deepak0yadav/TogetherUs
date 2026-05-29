@@ -418,9 +418,9 @@ export default function LobbyDirectoryPanel({
     }
   };
 
-  const allLobbiesFull = directory?.lobbies?.every(
-    (l) => l.is_full || l.current_occupancy >= l.capacity,
-  );
+  const allLobbiesFull =
+    directory?.lobbies?.length > 0 &&
+    directory.lobbies.every((l) => l.is_full || (l.current_occupancy ?? 0) >= (l.capacity ?? 20));
 
   const useLightTheme = pageMode || compact;
 
@@ -498,7 +498,7 @@ export default function LobbyDirectoryPanel({
               Try Again
             </button>
           </div>
-        ) : !directory?.lobbies?.length ? (
+        ) : !directory?.lobbies?.length && !permanentLobby ? (
           <div className="flex flex-col items-center justify-center h-full gap-4">
             <span className="font-pixel text-3xl text-gray-200">◉</span>
             <div className="text-center border-4 border-[#111] bg-white px-6 py-5 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] max-w-sm">

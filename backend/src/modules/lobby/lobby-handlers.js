@@ -23,6 +23,8 @@ import {
   touchLobbyActivity,
   logLobbyEvent,
   getLobbyDirectory,
+  ensureDefaultLobby,
+  DEFAULT_LOBBY_ID,
 } from './public-lobby.service.js';
 import crypto from 'crypto';
 
@@ -618,6 +620,10 @@ export function registerLobbyHandlers(io, socket) {
       }
 
       if (!lobbyId && desiredLobbyId) {
+        // Default lobby: guarantee it exists in Redis before checking membership
+        if (desiredLobbyId === DEFAULT_LOBBY_ID) {
+          await ensureDefaultLobby();
+        }
         if (await lobbyExists(redis, desiredLobbyId)) {
           lobbyId = desiredLobbyId;
         }

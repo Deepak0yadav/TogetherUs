@@ -13,16 +13,27 @@ export const DEFAULT_LOBBY_ID = 'DEFAULT-LOBBY-001';
  * Redis active-lobby set.  Called before every directory fetch.
  */
 export async function ensureDefaultLobby() {
-  // DB: upsert so the row is always active
+  // Use only columns guaranteed to exist in the base schema.
+  // The is_default column is added by the migration but may not exist yet
+  // on older deployments — we handle it in a separate best-effort UPDATE.
   await query(
-    `INSERT INTO public_lobbies (lobby_id, name, vibe_tag, is_system_generated, is_default, status)
-     VALUES ($1, 'Default Lobby', 'Chill Vibes', TRUE, TRUE, 'active')
+    `INSERT INTO public_lobbies (lobby_id, name, vibe_tag, is_system_generated, status)
+     VALUES ($1, 'Default Lobby', 'Chill Vibes', TRUE, 'active')
      ON CONFLICT (lobby_id) DO UPDATE
-       SET is_default = TRUE, status = 'active'`,
+       SET status      = 'active',
+           last_active_at = NOW()`,
     [DEFAULT_LOBBY_ID],
   );
 
-  // Redis: add to the active set so it shows up in lobby queries
+  // Best-effort: stamp is_default=TRUE once the column exists.
+  try {
+    await query(
+      `UPDATE public_lobbies SET is_default = TRUE WHERE lobby_id = $1`,
+      [DEFAULT_LOBBY_ID],
+    );
+  } catch { /* column not yet migrated — harmless, expiry uses lobby_id check */ }
+
+  // Redis: add to the active set so it shows up in every lobby query
   const redis = getRedis();
   await redis.sadd(lobbyRoomsKey(), DEFAULT_LOBBY_ID);
 }
@@ -108,8 +119,8 @@ export async function getActiveLobbies({ includeExpired = false } = {}) {
      -- join stats even if the lobby later expires (no FK, always persists)
      LEFT JOIN public_room_pair_stats ps ON ps.lobby_id = pl.lobby_id
      WHERE pl.lobby_id = ANY($1) ${statusFilter}
-     ORDER BY pl.is_default DESC, pl.last_active_at DESC, pl.created_at DESC`,
-    [lobbyIds],
+     ORDER BY (pl.lobby_id = $2) DESC, pl.last_active_at DESC, pl.created_at DESC`,
+    [lobbyIds, DEFAULT_LOBBY_ID],
   );
 
   // Real-time occupancy from Redis
@@ -219,9 +230,9 @@ export async function expireInactiveLobbies() {
   const { rows: activeLobbies } = await query(
     `SELECT lobby_id, is_system_generated FROM public_lobbies
      WHERE status = 'active'
-       AND is_default = FALSE
+       AND lobby_id != $2
        AND last_active_at < NOW() - ($1 * INTERVAL '1 minute')`,
-    [LOBBY_EXPIRY_MINUTES],
+    [LOBBY_EXPIRY_MINUTES, DEFAULT_LOBBY_ID],
   );
 
   const expiredCount = { system: 0, user: 0 };
