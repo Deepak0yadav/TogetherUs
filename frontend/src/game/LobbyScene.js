@@ -1083,6 +1083,13 @@ export class LobbyScene extends Phaser.Scene {
     const isAnimatedLampGid = (gid) =>
       this._resolveAnimatedObjectTileset(gid)?.name === LAMP_SPRITESHEET_TILESET_NAME;
 
+    const getAnimatedDepth = (tileset, baseDepth, pixelY) => {
+      if (tileset?.name === LAMP_SPRITESHEET_TILESET_NAME) {
+        return 100 + pixelY;
+      }
+      return baseDepth + 0.25;
+    };
+
     const addPlacement = ({ gid, x, y, layerName, depth }) => {
       const tileset = this._resolveAnimatedObjectTileset(gid);
       if (!tileset || !this.textures.exists(tileset.key)) return;
@@ -1090,12 +1097,16 @@ export class LobbyScene extends Phaser.Scene {
       const key = `${tileset.firstgid}:${localId}:${Math.round(x * 100) / 100}:${Math.round(y * 100) / 100}`;
       if (seen.has(key)) return;
       seen.add(key);
+      const baseDepth = layerDepthByName.get(layerName) ?? 20;
+      const resolvedDepth = tileset?.name === LAMP_SPRITESHEET_TILESET_NAME
+        ? getAnimatedDepth(tileset, baseDepth, y)
+        : (depth ?? getAnimatedDepth(tileset, baseDepth, y));
       placements.push({
         tileset,
         localId,
         x,
         y,
-        depth: depth ?? (layerDepthByName.get(layerName) ?? 20) + 0.25,
+        depth: resolvedDepth,
       });
     };
 
