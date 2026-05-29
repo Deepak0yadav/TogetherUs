@@ -150,7 +150,7 @@ export default function LobbyDirectoryPage() {
       setRefreshKey(prev => prev + 1);
       // Auto-join the created lobby
       if (result.lobby?.lobby_id) {
-        navigate(`/lobby/${result.lobby.lobby_id}`);
+        navigate(`/lobby/${result.lobby.lobby_id}`, { state: { fromDirectory: true } });
       }
     } catch (err) {
       setCreateError(err.message || "Failed to create lobby");
@@ -194,8 +194,9 @@ export default function LobbyDirectoryPage() {
           <LobbyDirectoryPanel
             key={refreshKey}
             pageMode
+            predefined
             onClose={() => navigate('/public-space')}
-            onJoinLobby={(lobbyId) => navigate(`/lobby/${lobbyId}`)}
+            onJoinLobby={(lobbyId) => navigate(`/lobby/${lobbyId}`, { state: { fromDirectory: true } })}
             currentLobbyId={null}
           />
         </motion.div>

@@ -489,7 +489,7 @@ export default function SettingsPanel({
           <div className="bg-sky/10 border-4 border-ink p-4">
             {[
               ["App", "TogetherUs"],
-              ["Version", "1.0.2"],
+              ["Version", "2.0.0"],
             ].map(([label, value]) => (
               <div
                 key={label}
