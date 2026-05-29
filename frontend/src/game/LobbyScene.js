@@ -30,13 +30,18 @@ const SPRITE_SCALE = 0.75;
 const WALK_FRAME_MS = 180;
 const ZOOM_MIN = 0.75;
 const ZOOM_MAX = 2.0;
+const RESPONSIVE_DEFAULT_ZOOM = 1.15;
 const ZOOM_STEP = 0.003;  // zoom units per ms while key held
 const ZOOM_WHEEL_STEP = 0.12;
+const ZOOM_CONTROL_STEP = 0.15;
 const REMOTE_LERP_TIME_MS = 90;   // exponential smoothing window for remote avatars
 const SNAPSHOT_COOLDOWN_MS = 1500; // ignore snapshot updates when live events are fresher
 const MOBILE_JOYSTICK_RADIUS = 54;
 const MOBILE_JOYSTICK_KNOB_RADIUS = 20;
 const MOBILE_JOYSTICK_DEAD_ZONE = 12;
+const RESPONSIVE_JOYSTICK_RADIUS = 38;
+const RESPONSIVE_JOYSTICK_KNOB_RADIUS = 15;
+const RESPONSIVE_JOYSTICK_DEAD_ZONE = 9;
 const MOBILE_JOYSTICK_FADE_MS = 120;
 
 // Water framing strips rendered outside the playable area on both sides
@@ -313,7 +318,8 @@ export class LobbyScene extends Phaser.Scene {
     const isMobileLayout = this._usesResponsiveActionUi; // viewport < 1280px
     const topBandPx    = isMobileLayout ? Math.min(132, Math.max(76, screenH * 0.15)) : 0;
     const bottomBandPx = isMobileLayout ? Math.min(140, Math.max(76, screenH * 0.16)) : 0;
-    const zoom = this.cameras.main.zoom || 1.5;
+    const initialZoom = this._usesResponsiveActionUi ? RESPONSIVE_DEFAULT_ZOOM : 1.5;
+    const zoom = initialZoom;
     // Convert CSS-pixel band heights to world units so the camera never lets the
     // player character slide behind the overlay.
     const topBandWorld    = Math.ceil(topBandPx    / zoom);
@@ -326,7 +332,7 @@ export class LobbyScene extends Phaser.Scene {
     this._topBandWorld    = topBandWorld;
     this._bottomBandWorld = bottomBandWorld;
     this.cameras.main.roundPixels = true;
-    this.cameras.main.setZoom(this._usesResponsiveActionUi ? ZOOM_MIN : 1.5);
+    this.cameras.main.setZoom(initialZoom);
     this._targetZoom = this.cameras.main.zoom;
     // Dark background — blends with map edges; water is handled by CSS panels
     this.cameras.main.setBackgroundColor('#0a0f1e');
@@ -1763,6 +1769,19 @@ export class LobbyScene extends Phaser.Scene {
     }
   }
 
+  adjustZoomFromControl(direction = 1) {
+    const camera = this.cameras.main;
+    if (!camera) return;
+    const amount = direction >= 0 ? ZOOM_CONTROL_STEP : -ZOOM_CONTROL_STEP;
+    const nextZoom = Phaser.Math.Clamp(camera.zoom + amount, ZOOM_MIN, ZOOM_MAX);
+    if (nextZoom !== camera.zoom) {
+      camera.setZoom(nextZoom);
+      this._targetZoom = nextZoom;
+      this._zoomDiscrete = true;
+      this.applyCameraPixelSnap();
+    }
+  }
+
   _updateZoom(delta) {
     const cam = this.cameras.main;
     let keyHeld = false;
@@ -1832,9 +1851,13 @@ export class LobbyScene extends Phaser.Scene {
   _setupMobileVirtualJoystick() {
     if (!this._isMobileDevice) return;
 
-    const base = this.add.circle(0, 0, MOBILE_JOYSTICK_RADIUS, 0x0f172a, 0.22);
+    const radius = this._usesResponsiveActionUi ? RESPONSIVE_JOYSTICK_RADIUS : MOBILE_JOYSTICK_RADIUS;
+    const knobRadius = this._usesResponsiveActionUi ? RESPONSIVE_JOYSTICK_KNOB_RADIUS : MOBILE_JOYSTICK_KNOB_RADIUS;
+    const deadZone = this._usesResponsiveActionUi ? RESPONSIVE_JOYSTICK_DEAD_ZONE : MOBILE_JOYSTICK_DEAD_ZONE;
+
+    const base = this.add.circle(0, 0, radius, 0x0f172a, 0.22);
     base.setStrokeStyle(2, 0xffffff, 0.45);
-    const knob = this.add.circle(0, 0, MOBILE_JOYSTICK_KNOB_RADIUS, 0xffffff, 0.55);
+    const knob = this.add.circle(0, 0, knobRadius, 0xffffff, 0.55);
     knob.setStrokeStyle(2, 0x111827, 0.55);
 
     const container = this.add.container(0, 0, [base, knob]);
@@ -1849,6 +1872,8 @@ export class LobbyScene extends Phaser.Scene {
       container,
       fadeTween: null,
       pointerId: null,
+      radius,
+      deadZone,
     };
 
     this._handleJoystickPointerDown = (pointer) => {
@@ -1899,17 +1924,19 @@ export class LobbyScene extends Phaser.Scene {
     const dx = pointer.x - centerX;
     const dy = pointer.y - centerY;
     const distance = Math.sqrt(dx * dx + dy * dy);
-    const clampedDistance = Math.min(distance, MOBILE_JOYSTICK_RADIUS);
+    const radius = this._virtualJoystick.radius || MOBILE_JOYSTICK_RADIUS;
+    const deadZone = this._virtualJoystick.deadZone || MOBILE_JOYSTICK_DEAD_ZONE;
+    const clampedDistance = Math.min(distance, radius);
     const angle = distance > 0 ? Math.atan2(dy, dx) : 0;
     const joyX = Math.cos(angle) * clampedDistance;
     const joyY = Math.sin(angle) * clampedDistance;
 
     this._virtualJoystick.knob.setPosition(joyX, joyY);
     this._virtualInputState = {
-      left: joyX < -MOBILE_JOYSTICK_DEAD_ZONE,
-      right: joyX > MOBILE_JOYSTICK_DEAD_ZONE,
-      up: joyY < -MOBILE_JOYSTICK_DEAD_ZONE,
-      down: joyY > MOBILE_JOYSTICK_DEAD_ZONE,
+      left: joyX < -deadZone,
+      right: joyX > deadZone,
+      up: joyY < -deadZone,
+      down: joyY > deadZone,
     };
   }
 

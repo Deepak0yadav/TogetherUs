@@ -47,6 +47,8 @@ import {
   Maximize,
   Minimize,
   Music2,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { PixelButton } from "../components/PixelUIComponents";
 import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
@@ -1523,6 +1525,10 @@ export default function LobbyPage() {
       useAuthStore.getState().logout();
     }
   }, [exitIntent, leaveLobby, navigate]);
+
+  const handleResponsiveZoom = useCallback((direction) => {
+    sceneRef.current?.adjustZoomFromControl?.(direction);
+  }, []);
 
   // Load own public profile
   useEffect(() => {
@@ -3472,6 +3478,36 @@ export default function LobbyPage() {
               {hasUnreadChat && !mobileChatOpen && (
                 <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-red-500 rounded-full border-2 border-white shadow-md animate-pulse z-10" />
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleResponsiveZoom(-1)}
+              className="hud-btn lobby-mobile-hud-btn flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none"
+              title="Zoom out"
+              aria-label="Zoom out"
+              style={{
+                borderRadius: "10px",
+                background: "linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%)",
+                color: "#1e293b",
+                boxShadow: "3px 3px 0px 0px rgba(0,0,0,1)",
+              }}
+            >
+              <ZoomOut size={20} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleResponsiveZoom(1)}
+              className="hud-btn lobby-mobile-hud-btn flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none"
+              title="Zoom in"
+              aria-label="Zoom in"
+              style={{
+                borderRadius: "10px",
+                background: "linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%)",
+                color: "#1e293b",
+                boxShadow: "3px 3px 0px 0px rgba(0,0,0,1)",
+              }}
+            >
+              <ZoomIn size={20} />
             </button>
             <button
               type="button"
