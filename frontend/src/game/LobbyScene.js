@@ -1560,73 +1560,78 @@ export class LobbyScene extends Phaser.Scene {
     // Expanded clickable area to cover the entire character body from head to feet
     // Since sprite origin is (0.5, 1), Y=0 is at the feet, and Y=-spriteH is at the head
     // We extend the area from above the head to well below the feet for easy clicking
-    container.setInteractive(new Phaser.Geom.Rectangle(-24, -spriteH - 8, 48, spriteH + 20), Phaser.Geom.Rectangle.Contains);
-    container.on('pointerdown', () => this._onAvatarClick?.(userId));
-    container.on('pointerover', () => {
-      this.input.setDefaultCursor('pointer');
-      if (!isMe) {
-        sprite.setTint(0xddddff);
-        // Enable the glow effect
-        container._hoverGlowActive = true;
-        container._glowActive = true;
-        container._glowTime = 0;
-        if (container._glowGraphics) {
-          container._glowGraphics.setVisible(true);
-        }
-      }
-    });
-    container.on('pointerout', () => {
-      this.input.setDefaultCursor('default');
-      if (!isMe) {
-        sprite.clearTint();
-        // Disable the hover glow, but keep responsive proximity glow if active.
-        container._hoverGlowActive = false;
-        if (!container._responsiveProximityGlow) {
-          container._glowActive = false;
+    if (!this._usesResponsiveActionUi) {
+      container.setInteractive(
+        new Phaser.Geom.Rectangle(-24, -spriteH - 8, 48, spriteH + 20),
+        Phaser.Geom.Rectangle.Contains
+      );
+      container.on('pointerdown', () => this._onAvatarClick?.(userId));
+      container.on('pointerover', () => {
+        this.input.setDefaultCursor('pointer');
+        if (!isMe) {
+          sprite.setTint(0xddddff);
+          // Enable the glow effect
+          container._hoverGlowActive = true;
+          container._glowActive = true;
+          container._glowTime = 0;
           if (container._glowGraphics) {
-            container._glowGraphics.clear();
-            container._glowGraphics.setVisible(false);
-          }
-          if (container._sparkles) {
-            container._sparkles.forEach(s => s.setAlpha(0));
+            container._glowGraphics.setVisible(true);
           }
         }
-      }
-    });
+      });
+      container.on('pointerout', () => {
+        this.input.setDefaultCursor('default');
+        if (!isMe) {
+          sprite.clearTint();
+          // Disable the hover glow, but keep responsive proximity glow if active.
+          container._hoverGlowActive = false;
+          if (!container._responsiveProximityGlow) {
+            container._glowActive = false;
+            if (container._glowGraphics) {
+              container._glowGraphics.clear();
+              container._glowGraphics.setVisible(false);
+            }
+            if (container._sparkles) {
+              container._sparkles.forEach(s => s.setAlpha(0));
+            }
+          }
+        }
+      });
 
-    nameTxt.setInteractive();
-    nameTxt.on('pointerdown', () => this._onAvatarClick?.(userId));
-    nameTxt.on('pointerover', () => {
-      this.input.setDefaultCursor('pointer');
-      // Enable the glow effect when hovering over name
-      if (!isMe) {
-        sprite.setTint(0xddddff);
-        container._hoverGlowActive = true;
-        container._glowActive = true;
-        container._glowTime = 0;
-        if (container._glowGraphics) {
-          container._glowGraphics.setVisible(true);
-        }
-      }
-    });
-    nameTxt.on('pointerout', () => {
-      this.input.setDefaultCursor('default');
-      // Disable the glow effect when leaving name
-      if (!isMe) {
-        sprite.clearTint();
-        container._hoverGlowActive = false;
-        if (!container._responsiveProximityGlow) {
-          container._glowActive = false;
+      nameTxt.setInteractive();
+      nameTxt.on('pointerdown', () => this._onAvatarClick?.(userId));
+      nameTxt.on('pointerover', () => {
+        this.input.setDefaultCursor('pointer');
+        // Enable the glow effect when hovering over name
+        if (!isMe) {
+          sprite.setTint(0xddddff);
+          container._hoverGlowActive = true;
+          container._glowActive = true;
+          container._glowTime = 0;
           if (container._glowGraphics) {
-            container._glowGraphics.clear();
-            container._glowGraphics.setVisible(false);
-          }
-          if (container._sparkles) {
-            container._sparkles.forEach(s => s.setAlpha(0));
+            container._glowGraphics.setVisible(true);
           }
         }
-      }
-    });
+      });
+      nameTxt.on('pointerout', () => {
+        this.input.setDefaultCursor('default');
+        // Disable the glow effect when leaving name
+        if (!isMe) {
+          sprite.clearTint();
+          container._hoverGlowActive = false;
+          if (!container._responsiveProximityGlow) {
+            container._glowActive = false;
+            if (container._glowGraphics) {
+              container._glowGraphics.clear();
+              container._glowGraphics.setVisible(false);
+            }
+            if (container._sparkles) {
+              container._sparkles.forEach(s => s.setAlpha(0));
+            }
+          }
+        }
+      });
+    }
 
     container._nameTxt = nameTxt;
     container._vibeTxt = vibeTxt;

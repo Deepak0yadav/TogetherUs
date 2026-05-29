@@ -1153,6 +1153,10 @@ export default function LobbyPage() {
   }, []);
 
   const handleMobileMapAction = useCallback((action) => {
+    if (action?.type === "view-profile" && action?.userId) {
+      handleAvatarClickRef.current?.(action.userId);
+      return;
+    }
     sceneRef.current?.requestMobileAction?.(action);
   }, []);
 
@@ -2401,6 +2405,20 @@ export default function LobbyPage() {
   const navLeaveButtonClass =
     "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
 
+  const mobileActions = mapActions.flatMap((action) => {
+    if (!action) return [];
+    if (action.type !== "proximity") return [action];
+    const next = [action];
+    if (action.userId) {
+      next.push({
+        type: "view-profile",
+        userId: action.userId,
+        label: "VIEW PROFILE",
+      });
+    }
+    return next;
+  });
+
   return (
     <div className="w-screen h-screen bg-[rgb(92,185,255)] overflow-hidden flex flex-col relative">
       {/* Pixel-art top bar */}
@@ -3563,17 +3581,14 @@ export default function LobbyPage() {
             }
           />
         )}
-      {mobileMapAction &&
+      {mobileActions.length > 0 &&
         !charSelectOpen &&
         !leaderboardOpen &&
         !mobileChatOpen &&
         !jukeboxOpen && (
           <div className="xl:hidden fixed left-0 right-0 bottom-[96px] z-[1001] flex justify-center px-3 pointer-events-none">
             <div className="pointer-events-none flex max-w-[calc(100vw-24px)] flex-row items-center justify-center gap-2">
-              {(Array.isArray(mobileMapAction)
-                ? mobileMapAction
-                : [mobileMapAction]
-              ).map((action) => (
+              {mobileActions.map((action) => (
                 <button
                   key={`${action.type}-${action.action || action.userId || action.label}`}
                   type="button"
