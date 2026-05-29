@@ -24,7 +24,7 @@ function isLoaderBusy(scene) {
     : true;
 }
 
-const AVATAR_SPEED = 230;
+const AVATAR_SPEED = 210;
 const NAMETAG_OFFSET_Y = -42;
 const SPRITE_SCALE = 0.75;
 const WALK_FRAME_MS = 180;
@@ -250,10 +250,9 @@ export class LobbyScene extends Phaser.Scene {
     // Snaps camera scroll in postupdate (after Phaser camera follows player container)
     // to guarantee 100% pixel-aligned camera coordinates during rendering.
     this.events.on('postupdate', () => {
-      if (this._myContainer) {
-        this._myContainer.x = Math.round(this._myContainer.x);
-        this._myContainer.y = Math.round(this._myContainer.y);
-      }
+      // Do NOT snap the local player container — integer-rounding its sub-pixel
+      // physics position every frame creates visible stutter at normal walk speeds.
+      // Camera alignment is handled by applyCameraPixelSnap() below.
       this._avatars.forEach(({ container }) => {
         if (container) {
           container.x = Math.round(container.x);
