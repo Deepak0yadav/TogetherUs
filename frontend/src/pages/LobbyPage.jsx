@@ -660,13 +660,6 @@ export default function LobbyPage() {
 
   const applyLobbySnapshot = useCallback(
     (users = []) => {
-      try {
-        console.debug &&
-          console.debug(
-            "applyLobbySnapshot users",
-            (users || []).map((u) => u.userId),
-          );
-      } catch {}
       const normalizedUsers = Array.isArray(users)
         ? users.filter((u) => u?.userId)
         : [];
@@ -710,9 +703,6 @@ export default function LobbyPage() {
   const handleUserJoined = useCallback(
     (data) => {
       if (data.userId === user?.id) return;
-      try {
-        console.debug && console.debug("handleUserJoined", data.userId);
-      } catch {}
       usersRef.current.set(data.userId, data);
       setOnlineCount(getOnlineCountFromUsers());
       syncLobbyRoster();

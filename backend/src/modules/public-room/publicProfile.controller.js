@@ -284,6 +284,7 @@ export async function upsertMyProfileFormData(req, res, next) {
 
     const interestedIn = parseJsonArray(body.interestedIn);
     const vibeTags = parseJsonArray(body.vibeTags);
+    const interestGenres = parseJsonObject(body.interestGenres);
     const photoCaptions = parseJsonArray(body.photoCaptions);
     const existingPhotoMap = parseJsonObject(body.existingPhotoMap);
     const photoFileSlots = parseJsonArray(body.photoFileSlots)
@@ -355,7 +356,7 @@ export async function upsertMyProfileFormData(req, res, next) {
       city: normalizedLocation.city,
       country: normalizedLocation.country,
       interests: vibeTags,
-      interest_genres: {},
+      interest_genres: interestGenres,
       avatar_url: finalPhotoUrls[0] || null,
       custom_avatar_url: customAvatarUrl,
       additional_photo_urls: finalPhotoUrls.slice(1),
