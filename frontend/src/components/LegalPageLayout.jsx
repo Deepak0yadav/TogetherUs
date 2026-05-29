@@ -8,7 +8,6 @@ import SiteFooter from "./SiteFooter";
 const LANDING_HEADER_LINKS = [
   { label: "Features", to: "/#private-rooms" },
   { label: "Public Rooms", to: "/#features" },
-  { label: "Events", to: "/#events" },
   { label: "About Us", to: "/aboutUs" },
   { label: "FAQ", to: "/#faq" },
 ];

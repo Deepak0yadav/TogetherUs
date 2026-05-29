@@ -392,14 +392,8 @@ export default function PixelNavBar() {
     "font-pixel text-[9px] uppercase text-cloud border-2 border-white/45 px-3 py-2 inline-flex items-center gap-2 rounded-md bg-white/12 backdrop-blur-md shadow-[0_10px_28px_rgba(15,23,42,0.28)] hover:bg-white/20 transition-colors duration-150";
   const glassDropdownClass =
     "absolute right-0 top-[calc(100%+8px)] z-[80] w-[min(92vw,260px)] border-2 border-white/40 bg-slate-900/30 backdrop-blur-lg rounded-lg shadow-[0_18px_40px_rgba(15,23,42,0.38)] p-2.5 flex flex-col gap-2";
-  const glassLinkClass =
-    "font-pixel no-underline text-[8px] uppercase border-2 border-white/45 bg-white/12 text-cloud px-2.5 py-2 rounded-md inline-flex items-center justify-center hover:bg-white/20 transition-colors duration-150";
   const desktopGlassActionClass =
     "font-pixel text-[8px] sm:text-[9px] md:text-[10px] no-underline uppercase border-2 border-white/45 bg-white/12 text-cloud px-2.5 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-md inline-flex items-center justify-center backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.28)] hover:bg-white/20 transition-colors duration-150 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
-  const appMenuTriggerClass =
-    "h-11 px-1.5 pr-2 border-2 border-white/55 bg-white/16 text-cloud rounded-md backdrop-blur-md shadow-[0_10px_28px_rgba(15,23,42,0.28)] inline-flex items-center gap-1.5 transition-all hover:-translate-y-[1px] hover:bg-white/24 active:translate-y-[1px] active:translate-x-[1px]";
-  const appGlassActionClass =
-    "hidden sm:inline-flex h-11 items-center justify-center font-pixel text-[8px] sm:text-[9px] uppercase no-underline border-2 border-white/55 bg-white/16 text-cloud rounded-md px-4 sm:px-5 backdrop-blur-md shadow-[0_10px_28px_rgba(15,23,42,0.28)] transition-all hover:-translate-y-[1px] hover:bg-white/24 active:translate-y-[1px] active:translate-x-[1px]";
   const appMenuDropdownClass =
     "absolute right-0 top-[calc(100%+8px)] z-[80] w-44 bg-white/16 border-2 border-white/55 rounded-md backdrop-blur-lg shadow-[0_18px_40px_rgba(15,23,42,0.38)] p-2 flex flex-col gap-2";
   const appMenuItemClass =
@@ -430,45 +424,69 @@ export default function PixelNavBar() {
         </Link>
 
         <div className="flex items-center justify-end gap-2 sm:gap-3 relative">
-          {!location.pathname.startsWith("/public-space") ? (
-            <Link
-              to="/public-space"
-              className={appGlassActionClass}
-            >
-              Events
-            </Link>
-          ) : null}
-
           <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsMenuOpen((prev) => !prev)}
-              aria-label="Toggle profile menu"
-              aria-expanded={isMenuOpen}
-              className={appMenuTriggerClass}
-              title={displayName || "Profile menu"}
-            >
-              {showProfileAvatar ? (
-                <img
-                  src={profileAvatarSrc}
-                  alt="Your profile avatar"
-                  className="profile-avatar-circle h-7 w-7 object-contain border-2 border-white/70 bg-cloud"
-                  onError={(event) => {
-                    event.currentTarget.style.display = "none";
-                    setProfileAvatarSrc("");
-                  }}
-                />
-              ) : (
-                <span className="profile-avatar-circle h-7 w-7 border-2 border-white/70 bg-[#111] font-pixel text-[8px] uppercase text-white inline-flex items-center justify-center">
-                  {profileInitial}
-                </span>
-              )}
-              <span className="inline-flex flex-col gap-[3px]" aria-hidden="true">
-                <span className="w-3.5 h-[2px] bg-cloud" />
-                <span className="w-3.5 h-[2px] bg-cloud" />
-                <span className="w-3.5 h-[2px] bg-cloud" />
+            {showProfileAvatar ? (
+              <img
+                src={profileAvatarSrc}
+                alt="Your profile avatar"
+                className="profile-avatar-circle"
+                style={{
+                  width: "40px",
+                  height: "40px",
+                  boxSizing: "border-box",
+                  borderRadius: "50%",
+                  cursor: "pointer",
+                  objectFit: "cover",
+                  border: "4px solid #000000",
+                  background: "#FFFFFF",
+                  boxShadow: "2px 2px 0px 0px rgba(0,0,0,1)",
+                }}
+                onClick={() => setIsMenuOpen((prev) => !prev)}
+                onError={(event) => {
+                  event.currentTarget.style.display = "none";
+                  setProfileAvatarSrc("");
+                }}
+                role="button"
+                tabIndex={0}
+                aria-label="Toggle profile menu"
+                aria-expanded={isMenuOpen}
+                title={displayName || "Profile menu"}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setIsMenuOpen((prev) => !prev);
+                  }
+                }}
+              />
+            ) : (
+              <span
+                className="profile-avatar-circle border-2 border-white/70 bg-[#111] font-pixel text-[8px] uppercase text-white inline-flex items-center justify-center"
+                style={{
+                  width: "40px",
+                  height: "40px",
+                  boxSizing: "border-box",
+                  borderRadius: "50%",
+                  cursor: "pointer",
+                  border: "4px solid #000000",
+                  background: "#FFFFFF",
+                  boxShadow: "2px 2px 0px 0px rgba(0,0,0,1)",
+                }}
+                onClick={() => setIsMenuOpen((prev) => !prev)}
+                role="button"
+                tabIndex={0}
+                aria-label="Toggle profile menu"
+                aria-expanded={isMenuOpen}
+                title={displayName || "Profile menu"}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setIsMenuOpen((prev) => !prev);
+                  }
+                }}
+              >
+                {profileInitial}
               </span>
-            </button>
+            )}
 
             {isMenuOpen ? (
               <div className={appMenuDropdownClass}>
@@ -479,15 +497,6 @@ export default function PixelNavBar() {
                 >
                   My Profile
                 </Link>
-                {!location.pathname.startsWith("/public-space") ? (
-                  <Link
-                    to="/public-space"
-                    onClick={() => setIsMenuOpen(false)}
-                    className={`${appMenuItemClass} sm:hidden`}
-                  >
-                    Events
-                  </Link>
-                ) : null}
                 <button
                   type="button"
                   onClick={() => {
@@ -591,16 +600,6 @@ export default function PixelNavBar() {
                   </Link>
                 ) : null}
 
-                {!location.pathname.startsWith("/public-space") ? (
-                  <Link
-                    to="/public-space"
-                    onClick={() => setIsMenuOpen(false)}
-                    className={isSkyDescentRoute ? glassLinkClass : "font-pixel no-underline text-[8px] uppercase border-2 border-ink bg-cloud text-ink px-2.5 py-2 inline-flex items-center justify-center"}
-                  >
-                    Events
-                  </Link>
-                ) : null}
-
                 <PixelButton
                   onClick={() => {
                     setIsMenuOpen(false);
@@ -648,14 +647,6 @@ export default function PixelNavBar() {
                       </span>
                     </div>
                   )}
-                </Link>
-              )}
-              {!location.pathname.startsWith("/public-space") && (
-                <Link
-                  to="/public-space"
-                  className={isSkyDescentRoute ? desktopGlassActionClass : responsiveProfile.linkClass}
-                  style={isSkyDescentRoute ? undefined : responsiveProfile.linkStyle}>
-                  Events
                 </Link>
               )}
               <PixelButton

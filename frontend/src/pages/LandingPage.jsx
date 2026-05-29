@@ -15,7 +15,6 @@ import SiteFooter from "../components/SiteFooter";
 const NAV_LINKS = [
   { label: "Features", href: "#private-rooms" },
   { label: "Public Rooms", href: "#features" },
-  { label: "Events", href: "#events" },
   { label: "Pricing", href: "#pricing" },
   { label: "About Us", href: "/aboutUs" },
   { label: "FAQ", href: "#faq" },
