@@ -104,19 +104,72 @@ function useScrollAnimations(rootRef, progressRef) {
   useEffect(() => {
     const root = rootRef.current;
     const bar = progressRef.current;
-    if (!root || !bar) return;
+    if (!root) return;
+
+    const scrollContainer = root.closest(".page-scroll");
+    const scrollTarget = scrollContainer || window;
+    const getScrollTop = () => scrollContainer?.scrollTop ?? window.scrollY;
+    const getClientHeight = () => scrollContainer?.clientHeight ?? window.innerHeight;
+    const getScrollHeight = () =>
+      scrollContainer?.scrollHeight ?? document.documentElement.scrollHeight;
 
     const onScroll = () => {
-      const scrolled = root.scrollTop || window.scrollY;
-      const total = (root.scrollHeight || document.body.scrollHeight) - (root.clientHeight || window.innerHeight);
+      const scrolled = getScrollTop();
+      const total = getScrollHeight() - getClientHeight();
       const pct = total > 0 ? Math.min(scrolled / total, 1) : 0;
-      bar.style.transform = `scaleX(${pct})`;
+      if (bar) {
+        bar.style.transform = `scaleX(${pct})`;
+      }
+
+      const nav = root.querySelector(".lp-nav");
+      nav?.classList.toggle("lp-nav--scrolled", scrolled > 24);
+
+      root.querySelectorAll(".lp-hero-parallax").forEach((el, index) => {
+        el.style.setProperty("--parallax-y", `${scrolled * (0.04 + index * 0.015)}px`);
+      });
     };
 
-    const target = root.scrollHeight > root.clientHeight ? root : window;
-    target.addEventListener("scroll", onScroll, { passive: true });
+    const revealItems = Array.from(root.querySelectorAll("[data-reveal]"));
+    let revealObserver;
+    const revealDoneTimers = [];
+
+    if ("IntersectionObserver" in window) {
+      revealObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+
+            entry.target.classList.add("lp-revealed");
+            revealObserver.unobserve(entry.target);
+
+            const timer = window.setTimeout(() => {
+              entry.target.classList.add("lp-reveal-done");
+            }, 800);
+            revealDoneTimers.push(timer);
+          });
+        },
+        {
+          root: scrollContainer || null,
+          rootMargin: "0px 0px -10% 0px",
+          threshold: 0.12,
+        },
+      );
+
+      revealItems.forEach((item) => revealObserver.observe(item));
+    } else {
+      revealItems.forEach((item) => {
+        item.classList.add("lp-revealed", "lp-reveal-done");
+      });
+    }
+
+    scrollTarget.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
-    return () => target.removeEventListener("scroll", onScroll);
+
+    return () => {
+      scrollTarget.removeEventListener("scroll", onScroll);
+      revealObserver?.disconnect();
+      revealDoneTimers.forEach((timer) => window.clearTimeout(timer));
+    };
   }, [rootRef, progressRef]);
 }
 
@@ -480,51 +533,14 @@ export default function LandingPage() {
         </motion.div>
       </section>
 
-      {/* ── PRIVATE ROOMS ───────────────────────────────────────────── */}
+      {/* ── PRIVATE ROOMS ─────────────────────────────────────────────── */}
       <section className="lp-section lp-section--private" id="private-rooms">
-        <div className="lp-section-inner">
-          <div className="lp-feature-split">
-            <div
-              className="lp-feature-text"
-              data-reveal="fade-up"
-            >
-              <div className="lp-eyebrow">
-                <Lock size={14} className="inline mr-1.5" />
-                Private Rooms
-              </div>
-              <h2 className="lp-section-headline">
-                Your Private Virtual Sanctuary
-              </h2>
-              <p className="lp-section-body">
-                Create a secure private room built exclusively for the two of you. Generate a
-                unique invite link for your partner and unlock the full TogetherUs apartment —
-                watch movies, hop on a video call, study together, or simply share the same
-                space across any distance.
-              </p>
-              <FeatureList
-                items={[
-                  "One-click invite link — share & join instantly",
-                  "Fully private, invite-only space",
-                  "Voice & video calling built right in",
-                  "Watch parties, music, study, games & chat",
-                ]}
-              />
-              <button
-                id="private-rooms-cta"
-                onClick={handleGetStarted}
-                className="lp-btn-primary mt-8"
-              >
-                Create Your Room
-              </button>
-            </div>
-
-            <div
-              className="lp-feature-media"
-              data-reveal="fade-up"
-              style={{ "--reveal-delay": "120ms" }}
-            >
-              <PrivateRoomShowcase />
-            </div>
+        <div className="lp-section-inner lp-private-rooms-centered">
+          <h2 className="lp-section-headline lp-section-headline--center lp-private-rooms-heading">
+            Private Rooms
+          </h2>
+          <div data-reveal="fade-up">
+            <PrivateRoomShowcase />
           </div>
         </div>
       </section>
@@ -537,17 +553,17 @@ export default function LandingPage() {
               className="lp-feature-text"
               data-reveal="fade-up"
             >
-              <div className="lp-eyebrow">
-                <Users size={14} className="inline mr-1.5" />
-                Public Rooms &amp; Match
-              </div>
-              <h2 className="lp-section-headline">Find Your Match in Public Spaces</h2>
               <div className="lp-inline-poster">
                 <PosterPreview
                   src="/public-room-poster.png"
                   alt="TogetherUs Public Room coming soon poster"
                 />
               </div>
+              <div className="lp-eyebrow">
+                <Users size={14} className="inline mr-1.5" />
+                Public Rooms &amp; Match
+              </div>
+              <h2 className="lp-section-headline">Find Your Match in Public Spaces</h2>
               <p className="lp-section-body lp-responsive-hide-copy">
                 Build a profile, discover people in live public rooms, and transition
                 seamlessly into a private room when you are both ready to connect deeper.
@@ -603,17 +619,17 @@ export default function LandingPage() {
               data-reveal="fade-up"
               style={{ "--reveal-delay": "120ms" }}
             >
-              <div className="lp-eyebrow">
-                <Calendar size={14} className="inline mr-1.5" />
-                Live Events
-              </div>
-              <h2 className="lp-section-headline">Join Community Events Together</h2>
               <div className="lp-inline-poster">
                 <PosterPreview
                   src="/event-date-poster.png"
                   alt="TogetherUs Quick Date work in progress poster"
                 />
               </div>
+              <div className="lp-eyebrow">
+                <Calendar size={14} className="inline mr-1.5" />
+                Live Events
+              </div>
+              <h2 className="lp-section-headline">Join Community Events Together</h2>
               <p className="lp-section-body lp-responsive-hide-copy">
                 Stay active with scheduled events, social games, and themed gatherings while
                 keeping your own private room ready for quality time.
