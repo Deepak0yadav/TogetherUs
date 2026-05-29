@@ -287,14 +287,16 @@ export default function PixelNavBar() {
   const isHome = location.pathname === "/";
   const isRoomSelectionPage = location.pathname === "/home";
 
-  // Initialise with real viewport values so the first render already uses the
-  // correct responsive profile — avoids the desktop-layout flash on production
-  // mobile (where useEffect fires after the first paint on slower devices).
-  const [isTabletLikeDevice, setIsTabletLikeDevice] = useState(() => readNavViewport().isTablet);
-  const [isPhoneViewport, setIsPhoneViewport] = useState(() => readNavViewport().isPhone);
-  const [phoneViewportHeight, setPhoneViewportHeight] = useState(() => readNavViewport().h);
-  const [viewportWidth, setViewportWidth] = useState(() => readNavViewport().w);
-  const [isCompactNav, setIsCompactNav] = useState(() => readNavViewport().isCompact);
+  // Single snapshot so all five states come from one consistent read.
+  // useState lazy initialisers all run during the same synchronous render so
+  // calling readNavViewport() once per field is fine, but destructuring from
+  // a shared object is cleaner and avoids redundant detectTabletLikeDevice calls.
+  const [{ w: _initW, h: _initH, isTablet: _initTablet, isPhone: _initPhone, isCompact: _initCompact }] = useState(readNavViewport);
+  const [isTabletLikeDevice, setIsTabletLikeDevice] = useState(_initTablet);
+  const [isPhoneViewport, setIsPhoneViewport] = useState(_initPhone);
+  const [phoneViewportHeight, setPhoneViewportHeight] = useState(_initH);
+  const [viewportWidth, setViewportWidth] = useState(_initW);
+  const [isCompactNav, setIsCompactNav] = useState(_initCompact);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [hasPublicProfile, setHasPublicProfile] = useState(
