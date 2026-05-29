@@ -25,7 +25,6 @@ export function useLobbySocket({
   onDmRequestBlocked,
   onDmBlocked,
   onDmReceived,
-  onPairsCountUpdated,
 }) {
   const token = useAuthStore((s) => s.token);
   const socketRef = useRef(null);
@@ -57,7 +56,6 @@ export function useLobbySocket({
       onDmRequestBlocked,
       onDmBlocked,
       onDmReceived,
-      onPairsCountUpdated,
     };
   });
 
@@ -135,7 +133,6 @@ export function useLobbySocket({
     socket.on('join_private_room_failed', (payload) => cbRef.current.onPrivateRoomJoinFailed?.(payload));
     socket.on('lobby:join_private_room_failed', (payload) => cbRef.current.onPrivateRoomJoinFailed?.(payload));
     socket.on('lobby:profile_like_updated', (data) => cbRef.current.onProfileLikeUpdated?.(data));
-    socket.on('lobby:pairs_count', ({ count }) => cbRef.current.onPairsCountUpdated?.(count));
 
     // DM consent events
     socket.on('lobby:dm:request:recv', (data) => cbRef.current.onDmRequestReceived?.(data));

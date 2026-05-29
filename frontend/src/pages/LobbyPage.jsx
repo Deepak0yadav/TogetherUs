@@ -307,7 +307,27 @@ export default function LobbyPage() {
   const [profileHintToast, setProfileHintToast] = useState(false);
   const profileHintToastTimerRef = useRef(null);
   const mobileChatOpenRef = useRef(false);
-  const [connectedPairsCount, setConnectedPairsCount] = useState(0);
+  const [totalPairs, setTotalPairs] = useState(null);
+  const [pairsLoading, setPairsLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchPairs = async () => {
+      try {
+        const res = await fetch('/api/stats/matched-pairs');
+        const data = await res.json();
+        setTotalPairs(data.totalPairsMatched ?? 0);
+      } catch {
+        setTotalPairs(null);
+      } finally {
+        setPairsLoading(false);
+      }
+    };
+
+    fetchPairs();
+
+    const interval = setInterval(fetchPairs, 60_000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (!charSelectOpen) return undefined;
@@ -1093,7 +1113,6 @@ export default function LobbyPage() {
     onDmRequestDeclined: handleDmRequestDeclined,
     onDmRequestBlocked: handleDmRequestBlocked,
     onDmBlocked: handleDmBlocked,
-    onPairsCountUpdated: setConnectedPairsCount,
   });
 
   // Track unread lobby chat messages — set dot when new message arrives while chat is closed
@@ -2331,21 +2350,23 @@ export default function LobbyPage() {
               <Globe size={10} />
               <span className="hidden sm:inline">Lobbies</span>
             </button>
-            <div
-              className={`${navButtonClass} lobby-pairs-badge cursor-default pointer-events-none flex items-center gap-2`}
-              aria-hidden>
-              <span className="h-2 w-2 rounded-full bg-green-500 inline-block" />
-              <span className="h-4 min-w-[18px] px-1 border border-ink bg-cloud text-[7px] sm:h-5 sm:min-w-[22px] sm:text-[8px] inline-flex items-center justify-center leading-none font-bold text-blue-600">
-                {connectedPairsCount}
-              </span>
-              <span className="lobby-pairs-full">
-                {connectedPairsCount === 1 || connectedPairsCount === 0 ? "pair matched" : "pairs matched"}
-              </span>
-              <span className="lobby-pairs-short">
-                <span>{connectedPairsCount === 1 || connectedPairsCount === 0 ? "pair" : "pairs"}</span>
-                <span>matched</span>
-              </span>
-            </div>
+            {!pairsLoading && totalPairs !== null && (
+              <div
+                className={`${navButtonClass} lobby-pairs-badge cursor-default pointer-events-none flex items-center gap-2`}
+                aria-hidden>
+                <span className="h-2 w-2 rounded-full bg-green-500 inline-block" />
+                <span className="h-4 min-w-[18px] px-1 border border-ink bg-cloud text-[7px] sm:h-5 sm:min-w-[22px] sm:text-[8px] inline-flex items-center justify-center leading-none font-bold text-blue-600">
+                  {totalPairs.toLocaleString()}
+                </span>
+                <span className="lobby-pairs-full">
+                  {totalPairs === 1 ? "pair matched" : "pairs matched"}
+                </span>
+                <span className="lobby-pairs-short">
+                  <span>{totalPairs === 1 ? "pair" : "pairs"}</span>
+                  <span>matched</span>
+                </span>
+              </div>
+            )}
             <button
               type="button"
               onClick={handleCopyLobbyInvite}

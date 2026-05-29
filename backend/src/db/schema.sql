@@ -689,6 +689,38 @@ CREATE TABLE IF NOT EXISTS trial_room_outcomes (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Single-row all-time matched pairs counter
+CREATE TABLE IF NOT EXISTS matched_pairs_stats (
+  id INTEGER PRIMARY KEY DEFAULT 1,
+  total_pairs_matched BIGINT NOT NULL DEFAULT 0,
+  last_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT only_one_row CHECK (id = 1)
+);
+
+-- Per-lobby all-time matched pairs (no FK so stats persist after lobby deletion)
+CREATE TABLE IF NOT EXISTS public_room_pair_stats (
+  lobby_id TEXT PRIMARY KEY,
+  total_pairs_matched BIGINT NOT NULL DEFAULT 0,
+  last_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO matched_pairs_stats (id, total_pairs_matched)
+VALUES (1, 0)
+ON CONFLICT (id) DO NOTHING;
+
+UPDATE matched_pairs_stats
+SET
+  total_pairs_matched = GREATEST(
+    total_pairs_matched,
+    (
+      SELECT COUNT(*)
+      FROM trial_room_outcomes
+      WHERE resulted_in_couple = TRUE
+    )
+  ),
+  last_updated_at = NOW()
+WHERE id = 1;
+
 CREATE INDEX IF NOT EXISTS idx_trial_room_outcomes_room_id ON trial_room_outcomes(room_id);
 CREATE INDEX IF NOT EXISTS idx_trial_room_outcomes_users ON trial_room_outcomes(user1_id, user2_id);
 CREATE INDEX IF NOT EXISTS idx_event_notification_logs_status ON event_notification_logs(status);

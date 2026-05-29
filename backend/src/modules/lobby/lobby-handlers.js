@@ -16,6 +16,7 @@ import { query } from '../../db/client.js';
 import { blockUser, getBlockList } from './block.service.js';
 import { getLobbyEligibility } from '../public-room/publicProfile.service.js';
 import { createCoupleFromTrial } from './trial-room.service.js';
+import { incrementMatchedPairs, incrementLobbyMatchedPairs } from '../stats/stats.service.js';
 import { closeOpenSessionsForUser, createSession } from '../session/session.service.js';
 import {
   ensureLobbyInDb,
@@ -42,6 +43,7 @@ const PRIVATE_ROOM_INVITE_SPAWN = {
 
 // Lua: release lock only if we still own it
 const LUA_RELEASE_LOCK = `
+import { incrementMatchedPairs, incrementLobbyMatchedPairs } from '../stats/stats.service.js';
   if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('del', KEYS[1])
   else
@@ -1025,6 +1027,18 @@ export function registerLobbyHandlers(io, socket) {
         inviteData.toUserId,
         roomId
       );
+
+      try {
+        await incrementMatchedPairs();
+      } catch (err) {
+        console.error('Pairs counter failed:', err);
+      }
+
+      try {
+        await incrementLobbyMatchedPairs(inviteData?.lobbyId);
+      } catch (err) {
+        console.error('Lobby pairs counter failed:', err);
+      }
       const [senderProfile, receiverProfile] = await Promise.all([
         getPublicProfile(inviteData.fromUserId, inviteData.fromUserId),
         getPublicProfile(inviteData.toUserId, inviteData.toUserId),
