@@ -711,11 +711,11 @@ body {
   }
 
   .lobby-nav-control {
-    height: 30px !important;
-    padding-left: 6px !important;
-    padding-right: 6px !important;
-    font-size: 7px !important;
-    gap: 3px !important;
+    height: 42px !important;
+    padding-left: 9px !important;
+    padding-right: 9px !important;
+    font-size: 11px !important;
+    gap: 4px !important;
   }
 
   .lobby-pairs-full {
@@ -728,10 +728,21 @@ body {
     align-items: flex-start;
     justify-content: center;
     gap: 1px;
-    font-size: 6px;
+    font-size: 7px;
     line-height: 0.95;
     letter-spacing: 0;
     white-space: normal;
+  }
+
+  .lobby-pairs-count {
+    min-height: 22px !important;
+    min-width: 26px !important;
+    font-size: 9px !important;
+  }
+
+  .lobby-topbar-right .profile-avatar-circle {
+    width: 34px !important;
+    height: 34px !important;
   }
 }
 
@@ -765,17 +776,32 @@ body {
   }
 
   .lobby-nav-control {
-    height: 26px !important;
-    padding-left: 5px !important;
-    padding-right: 5px !important;
-    min-width: 28px !important;
+    height: 40px !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+    min-width: 40px !important;
     border-width: 2px !important;
-    font-size: 6px !important;
-    gap: 2px !important;
+    font-size: 10px !important;
+    gap: 3px !important;
   }
 
   .lobby-pairs-full {
     display: none !important;
+  }
+
+  .lobby-pairs-count {
+    min-height: 20px !important;
+    min-width: 24px !important;
+    font-size: 9px !important;
+  }
+
+  .lobby-pairs-short {
+    font-size: 7px !important;
+  }
+
+  .lobby-topbar-right .profile-avatar-circle {
+    width: 32px !important;
+    height: 32px !important;
   }
 
   .lobby-pairs-short {
@@ -901,10 +927,11 @@ body {
   }
 
   .lobby-nav-control {
-    height: 24px !important;
-    padding-left: 2px !important;
-    padding-right: 2px !important;
-    font-size: 5px !important;
+    height: 38px !important;
+    padding-left: 7px !important;
+    padding-right: 7px !important;
+    min-width: 38px !important;
+    font-size: 9px !important;
     letter-spacing: 0 !important;
   }
 
@@ -918,9 +945,20 @@ body {
     line-height: 0.9;
   }
 
+  .lobby-pairs-count {
+    min-height: 20px !important;
+    min-width: 22px !important;
+    font-size: 8px !important;
+  }
+
+  .lobby-pairs-badge .lobby-pairs-short {
+    font-size: 6px !important;
+    line-height: 1.1;
+  }
+
   .lobby-topbar-right .profile-avatar-circle {
-    width: 26px !important;
-    height: 26px !important;
+    width: 32px !important;
+    height: 32px !important;
   }
 
   .lobby-directory-compact-shell {
@@ -1163,6 +1201,55 @@ body {
     text-overflow: clip !important;
     letter-spacing: 0 !important;
     border-radius: 5px !important;
+  }
+}
+
+@media (max-width: 360px) {
+  .lobby-topbar {
+    grid-template-columns: minmax(46px, auto) minmax(72px, 1fr) minmax(0, auto);
+    column-gap: 1px;
+    padding-left: 2px !important;
+    padding-right: 2px !important;
+  }
+
+  .lobby-topbar-actions,
+  .lobby-topbar-right {
+    gap: 4px !important;
+  }
+
+  .lobby-nav-control {
+    height: 36px !important;
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    min-width: 34px !important;
+    font-size: 8px !important;
+    gap: 3px !important;
+  }
+
+  .lobby-mobile-hide {
+    display: inline !important;
+  }
+
+  .lobby-topbar-actions svg,
+  .lobby-topbar-right svg {
+    width: 14px !important;
+    height: 14px !important;
+  }
+
+  .lobby-topbar-right .profile-avatar-circle {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .lobby-pairs-count {
+    min-height: 20px !important;
+    min-width: 22px !important;
+    font-size: 8px !important;
+  }
+
+  .lobby-pairs-badge .lobby-pairs-short {
+    font-size: 6px !important;
+    line-height: 1.1;
   }
 }
 

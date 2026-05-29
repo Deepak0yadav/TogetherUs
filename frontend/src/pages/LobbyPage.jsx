@@ -2368,18 +2368,18 @@ export default function LobbyPage() {
   })();
 
   const navButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-cloud text-ink shadow-neo-sm font-pixel text-[9px] sm:text-[11px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navInviteButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-action text-cloud shadow-neo-sm font-pixel text-[9px] sm:text-[11px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navAudioButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-sunny text-ink shadow-neo-sm font-pixel text-[9px] sm:text-[11px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
   const navLeaveButtonClass =
-    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[6px] sm:text-[8px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
+    "lobby-nav-control h-6 px-0.5 sm:h-8 sm:px-2.5 border-2 border-ink bg-alert text-cloud shadow-neo-sm font-pixel text-[9px] sm:text-[11px] uppercase inline-flex items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap leading-none transition-all hover:-translate-y-[1px] active:translate-y-[1px] disabled:opacity-60 disabled:pointer-events-none";
 
   return (
     <div className="w-screen h-screen bg-[rgb(92,185,255)] overflow-hidden flex flex-col relative">
       {/* Pixel-art top bar */}
-      <div className="lobby-topbar flex-shrink-0 h-11 sm:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-0.5 sm:px-3 md:px-4 box-border relative z-50 gap-0.5 sm:gap-2 overflow-visible">
+      <div className="lobby-topbar flex-shrink-0 h-[72px] xl:h-12 bg-cloud border-b-4 border-ink flex items-center justify-between px-0.5 sm:px-3 md:px-4 box-border relative z-50 gap-0.5 sm:gap-2 overflow-visible">
         {/* Left: Lobby + Online */}
         <div className="lobby-topbar-left flex h-full items-center gap-0.5 flex-shrink-0 min-w-0 sm:gap-2">
           <span className="lobby-topbar-dot h-1.5 w-1.5 flex-shrink-0 border border-ink bg-grass sm:h-2 sm:w-2 sm:border-2" />
@@ -2399,8 +2399,8 @@ export default function LobbyPage() {
                   connected ? "bg-green-500" : "bg-red-500"
                 }`}
               />
-              <Users size={8} className="text-ink/70 sm:h-[10px] sm:w-[10px]" />
-              <span className="font-pixel text-[6px] text-ink leading-none sm:text-[8px] md:text-[9px]">
+              <Users size={14} className="text-ink/70 sm:h-[15px] sm:w-[15px]" />
+              <span className="font-pixel text-[9px] text-ink leading-none sm:text-[11px] md:text-[12px]">
                 {onlineCount}
               </span>
             </button>
@@ -2481,7 +2481,7 @@ export default function LobbyPage() {
               className={navButtonClass}
               title="Browse all lobbies"
             >
-              <Globe size={10} />
+              <Globe size={16} />
               <span className="hidden sm:inline">Lobbies</span>
             </button>
             {!pairsLoading && totalPairs !== null && (
@@ -2489,7 +2489,7 @@ export default function LobbyPage() {
                 className={`${navButtonClass} lobby-pairs-badge cursor-default pointer-events-none flex items-center gap-2`}
                 aria-hidden>
                 <span className="h-2 w-2 rounded-full bg-green-500 inline-block" />
-                <span className="h-4 min-w-[18px] px-1 border border-ink bg-cloud text-[7px] sm:h-5 sm:min-w-[22px] sm:text-[8px] inline-flex items-center justify-center leading-none font-bold text-blue-600">
+                <span className="lobby-pairs-count h-4 min-w-[18px] px-1 border border-ink bg-cloud text-[7px] sm:h-5 sm:min-w-[22px] sm:text-[8px] inline-flex items-center justify-center leading-none font-bold text-blue-600">
                   {totalPairs.toLocaleString()}
                 </span>
                 <span className="lobby-pairs-full">
@@ -2507,7 +2507,7 @@ export default function LobbyPage() {
               className={navButtonClass}
               title="Copy lobby invite link"
             >
-              <Copy size={9} className="sm:h-[10px] sm:w-[10px]" />
+              <Copy size={15} className="sm:h-[16px] sm:w-[16px]" />
               <span className="lobby-mobile-hide">
                 {codeCopied ? "Copied" : "Copy"}
               </span>
@@ -2518,7 +2518,7 @@ export default function LobbyPage() {
               className={navInviteButtonClass}
               title="Share lobby invite link"
             >
-              <Share2 size={9} className="sm:h-[10px] sm:w-[10px]" />
+              <Share2 size={15} className="sm:h-[16px] sm:w-[16px]" />
               <span className="lobby-mobile-hide">Invite</span>
             </button>
           </div>
@@ -2532,7 +2532,7 @@ export default function LobbyPage() {
             className={`${navButtonClass} hidden min-[420px]:inline-flex`}
             title="How to use the lobby"
           >
-            <Info size={9} className="sm:h-[10px] sm:w-[10px]" />
+            <Info size={15} className="sm:h-[16px] sm:w-[16px]" />
             <span className="hidden sm:inline">INFO</span>
           </button>
 
@@ -2542,7 +2542,7 @@ export default function LobbyPage() {
             className={navLeaveButtonClass}
             title="Leave lobby"
           >
-            <LogOut size={9} className="sm:h-[10px] sm:w-[10px]" />
+            <LogOut size={15} className="sm:h-[16px] sm:w-[16px]" />
             <span className="hidden sm:inline">Leave</span>
           </button>
 
@@ -2576,7 +2576,7 @@ export default function LobbyPage() {
               <PhotoAvatar
                 src={profileAvatarSrc}
                 name={displayName}
-                className="h-9 w-9 shrink-0 sm:h-8 sm:w-8 text-[8px]"
+                className="h-11 w-11 shrink-0 sm:h-10 sm:w-10 text-[10px]"
                 style={{ border: "2px solid #FFD700", cursor: "pointer" }}
               />
             </button>
@@ -2883,7 +2883,7 @@ export default function LobbyPage() {
       {/* Loading overlay */}
       {(!lobbySceneStarted || !mapReady) && (
         <div
-          className="absolute inset-x-0 top-11 sm:top-12 bottom-[76px] z-20 flex items-center justify-center bg-[#5cb8ff]"
+          className="absolute inset-x-0 top-[72px] xl:top-12 bottom-[76px] z-20 flex items-center justify-center bg-[#5cb8ff]"
           style={{
             backgroundImage:
               "radial-gradient(circle, rgba(255, 255, 255, 0.28) 1px, transparent 1px), radial-gradient(circle, rgba(255, 255, 255, 0.16) 1px, transparent 1px)",
@@ -3510,7 +3510,7 @@ export default function LobbyPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             transition={{ type: "spring", damping: 22, stiffness: 140 }}
-            className="xl:hidden fixed left-0 right-0 top-11 sm:top-12 z-[300] flex items-center justify-center px-3 pointer-events-none"
+            className="xl:hidden fixed left-0 right-0 top-[72px] xl:top-12 z-[300] flex items-center justify-center px-3 pointer-events-none"
           >
             <div className="pointer-events-auto w-full max-w-[560px] flex items-center justify-center px-3 py-2 mt-2">
               <div className="font-pixel text-[7px] sm:text-[8px] uppercase text-ink leading-snug text-center bg-white/90 px-2.5 py-1.5 rounded">
