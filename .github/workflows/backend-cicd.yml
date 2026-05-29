@@ -138,6 +138,9 @@ jobs:
           normalized_host="$(printf '%s' "$VM_HOST" | tr -d '\r\n')"
           normalized_user="$(printf '%s' "$VM_USER" | tr -d '\r\n')"
 
+          normalized_host="$(printf '%s' "$normalized_host" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          normalized_user="$(printf '%s' "$normalized_user" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
           normalized_host="${normalized_host#\"}"
           normalized_host="${normalized_host%\"}"
           normalized_host="${normalized_host#\'}"
@@ -148,13 +151,26 @@ jobs:
           normalized_user="${normalized_user#\'}"
           normalized_user="${normalized_user%\'}"
 
-          if [[ -z "$normalized_host" || -z "$normalized_user" ]]; then
-            echo "::error::VM_HOST or VM_USER is empty after normalization. Check GitHub secrets for extra whitespace/quotes." >&2
-            exit 1
+          if [[ "$normalized_host" == *"@"* ]]; then
+            host_user="${normalized_host%@*}"
+            host_only="${normalized_host#*@}"
+            if [[ -z "$host_only" ]]; then
+              echo "::error::VM_HOST looks like user@host but host is empty after normalization." >&2
+              exit 1
+            fi
+
+            if [[ -z "$normalized_user" ]]; then
+              normalized_user="$host_user"
+            elif [[ "$normalized_user" != "$host_user" ]]; then
+              echo "::error::VM_HOST includes user '$host_user' but VM_USER is '$normalized_user'. Use host only in VM_HOST or make them match." >&2
+              exit 1
+            fi
+
+            normalized_host="$host_only"
           fi
 
-          if [[ "$normalized_host" == *"@"* ]]; then
-            echo "::error::VM_HOST must be host/IP only (no user@ prefix). Current value appears malformed." >&2
+          if [[ -z "$normalized_host" || -z "$normalized_user" ]]; then
+            echo "::error::VM_HOST or VM_USER is empty after normalization. Check GitHub secrets for extra whitespace/quotes." >&2
             exit 1
           fi
 
