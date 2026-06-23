@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
-import { getMyPublicProfile } from "../api/client";
 import { detectTabletLikeDevice } from "../lib/deviceLayout";
 import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
 import { PixelButton } from "./PixelUIComponents";
@@ -299,10 +298,6 @@ export default function PixelNavBar() {
   const [isCompactNav, setIsCompactNav] = useState(_initCompact);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
-  const [hasPublicProfile, setHasPublicProfile] = useState(
-    Boolean(user?.hasProfile),
-  );
-  const [profileAvatarSrc, setProfileAvatarSrc] = useState("");
 
   useEffect(() => {
     const handleResize = () => {
@@ -333,50 +328,6 @@ export default function PixelNavBar() {
     setIsMenuOpen(false);
   }, [location.pathname]);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadProfileAvatar() {
-      if (!user?.id) {
-        setHasPublicProfile(false);
-        setProfileAvatarSrc("");
-        return;
-      }
-
-      if (user?.hasProfile === false) {
-        setHasPublicProfile(false);
-        setProfileAvatarSrc("");
-        return;
-      }
-
-      try {
-        const response = await getMyPublicProfile();
-        if (cancelled) return;
-
-        const profile = response?.profile ?? null;
-        const isComplete = Boolean(profile?.is_complete);
-        setHasPublicProfile(isComplete);
-
-        if (!isComplete) {
-          setProfileAvatarSrc("");
-          return;
-        }
-
-        setProfileAvatarSrc(getProfileAvatarSrc(profile));
-      } catch {
-        if (cancelled) return;
-        const fallbackHasProfile = Boolean(user?.hasProfile);
-        setHasPublicProfile(fallbackHasProfile);
-        setProfileAvatarSrc(fallbackHasProfile ? getProfileAvatarSrc(user) : "");
-      }
-    }
-
-    loadProfileAvatar();
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.hasProfile, user?.id]);
-
   let characterName = "";
   try {
     const stored = JSON.parse(
@@ -387,9 +338,14 @@ export default function PixelNavBar() {
     characterName = "";
   }
   const rawName =
-    characterName || user?.name || user?.email?.split("@")[0] || "";
+    characterName || user?.display_name || user?.displayName || user?.name || user?.email?.split("@")[0] || "";
   const displayName = rawName.split(" ")[0];
-  const showProfileAvatar = Boolean(hasPublicProfile && profileAvatarSrc);
+  const hasPublicProfile = user?.hasProfile !== false;
+  const avatarSrc = getProfileAvatarSrc(user);
+  const stableAvatarSrc = useMemo(() => avatarSrc, [avatarSrc]);
+  const [imageLoadFailedSrc, setImageLoadFailedSrc] = useState("");
+  const profileAvatarSrc = imageLoadFailedSrc === stableAvatarSrc ? "" : stableAvatarSrc;
+  const showProfileAvatar = Boolean(profileAvatarSrc);
   const profileInitial = getProfileInitial({ ...user, display_name: displayName }, "M");
   const forceTabletLandingMode =
     Boolean(user) && isHome && viewportWidth >= 768 && viewportWidth <= 1366;
@@ -426,6 +382,13 @@ export default function PixelNavBar() {
     "w-full h-8 px-2 border-2 border-ink bg-white text-ink font-pixel text-[8px] uppercase inline-flex items-center justify-between gap-2 no-underline shadow-neo-sm transition-all hover:-translate-y-[1px] hover:bg-[#FFF3C4] active:translate-y-[1px]";
   const pixelMenuDangerItemClass =
     "w-full h-8 px-2 border-2 border-ink bg-alert text-cloud font-pixel text-[8px] uppercase inline-flex items-center justify-between gap-2 shadow-neo-sm transition-all hover:-translate-y-[1px] hover:bg-[#e11d48] active:translate-y-[1px]";
+  const handleAvatarError = () => {
+    setImageLoadFailedSrc(stableAvatarSrc);
+  };
+  const handleLogout = () => {
+    useAuthStore.getState().logout();
+    window.location.replace("/login");
+  };
 
   if (user && isSkyDescentRoute) {
     return (
@@ -456,6 +419,9 @@ export default function PixelNavBar() {
                 src={profileAvatarSrc}
                 alt="Your profile avatar"
                 className="profile-avatar-circle"
+                loading="eager"
+                decoding="async"
+                fetchPriority="high"
                 style={{
                   width: "40px",
                   height: "40px",
@@ -468,10 +434,7 @@ export default function PixelNavBar() {
                   boxShadow: "2px 2px 0px 0px rgba(0,0,0,1)",
                 }}
                 onClick={() => setIsMenuOpen((prev) => !prev)}
-                onError={(event) => {
-                  event.currentTarget.style.display = "none";
-                  setProfileAvatarSrc("");
-                }}
+                onError={handleAvatarError}
                 role="button"
                 tabIndex={0}
                 aria-label="Toggle profile menu"
@@ -542,7 +505,7 @@ export default function PixelNavBar() {
           isOpen={exitModalOpen}
           onConfirmExit={() => {
             setExitModalOpen(false);
-            useAuthStore.getState().logout();
+            handleLogout();
           }}
           onClose={() => setExitModalOpen(false)}
         />
@@ -589,10 +552,10 @@ export default function PixelNavBar() {
                   src={profileAvatarSrc}
                   alt="Your profile avatar"
                   className="h-full w-full object-contain"
-                  onError={(event) => {
-                    event.currentTarget.style.display = "none";
-                    setProfileAvatarSrc("");
-                  }}
+                  loading="eager"
+                  decoding="async"
+                  fetchPriority="high"
+                  onError={handleAvatarError}
                 />
               ) : (
                 <span className={`flex h-full w-full items-center justify-center ${isSkyDescentRoute ? "text-cloud" : "bg-[#111] text-white"} font-pixel text-[7px] uppercase`}>
@@ -644,10 +607,10 @@ export default function PixelNavBar() {
                         src={profileAvatarSrc}
                         alt="Your profile avatar"
                         className="h-full w-full object-contain"
-                        onError={(event) => {
-                          event.currentTarget.style.display = "none";
-                          setProfileAvatarSrc("");
-                        }}
+                        loading="eager"
+                        decoding="async"
+                        fetchPriority="high"
+                        onError={handleAvatarError}
                       />
                     </div>
                   ) : (
@@ -676,7 +639,7 @@ export default function PixelNavBar() {
         isOpen={exitModalOpen}
         onConfirmExit={() => {
           setExitModalOpen(false);
-          useAuthStore.getState().logout();
+          handleLogout();
         }}
         onClose={() => setExitModalOpen(false)}
       />
