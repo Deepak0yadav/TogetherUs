@@ -130,6 +130,7 @@ export default function CreateProfilePage() {
       ...(prev || {}),
       hasProfile: true,
       avatar_url: profile?.avatar_url || prev?.avatar_url,
+      display_name: profile?.display_name || prev?.display_name,
     }));
     const from = typeof location.state?.from === 'string' ? location.state.from : '';
     const target = from && from !== '/create-profile' ? from : '/profile';

@@ -5,6 +5,7 @@ import { createToken } from './jwt.js';
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './firebase-admin.js';
 import { requireAuth } from './auth-middleware.js';
 import { ensureEnvAdminUser, verifyEnvAdminCredentials } from './admin-env.js';
+import * as publicProfileService from '../public-room/publicProfile.service.js';
 import {
   sendResetPasswordEmail,
   sendVerificationEmail,
@@ -126,6 +127,31 @@ function toPublicUser(user) {
   };
 }
 
+async function toPublicUserWithProfile(user) {
+  const publicUser = toPublicUser(user);
+
+  try {
+    const profile = await publicProfileService.getProfile(user.id);
+    return {
+      ...publicUser,
+      display_name: profile?.display_name || null,
+      avatar_url: profile?.avatar_url || null,
+      hasProfile: Boolean(profile?.is_complete),
+    };
+  } catch (error) {
+    console.warn('[auth] public profile lookup failed', {
+      userId: user?.id,
+      message: error?.message,
+    });
+    return {
+      ...publicUser,
+      display_name: null,
+      avatar_url: null,
+      hasProfile: false,
+    };
+  }
+}
+
 function isExpired(expiresAt) {
   if (!expiresAt) return true;
   return new Date(expiresAt).getTime() <= Date.now();
@@ -136,9 +162,9 @@ function isRateLimited(sentAt, windowMs = getResendRateLimitMs()) {
   return Date.now() - new Date(sentAt).getTime() < windowMs;
 }
 
-router.get('/me', requireAuth, (req, res) => {
+router.get('/me', requireAuth, async (req, res) => {
   res.json({
-    ...toPublicUser(req.user),
+    ...(await toPublicUserWithProfile(req.user)),
     token: createToken(req.user),
   });
 });
@@ -233,7 +259,7 @@ router.post('/login', async (req, res) => {
     if (isEnvAdmin) {
       const adminUser = await ensureEnvAdminUser();
       return res.json({
-        ...toPublicUser(adminUser),
+        ...(await toPublicUserWithProfile(adminUser)),
         token: createToken(adminUser),
       });
     }
@@ -249,7 +275,7 @@ router.post('/login', async (req, res) => {
       });
     }
     res.json({
-      ...toPublicUser(user),
+      ...(await toPublicUserWithProfile(user)),
       token: createToken(user),
     });
   } catch (e) {
@@ -293,7 +319,7 @@ router.post('/firebase/google', async (req, res) => {
       }
     }
     res.json({
-      ...toPublicUser(user),
+      ...(await toPublicUserWithProfile(user)),
       token: createToken(user),
     });
   } catch (e) {

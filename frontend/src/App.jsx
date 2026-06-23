@@ -265,7 +265,7 @@ export default function App() {
         const currentToken = currentState.token;
         const resolvedToken = nextToken || token;
 
-        if (nextUser?.id !== currentUser?.id) {
+        if (nextUser && Object.keys(nextUser).length > 0) {
           setAuth({ ...(currentUser || {}), ...nextUser }, resolvedToken);
         } else if (resolvedToken !== currentToken) {
           setAuth(currentUser || nextUser, resolvedToken);
@@ -288,6 +288,26 @@ export default function App() {
   useEffect(() => {
     initializeAnalytics();
   }, []);
+
+  useEffect(() => {
+    const avatarUrl = user?.avatar_url;
+    if (!avatarUrl) return undefined;
+
+    const existing = Array.from(
+      document.querySelectorAll('link[rel="preload"][as="image"]'),
+    ).find((link) => link.getAttribute("href") === avatarUrl);
+    if (existing) return undefined;
+
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "image";
+    link.href = avatarUrl;
+    document.head.appendChild(link);
+
+    return () => {
+      link.remove();
+    };
+  }, [user?.avatar_url]);
 
   // If a private room session was saved (lobby invite room) and is still valid,
   // redirect the authenticated user back to it when they land on a non-room page.
