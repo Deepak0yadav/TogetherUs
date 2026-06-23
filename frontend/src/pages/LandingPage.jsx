@@ -278,7 +278,7 @@ function VideoPlaceholder({ label = "Video coming soon", src = "" }) {
           muted
           playsInline
           className="w-full h-full object-contain"
-          preload="metadata"
+          preload="auto"
           src={src}
           aria-label={src ? label : undefined}
         />
@@ -309,8 +309,16 @@ function HeroVideoStack() {
     setActiveVideoIndex((current) => (current - 1 + HERO_VIDEOS.length) % HERO_VIDEOS.length);
   };
 
+  const prevIndex = (activeVideoIndex - 1 + HERO_VIDEOS.length) % HERO_VIDEOS.length;
+  const nextIndex = (activeVideoIndex + 1) % HERO_VIDEOS.length;
+
   return (
     <div className="lp-video-carousel-wrap">
+      {/* Preload adjacent videos so navigation is instant */}
+      <div className="lp-video-carousel-preload" aria-hidden="true">
+        <video src={HERO_VIDEOS[prevIndex].src} preload="auto" muted playsInline />
+        <video src={HERO_VIDEOS[nextIndex].src} preload="auto" muted playsInline />
+      </div>
       <div className="lp-video-carousel" aria-live="polite">
         <AnimatePresence initial={false} custom={slideDirection} mode="popLayout">
           <motion.video
@@ -323,7 +331,7 @@ function HeroVideoStack() {
             autoPlay
             muted
             playsInline
-            preload="metadata"
+            preload="auto"
             className="lp-video-carousel-media"
             src={activeVideo.src}
             aria-label={activeVideo.label}
