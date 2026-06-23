@@ -426,6 +426,8 @@ export function registerRoomHandlers(io, socket) {
       const freshUser = await findUserById(socket.user?.id);
       if (!freshUser?.name) return;
 
+      console.log(`[profile:sync] received userId=${socket.user?.id} newName="${freshUser.name}" roomId=${socket.roomId || 'none'}`);
+
       // Patch the live socket user so subsequent avatar:move and chat events
       // carry the correct values without waiting for reconnect.
       socket.user.name = freshUser.name;
@@ -450,6 +452,7 @@ export function registerRoomHandlers(io, socket) {
               patch.selectedCharacterId = freshUser.selected_character_id;
             }
             await redis.hset(key, socket.id, JSON.stringify(patch));
+            console.log(`[profile:sync] Redis position updated for socketId=${socket.id} name="${freshUser.name}"`);
           }
         }
       } catch (_) { /* best-effort */ }
@@ -459,8 +462,10 @@ export function registerRoomHandlers(io, socket) {
       try {
         const redis = getRedis();
         const positions = await redis.hgetall(roomPositionsKey(socket.roomId));
+        console.log(`[profile:sync] broadcasting room:positions to room ${socket.roomId} (${Object.keys(positions || {}).length} entries)`);
         io.to(socket.roomId).emit('room:positions', positions || {});
       } catch (_) { /* best-effort */ }
+      console.log(`[profile:sync] broadcasting room:presence to room ${socket.roomId}`);
       await broadcastPresence(socket.roomId);
     } catch (_) { /* best-effort: don't crash the socket on profile sync failure */ }
   });

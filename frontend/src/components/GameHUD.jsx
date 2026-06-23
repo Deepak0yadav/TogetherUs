@@ -313,7 +313,9 @@ export default function GameHUD({
 
   const characterDisplayName =
     typeof character?.name === "string" ? character.name.trim() : "";
-  const rawDisplayName = characterDisplayName || user?.name || "Adventurer";
+  // Auth store (JWT/DB) is authoritative over localStorage character name.
+  // If they differ (e.g. name changed from another device/session), show the fresh one.
+  const rawDisplayName = user?.name || characterDisplayName || "Adventurer";
   const displayName = rawDisplayName.split(" ")[0];
   
   const rawPartnerLabel = partner

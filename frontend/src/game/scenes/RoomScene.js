@@ -448,7 +448,10 @@ class RoomScene extends Phaser.Scene {
       this.onAvatarLeft = null;
       this.onRoomPositions = null;
       this.socketEventsBound = false;
-      this.remoteAvatars.forEach((avatar) => avatar.destroy());
+      this.remoteAvatars.forEach((avatar) => {
+        avatar._nameTxt?.destroy();
+        avatar.destroy();
+      });
       this.remoteAvatars.clear();
     });
   }
@@ -1898,7 +1901,7 @@ class RoomScene extends Phaser.Scene {
     this.savePositionToLocalStorage();
   }
 
-  createPlayer(worldX, worldY, character = {}) {
+  createPlayer(worldX, worldY, character = {}, name = '') {
     const container = this.add.container(worldX, worldY);
     const palette = character.palette || 'default';
     // Prefer the unified character ID; fall back to legacy gender string
@@ -1910,6 +1913,21 @@ class RoomScene extends Phaser.Scene {
     container.characterId = characterId;
     // Keep gender for backward-compat payloads received from old clients
     container.gender = character.gender || 'male';
+
+    // Scene-level nametag — NOT a container child so it always renders above tiles.
+    // Position is synced every frame in _syncRoomNametags().
+    if (name) {
+      const nameTxt = this.add.text(0, 0, name, {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        color: '#ffffff',
+        backgroundColor: '#00000099',
+        padding: { x: 5, y: 2 },
+        resolution: 2,
+      }).setOrigin(0.5, 1).setDepth(10001).setVisible(false);
+      container._nameTxt = nameTxt;
+    }
+
     return container;
   }
 
@@ -1975,12 +1993,25 @@ class RoomScene extends Phaser.Scene {
     }
     this.movementController.update(delta);
     this.updateRemoteAvatarSmoothing(delta);
+    this._syncRoomNametags();
     if (!this.isCameraDragging && this.isCameraPinned && this.movementController.getIsWalking()) {
       this.startCameraFollow();
     }
     this.applyAvatarDepth(this.myAvatar);
     this.updateLocalVisualOverlapNudge();
     this.emitMovementState(time);
+  }
+
+  // Sync scene-level nametag text objects to their avatar's world position every frame.
+  // Nametags are NOT container children so they always render above tile layers.
+  _syncRoomNametags() {
+    const NAMETAG_OFFSET_Y = -52; // px above avatar feet (character is ~48px tall at 1.5× zoom)
+    this.remoteAvatars.forEach((avatar) => {
+      if (!avatar._nameTxt) return;
+      avatar._nameTxt
+        .setPosition(Math.round(avatar.x), Math.round(avatar.y + NAMETAG_OFFSET_Y))
+        .setVisible(true);
+    });
   }
 
   // ── Proximity Chat ─────────────────────────────────────────────────────────
@@ -2209,12 +2240,37 @@ class RoomScene extends Phaser.Scene {
         selectedCharacterId: payload.selectedCharacterId || null,
         gender: payload.gender || 'male',
         palette: 'default',
-      });
+      }, payload.name || '');
       this.remoteAvatars.set(avatarId, avatar);
       avatar._avatarId = String(avatarId);
-    } else if (payload.selectedCharacterId && avatar.characterId !== payload.selectedCharacterId) {
-      // Character changed live (e.g. partner updated in Settings)
-      avatar.characterId = payload.selectedCharacterId;
+      if (payload.name) {
+        console.log('[RoomScene] nametag created for userId:', payload.userId, 'name:', payload.name);
+      }
+    } else {
+      if (payload.selectedCharacterId && avatar.characterId !== payload.selectedCharacterId) {
+        // Character changed live (e.g. partner updated in Settings)
+        avatar.characterId = payload.selectedCharacterId;
+      }
+
+      // Update nametag when name changes
+      if (payload.name) {
+        if (!avatar._nameTxt) {
+          // Retroactively add nametag if avatar was created before name was known
+          const nameTxt = this.add.text(0, 0, payload.name, {
+            fontFamily: 'monospace',
+            fontSize: '11px',
+            color: '#ffffff',
+            backgroundColor: '#00000099',
+            padding: { x: 5, y: 2 },
+            resolution: 2,
+          }).setOrigin(0.5, 1).setDepth(10001).setVisible(false);
+          avatar._nameTxt = nameTxt;
+          console.log('[RoomScene] nametag added for userId:', payload.userId, 'name:', payload.name);
+        } else if (avatar._nameTxt.text !== payload.name) {
+          console.log('[RoomScene] nametag updated for userId:', payload.userId, 'old:', avatar._nameTxt.text, '→ new:', payload.name);
+          avatar._nameTxt.setText(payload.name);
+        }
+      }
     }
     avatar._userId = normalizedUserId;
     avatar._depthKey = normalizedUserId || String(avatarId);
@@ -2276,6 +2332,7 @@ class RoomScene extends Phaser.Scene {
     const removeById = (id) => {
       const avatar = this.remoteAvatars.get(id);
       if (!avatar) return;
+      avatar._nameTxt?.destroy();
       avatar.destroy();
       this.remoteAvatars.delete(id);
       removedIds.push(id);
@@ -2353,6 +2410,7 @@ class RoomScene extends Phaser.Scene {
           emote: p.emote || null,
           gender: p.gender || 'male',
           selectedCharacterId: p.selectedCharacterId || null,
+          name: p.name || '',
         }, source);
       }
     });
