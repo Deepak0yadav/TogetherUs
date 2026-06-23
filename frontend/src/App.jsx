@@ -128,6 +128,7 @@ function GuestRoute({ children }) {
   return children;
 }
 
+
 function CreateProfileRoute() {
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
