@@ -982,6 +982,9 @@ export default function Apartment() {
     // This prevents race conditions where events arrive before listeners are ready
     const onRoomPositions = (positions) => {
       // Deployment-safe fallback: derive online users from Redis-backed position snapshots.
+      // room:presence (from broadcastPresence) carries DB-authoritative names; this handler
+      // only fills in *new* users that presence hasn't told us about yet, and never
+      // overwrites a name that presence already set (prevents stale-position race).
       if (!positions || typeof positions !== "object") return;
 
       const usersById = new Map();
@@ -1007,8 +1010,17 @@ export default function Apartment() {
       }
 
       if (usersById.size > 0) {
-        const users = Array.from(usersById.values());
-        setRoomPresence(users);
+        setRoomPresence((prev) => {
+          // Build a map from current authoritative presence (set by room:presence events)
+          const prevById = new Map(prev.map((u) => [String(u.userId), u]));
+          const next = Array.from(usersById.values()).map((u) => {
+            const existing = prevById.get(String(u.userId));
+            // Keep the existing name if presence already gave us one; the position
+            // snapshot name may lag behind a just-completed profile:sync.
+            return existing ? { ...u, name: existing.name } : u;
+          });
+          return next;
+        });
       }
     };
 
@@ -1020,9 +1032,20 @@ export default function Apartment() {
     };
 
     const onAvatarMove = (data) => {
-      // Avatar move events are for Game component real-time updates
-      if (data && data.userId && data.userId !== user?.id) {
-        // Partner moved - partner online status determined by room:presence, not movements
+      // avatar:move carries the server's authoritative name (socket.user.name).
+      // If it differs from what we have in presence, patch it immediately so the
+      // HUD updates without waiting for the next room:presence broadcast.
+      if (data?.userId && data.userId !== user?.id && data.name) {
+        setRoomPresence((prev) => {
+          const uid = String(data.userId);
+          const existing = prev.find((u) => String(u.userId) === uid);
+          if (!existing) return prev; // not yet in presence; let room:presence handle it
+          if (existing.name === data.name) return prev; // no change, skip re-render
+          console.log("[Apartment] partner name updated via avatar:move:", existing.name, "→", data.name);
+          return prev.map((u) =>
+            String(u.userId) === uid ? { ...u, name: data.name } : u
+          );
+        });
       }
     };
 
