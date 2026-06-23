@@ -3041,14 +3041,14 @@ export default function PublicProfileStepper({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="absolute inset-0 z-40 flex items-center justify-center bg-ink/70 p-4">
+              className="absolute inset-0 z-40 flex items-center justify-center bg-ink/70 p-2 sm:p-4">
               <motion.div
                 initial={{ opacity: 0, y: 14, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 14, scale: 0.98 }}
-                className="w-full max-w-3xl border-4 border-black bg-white p-5 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
-                <div className="grid gap-3">
-                  <div className="flex justify-center gap-6">
+                className="w-full max-w-3xl border-4 border-black bg-white p-3 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] sm:p-5">
+                <div className="grid gap-2 sm:gap-3">
+                  <div className="flex justify-center gap-4 sm:gap-6">
                     {LIVENESS_CHALLENGES.map((ch, i) => (
                       <div
                         key={ch.id}
