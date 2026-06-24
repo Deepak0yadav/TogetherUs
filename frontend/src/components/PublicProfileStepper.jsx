@@ -1434,10 +1434,9 @@ export default function PublicProfileStepper({
           return;
         }
         const url = photos[index];
-        if (
-          typeof url === "string" &&
-          (/^https?:\/\//i.test(url) || /^data:/i.test(url))
-        ) {
+        // Only persist real https:// Cloudinary (or other CDN) URLs.
+        // data: and blob: are session-scoped and must never reach the database.
+        if (typeof url === "string" && /^https:\/\/.{4,}/i.test(url)) {
           existingPhotoMap[index] = url;
         }
       });
@@ -1449,11 +1448,13 @@ export default function PublicProfileStepper({
       onComplete?.(result.profile ?? result);
     } catch (err) {
       const message = String(err?.message || "");
-      setError(
-        /entity too large|payload too large/i.test(message)
-          ? "Your photos are still too large. Please use clearer but smaller images and try again."
-          : err.message || "Something went wrong. Please try again.",
-      );
+      let friendlyError = err.message || "Something went wrong. Please try again.";
+      if (/entity too large|payload too large/i.test(message)) {
+        friendlyError = "Your photos are still too large. Please use clearer but smaller images and try again.";
+      } else if (/cloudinary.*not configured|add cloudinary/i.test(message)) {
+        friendlyError = "Photo uploads are not available right now. Please try again later or contact support.";
+      }
+      setError(friendlyError);
     } finally {
       setLoading(false);
     }

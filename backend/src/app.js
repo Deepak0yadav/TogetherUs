@@ -22,8 +22,11 @@ import statsRoutes from './modules/stats/routes.js';
 import { requireAuth } from './modules/auth/auth-middleware.js';
 import adminMiddleware from './middleware/admin-middleware.js';
 import { getRedis } from './db/redis.js';
+import { validateCloudinaryConfig } from './modules/public-room/publicProfileMedia.service.js';
 
 const app = express();
+
+validateCloudinaryConfig();
 
 
 function normalizeOrigin(value = '') {
@@ -113,6 +116,17 @@ app.use('/api/admin', requireAuth, adminMiddleware, adminRoutes);
 app.use('/api/lobby', lobbyRoutes);
 app.use('/api/stats', statsRoutes);
 app.get('/api/health', (_, res) => res.json({ status: 'ok' }));
+app.get('/api/health/media', (_, res) => {
+  const cloudinaryOk = Boolean(
+    process.env.CLOUDINARY_CLOUD_NAME &&
+    process.env.CLOUDINARY_API_KEY &&
+    process.env.CLOUDINARY_API_SECRET,
+  );
+  res.json({
+    cloudinary: cloudinaryOk ? 'configured' : 'missing_credentials',
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME || null,
+  });
+});
 
 app.use((err, req, res, next) => {
   console.error('[api] unhandled error', {

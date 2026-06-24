@@ -5,6 +5,7 @@ import { verifyDescriptors } from './selfie-verify.service.js';
 import {
   cleanupPublicProfileMedia,
   uploadPublicProfileMedia,
+  isStorablePhotoUrl,
 } from './publicProfileMedia.service.js';
 
 export async function getMyProfile(req, res, next) {
@@ -331,7 +332,8 @@ export async function upsertMyProfileFormData(req, res, next) {
       if (firstOpen >= 0) slotUrls[firstOpen] = url;
     });
 
-    const finalPhotoUrls = slotUrls.filter(Boolean).slice(0, 3);
+    // Filter out data: / blob: URLs — they are session-scoped and must not be persisted.
+    const finalPhotoUrls = slotUrls.filter(isStorablePhotoUrl).slice(0, 3);
     const finalPhotoCaptions = slotUrls
       .map((url, index) => {
         if (!url) return null;

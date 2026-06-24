@@ -20,10 +20,39 @@ export function canUploadToCloudinary() {
   );
 }
 
+/** Called once at server startup to surface missing credentials early. */
+export function validateCloudinaryConfig() {
+  const missing = ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']
+    .filter((key) => !process.env[key]);
+  if (missing.length) {
+    console.error(
+      '[publicProfileMedia] Cloudinary credentials missing — profile photo uploads will fail.',
+      { missing },
+    );
+    return false;
+  }
+  console.info('[publicProfileMedia] Cloudinary credentials present — uploads enabled.', {
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  });
+  return true;
+}
+
+/** Returns true if the URL can be safely stored in the DB as a profile photo. */
+export function isStorablePhotoUrl(url) {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  // data: and blob: URLs are session-scoped and must never reach the database
+  if (/^data:/i.test(trimmed) || /^blob:/i.test(trimmed)) return false;
+  // Must be a real https URL
+  return /^https:\/\/.{4,}/i.test(trimmed);
+}
+
 export async function uploadPublicProfileMedia({ file, userId, type = 'image' }) {
   if (!file?.buffer) throw new Error('Missing file buffer');
   if (!canUploadToCloudinary()) {
-    throw new Error('Cloudinary is not configured. Add CLOUDINARY_* env vars.');
+    throw new Error(
+      'Cloudinary is not configured on this server. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET environment variables.',
+    );
   }
 
   ensureCloudinaryConfigured();
@@ -40,8 +69,16 @@ export async function uploadPublicProfileMedia({ file, userId, type = 'image' })
     overwrite: true,
   });
 
+  const resultUrl = uploadResult.secure_url;
+  console.info('[publicProfileMedia] Uploaded to Cloudinary', {
+    userId,
+    type,
+    url: resultUrl,
+    publicId: uploadResult.public_id,
+  });
+
   return {
-    url: uploadResult.secure_url,
+    url: resultUrl,
     publicId: uploadResult.public_id,
     resourceType,
   };

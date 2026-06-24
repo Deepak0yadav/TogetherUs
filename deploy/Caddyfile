@@ -4,5 +4,17 @@
 
 {$BACKEND_HOST} {
   encode gzip zstd
+
+  header {
+    # Allow Cloudinary CDN for images/media served by profile photos and chat uploads.
+    # Allow Vite websocket (dev) and Socket.IO (prod) connections back to same origin.
+    Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com https://lh3.googleusercontent.com https://avatars.githubusercontent.com; media-src 'self' blob: https://res.cloudinary.com; connect-src 'self' wss: ws: https://res.cloudinary.com https://api.cloudinary.com; font-src 'self' data:; frame-ancestors 'none';"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "SAMEORIGIN"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    # Remove the Server header so the reverse proxy stack is not advertised.
+    -Server
+  }
+
   reverse_proxy app:4001
 }
