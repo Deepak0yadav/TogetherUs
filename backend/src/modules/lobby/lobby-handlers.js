@@ -703,6 +703,9 @@ export function registerLobbyHandlers(io, socket) {
       socket.lobbyUserId = userId;
       socket.lobbyId = lobbyId;
       socket.lobbyRoomName = lobbyRoomName;
+      // Cache avatar so the chat handler can embed it in every outgoing message
+      // without an extra DB round-trip per message.
+      socket.lobbyAvatarUrl = profile?.avatar_url || null;
       socket._joiningLobby = false;
 
       // Apply any move that arrived while lobby:join was still in-flight
@@ -1362,6 +1365,7 @@ export function registerLobbyHandlers(io, socket) {
       socket.lobbyUserId = null;
       socket.lobbyId = null;
       socket.lobbyRoomName = null;
+      socket.lobbyAvatarUrl = null;
     } catch {
       // best effort
     }

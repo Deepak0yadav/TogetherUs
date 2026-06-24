@@ -117,6 +117,9 @@ export function registerLobbyChatHandlers(io, socket, deps = {}) {
             socket.user?.name ||
             (socket.user?.email ? socket.user.email.split('@')[0] : null) ||
             'Wanderer',
+          // Embed a snapshot of the sender's avatar so recipients can render it
+          // even after the user disconnects and leaves the live roster.
+          avatarUrl: socket.lobbyAvatarUrl || null,
         },
         text: sanitized,
         ts: Date.now(),

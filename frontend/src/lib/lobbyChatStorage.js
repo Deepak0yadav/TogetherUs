@@ -38,9 +38,11 @@ function sanitizeMessage(message) {
             createdAt:
                   typeof message.createdAt === "number"
                         ? message.createdAt
-                        : typeof message.createdAt === "string"
-                              ? message.createdAt
-                              : Date.now(),
+                        : typeof message.ts === "number"
+                              ? message.ts
+                              : typeof message.createdAt === "string"
+                                    ? message.createdAt
+                                    : Date.now(),
       };
 }
 
