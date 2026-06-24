@@ -404,6 +404,11 @@ function GameComponent({
           touchAction: "none",
           overflow: "hidden",
         }}
+        onMouseDown={() => {
+          if (document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+          }
+        }}
       />
       {!sceneReady && (
         <div

@@ -175,12 +175,17 @@ export default function LobbyChatPanel({ socket, lobbyId, connected, myProfile, 
   const handleKeyDown = useCallback(
     (e) => {
       e.stopPropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        inputRef.current?.blur();
+        return;
+      }
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         send();
       }
     },
-    [send],
+    [send, inputRef],
   );
 
   const sendDisabled = !ready || cooldownMs > 0 || !text.trim();

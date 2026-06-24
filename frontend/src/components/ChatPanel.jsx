@@ -1464,7 +1464,12 @@ export default function ChatPanel({
   }, [messages]);
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
+    if (open) {
+      inputRef.current?.focus();
+    } else {
+      // Blur so arrow keys are not swallowed by a hidden textarea
+      inputRef.current?.blur();
+    }
   }, [open]);
 
   useEffect(() => {
@@ -1884,6 +1889,12 @@ export default function ChatPanel({
 
   function handleComposerKeyDown(event) {
     event.stopPropagation();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      inputRef.current?.blur();
+      onClose?.();
+      return;
+    }
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       send();
