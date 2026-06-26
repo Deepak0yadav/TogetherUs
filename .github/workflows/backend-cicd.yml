@@ -248,4 +248,9 @@ jobs:
           fi
 
           ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 -p "$VM_SSH_PORT_NORMALIZED" "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" \
-            "cd /opt/TogetherUs && APP_IMAGE='$APP_IMAGE' bash deploy/vm-deploy.sh"
+            "cd /opt/TogetherUs && APP_IMAGE='$APP_IMAGE' bash deploy/vm-deploy.sh" || {
+            echo "::error::Deploy failed. Fetching container logs for diagnosis..."
+            ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 -p "$VM_SSH_PORT_NORMALIZED" "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" \
+              "docker logs --tail 100 togetherus-app-1 2>&1 || true"
+            exit 1
+          }
