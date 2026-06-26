@@ -89,7 +89,13 @@ if [[ -n "$REGISTRY_LOGIN_USER" && -n "$REGISTRY_LOGIN_PASSWORD" ]]; then
   echo "$REGISTRY_LOGIN_PASSWORD" | docker login "$APP_REGISTRY" -u "$REGISTRY_LOGIN_USER" --password-stdin
 fi
 
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" pull app
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --wait app caddy
+if docker compose version >/dev/null 2>&1; then
+    COMPOSE_CMD="docker compose"
+else
+    COMPOSE_CMD="docker-compose"
+fi
+
+$COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" pull app
+$COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d app caddy
 docker image prune -f >/dev/null 2>&1 || true
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps
+$COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps
