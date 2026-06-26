@@ -232,6 +232,9 @@ jobs:
           scp -P "$VM_SSH_PORT_NORMALIZED" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
             deploy/vm-deploy.sh deploy/vm-refresh-infra.sh "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED:/opt/TogetherUs/deploy/"
 
+          scp -P "$VM_SSH_PORT_NORMALIZED" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
+            docker-compose.prod.yml "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED:/opt/TogetherUs/docker-compose.prod.yml"
+
           ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 -p "$VM_SSH_PORT_NORMALIZED" "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" \
             "chmod +x /opt/TogetherUs/deploy/vm-deploy.sh /opt/TogetherUs/deploy/vm-refresh-infra.sh"
 
