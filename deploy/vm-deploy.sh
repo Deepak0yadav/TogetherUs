@@ -96,6 +96,6 @@ else
 fi
 
 $COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" pull app
-$COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d app caddy
+$COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d app
 docker image prune -f >/dev/null 2>&1 || true
 $COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps
