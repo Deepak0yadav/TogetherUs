@@ -400,7 +400,13 @@ const MusicPlayer = forwardRef(function MusicPlayer({
       if (t === "load") {
         setVideoId(p.trackUri);
         setNowPlaying(p.trackMeta || null);
-        autoNextInFlightRef.current = false;
+        // Only clear the in-flight guard when a real track loads. For null loads
+        // (music stopped) the guard stays true until destroyed — the player is
+        // about to be torn down, so no ENDED can fire. loadAndPlay resets it
+        // explicitly when the next song is queued.
+        if (p.trackUri) {
+          autoNextInFlightRef.current = false;
+        }
       } else if (t === "sync") {
         if (!p.trackUri) return;
         setNowPlaying(p.trackMeta || null);

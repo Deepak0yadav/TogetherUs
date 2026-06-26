@@ -54,6 +54,20 @@ export function useLobbyMusicQueue(socket, lobbyJoined = false) {
     });
   }, [socket, lobbyJoined]);
 
+  // Optimistically removes itemId from local state immediately so the auto-play
+  // effect in LobbyPage doesn't see a stale non-empty queue in the window between
+  // the emit and the server's queue:updated broadcast arriving back.
+  const popFromQueue = useCallback(
+    (itemId) => {
+      if (!socket) return;
+      setQueue((prev) => prev.filter((item) => item.id !== itemId));
+      socket.emit('lobby:music:queue:pop', { itemId }, (res) => {
+        if (res?.queue) setQueue(res.queue);
+      });
+    },
+    [socket],
+  );
+
   const addToQueue = useCallback(
     (song) => {
       if (!socket) return;
@@ -89,5 +103,5 @@ export function useLobbyMusicQueue(socket, lobbyJoined = false) {
 
   const clearQueueError = useCallback(() => setQueueError(null), []);
 
-  return { queue, queueError, addToQueue, upvote, voteSkip, skipVotes, clearQueueError };
+  return { queue, queueError, addToQueue, popFromQueue, upvote, voteSkip, skipVotes, clearQueueError };
 }

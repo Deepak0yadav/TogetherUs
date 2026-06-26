@@ -49,8 +49,15 @@ export function useMusicSync(socket, readyFlag = true) {
 
     const onLoad = ({ trackUri, trackMeta }) => {
       try { console.debug && console.debug('music:load', trackUri); } catch {}
-      setRoomState((prev) => ({ ...(prev || {}), trackUri, trackMeta: trackMeta || null, isPlaying: false, position: 0 }));
-      setRemoteEvent({ type: 'load', payload: { trackUri, trackMeta: trackMeta || null } });
+      if (trackUri) {
+        setRoomState((prev) => ({ ...(prev || {}), trackUri, trackMeta: trackMeta || null, isPlaying: false, position: 0 }));
+      } else {
+        // Null trackUri = music stopped. Clear to null so downstream consumers
+        // (localMusicState, activeMusicState) collapse to null rather than a
+        // truthy-but-empty object, keeping the "no music" path unambiguous.
+        setRoomState(null);
+      }
+      setRemoteEvent({ type: 'load', payload: { trackUri: trackUri || null, trackMeta: trackMeta || null } });
     };
 
     const onPlay = ({ position, updatedAt }) => {

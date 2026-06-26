@@ -161,16 +161,16 @@ export function registerMusicHandlers(io, socket) {
         }
 
         // Queue is empty — clear track from Redis so late-joining clients see
-        // a clean slate (no stale paused song).
+        // a clean slate (no stale paused song). Always write even if there was
+        // no prior Redis key, so music:sync returns null for new joiners.
         const mKey = musicStateKey(socket.roomId);
         const mRaw = await redis.get(mKey);
-        if (mRaw) {
-          const mState = JSON.parse(mRaw);
-          mState.isPlaying = false;
-          mState.trackUri = null;
-          mState.trackMeta = null;
-          await redis.set(mKey, JSON.stringify(mState), 'EX', 3600);
-        }
+        const mState = mRaw ? JSON.parse(mRaw) : {};
+        mState.isPlaying = false;
+        mState.trackUri = null;
+        mState.trackMeta = null;
+        mState.updatedAt = Date.now();
+        await redis.set(mKey, JSON.stringify(mState), 'EX', 3600);
         // Emit music:load with null to all clients — this clears roomState.trackUri
         // everywhere, which hides the mini-player and shows "No music playing".
         // useMusicSync already handles music:load; no new client code needed.

@@ -1284,7 +1284,7 @@ export default function LobbyPage() {
     return { ...base, isPlaying: localMusicState?.isPlaying ?? base.isPlaying };
   })();
 
-  const { queue, queueError, addToQueue, upvote, voteSkip, skipVotes, clearQueueError } =
+  const { queue, queueError, addToQueue, popFromQueue, upvote, voteSkip, skipVotes, clearQueueError } =
     useLobbyMusicQueue(socket, lobbyJoined);
 
   const selfUserIdRef = useRef(user?.id);
@@ -1496,9 +1496,11 @@ export default function LobbyPage() {
       channel: next.channel,
       thumbnail: next.thumbnail,
     });
-    // Remove from queue so music:auto-next doesn't replay it.
-    socket.emit("lobby:music:queue:pop", { itemId: next.id });
-  }, [queue, socket, activeMusicState?.trackUri, musicSyncDone]);
+    // Optimistically remove from local queue before the server's queue:updated
+    // broadcast arrives — prevents this effect from re-firing with a stale non-empty
+    // queue in the window between the emit and the broadcast.
+    popFromQueue(next.id);
+  }, [queue, socket, activeMusicState?.trackUri, musicSyncDone, popFromQueue]);
 
   useEffect(() => {
     const musicIsPlaying = Boolean(
