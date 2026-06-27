@@ -8,6 +8,7 @@ export default {
         sans: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
         retro: ['"VT323"', 'monospace'],
       },
+      
       colors: {
         sky: '#4CA8FF',
         sunny: '#FFD12B',
