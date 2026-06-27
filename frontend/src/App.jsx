@@ -20,6 +20,8 @@ import { authMe } from "./api/client";
 import LandingPage from "./pages/LandingPage";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+// Eager so opening "Edit Profile" never shows a chunk-loading screen.
+import PublicProfile from "./pages/PublicProfile";
 
 // ── All other pages lazy-loaded — split into separate chunks ──
 const Home           = lazy(() => import("./pages/Home"));
@@ -31,7 +33,6 @@ const VerifyEmail    = lazy(() => import("./pages/VerifyEmail"));
 const InviteRedirect = lazy(() => import("./pages/InviteRedirect"));
 const AboutUs        = lazy(() => import("./pages/AboutUs"));
 const PublicRoom     = lazy(() => import("./pages/PublicRoom"));
-const PublicProfile  = lazy(() => import("./pages/PublicProfile"));
 const EventsHub      = lazy(() => import("./pages/EventsHub"));
 const FindAMatch     = lazy(() => import("./pages/FindAMatch"));
 const CreateProfilePage   = lazy(() => import("./pages/CreateProfilePage"));

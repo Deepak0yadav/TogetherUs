@@ -11,9 +11,14 @@ export default function RequireProfile({ children }) {
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const updateUser = useAuthStore((s) => s.updateUser);
-  const [checking, setChecking] = useState(true);
+  // If the profile status is already known (it is once the user is past the
+  // gate, e.g. inside the lobby), start resolved so we never flash the blue
+  // "Checking your profile" screen on the way to /profile.
+  const knownHasProfile = user?.hasProfile;
+  const statusKnown = knownHasProfile !== undefined && knownHasProfile !== null;
+  const [checking, setChecking] = useState(!statusKnown);
   const [error, setError] = useState('');
-  const [hasProfile, setHasProfile] = useState(false);
+  const [hasProfile, setHasProfile] = useState(statusKnown ? Boolean(knownHasProfile) : false);
   const [reloadKey, setReloadKey] = useState(0);
 
   const fromPath = useMemo(

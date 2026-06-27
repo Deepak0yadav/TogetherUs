@@ -57,6 +57,25 @@ function normalizePhotoList(...values) {
 // background. Persists for the lifetime of the page session.
 let cachedProfile;
 let hasCachedProfile = false;
+let inFlightPrefetch = null;
+
+// Warm the profile cache before the user navigates to /profile (called when the
+// lobby mounts), so the page renders instantly with no blue loading screen.
+export function prefetchPublicProfile() {
+  if (hasCachedProfile) return Promise.resolve(cachedProfile);
+  if (inFlightPrefetch) return inFlightPrefetch;
+  inFlightPrefetch = getMyPublicProfile()
+    .then((res) => {
+      cachedProfile = res?.profile ?? null;
+      hasCachedProfile = true;
+      return cachedProfile;
+    })
+    .catch(() => null)
+    .finally(() => {
+      inFlightPrefetch = null;
+    });
+  return inFlightPrefetch;
+}
 
 export default function PublicProfile() {
   const navigate = useNavigate();

@@ -52,6 +52,7 @@ import {
   Music2,
 } from "lucide-react";
 import { PixelButton } from "../components/PixelUIComponents";
+import { prefetchPublicProfile } from "./PublicProfile";
 import { getProfileAvatarSrc, getProfileInitial } from "../lib/profileAvatar";
 import ExitFeedbackModal from "../components/ExitFeedbackModal";
 import FeedbackWidget from "../components/FeedbackWidget";
@@ -298,6 +299,11 @@ export default function LobbyPage() {
     }
   });
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  // Warm the /profile data while in the lobby so "Edit Profile" opens instantly
+  // (no blue loading screen).
+  useEffect(() => {
+    prefetchPublicProfile();
+  }, []);
   // (lobby invite is now a direct lobby URL — no server round-trip needed)
   const [linkInvite, setLinkInvite] = useState(null);
   const [linkInviteLoading, setLinkInviteLoading] = useState(false);
