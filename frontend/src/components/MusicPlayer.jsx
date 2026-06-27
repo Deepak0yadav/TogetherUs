@@ -68,6 +68,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
   onClose,
   isFullscreen = false,
   embedded = false,
+  isLobby = false,
   onRoomStateChange,
   onMuteChange,
   forceUnlocked = false,
@@ -159,7 +160,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
     emitPlay,
     emitPause,
     emitSeek,
-  } = useMusicSync(socket, syncReady);
+  } = useMusicSync(socket, syncReady, isLobby);
 
   const effectiveRoomState = roomState?.trackUri ? roomState : externalRoomState;
 

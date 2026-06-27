@@ -4,8 +4,22 @@ const QUEUE_MAX = 5;
 const AUTO_PLAY_DELAY_MS = 350;
 
 /**
- * Returns the lobby ID from a room name like "lobby:11f1221ec8a1", or null
- * if the socket is in a private/trial room instead of a lobby.
+ * Returns the socket.io room name for the lobby this socket is in, or null.
+ *
+ * Prefers socket.lobbyRoomName (set exclusively by lobby:join / leaveLobby and
+ * never overwritten by trial-room-handlers) over socket.roomId, which is a
+ * shared field that trial-room-handlers clobber with "trial:<id>" while the
+ * user is in a trial room and reset to null on trial:leave.
+ */
+function resolveLobbyRoom(socket) {
+  if (socket.lobbyRoomName) return socket.lobbyRoomName;
+  const rid = String(socket.roomId || '');
+  return rid.startsWith('lobby:') ? rid : null;
+}
+
+/**
+ * Extracts the lobby ID from a room name like "lobby:11f1221ec8a1", or null
+ * if the room name is not a lobby room.
  */
 function getLobbyId(roomName) {
   const m = String(roomName || '').match(/^lobby:(.+)$/);
@@ -26,7 +40,8 @@ export function registerLobbyMusicHandlers(io, socket) {
   // ── Sync queue on join ────────────────────────────────────────────────────
   socket.on('lobby:music:queue:state', async (_, cb) => {
     try {
-      const lobbyId = getLobbyId(socket.roomId);
+      const lobbyRoom = resolveLobbyRoom(socket);
+      const lobbyId = getLobbyId(lobbyRoom);
       if (!lobbyId) return cb?.({ queue: [] });
       const raw = await getRedis().get(lobbyMusicQueueKey(lobbyId));
       cb?.({ queue: raw ? JSON.parse(raw) : [] });
@@ -38,7 +53,8 @@ export function registerLobbyMusicHandlers(io, socket) {
   // ── Add a song to the shared queue ───────────────────────────────────────
   socket.on('lobby:music:queue:add', async ({ song } = {}, cb) => {
     try {
-      const lobbyId = getLobbyId(socket.roomId);
+      const lobbyRoom = resolveLobbyRoom(socket);
+      const lobbyId = getLobbyId(lobbyRoom);
       if (!lobbyId) return cb?.({ error: 'Not in a lobby room' });
       if (!song?.videoId || !song?.title) return cb?.({ error: 'Invalid song' });
 
@@ -54,7 +70,7 @@ export function registerLobbyMusicHandlers(io, socket) {
       const normalized = normalizeSong(song);
 
       // If nothing is currently playing, start this track immediately instead of queuing
-      const mKey = musicStateKey(socket.roomId);
+      const mKey = musicStateKey(lobbyRoom);
       const mRaw = await redis.get(mKey);
       const musicState = mRaw ? JSON.parse(mRaw) : null;
       const hasTrack = Boolean(musicState?.trackUri);
@@ -68,13 +84,13 @@ export function registerLobbyMusicHandlers(io, socket) {
           updatedAt: Date.now(),
         };
         await redis.set(mKey, JSON.stringify(state), 'EX', 3600);
-        io.to(socket.roomId).emit('music:load', {
+        io.to(lobbyRoom).emit('music:load', {
           trackUri: state.trackUri,
           trackMeta: state.trackMeta,
           userId: socket.user.id,
         });
         setTimeout(() => {
-          io.to(socket.roomId).emit('music:play', {
+          io.to(lobbyRoom).emit('music:play', {
             position: 0,
             updatedAt: Date.now(),
             userId: socket.user.id,
@@ -95,7 +111,7 @@ export function registerLobbyMusicHandlers(io, socket) {
 
       queue.push(item);
       await redis.set(qKey, JSON.stringify(queue), 'EX', 3600);
-      io.to(socket.roomId).emit('lobby:music:queue:updated', { queue });
+      io.to(lobbyRoom).emit('lobby:music:queue:updated', { queue });
       cb?.({ ok: true, queue });
     } catch (err) {
       cb?.({ error: err.message });
@@ -105,7 +121,8 @@ export function registerLobbyMusicHandlers(io, socket) {
   // ── Remove a specific item from the queue (used by client auto-play) ────────
   socket.on('lobby:music:queue:pop', async ({ itemId } = {}, cb) => {
     try {
-      const lobbyId = getLobbyId(socket.roomId);
+      const lobbyRoom = resolveLobbyRoom(socket);
+      const lobbyId = getLobbyId(lobbyRoom);
       if (!lobbyId) return cb?.({ error: 'Not in a lobby room' });
 
       const redis = getRedis();
@@ -118,7 +135,7 @@ export function registerLobbyMusicHandlers(io, socket) {
       if (idx !== -1) {
         queue.splice(idx, 1);
         await redis.set(qKey, JSON.stringify(queue), 'EX', 3600);
-        io.to(socket.roomId).emit('lobby:music:queue:updated', { queue });
+        io.to(lobbyRoom).emit('lobby:music:queue:updated', { queue });
       }
       cb?.({ ok: true, queue });
     } catch (err) {
@@ -129,7 +146,8 @@ export function registerLobbyMusicHandlers(io, socket) {
   // ── Upvote a queued song (once per user) ─────────────────────────────────
   socket.on('lobby:music:queue:upvote', async ({ itemId } = {}, cb) => {
     try {
-      const lobbyId = getLobbyId(socket.roomId);
+      const lobbyRoom = resolveLobbyRoom(socket);
+      const lobbyId = getLobbyId(lobbyRoom);
       if (!lobbyId) return cb?.({ error: 'Not in a lobby room' });
 
       const redis = getRedis();
@@ -148,7 +166,7 @@ export function registerLobbyMusicHandlers(io, socket) {
       item.voters.push(socket.user.id);
 
       await redis.set(qKey, JSON.stringify(queue), 'EX', 3600);
-      io.to(socket.roomId).emit('lobby:music:queue:updated', { queue });
+      io.to(lobbyRoom).emit('lobby:music:queue:updated', { queue });
       cb?.({ ok: true, queue });
     } catch (err) {
       cb?.({ error: err.message });
@@ -158,14 +176,15 @@ export function registerLobbyMusicHandlers(io, socket) {
   // ── Sync skip-vote state on join ──────────────────────────────────────────
   socket.on('lobby:music:skip:state', async (_, cb) => {
     try {
-      if (!socket.roomId) return cb?.({ votes: 0, voters: [], needed: 1, trackUri: null });
+      const lobbyRoom = resolveLobbyRoom(socket);
+      if (!lobbyRoom) return cb?.({ votes: 0, voters: [], needed: 1, trackUri: null });
       const redis = getRedis();
       const [mRaw, sRaw] = await Promise.all([
-        redis.get(musicStateKey(socket.roomId)),
-        redis.get(lobbyMusicSkipVotesKey(socket.roomId)),
+        redis.get(musicStateKey(lobbyRoom)),
+        redis.get(lobbyMusicSkipVotesKey(lobbyRoom)),
       ]);
       const musicState = mRaw ? JSON.parse(mRaw) : null;
-      const totalCount = io.sockets.adapter.rooms.get(socket.roomId)?.size || 1;
+      const totalCount = io.sockets.adapter.rooms.get(lobbyRoom)?.size || 1;
       const needed = Math.floor(totalCount / 2) + 1;
       if (!musicState?.trackUri) return cb?.({ votes: 0, voters: [], needed, trackUri: null });
       if (!sRaw) return cb?.({ votes: 0, voters: [], needed, trackUri: musicState.trackUri });
@@ -182,17 +201,18 @@ export function registerLobbyMusicHandlers(io, socket) {
   // ── Vote to skip the currently playing song ───────────────────────────────
   socket.on('lobby:music:skip:vote', async (_, cb) => {
     try {
-      const lobbyId = getLobbyId(socket.roomId);
+      const lobbyRoom = resolveLobbyRoom(socket);
+      const lobbyId = getLobbyId(lobbyRoom);
       if (!lobbyId) return cb?.({ error: 'Not in a lobby room' });
 
       const redis = getRedis();
-      const mRaw = await redis.get(musicStateKey(socket.roomId));
+      const mRaw = await redis.get(musicStateKey(lobbyRoom));
       const musicState = mRaw ? JSON.parse(mRaw) : null;
       if (!musicState?.trackUri || !musicState?.isPlaying) {
         return cb?.({ error: 'No song is currently playing' });
       }
 
-      const skipKey = lobbyMusicSkipVotesKey(socket.roomId);
+      const skipKey = lobbyMusicSkipVotesKey(lobbyRoom);
       const sRaw = await redis.get(skipKey);
       let skipState = sRaw ? JSON.parse(sRaw) : { trackUri: musicState.trackUri, voters: [] };
 
@@ -208,11 +228,11 @@ export function registerLobbyMusicHandlers(io, socket) {
       skipState.voters.push(socket.user.id);
       await redis.set(skipKey, JSON.stringify(skipState), 'EX', 3600);
 
-      const totalCount = io.sockets.adapter.rooms.get(socket.roomId)?.size || 1;
+      const totalCount = io.sockets.adapter.rooms.get(lobbyRoom)?.size || 1;
       const needed = Math.floor(totalCount / 2) + 1;
       const votes = skipState.voters.length;
 
-      io.to(socket.roomId).emit('lobby:music:skip:updated', {
+      io.to(lobbyRoom).emit('lobby:music:skip:updated', {
         trackUri: musicState.trackUri,
         votes,
         voters: skipState.voters,
@@ -240,16 +260,16 @@ export function registerLobbyMusicHandlers(io, socket) {
             position: 0,
             updatedAt: Date.now(),
           };
-          await redis.set(musicStateKey(socket.roomId), JSON.stringify(state), 'EX', 3600);
+          await redis.set(musicStateKey(lobbyRoom), JSON.stringify(state), 'EX', 3600);
 
-          io.to(socket.roomId).emit('music:load', { trackUri: state.trackUri, trackMeta: state.trackMeta, userId: socket.user.id, skipped: true });
-          io.to(socket.roomId).emit('lobby:music:queue:updated', { queue });
+          io.to(lobbyRoom).emit('music:load', { trackUri: state.trackUri, trackMeta: state.trackMeta, userId: socket.user.id, skipped: true });
+          io.to(lobbyRoom).emit('lobby:music:queue:updated', { queue });
           setTimeout(() => {
-            io.to(socket.roomId).emit('music:play', { position: 0, updatedAt: Date.now(), userId: socket.user.id, skipped: true });
+            io.to(lobbyRoom).emit('music:play', { position: 0, updatedAt: Date.now(), userId: socket.user.id, skipped: true });
           }, AUTO_PLAY_DELAY_MS);
         } else {
           // Queue empty — stop playback
-          const mKey = musicStateKey(socket.roomId);
+          const mKey = musicStateKey(lobbyRoom);
           const currentMRaw = await redis.get(mKey);
           if (currentMRaw) {
             const mState = JSON.parse(currentMRaw);
@@ -258,7 +278,7 @@ export function registerLobbyMusicHandlers(io, socket) {
             mState.trackMeta = null;
             await redis.set(mKey, JSON.stringify(mState), 'EX', 3600);
           }
-          io.to(socket.roomId).emit('music:load', { trackUri: null, trackMeta: null, skipped: true });
+          io.to(lobbyRoom).emit('music:load', { trackUri: null, trackMeta: null, skipped: true });
         }
 
         return cb?.({ ok: true, skipped: true, votes, needed });

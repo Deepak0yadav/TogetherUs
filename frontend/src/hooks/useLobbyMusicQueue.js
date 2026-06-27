@@ -54,6 +54,25 @@ export function useLobbyMusicQueue(socket, lobbyJoined = false) {
     });
   }, [socket, lobbyJoined]);
 
+  // Re-hydrate queue and skip state after socket reconnects while still in lobby.
+  // LobbyPage resets lobbyJoined to false on disconnect and back to true after
+  // rejoin, which already re-triggers the effect above. This listener covers the
+  // edge case where the socket reference is stable but the underlying connection
+  // was briefly dropped and restored within a single render cycle.
+  useEffect(() => {
+    if (!socket || !lobbyJoined) return;
+    const onReconnect = () => {
+      socket.emit('lobby:music:queue:state', null, (res) => {
+        if (Array.isArray(res?.queue)) setQueue(res.queue);
+      });
+      socket.emit('lobby:music:skip:state', null, (res) => {
+        if (res && !res.error) setSkipVotes(res);
+      });
+    };
+    socket.on('connect', onReconnect);
+    return () => socket.off('connect', onReconnect);
+  }, [socket, lobbyJoined]);
+
   // Optimistically removes itemId from local state immediately so the auto-play
   // effect in LobbyPage doesn't see a stale non-empty queue in the window between
   // the emit and the server's queue:updated broadcast arriving back.

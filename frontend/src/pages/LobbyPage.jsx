@@ -3776,6 +3776,7 @@ export default function LobbyPage() {
             socket={socket}
             onClose={() => {}}
             embedded
+            isLobby
             onRoomStateChange={setLocalMusicState}
             onMuteChange={setMusicIsMuted}
             forceUnlocked={audioUnlocked}

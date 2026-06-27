@@ -3,20 +3,41 @@ import { getRedis, musicStateKey, lobbyMusicQueueKey, lobbyMusicSkipVotesKey } f
 const AUTO_NEXT_LOCK_MS = 5000;
 const AUTO_NEXT_PLAY_DELAY_MS = 350;
 
-function defaultState() {
+const DEBUG = process.env.MUSIC_DEBUG === '1';
+function dbg(...args) {
+  if (DEBUG) console.debug('[music]', ...args);
+}
+
+/**
+ * Returns the authoritative socket.io room for music operations.
+ * Prefers socket.lobbyRoomName (set by lobby:join, never overwritten by trial
+ * room handlers) over socket.roomId, which trial-room-handlers clobber to
+ * "trial:<id>" and reset to null on exit.
+ */
+function resolveRoom(socket) {
+  if (socket.lobbyRoomName) return socket.lobbyRoomName;
+  const rid = String(socket.roomId || '');
+  return rid || null;
+}
+
+function defaultState(revision) {
   return {
     trackUri: null,
     trackMeta: null,
     isPlaying: false,
     position: 0,
-    updatedAt: Date.now(),
+    updatedAt: revision,
+    revision,
   };
 }
 
 export function registerMusicHandlers(io, socket) {
-  // Load a Spotify track into the room (broadcast to OTHERS — sender handles locally)
+  // Load a track.
+  // Lobby rooms: broadcast to entire room (io.to) so sender gets canonical echo.
+  // Private rooms: broadcast to others only (socket.to) — sender updates locally.
   socket.on('music:load', async ({ trackUri, trackMeta }) => {
-    if (!socket.roomId || !trackUri) return;
+    const room = resolveRoom(socket);
+    if (!room || !trackUri) return;
     const normalizedMeta =
       trackMeta && typeof trackMeta === 'object'
         ? {
@@ -26,78 +47,109 @@ export function registerMusicHandlers(io, socket) {
             thumbnail: typeof trackMeta.thumbnail === 'string' ? trackMeta.thumbnail : '',
           }
         : null;
-    const state = {
-      trackUri,
-      trackMeta: normalizedMeta,
-      isPlaying: false,
-      position: 0,
-      updatedAt: Date.now(),
-    };
-    await getRedis().set(musicStateKey(socket.roomId), JSON.stringify(state), 'EX', 3600);
-    socket.to(socket.roomId).emit('music:load', { trackUri, trackMeta: normalizedMeta, userId: socket.user.id });
+    const revision = Date.now();
+    const state = { trackUri, trackMeta: normalizedMeta, isPlaying: false, position: 0, updatedAt: revision, revision };
+    await getRedis().set(musicStateKey(room), JSON.stringify(state), 'EX', 3600);
+    dbg('load', room, trackUri, revision);
+    const isLobby = room.startsWith('lobby:');
+    const payload = { trackUri, trackMeta: normalizedMeta, userId: socket.user.id, revision, updatedAt: revision };
+    if (isLobby) {
+      io.to(room).emit('music:load', payload);
+    } else {
+      socket.to(room).emit('music:load', payload);
+    }
   });
 
-  // Play — position is in milliseconds (Spotify)
+  // Play — position in milliseconds.
   socket.on('music:play', async ({ position }) => {
-    if (!socket.roomId) return;
+    const room = resolveRoom(socket);
+    if (!room) return;
     const redis = getRedis();
-    const key = musicStateKey(socket.roomId);
+    const key = musicStateKey(room);
     const raw = await redis.get(key);
-    const state = raw ? JSON.parse(raw) : defaultState();
-    const updatedAt = Date.now();
-    Object.assign(state, { isPlaying: true, position, updatedAt });
+    const revision = Date.now();
+    const state = raw ? JSON.parse(raw) : defaultState(revision);
+    Object.assign(state, { isPlaying: true, position, updatedAt: revision, revision });
     await redis.set(key, JSON.stringify(state), 'EX', 3600);
-    // Include updatedAt so receivers can do latency correction
-    socket.to(socket.roomId).emit('music:play', { position, updatedAt, userId: socket.user.id });
+    dbg('play', room, position, revision);
+    const isLobby = room.startsWith('lobby:');
+    const payload = { position, updatedAt: revision, revision, userId: socket.user.id };
+    if (isLobby) {
+      io.to(room).emit('music:play', payload);
+    } else {
+      socket.to(room).emit('music:play', payload);
+    }
   });
 
   socket.on('music:pause', async ({ position }) => {
-    if (!socket.roomId) return;
+    const room = resolveRoom(socket);
+    if (!room) return;
     const redis = getRedis();
-    const key = musicStateKey(socket.roomId);
+    const key = musicStateKey(room);
     const raw = await redis.get(key);
     if (!raw) return;
+    const revision = Date.now();
     const state = JSON.parse(raw);
-    Object.assign(state, { isPlaying: false, position, updatedAt: Date.now() });
+    Object.assign(state, { isPlaying: false, position, updatedAt: revision, revision });
     await redis.set(key, JSON.stringify(state), 'EX', 3600);
-    socket.to(socket.roomId).emit('music:pause', { position, userId: socket.user.id });
+    dbg('pause', room, position, revision);
+    const isLobby = room.startsWith('lobby:');
+    const payload = { position, updatedAt: revision, revision, userId: socket.user.id };
+    if (isLobby) {
+      io.to(room).emit('music:pause', payload);
+    } else {
+      socket.to(room).emit('music:pause', payload);
+    }
   });
 
   socket.on('music:seek', async ({ position }) => {
-    if (!socket.roomId) return;
+    const room = resolveRoom(socket);
+    if (!room) return;
     const redis = getRedis();
-    const key = musicStateKey(socket.roomId);
+    const key = musicStateKey(room);
     const raw = await redis.get(key);
     if (!raw) return;
+    const revision = Date.now();
     const state = JSON.parse(raw);
-    Object.assign(state, { position, updatedAt: Date.now() });
+    Object.assign(state, { position, updatedAt: revision, revision });
     await redis.set(key, JSON.stringify(state), 'EX', 3600);
-    socket.to(socket.roomId).emit('music:seek', { position, userId: socket.user.id });
+    dbg('seek', room, position, revision);
+    const isLobby = room.startsWith('lobby:');
+    const payload = { position, updatedAt: revision, revision, userId: socket.user.id };
+    if (isLobby) {
+      io.to(room).emit('music:seek', payload);
+    } else {
+      socket.to(room).emit('music:seek', payload);
+    }
   });
 
-  // Open — one user opened the music player; tell the other to open theirs
   socket.on('music:open', () => {
-    if (!socket.roomId) return;
-    socket.to(socket.roomId).emit('music:open');
+    const room = resolveRoom(socket);
+    if (!room) return;
+    socket.to(room).emit('music:open');
   });
 
-  // Close — one user closed the music player; tell the other to close theirs
   socket.on('music:close', () => {
-    if (!socket.roomId) return;
-    socket.to(socket.roomId).emit('music:close');
+    const room = resolveRoom(socket);
+    if (!room) return;
+    socket.to(room).emit('music:close');
   });
 
-  // Sync — called on join to hydrate state
+  // Sync — called on join / reconnect to hydrate full state.
   socket.on('music:sync', async (_, cb) => {
-    if (!socket.roomId) return cb?.({ error: 'Not in a room' });
-    const raw = await getRedis().get(musicStateKey(socket.roomId));
-    cb?.(raw ? JSON.parse(raw) : null);
+    const room = resolveRoom(socket);
+    if (!room) return cb?.({ error: 'Not in a room' });
+    const raw = await getRedis().get(musicStateKey(room));
+    const state = raw ? JSON.parse(raw) : null;
+    dbg('sync', room, state?.trackUri, state?.revision);
+    cb?.(state);
   });
 
   socket.on('music:auto-next', async (_data, cb) => {
-    if (!socket.roomId) return cb?.({ error: 'Not in a room' });
+    const room = resolveRoom(socket);
+    if (!room) return cb?.({ error: 'Not in a room' });
     const redis = getRedis();
-    const lockKey = `room:${socket.roomId}:music:auto-next-lock`;
+    const lockKey = `room:${room}:music:auto-next-lock`;
     const lockAcquired = await redis.set(
       lockKey,
       String(socket.user?.id || socket.id),
@@ -110,20 +162,19 @@ export function registerMusicHandlers(io, socket) {
     }
 
     try {
-      // Only play from the shared queue — no auto-recommendations.
-      const lobbyMatch = String(socket.roomId).match(/^lobby:(.+)$/);
+      const lobbyMatch = String(room).match(/^lobby:(.+)$/);
       if (lobbyMatch) {
         const qKey = lobbyMusicQueueKey(lobbyMatch[1]);
         const qRaw = await redis.get(qKey);
         const queue = qRaw ? JSON.parse(qRaw) : [];
 
         if (queue.length > 0) {
-          // Pick highest-voted item; break ties by earliest addedAt
           queue.sort((a, b) => b.votes - a.votes || a.addedAt - b.addedAt);
           const next = queue.shift();
           await redis.set(qKey, JSON.stringify(queue), 'EX', 3600);
 
-          const key = musicStateKey(socket.roomId);
+          const revision = Date.now();
+          const key = musicStateKey(room);
           const state = {
             trackUri: next.videoId,
             trackMeta: {
@@ -135,23 +186,29 @@ export function registerMusicHandlers(io, socket) {
             },
             isPlaying: true,
             position: 0,
-            updatedAt: Date.now(),
+            updatedAt: revision,
+            revision,
           };
           await redis.set(key, JSON.stringify(state), 'EX', 3600);
-          await redis.del(lobbyMusicSkipVotesKey(socket.roomId));
+          await redis.del(lobbyMusicSkipVotesKey(room));
 
-          io.to(socket.roomId).emit('music:load', {
+          dbg('auto-next load', room, state.trackUri, revision);
+          io.to(room).emit('music:load', {
             trackUri: state.trackUri,
             trackMeta: state.trackMeta,
             userId: socket.user.id,
             auto: true,
+            revision,
+            updatedAt: revision,
           });
-          io.to(socket.roomId).emit('lobby:music:queue:updated', { queue });
+          io.to(room).emit('lobby:music:queue:updated', { queue });
 
+          const playRevision = revision + AUTO_NEXT_PLAY_DELAY_MS;
           setTimeout(() => {
-            io.to(socket.roomId).emit('music:play', {
+            io.to(room).emit('music:play', {
               position: 0,
-              updatedAt: Date.now(),
+              updatedAt: playRevision,
+              revision: playRevision,
               userId: socket.user.id,
               auto: true,
             });
@@ -160,24 +217,16 @@ export function registerMusicHandlers(io, socket) {
           return cb?.({ ok: true, next: state.trackMeta });
         }
 
-        // Queue is empty — clear track from Redis so late-joining clients see
-        // a clean slate (no stale paused song). Always write even if there was
-        // no prior Redis key, so music:sync returns null for new joiners.
-        const mKey = musicStateKey(socket.roomId);
+        // Queue empty — clear track state so late joiners see a clean slate.
+        const mKey = musicStateKey(room);
         const mRaw = await redis.get(mKey);
+        const revision = Date.now();
         const mState = mRaw ? JSON.parse(mRaw) : {};
-        mState.isPlaying = false;
-        mState.trackUri = null;
-        mState.trackMeta = null;
-        mState.updatedAt = Date.now();
+        Object.assign(mState, { isPlaying: false, trackUri: null, trackMeta: null, updatedAt: revision, revision });
         await redis.set(mKey, JSON.stringify(mState), 'EX', 3600);
-        // Emit music:load with null to all clients — this clears roomState.trackUri
-        // everywhere, which hides the mini-player and shows "No music playing".
-        // useMusicSync already handles music:load; no new client code needed.
-        io.to(socket.roomId).emit('music:load', { trackUri: null, trackMeta: null, auto: true });
+        io.to(room).emit('music:load', { trackUri: null, trackMeta: null, auto: true, revision, updatedAt: revision });
       }
 
-      // Queue empty (or non-lobby room) — stop playback, no recommendation.
       return cb?.({ ok: false, done: true });
     } catch (_) {
       cb?.({ ok: false, error: 'auto-next failed' });
