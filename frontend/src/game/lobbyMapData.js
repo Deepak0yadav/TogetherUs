@@ -373,6 +373,18 @@ const SPAWN_BLOCK_LAYERS = ['hidden', 'wall', 'Object', 'OBJECT TOP', 'trunk', '
 // Tiles to keep clear around each occupied position (prevents visible overlap)
 const SPAWN_OCCUPY_RADIUS = 2;
 
+// Animated tilesets whose sprites are solid obstacles — full multi-tile footprint must be blocked.
+// Must match SOLID_ANIMATED_COLLISION_TILESET_NAMES in LobbyScene.js.
+const SOLID_ANIMATED_SPAWN_TILESET_NAMES = new Set(['fountain_spritesheet', 'pond_spritesheet']);
+
+// Resolve which tileset a GID belongs to; returns the tileset entry or null.
+function resolveTilesetByGid(tilesets, gid) {
+  for (const ts of tilesets) {
+    if (gid >= ts.firstgid && gid <= ts.lastgid) return ts;
+  }
+  return null;
+}
+
 // Returns all valid spawn tile candidates inside the TMX Spawn zone, cached after first call.
 // Each entry: { tx, ty, x, y } where x/y are world-space pixel centres.
 export function buildSpawnCandidates() {
@@ -388,14 +400,57 @@ export function buildSpawnCandidates() {
   const { x1, y1, x2, y2 } = spawnZone.tileBounds;
   const tw = data.tileWidth;
   const th = data.tileHeight;
+  const mapW = data.width;
+  const mapH = data.height;
 
   const blocked = new Set();
+
   SPAWN_BLOCK_LAYERS.forEach((layerName) => {
     const layer = data.layers.find((l) => l.name === layerName);
     if (!layer) return;
-    for (let ty = y1; ty <= y2; ty++) {
-      for (let tx = x1; tx <= x2; tx++) {
-        if ((layer.rows[ty]?.[tx] ?? 0) > 0) blocked.add(`${tx},${ty}`);
+
+    if (layerName === 'Object') {
+      // Scan the FULL Object layer (not just the spawn zone) so that large animated
+      // sprites whose anchor sits outside the zone but whose footprint overlaps it
+      // are correctly blocked. Each large tile only stores one anchor GID in Tiled;
+      // we must expand it to cover the full sprite extent.
+      for (let ty = 0; ty < layer.height; ty++) {
+        for (let tx = 0; tx < layer.width; tx++) {
+          const gid = layer.rows[ty]?.[tx] ?? 0;
+          if (gid <= 0) continue;
+
+          const ts = resolveTilesetByGid(data.tilesets, gid);
+          if (ts && ts.renderAsAnimatedObject && SOLID_ANIMATED_SPAWN_TILESET_NAMES.has(ts.name)) {
+            // Anchor is placed at the bottom-left of the sprite (Tiled object origin).
+            // Expand upward and rightward to cover the full sprite footprint.
+            const tilesWide = Math.max(1, Math.ceil(ts.tileWidth / tw));
+            const tilesHigh = Math.max(1, Math.ceil(ts.tileHeight / th));
+            const fMinX = tx;
+            const fMaxX = tx + tilesWide - 1;
+            const fMinY = ty - tilesHigh + 1;
+            const fMaxY = ty;
+            console.debug(
+              `[buildSpawnCandidates] Blocking ${ts.name} footprint: ` +
+              `anchor=(${tx},${ty}) size=${tilesWide}×${tilesHigh} ` +
+              `tiles X[${fMinX}–${fMaxX}] Y[${fMinY}–${fMaxY}]`
+            );
+            for (let fy = Math.max(0, fMinY); fy <= Math.min(mapH - 1, fMaxY); fy++) {
+              for (let fx = Math.max(0, fMinX); fx <= Math.min(mapW - 1, fMaxX); fx++) {
+                blocked.add(`${fx},${fy}`);
+              }
+            }
+          } else {
+            // Non-animated object: block only the anchor tile (normal single-tile objects)
+            blocked.add(`${tx},${ty}`);
+          }
+        }
+      }
+    } else {
+      // All other layers: only scan within spawn zone bounds (fast path)
+      for (let ty = y1; ty <= y2; ty++) {
+        for (let tx = x1; tx <= x2; tx++) {
+          if ((layer.rows[ty]?.[tx] ?? 0) > 0) blocked.add(`${tx},${ty}`);
+        }
       }
     }
   });
@@ -408,6 +463,11 @@ export function buildSpawnCandidates() {
       }
     }
   }
+
+  console.debug(
+    `[buildSpawnCandidates] Zone (${x1},${y1})→(${x2},${y2}): ` +
+    `${candidates.length} valid spawn tiles after blocking ${blocked.size} tiles`
+  );
 
   buildSpawnCandidates._cache = candidates;
   return candidates;
@@ -426,12 +486,13 @@ export function pickLobbySpawnPoint(occupiedPositions = []) {
   }
 
   const tw = data.tileWidth;
+  const th = data.tileHeight;
   const R = SPAWN_OCCUPY_RADIUS;
 
   const occupiedTileKeys = new Set();
   occupiedPositions.forEach(({ x, y }) => {
     const otx = Math.floor(x / tw);
-    const oty = Math.floor(y / tw);
+    const oty = Math.floor(y / th);
     for (let dy = -R; dy <= R; dy++) {
       for (let dx = -R; dx <= R; dx++) {
         occupiedTileKeys.add(`${otx + dx},${oty + dy}`);

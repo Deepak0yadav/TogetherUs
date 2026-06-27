@@ -1667,8 +1667,16 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   // Correct local avatar position after authoritative server response.
+  // Rejects the server position if it falls on a blocked tile (e.g. stale Redis entry
+  // that predates fountain-spawn-blocking) and keeps the player where they already are.
   correctMyAvatarPosition(x, y) {
     if (!this._myContainer) return;
+    const tx = Math.floor(x / this._tileSize);
+    const ty = Math.floor(y / this._tileSize);
+    if (!this._canSpawnAt(tx, ty)) {
+      console.warn(`[LobbyScene] correctMyAvatarPosition: server pos (${x},${y}) tile (${tx},${ty}) is blocked — ignoring`);
+      return;
+    }
     this._myContainer.setPosition(x, y);
     this._syncFeatureZone?.();
   }
