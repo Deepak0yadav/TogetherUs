@@ -261,8 +261,16 @@ async function removeLobbyMembership(redis, io, socket, userId, lobbyId, lobbyRo
     socket.to(lobbyRoomName).emit('lobby:user_left', { userId });
   }
 
-  // Notify all clients watching the directory
-  io.emit('lobby:directory_update', {});
+  // Notify all directory clients with the authoritative visible count so they
+  // can update inline without an HTTP round-trip.  getLobbyUsers filters out
+  // reserved placeholders and hidden-in-private-room users — the same view
+  // that socket-event-based counts use — ensuring both counters agree.
+  try {
+    const visibleUsers = await getLobbyUsers(redis, lobbyId);
+    io.emit('lobby:directory_update', { lobbyId, count: visibleUsers.length, updatedAt: Date.now() });
+  } catch {
+    io.emit('lobby:directory_update', { lobbyId, updatedAt: Date.now() });
+  }
 }
 
 function isHiddenFromLobby(data) {
@@ -751,8 +759,10 @@ export function registerLobbyHandlers(io, socket) {
 
       cb?.({ ok: true, self: posData, users: allUsers });
 
-      // Notify all clients watching the directory about the occupancy change
-      io.emit('lobby:directory_update', {});
+      // Notify all directory clients with the authoritative visible count.
+      // allUsers is already filtered (no reserved/hidden) so its length is
+      // the same value the socket-event-based counter inside LobbyPage uses.
+      io.emit('lobby:directory_update', { lobbyId, count: allUsers.length, updatedAt: Date.now() });
     } catch (err) {
       socket._joiningLobby = false;
       socket._pendingMove = null;

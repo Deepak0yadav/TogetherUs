@@ -140,9 +140,12 @@ export function useLobbySocket({
     socket.on('lobby:dm:request:declined', (data) => cbRef.current.onDmRequestDeclined?.(data));
     socket.on('lobby:dm:request:blocked', (data) => cbRef.current.onDmRequestBlocked?.(data));
     socket.on('lobby:dm:blocked', (data) => cbRef.current.onDmBlocked?.(data));
-    socket.on('lobby:directory_update', () => {
-      cbRef.current.onDirectoryUpdate?.();
-      try { window.dispatchEvent(new CustomEvent('togetherus:lobby-directory-update')); } catch { }
+    socket.on('lobby:directory_update', (data) => {
+      cbRef.current.onDirectoryUpdate?.(data);
+      // Forward the server payload so LobbyDirectoryPanel can patch counts inline.
+      try {
+        window.dispatchEvent(new CustomEvent('togetherus:lobby-directory-update', { detail: data ?? {} }));
+      } catch { }
     });
     socket.on('lobby:dm:recv', (data) => {
       cbRef.current.onDmReceived?.(data);

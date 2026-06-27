@@ -127,19 +127,48 @@ export async function getActiveLobbies({ includeExpired = false } = {}) {
     [lobbyIds, DEFAULT_LOBBY_ID],
   );
 
-  // Real-time occupancy from Redis
-  const pipeline = redis.pipeline();
-  lobbies.forEach(({ lobby_id }) => pipeline.scard(lobbyInstanceActiveKey(lobby_id)));
-  const results = await pipeline.exec();
+  // Real-time occupancy: count only visible users (exclude __reserved in-flight
+  // placeholders and users hidden inside private rooms).  scard() would count
+  // all active-set members and diverge from the socket-event-based counter.
+  //
+  // Two-pipeline approach keeps this to 2 Redis round-trips regardless of
+  // lobby count: one SMEMBERS per lobby, then one MGET for all position keys.
+  const smemPipeline = redis.pipeline();
+  lobbies.forEach(({ lobby_id }) => smemPipeline.smembers(lobbyInstanceActiveKey(lobby_id)));
+  const smemResults = await smemPipeline.exec();
+
+  // Flatten all position keys across lobbies for a single MGET
+  const allPositionKeys = [];
+  const lobbyRanges = lobbies.map((lobby, i) => {
+    const [err, userIds] = smemResults[i];
+    const start = allPositionKeys.length;
+    if (!err && Array.isArray(userIds)) {
+      userIds.forEach((uid) => allPositionKeys.push(lobbyInstancePositionKey(lobby.lobby_id, uid)));
+    }
+    return start;
+  });
+
+  const positionValues = allPositionKeys.length > 0
+    ? await redis.mget(...allPositionKeys)
+    : [];
 
   return lobbies.map((lobby, i) => {
-    const [err, count] = results[i];
-    const currentOccupancy = err ? 0 : (count || 0);
+    const start = lobbyRanges[i];
+    const end = i + 1 < lobbyRanges.length ? lobbyRanges[i + 1] : allPositionKeys.length;
+    let visibleCount = 0;
+    for (let j = start; j < end; j++) {
+      const raw = positionValues[j];
+      if (!raw) continue;
+      try {
+        const d = JSON.parse(raw);
+        if (!d.__reserved && !d.hiddenFromLobby && !d.inPrivateRoom) visibleCount++;
+      } catch { /* skip malformed entries */ }
+    }
     return {
       ...lobby,
-      current_occupancy: currentOccupancy,
-      is_full: currentOccupancy >= lobby.capacity,
-      available_seats: Math.max(0, lobby.capacity - currentOccupancy),
+      current_occupancy: visibleCount,
+      is_full: visibleCount >= lobby.capacity,
+      available_seats: Math.max(0, lobby.capacity - visibleCount),
     };
   });
 }
@@ -189,7 +218,9 @@ export async function getLobbyGenderBreakdown(lobbyId) {
     if (err || !raw) return;
     try {
       const data = JSON.parse(raw);
-      if (data.__reserved) return;
+      // Exclude the same entries that getActiveLobbies excludes so that
+      // gender counts stay consistent with the visible-user count.
+      if (data.__reserved || data.hiddenFromLobby || data.inPrivateRoom) return;
       const g = String(data.gender || 'other').toLowerCase();
       if (g === 'male') breakdown.male++;
       else if (g === 'female') breakdown.female++;
