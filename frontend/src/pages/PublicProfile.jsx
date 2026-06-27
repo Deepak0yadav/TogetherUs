@@ -52,10 +52,16 @@ function normalizePhotoList(...values) {
   return [...new Set(photos)].slice(0, 3);
 }
 
+// Module-level cache so navigating back to /profile renders the loaded
+// profile instantly (no blue loading flash) while we revalidate in the
+// background. Persists for the lifetime of the page session.
+let cachedProfile;
+let hasCachedProfile = false;
+
 export default function PublicProfile() {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
-  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(!hasCachedProfile);
+  const [profile, setProfile] = useState(hasCachedProfile ? cachedProfile : null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
   const [mobileScale, setMobileScale] = useState(1);
@@ -64,10 +70,23 @@ export default function PublicProfile() {
   const mobileContentRef = useRef(null);
 
   useEffect(() => {
+    let active = true;
     getMyPublicProfile()
-      .then((res) => setProfile(res?.profile ?? null))
-      .catch((err) => setError(err?.message || 'Could not load your profile right now.'))
-      .finally(() => setLoading(false));
+      .then((res) => {
+        const next = res?.profile ?? null;
+        cachedProfile = next;
+        hasCachedProfile = true;
+        if (active) setProfile(next);
+      })
+      .catch((err) => {
+        if (active) setError(err?.message || 'Could not load your profile right now.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const photos = useMemo(
@@ -146,6 +165,8 @@ export default function PublicProfile() {
 
   function handleEditComplete(updatedProfile) {
     if (updatedProfile) {
+      cachedProfile = updatedProfile;
+      hasCachedProfile = true;
       setProfile(updatedProfile);
     }
     setEditing(false);
