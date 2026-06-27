@@ -372,8 +372,54 @@ export default function LobbyDirectoryPanel({
     loadDirectory();
     // Poll every 15 s as a fallback
     const interval = setInterval(() => loadDirectory(true), 15_000);
-    // Refresh immediately on any lobby join/leave event from the socket
-    const onUpdate = () => loadDirectory(true);
+
+    // Lobby join / leave: server now sends { lobbyId, count, updatedAt } in the
+    // event payload.  When present, patch state inline — no HTTP round-trip.
+    // Falls back to a full reload only when the payload carries no count (legacy
+    // or unknown server).
+    const onUpdate = (e) => {
+      const { lobbyId, count, updatedAt } = e?.detail ?? {};
+      if (lobbyId == null || count == null) {
+        loadDirectory(true);
+        return;
+      }
+      const newCount = Math.max(0, count);
+      const patchLobby = (l) => {
+        if (!l || l.lobby_id !== lobbyId) return l;
+        const cap = l.capacity ?? 20;
+        return { ...l, current_occupancy: newCount, is_full: newCount >= cap, available_seats: Math.max(0, cap - newCount) };
+      };
+
+      // Patch permanentLobby (the default lobby stored separately in pageMode)
+      setPermanentLobby((prev) => patchLobby(prev) ?? prev);
+
+      setDirectory((prev) => {
+        if (!prev) return prev;
+        let oldCount = null;
+        const lobbies = (prev.lobbies ?? []).map((l) => {
+          if (l.lobby_id !== lobbyId) return l;
+          oldCount = l.current_occupancy ?? 0;
+          return patchLobby(l);
+        });
+        // If the lobby wasn't in directory.lobbies it must be permanentLobby —
+        // network_stats will drift slightly until the next 15 s poll, which is
+        // acceptable.  When it IS a regular lobby, update stats via the delta.
+        if (oldCount === null) return { ...prev, lobbies };
+        const delta = newCount - oldCount;
+        const ns = prev.network_stats;
+        return {
+          ...prev,
+          lobbies,
+          network_stats: ns ? {
+            ...ns,
+            total_users_online: Math.max(0, (ns.total_users_online ?? 0) + delta),
+            active_lobbies: lobbies.filter((l) => (l.current_occupancy ?? 0) > 0).length,
+            available_seats: Math.max(0, (ns.available_seats ?? 0) - delta),
+          } : ns,
+        };
+      });
+    };
+
     window.addEventListener('togetherus:lobby-directory-update', onUpdate);
     return () => {
       clearInterval(interval);
