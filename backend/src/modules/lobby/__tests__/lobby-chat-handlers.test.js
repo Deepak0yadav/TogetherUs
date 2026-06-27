@@ -83,14 +83,21 @@ function makeMockBlockSvc(blocksMap = {}) {
   // blocksMap: { userId: [blockedId, ...] }
   const blocked = new Map(Object.entries(blocksMap));
   const blockCalls = [];
+  const unblockCalls = [];
   return {
     blockCalls,
+    unblockCalls,
     async getBlockList(uid) { return blocked.get(String(uid)) ?? []; },
     async blockUser(blockerId, blockedId) {
       blockCalls.push({ blockerId, blockedId });
       const list = blocked.get(String(blockerId)) ?? [];
       if (!list.includes(blockedId)) list.push(blockedId);
       blocked.set(String(blockerId), list);
+    },
+    async unblockUser(blockerId, blockedId) {
+      unblockCalls.push({ blockerId, blockedId });
+      const list = blocked.get(String(blockerId)) ?? [];
+      blocked.set(String(blockerId), list.filter((id) => id !== blockedId));
     },
   };
 }
@@ -697,6 +704,97 @@ describe('lobby:dm:block — in-chat block', () => {
     let ack;
     await invokeHandler(socket, 'lobby:dm:block', { toUserId: uid }, (a) => { ack = a; });
     assert.equal(ack.code, 400);
+  });
+});
+
+// ── Block / Unblock reversibility tests ──────────────────────────────────────
+//
+// These tests verify that blocking is reversible and that state is consistent
+// after block and unblock operations.
+
+describe('block/unblock — mock service reversibility', () => {
+  it('blockUser creates an active restriction visible via getBlockList', async () => {
+    const svc = makeMockBlockSvc();
+    await svc.blockUser('userA', 'userB');
+    const list = await svc.getBlockList('userA');
+    assert.ok(list.includes('userB'), 'userB must appear in userA block list after block');
+  });
+
+  it('unblockUser removes the restriction from getBlockList', async () => {
+    const svc = makeMockBlockSvc({ userA: ['userB'] });
+    await svc.unblockUser('userA', 'userB');
+    const list = await svc.getBlockList('userA');
+    assert.ok(!list.includes('userB'), 'userB must not appear in userA block list after unblock');
+  });
+
+  it('duplicate blockUser is idempotent — target appears exactly once', async () => {
+    const svc = makeMockBlockSvc();
+    await svc.blockUser('userA', 'userB');
+    await svc.blockUser('userA', 'userB');
+    const list = await svc.getBlockList('userA');
+    assert.equal(list.filter((id) => id === 'userB').length, 1, 'Duplicate block must not add duplicates');
+  });
+
+  it('duplicate unblockUser is idempotent — safe to call when not blocked', async () => {
+    const svc = makeMockBlockSvc({ userA: ['userB'] });
+    await svc.unblockUser('userA', 'userB');
+    // Second unblock on an already-removed entry must not throw
+    await svc.unblockUser('userA', 'userB');
+    const list = await svc.getBlockList('userA');
+    assert.ok(!list.includes('userB'), 'Block list must remain clean after double unblock');
+  });
+
+  it('block is directional — blocking A→B does not block B→A', async () => {
+    const svc = makeMockBlockSvc();
+    await svc.blockUser('userA', 'userB');
+    const listB = await svc.getBlockList('userB');
+    assert.ok(!listB.includes('userA'), 'B→A direction must be unaffected by A blocking B');
+  });
+});
+
+describe('lobby:dm:request — DM restored after unblock', () => {
+  it('rejects DM while block is active, then allows it after unblock', async () => {
+    const uid = 'unblock-dm-sender';
+    const targetId = 'unblock-dm-target';
+
+    // Target blocks sender
+    const svc = makeMockBlockSvc({ [targetId]: [uid] });
+    const deps = { redis: makeMockRedis(), ...svc };
+    const socket = makeSocket({ user: { id: uid } });
+    registerLobbyChatHandlers(makeIo(), socket, deps);
+
+    // First request — must be rejected (target blocks sender)
+    let ack1;
+    await invokeHandler(socket, 'lobby:dm:request', { toUserId: targetId }, (a) => { ack1 = a; });
+    assert.equal(ack1.code, 403, 'DM must be rejected while block is active');
+
+    // Simulate unblock
+    await svc.unblockUser(targetId, uid);
+
+    // Register fresh handler on same socket so the new getBlockList call sees the updated state
+    const socket2 = makeSocket({ user: { id: uid } });
+    registerLobbyChatHandlers(makeIo(), socket2, deps);
+
+    let ack2;
+    await invokeHandler(socket2, 'lobby:dm:request', { toUserId: targetId }, (a) => { ack2 = a; });
+    assert.ok(ack2.ok || ack2.pending, 'DM must be allowed after unblock');
+  });
+});
+
+describe('lobby:dm:block — unblockUser is not called by block handler (unblock is REST-only)', () => {
+  it('block handler populates blockCalls but not unblockCalls', async () => {
+    const uid = 'block-handler-check';
+    const targetId = 'block-handler-target';
+    const { lobbyDmApprovedKey: approvedKey } = await import('../../../db/redis.js');
+    const svc = makeMockBlockSvc({ [uid]: [] });
+    const deps = { redis: makeMockRedis({ [approvedKey(uid, targetId)]: '1' }), ...svc };
+    const socket = makeSocket({ user: { id: uid } });
+    registerLobbyChatHandlers(makeIo(), socket, deps);
+
+    await invokeHandler(socket, 'lobby:dm:block', { toUserId: targetId }, () => {});
+
+    assert.equal(svc.blockCalls.length, 1, 'blockUser must be called once');
+    assert.equal(svc.unblockCalls.length, 0, 'unblockUser must not be called by the block handler');
   });
 });
 

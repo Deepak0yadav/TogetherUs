@@ -224,7 +224,6 @@ export default function LobbyPage() {
   const [cardLoading, setCardLoading] = useState(false);
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState("");
-  const [blockedInviteToast, setBlockedInviteToast] = useState("");
   const [sessionNotice, setSessionNotice] = useState("");
   const [blockedInviteUserIds, setBlockedInviteUserIds] = useState(
     () => new Set(),
@@ -233,6 +232,9 @@ export default function LobbyPage() {
     () => new Set(),
   );
   const [myBlockedIds, setMyBlockedIds] = useState(() => new Set());
+  // Full block rows from the DB — used by the Blocked Users management panel
+  const [blockedUsersList, setBlockedUsersList] = useState([]);
+  const [blockedListOpen, setBlockedListOpen] = useState(false);
   const [selectedFullProfileId, setSelectedFullProfileId] = useState(null);
   const [selectedFullProfile, setSelectedFullProfile] = useState(null);
 
@@ -302,7 +304,6 @@ export default function LobbyPage() {
   const [linkInvite, setLinkInvite] = useState(null);
   const [linkInviteLoading, setLinkInviteLoading] = useState(false);
   const copyNoticeTimeoutRef = useRef(null);
-  const blockedInviteToastTimeoutRef = useRef(null);
   const sessionNoticeTimeoutRef = useRef(null);
   const inviteErrorTimeoutRef = useRef(null);
   const profileMenuRef = useRef(null);
@@ -392,10 +393,6 @@ export default function LobbyPage() {
       if (copyNoticeTimeoutRef.current) {
         clearTimeout(copyNoticeTimeoutRef.current);
         copyNoticeTimeoutRef.current = null;
-      }
-      if (blockedInviteToastTimeoutRef.current) {
-        clearTimeout(blockedInviteToastTimeoutRef.current);
-        blockedInviteToastTimeoutRef.current = null;
       }
       if (sessionNoticeTimeoutRef.current) {
         clearTimeout(sessionNoticeTimeoutRef.current);
@@ -964,14 +961,6 @@ export default function LobbyPage() {
       };
     });
     setInviteError("");
-    setBlockedInviteToast("User has chosen not to receive invites from you");
-    if (blockedInviteToastTimeoutRef.current) {
-      clearTimeout(blockedInviteToastTimeoutRef.current);
-    }
-    blockedInviteToastTimeoutRef.current = setTimeout(() => {
-      setBlockedInviteToast("");
-      blockedInviteToastTimeoutRef.current = null;
-    }, 3800);
   }, []);
 
   const handleStartTrialRoom = useCallback(async () => {
@@ -1125,15 +1114,6 @@ export default function LobbyPage() {
   const handleDmRequestBlocked = useCallback(() => {
     setPendingDmRequest(null);
     setPendingDmStatus(null);
-    setBlockedInviteToast(
-      "User has chosen not to receive chat requests from you",
-    );
-    if (blockedInviteToastTimeoutRef.current)
-      clearTimeout(blockedInviteToastTimeoutRef.current);
-    blockedInviteToastTimeoutRef.current = setTimeout(() => {
-      setBlockedInviteToast("");
-      blockedInviteToastTimeoutRef.current = null;
-    }, 3800);
   }, []);
 
   // Received when the OTHER user blocks us mid-chat — close our panel silently.
@@ -1593,7 +1573,11 @@ export default function LobbyPage() {
     getMyBlockList()
       .then((data) => {
         const rows = Array.isArray(data?.blocks) ? data.blocks : [];
-        setMyBlockedIds(new Set(rows.map((b) => String(b.blocked_id))));
+        const ids = new Set(rows.map((b) => String(b.blocked_id)));
+        setMyBlockedIds(ids);
+        // Keep invite button disabled for users blocked in previous sessions
+        setBlockedInviteUserIds(ids);
+        setBlockedUsersList(rows);
       })
       .catch(() => {});
   }, []);
@@ -2131,6 +2115,22 @@ export default function LobbyPage() {
     }
   }, [blockedInviteUserIds, cardProfile, sendInvite]);
 
+  // Generic unblock — removes the user from every block-related set and the
+  // managed blocked list. Called from both the profile card and the blocked
+  // users panel (which is the only way to unblock users who are hidden from the
+  // lobby snapshot and therefore can't be reached via their profile card).
+  const handleUnblockUser = useCallback(async (targetId) => {
+    const tid = String(targetId || "").trim();
+    if (!tid) return;
+    await unblockUser(tid);
+    const remove = (prev) => { const n = new Set(prev); n.delete(tid); return n; };
+    setMyBlockedIds(remove);
+    setBlockedInviteUserIds(remove);
+    setBlockedInviteSenderIds(remove);
+    setBlockedDmSenderIds(remove);
+    setBlockedUsersList((prev) => prev.filter((b) => String(b.blocked_id) !== tid));
+  }, []);
+
   const handleBlockProfileUser = useCallback(async () => {
     if (!cardProfile) return;
     const targetId = String(cardProfile.user_id || cardProfile.userId || cardProfile.id || "").trim();
@@ -2138,20 +2138,32 @@ export default function LobbyPage() {
     await blockUser(targetId);
     setMyBlockedIds((prev) => new Set([...prev, targetId]));
     setBlockedInviteUserIds((prev) => new Set([...prev, targetId]));
+    setBlockedUsersList((prev) => {
+      if (prev.some((b) => String(b.blocked_id) === targetId)) return prev;
+      return [
+        {
+          blocked_id: targetId,
+          display_name: cardProfile.display_name || cardProfile.displayName || "Unknown",
+          avatar_url: cardProfile.avatar_url || cardProfile.avatarUrl || null,
+          created_at: new Date().toISOString(),
+        },
+        ...prev,
+      ];
+    });
     setCardProfile(null);
   }, [cardProfile]);
 
   const handleUnblockProfileUser = useCallback(async () => {
     if (!cardProfile) return;
     const targetId = String(cardProfile.user_id || cardProfile.userId || cardProfile.id || "").trim();
-    if (!targetId) return;
-    await unblockUser(targetId);
-    setMyBlockedIds((prev) => {
-      const next = new Set(prev);
-      next.delete(targetId);
-      return next;
-    });
-  }, [cardProfile]);
+    await handleUnblockUser(targetId);
+    // The server embeds invites_disabled:true into cardProfile at fetch time.
+    // handleSendInvite and the inviteDisabled prop both read that field, so
+    // without this patch the button stays greyed-out until the card is reopened.
+    setCardProfile((prev) =>
+      prev ? { ...prev, invites_disabled: false, invitesDisabled: false } : prev,
+    );
+  }, [cardProfile, handleUnblockUser]);
 
   const handleAcceptInvite = useCallback(async () => {
     if (!incomingInvite) return;
@@ -2216,10 +2228,16 @@ export default function LobbyPage() {
     if (!incomingInvite) return;
     const senderId = String(incomingInvite.fromUserId || "").trim();
     if (senderId) {
-      setBlockedInviteSenderIds((prev) => {
-        const next = new Set(prev);
-        next.add(senderId);
-        return next;
+      const add = (prev) => new Set([...prev, senderId]);
+      setMyBlockedIds(add);
+      setBlockedInviteUserIds(add);
+      setBlockedInviteSenderIds(add);
+      setBlockedUsersList((prev) => {
+        if (prev.some((b) => String(b.blocked_id) === senderId)) return prev;
+        return [
+          { blocked_id: senderId, display_name: incomingInvite.fromDisplayName || "Unknown", avatar_url: null, created_at: new Date().toISOString() },
+          ...prev,
+        ];
       });
     }
     setIncomingInvite(null);
@@ -2274,15 +2292,17 @@ export default function LobbyPage() {
     if (!incomingDmRequest) return;
     const senderId = String(incomingDmRequest.requesterId || "").trim();
     if (senderId) {
-      setBlockedDmSenderIds((prev) => {
-        const n = new Set(prev);
-        n.add(senderId);
-        return n;
-      });
-      setBlockedInviteSenderIds((prev) => {
-        const n = new Set(prev);
-        n.add(senderId);
-        return n;
+      const add = (prev) => new Set([...prev, senderId]);
+      setMyBlockedIds(add);
+      setBlockedInviteUserIds(add);
+      setBlockedInviteSenderIds(add);
+      setBlockedDmSenderIds(add);
+      setBlockedUsersList((prev) => {
+        if (prev.some((b) => String(b.blocked_id) === senderId)) return prev;
+        return [
+          { blocked_id: senderId, display_name: incomingDmRequest.fromDisplayName || "Unknown", avatar_url: null, created_at: new Date().toISOString() },
+          ...prev,
+        ];
       });
     }
     setIncomingDmRequest(null);
@@ -2745,6 +2765,19 @@ export default function LobbyPage() {
                   className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5"
                 >
                   Change Character
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setBlockedListOpen(true);
+                  }}
+                  className="w-full text-left font-pixel text-[8px] uppercase px-2 py-2 border-2 border-ink bg-white text-ink hover:bg-[#FFE28A] transition-colors mt-1.5"
+                >
+                  Blocked Users
+                  {blockedUsersList.length > 0 && (
+                    <span className="ml-1 text-ink/40">({blockedUsersList.length})</span>
+                  )}
                 </button>
                 {/* Mobile-only: Info + Leave */}
                 <button
@@ -3210,23 +3243,6 @@ export default function LobbyPage() {
         )}
       </AnimatePresence>
       <AnimatePresence>
-        {blockedInviteToast && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            className="absolute bottom-24 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-lg text-sm"
-            style={{
-              background: "rgba(0,0,0,0.86)",
-              color: "#ffffff",
-              border: "1px solid rgba(255,255,255,0.12)",
-            }}
-          >
-            {blockedInviteToast}
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
         {leaderboardOpen && (
           <motion.div
             className="absolute inset-0 z-[95] bg-ink/45 backdrop-blur-md flex items-center justify-center px-3 py-6"
@@ -3410,6 +3426,76 @@ export default function LobbyPage() {
           />
         )}
       </AnimatePresence>
+      {/* ── Blocked Users Management Panel ─────────────────────────────────── */}
+      {blockedListOpen && (
+        <div
+          className="fixed inset-0 z-[9990] flex items-center justify-center"
+          style={{ background: "rgba(0,0,0,0.72)" }}
+          onClick={() => setBlockedListOpen(false)}
+        >
+          <div
+            className="w-full max-w-xs mx-4 border-4 border-ink bg-cloud shadow-neo overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-3 py-2.5 border-b-4 border-ink bg-ink">
+              <span className="font-pixel text-[10px] uppercase text-cloud tracking-wide">
+                Blocked Users
+              </span>
+              <button
+                type="button"
+                onClick={() => setBlockedListOpen(false)}
+                className="text-cloud/60 hover:text-cloud transition-colors"
+                aria-label="Close blocked users panel"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            {/* List */}
+            {blockedUsersList.length === 0 ? (
+              <div className="px-4 py-8 text-center">
+                <div className="font-pixel text-[9px] uppercase text-ink/40">
+                  No blocked users
+                </div>
+              </div>
+            ) : (
+              <div className="max-h-72 overflow-y-auto divide-y-2 divide-ink/10">
+                {blockedUsersList.map((b) => (
+                  <div
+                    key={b.blocked_id}
+                    className="flex items-center gap-3 px-3 py-2.5"
+                  >
+                    <div className="w-8 h-8 rounded-full border-2 border-ink bg-ink shrink-0 overflow-hidden flex items-center justify-center">
+                      {b.avatar_url ? (
+                        <img
+                          src={b.avatar_url}
+                          alt=""
+                          className="w-full h-full object-cover"
+                          onError={(e) => { e.currentTarget.style.display = "none"; }}
+                        />
+                      ) : (
+                        <span className="font-pixel text-[9px] text-cloud uppercase">
+                          {String(b.display_name || "?")[0]}
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-pixel text-[9px] uppercase text-ink flex-1 truncate">
+                      {b.display_name || "Unknown"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleUnblockUser(b.blocked_id)}
+                      className="font-pixel text-[8px] uppercase px-2 py-1 border-2 border-ink bg-cloud text-ink hover:bg-ink hover:text-cloud transition-colors whitespace-nowrap shadow-neo-sm"
+                    >
+                      Unblock
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       <AnimatePresence>
         {cardProfile && (
           <LobbyProfileCard
