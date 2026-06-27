@@ -29,6 +29,9 @@ import {
   toggleFollowUser,
   toggleLikeUser,
   updateProfile,
+  getMyBlockList,
+  blockUser,
+  unblockUser,
 } from "../api/client";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -229,6 +232,7 @@ export default function LobbyPage() {
   const [blockedInviteSenderIds, setBlockedInviteSenderIds] = useState(
     () => new Set(),
   );
+  const [myBlockedIds, setMyBlockedIds] = useState(() => new Set());
   const [selectedFullProfileId, setSelectedFullProfileId] = useState(null);
   const [selectedFullProfile, setSelectedFullProfile] = useState(null);
 
@@ -1575,6 +1579,12 @@ export default function LobbyPage() {
         }),
       )
       .finally(() => setProfileLoading(false));
+    getMyBlockList()
+      .then((data) => {
+        const rows = Array.isArray(data?.blocks) ? data.blocks : [];
+        setMyBlockedIds(new Set(rows.map((b) => String(b.blocked_id))));
+      })
+      .catch(() => {});
   }, []);
 
   // Init Phaser once profile is loaded
@@ -2097,11 +2107,40 @@ export default function LobbyPage() {
         setCardProfile(null);
       }
     } catch (err) {
-      setInviteError(err.message || "Could not send invite");
+      const code = err.response?.code;
+      if (code === 'USER_BLOCKED') {
+        setInviteError("You have blocked this user. Unblock them to send an invite.");
+      } else if (code === 'BLOCKED_BY_USER') {
+        setInviteError("This user has blocked you.");
+      } else {
+        setInviteError(err.message || "Could not send invite");
+      }
     } finally {
       setInviteLoading(false);
     }
   }, [blockedInviteUserIds, cardProfile, sendInvite]);
+
+  const handleBlockProfileUser = useCallback(async () => {
+    if (!cardProfile) return;
+    const targetId = String(cardProfile.user_id || cardProfile.userId || cardProfile.id || "").trim();
+    if (!targetId) return;
+    await blockUser(targetId);
+    setMyBlockedIds((prev) => new Set([...prev, targetId]));
+    setBlockedInviteUserIds((prev) => new Set([...prev, targetId]));
+    setCardProfile(null);
+  }, [cardProfile]);
+
+  const handleUnblockProfileUser = useCallback(async () => {
+    if (!cardProfile) return;
+    const targetId = String(cardProfile.user_id || cardProfile.userId || cardProfile.id || "").trim();
+    if (!targetId) return;
+    await unblockUser(targetId);
+    setMyBlockedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(targetId);
+      return next;
+    });
+  }, [cardProfile]);
 
   const handleAcceptInvite = useCallback(async () => {
     if (!incomingInvite) return;
@@ -2145,7 +2184,14 @@ export default function LobbyPage() {
       }
     } catch (err) {
       setIncomingInvite(null);
-      setInviteError(err?.message || "Could not accept invite");
+      const code = err.response?.code;
+      if (code === 'USER_BLOCKED') {
+        setInviteError("You have blocked this user. Unblock them to join their room.");
+      } else if (code === 'BLOCKED_BY_USER') {
+        setInviteError("This user has blocked you.");
+      } else {
+        setInviteError(err?.message || "Could not accept invite");
+      }
     }
   }, [incomingInvite, respondToInvite, navigate]);
 
@@ -3371,7 +3417,25 @@ export default function LobbyPage() {
                 ),
               ),
             )}
+            isBlockedByMe={myBlockedIds.has(
+              String(
+                cardProfile?.user_id ||
+                  cardProfile?.userId ||
+                  cardProfile?.id ||
+                  "",
+              ),
+            )}
             onInvite={handleSendInvite}
+            onBlock={
+              Boolean(cardProfile?.user_id && cardProfile.user_id === user?.id)
+                ? undefined
+                : handleBlockProfileUser
+            }
+            onUnblock={
+              Boolean(cardProfile?.user_id && cardProfile.user_id === user?.id)
+                ? undefined
+                : handleUnblockProfileUser
+            }
             onToggleLike={handleToggleLike}
             onDoubleTapLike={handleEnsureLike}
             isCurrentUser={Boolean(

@@ -312,6 +312,9 @@ export default function LobbyProfileCard({
   isCurrentUser,
   loading,
   inviteDisabled,
+  isBlockedByMe,
+  onBlock,
+  onUnblock,
 }) {
   const audioRef = useRef(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -333,6 +336,7 @@ export default function LobbyProfileCard({
   const [inviteSent, setInviteSent] = useState(
     Boolean(sourceProfile.hasReceivedInviteFromMe ?? sourceProfile.has_received_invite_from_me ?? false)
   );
+  const [blockLoading, setBlockLoading] = useState(false);
 
   const handleInvite = async () => {
     if (inviteSent || loading || inviteDisabled) return;
@@ -342,6 +346,21 @@ export default function LobbyProfileCard({
       }
       setInviteSent(true);
     } catch (e) {}
+  };
+
+  const handleBlockToggle = async () => {
+    if (blockLoading) return;
+    setBlockLoading(true);
+    try {
+      if (isBlockedByMe) {
+        await onUnblock?.();
+      } else {
+        await onBlock?.();
+      }
+    } catch (e) {
+    } finally {
+      setBlockLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -1186,6 +1205,37 @@ export default function LobbyProfileCard({
                       </>
                     )}
                   </button>
+                  {(onBlock || onUnblock) && (
+                    <button
+                      type="button"
+                      onClick={handleBlockToggle}
+                      disabled={blockLoading}
+                      style={{
+                        width: '100%',
+                        height: '34px',
+                        fontFamily: PIXEL,
+                        fontSize: '8px',
+                        textTransform: 'uppercase',
+                        borderRadius: 0,
+                        border: `2px solid ${isBlockedByMe ? '#c0392b' : '#555'}`,
+                        marginBottom: '8px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        cursor: blockLoading ? 'default' : 'pointer',
+                        background: isBlockedByMe ? 'rgba(192,57,43,0.08)' : 'transparent',
+                        color: isBlockedByMe ? '#c0392b' : '#555',
+                        transition: 'all 0.1s ease',
+                      }}
+                    >
+                      {blockLoading
+                        ? '...'
+                        : isBlockedByMe
+                        ? '✕ UNBLOCK USER'
+                        : '⊘ BLOCK USER'}
+                    </button>
+                  )}
                 </div>
               </>
             )}

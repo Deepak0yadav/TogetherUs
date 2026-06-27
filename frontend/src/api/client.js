@@ -431,6 +431,18 @@ export async function startTrialRoom(roomId) {
   return api.post(`/lobby/trial-room/${encodeURIComponent(roomId)}/start`, {});
 }
 
+export async function getMyBlockList() {
+  return api.get('/lobby/blocks');
+}
+
+export async function blockUser(userId) {
+  return api.post(`/lobby/block/${encodeURIComponent(userId)}`, {});
+}
+
+export async function unblockUser(userId) {
+  return api.delete(`/lobby/block/${encodeURIComponent(userId)}`);
+}
+
 export async function getLobbyDirectory() {
   return api.get('/lobby/directory');
 }

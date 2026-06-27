@@ -579,8 +579,11 @@ router.post('/invite/:inviteCode/accept', async (req, res, next) => {
       blockService.getBlockList(userId),
       blockService.getBlockList(inviteData.fromUserId),
     ]);
-    if (myBlocks.includes(inviteData.fromUserId) || theirBlocks.includes(userId)) {
-      return res.status(403).json({ error: 'Cannot accept this invite' });
+    if (myBlocks.includes(inviteData.fromUserId)) {
+      return res.status(403).json({ error: 'You have blocked this user.', code: 'USER_BLOCKED' });
+    }
+    if (theirBlocks.includes(userId)) {
+      return res.status(403).json({ error: 'This user has blocked you.', code: 'BLOCKED_BY_USER' });
     }
 
     const io = getIO();
