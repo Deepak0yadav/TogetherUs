@@ -1288,6 +1288,17 @@ export default function LobbyPage() {
     return { ...base, isPlaying: localMusicState?.isPlaying ?? base.isPlaying };
   })();
 
+  // On mobile the topbar is 72px tall and the mini music player sits at ~y=80-124.
+  // Status banners use fixed positioning so they're always in the viewport,
+  // z-[35] clears the mini player (z-30) while staying below the topbar (z-50).
+  // When the mini player is visible we push the banner below it; otherwise we
+  // anchor it 8px below the topbar. On xl+ the mini player is hidden so we
+  // keep the original top-[60px] (12px below the 48px desktop topbar).
+  const hasMiniPlayer = Boolean(activeMusicState?.trackUri && !jukeboxOpen);
+  const statusBannerClass = hasMiniPlayer
+    ? 'fixed top-[132px] xl:top-[60px] left-1/2 -translate-x-1/2 z-[35]'
+    : 'fixed top-[80px] xl:top-[60px] left-1/2 -translate-x-1/2 z-[35]';
+
   const { queue, queueError, addToQueue, popFromQueue, upvote, voteSkip, skipVotes, clearQueueError } =
     useLobbyMusicQueue(socket, lobbyJoined);
 
@@ -3081,7 +3092,7 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 border-4 border-ink bg-cloud shadow-neo"
+            className={`${statusBannerClass} flex items-center gap-2 px-3 py-1.5 border-4 border-ink bg-cloud shadow-neo`}
           >
             {pendingDmRequest && !pendingDmStatus && (
               <>
@@ -3114,7 +3125,7 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 border-4 border-ink bg-cloud shadow-neo"
+            className={`${statusBannerClass} flex items-center gap-2 px-3 py-1.5 border-4 border-ink bg-cloud shadow-neo`}
           >
             {pendingInvite && !inviteStatus && (
               <>
@@ -3142,7 +3153,7 @@ export default function LobbyPage() {
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="absolute top-[60px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-3 py-2 border-4 border-ink bg-cloud shadow-neo"
+            className={`${statusBannerClass} flex items-center gap-3 px-3 py-2 border-4 border-ink bg-cloud shadow-neo`}
           >
             <div className="w-2 h-2 rounded-full bg-green-500 flex-shrink-0" />
             <span className="font-pixel text-[9px] uppercase text-ink whitespace-nowrap">
