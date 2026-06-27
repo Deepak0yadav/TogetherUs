@@ -46,7 +46,7 @@ import { useOverlay } from "../context/OverlayContext";
 import { API_ORIGIN, SOCKET_ORIGIN } from "../lib/runtimeConfig";
 import { trackEvent } from "../lib/analytics";
 import { motion } from "framer-motion";
-import { Home, Users, Lock, Plus, LogIn, ArrowRight } from "lucide-react";
+import { Home, Users, Lock, Plus, LogIn, ArrowRight, Copy } from "lucide-react";
 import FloatingHearts from "../components/FloatingHearts";
 import PixelNavBar from "../components/PixelNavBar";
 import {
