@@ -33,8 +33,11 @@ const ZOOM_MAX = 2.0;
 const RESPONSIVE_DEFAULT_ZOOM = 1.15;
 const ZOOM_STEP = 0.003;  // zoom units per ms while key held
 const ZOOM_WHEEL_STEP = 0.12;
-const REMOTE_LERP_TIME_MS = 90;   // exponential smoothing window for remote avatars
+const REMOTE_LERP_TIME_MS = 120;   // exponential smoothing window for remote avatars
 const SNAPSHOT_COOLDOWN_MS = 1500; // ignore snapshot updates when live events are fresher
+// Jump > this many px in one update → snap immediately rather than lerping across the gap.
+// Triggered by reconnects and unusually large network delays; 5 tiles at 32 px/tile.
+const REMOTE_SNAP_DISTANCE_PX = 160;
 const MOBILE_JOYSTICK_RADIUS = 54;
 const MOBILE_JOYSTICK_KNOB_RADIUS = 20;
 const MOBILE_JOYSTICK_DEAD_ZONE = 12;
@@ -1489,6 +1492,7 @@ export class LobbyScene extends Phaser.Scene {
       targetY: y,
       _targetDirection: direction || 'down',
       lastNetworkAt: null,
+      lastUpdateAt: null,   // server updatedAt of the most recent applied update
       _walkFrameTimer: 0,
       _walkFrame: 0,
     });
@@ -1656,6 +1660,26 @@ export class LobbyScene extends Phaser.Scene {
     }
     const entry = this._avatars.get(userId);
     if (!entry) return;
+
+    // Reject stale updates: if this packet's server timestamp is older than the
+    // last one we applied, a reordered/replayed packet arrived — discard it.
+    const incomingTs = typeof data.updatedAt === 'number' ? data.updatedAt : null;
+    if (incomingTs !== null && entry.lastUpdateAt !== null && incomingTs <= entry.lastUpdateAt) {
+      return;
+    }
+    entry.lastUpdateAt = incomingTs ?? Date.now();
+
+    // Large position jumps (reconnect, burst after high latency) — snap instead
+    // of lerping so the avatar doesn't slide across half the map visibly.
+    if (entry.lastNetworkAt !== null) {
+      const jumpDist = Phaser.Math.Distance.Between(entry.container.x, entry.container.y, x, y);
+      if (jumpDist > REMOTE_SNAP_DISTANCE_PX) {
+        entry.container.x = x;
+        entry.container.y = y;
+        console.debug(`[LobbyScene] ${userId} snapped ${Math.round(jumpDist)}px to avoid long lerp`);
+      }
+    }
+
     entry.targetX = x;
     entry.targetY = y;
     entry._targetDirection = direction || entry._targetDirection || 'down';
@@ -2140,9 +2164,9 @@ export class LobbyScene extends Phaser.Scene {
       sprite.setFrame(getCharacterFrame(this._lastDir, null, isMoving, this._walkFrame));
     }
 
-    // Throttle move events to ~10/sec
+    // Throttle move events to ~20/sec (matches RoomScene and server rate limit headroom)
     this._moveThrottle += delta;
-    if (this._moveThrottle >= 100 && isMoving) {
+    if (this._moveThrottle >= 50 && isMoving) {
       this._moveThrottle = 0;
       this._onMove?.({
         x: Math.round(this._myContainer.x),
