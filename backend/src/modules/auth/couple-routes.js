@@ -6,6 +6,7 @@ import { requireAuth } from './auth-middleware.js';
 import * as roomService from '../room/service.js';
 import { deleteRoomImmediately } from '../room/lifecycle.service.js';
 import { PRIVATE_ROOM_EMPTY_GRACE_SECONDS } from '../room/constants.js';
+import { authLimiter } from '../../middleware/rate-limit.js';
 
 const router = Router();
 const DEFAULT_FRONTEND_URL = 'https://togetherus.in';
@@ -188,7 +189,7 @@ router.post('/create', async (req, res) => {
   }
 });
 
-router.post('/join', async (req, res) => {
+router.post('/join', authLimiter, async (req, res) => {
   try {
     await ensureCoupleSchema();
     const { invite_code } = req.body;

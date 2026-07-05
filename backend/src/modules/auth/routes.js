@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import passport from './passport.js';
+import { authLimiter, emailLimiter } from '../../middleware/rate-limit.js';
 import * as authService from './service.js';
 import { createToken } from './jwt.js';
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './firebase-admin.js';
@@ -183,7 +184,7 @@ router.get(
   }
 );
 
-router.post('/register', async (req, res) => {
+router.post('/register', authLimiter, async (req, res) => {
   try {
     const { email, password, name, gender } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
@@ -250,7 +251,7 @@ router.post('/register', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
   try {
     const { email, password } = readAuthPayload(req.body);
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
@@ -283,7 +284,7 @@ router.post('/login', async (req, res) => {
   }
 });
 
-router.post('/firebase/google', async (req, res) => {
+router.post('/firebase/google', authLimiter, async (req, res) => {
   try {
     const configured = isFirebaseAdminConfigured();
     if (!configured) {
@@ -444,7 +445,7 @@ router.get('/verify-email', async (req, res) => {
   }
 });
 
-router.post('/forgot-password', async (req, res) => {
+router.post('/forgot-password', emailLimiter, async (req, res) => {
   try {
     const email = normalizeEmail(req.body?.email);
     if (!email) {
@@ -495,7 +496,7 @@ router.post('/forgot-password', async (req, res) => {
   }
 });
 
-router.post('/reset-password', async (req, res) => {
+router.post('/reset-password', authLimiter, async (req, res) => {
   try {
     const token = readToken(req.body?.token);
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
@@ -524,7 +525,7 @@ router.post('/reset-password', async (req, res) => {
   }
 });
 
-router.post('/resend-verification', async (req, res) => {
+router.post('/resend-verification', emailLimiter, async (req, res) => {
   try {
     const email = normalizeEmail(req.body?.email);
     if (!email) {

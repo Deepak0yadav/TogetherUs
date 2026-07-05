@@ -1,8 +1,10 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import session from 'express-session';
 import { RedisStore } from 'connect-redis';
+import { globalLimiter } from './middleware/rate-limit.js';
 import passport from './modules/auth/passport.js';
 import authRoutes from './modules/auth/routes.js';
 import roomRoutes from './modules/room/routes.js';
@@ -75,8 +77,15 @@ if (isProduction) {
   app.set('trust proxy', 1);
 }
 
+app.use(helmet({
+  // This is a pure JSON API served from a different origin than the frontend;
+  // a default CSP/CORP would block legitimate cross-origin fetches for no benefit.
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: false,
+}));
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
+app.use(globalLimiter);
 app.use(express.json({ limit: '15mb' }));
 app.use(cookieParser());
 app.use(session({
