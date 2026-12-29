@@ -549,4 +549,5 @@ the Free Software Foundation, either version 3 of the License, or
 <p align="center">
   <b>Made with ❤️ for real connections everywhere</b><br/>
   <sub>⭐ Star this repo if you believe in building the place where Chapter 1 happens ⭐</sub>
-</p>
+</p>#   M a j o r - P r o j e c t  
+ 
