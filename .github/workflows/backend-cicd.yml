@@ -9,12 +9,17 @@ on:
       - "deploy/**"
       - "docker-compose.prod.yml"
       - "package.json"
+      - "frontend/package.json"
       - "package-lock.json"
       - ".github/workflows/backend-cicd.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: backend-release-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   REGISTRY: docker.io
@@ -195,24 +200,28 @@ jobs:
           echo "VM_SSH_PORT_NORMALIZED=$normalized_port" >> "$GITHUB_ENV"
 
           ssh_scan_err="$(mktemp)"
-          if ! ssh-keyscan -H -p "$normalized_port" -T 10 "$normalized_host" >> ~/.ssh/known_hosts 2>"$ssh_scan_err"; then
+          if ! ssh-keyscan -t ed25519 -H -p "$normalized_port" -T 10 "$normalized_host" > ~/.ssh/known_hosts 2>"$ssh_scan_err"; then
             echo "::error::ssh-keyscan failed for $normalized_host:$normalized_port. Check VM_HOST, VM_SSH_PORT, or firewall rules." >&2
             cat "$ssh_scan_err" >&2
             exit 1
           fi
 
-      - name: Optional host fingerprint guardrail
+      - name: Verify VM host key
         env:
           EXPECTED_VM_HOST_ED25519_FP: ${{ secrets.VM_HOST_ED25519_FINGERPRINT }}
         run: |
-          remote_host_fp="$(ssh-keyscan -t ed25519 -p "$VM_SSH_PORT_NORMALIZED" "$VM_HOST_NORMALIZED" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk 'NR==1 {print $2}')"
+          if [[ -z "$EXPECTED_VM_HOST_ED25519_FP" ]]; then
+            echo "::error::Set VM_HOST_ED25519_FINGERPRINT from the VM's /etc/ssh/ssh_host_ed25519_key.pub."
+            exit 1
+          fi
+          remote_host_fp="$(ssh-keygen -lf ~/.ssh/known_hosts | awk '{print $2}' | sort -u)"
           if [[ -z "${remote_host_fp:-}" ]]; then
             echo "::error::Could not read remote ED25519 host fingerprint from $VM_HOST_NORMALIZED." >&2
             exit 1
           fi
 
           echo "Remote VM host key fingerprint: $remote_host_fp"
-          if [[ -n "${EXPECTED_VM_HOST_ED25519_FP:-}" && "$remote_host_fp" != "$EXPECTED_VM_HOST_ED25519_FP" ]]; then
+          if [[ "$remote_host_fp" != "$EXPECTED_VM_HOST_ED25519_FP" ]]; then
             echo "::error::VM host fingerprint mismatch. Expected '$EXPECTED_VM_HOST_ED25519_FP' but got '$remote_host_fp'. Update VM_HOST or VM_HOST_ED25519_FINGERPRINT secret." >&2
             exit 1
           fi
@@ -221,16 +230,17 @@ jobs:
         run: |
           if ! ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 -p "$VM_SSH_PORT_NORMALIZED" "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" "echo 'ssh preflight ok'"; then
             echo "::error::SSH preflight failed for $VM_USER_NORMALIZED@$VM_HOST_NORMALIZED. Check VM_HOST/VM_USER/VM_SSH_PRIVATE_KEY secrets and ensure the same public key exists in ~/.ssh/authorized_keys on the target VM." >&2
-            echo "::error::The VM accepted the network connection and host key, but rejected the offered deploy public key. Verify the VM_USER account, ~/.ssh and ~/.ssh/authorized_keys ownership/modes, and the public key printed by the Validate SSH key step." >&2
-            echo "--- ssh -vv preflight diagnostic ---"
-            ssh -vv -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 -p "$VM_SSH_PORT_NORMALIZED" "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" "echo 'ssh preflight ok'" || true
+            echo "::error::Check the VM firewall, VM_USER, and the SSH public key configured for this user."
             exit 1
           fi
 
       - name: Sync deploy scripts to VM
         run: |
+          ssh -p "$VM_SSH_PORT_NORMALIZED" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED" \
+            'set -e; cd /opt/TogetherUs; test -s .env.deploy || { echo "Create /opt/TogetherUs/.env.deploy first"; exit 1; }; mkdir -p deploy; docker info >/dev/null; docker compose version'
+
           scp -P "$VM_SSH_PORT_NORMALIZED" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
-            deploy/vm-deploy.sh deploy/vm-refresh-infra.sh deploy/database.sh "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED:/opt/TogetherUs/deploy/"
+            deploy/vm-deploy.sh deploy/vm-refresh-infra.sh deploy/database.sh deploy/Caddyfile "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED:/opt/TogetherUs/deploy/"
 
           scp -P "$VM_SSH_PORT_NORMALIZED" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
             docker-compose.prod.yml "$VM_USER_NORMALIZED@$VM_HOST_NORMALIZED:/opt/TogetherUs/docker-compose.prod.yml"

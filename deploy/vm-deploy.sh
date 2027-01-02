@@ -101,6 +101,8 @@ if (( ${#database_services[@]} == 0 )); then
   # Fail before replacing the running app if the external database is unreachable.
   $COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --no-deps -T app node test-db.js
 fi
-$COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --wait --wait-timeout 180 app
-docker image prune -f >/dev/null 2>&1 || true
+# Start the HTTPS proxy on the first deployment and apply Caddyfile updates
+# on subsequent runs even when Compose reuses the existing container.
+$COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --wait --wait-timeout 180 app caddy
+$COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 $COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps
