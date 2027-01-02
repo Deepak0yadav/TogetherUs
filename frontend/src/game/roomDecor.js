@@ -14,11 +14,11 @@ export function addRoomDecor(scene) {
       ctx.fillRect(x, y, width, height);
     };
 
-    // The two bedrooms and the shared hallway have different floor tile IDs.
+    // The hallway and the outdoor deck share a continuous run of cedar boards.
     const boards = {
       6455: ["#dba590", "#e2af99", "#e6b19e"],
       727: ["#e9b8a1", "#edc1ab", "#e4b39f"],
-      10637: ["#b77664", "#bd7e6c", "#c18470"],
+      10637: ["#be8069", "#c48970", "#c88e74", "#c1846e", "#cd9278"],
     };
     floor.forEach((row, y) => row.forEach((tile, x) => {
       const palette = boards[tile];
@@ -26,18 +26,32 @@ export function addRoomDecor(scene) {
       const left = x * size, top = y * size;
       for (let i = 0; i < 2; i++) {
         const line = y * 2 + i;
-        const offset = line % 3;
+        // Stagger joints in world coordinates so the door doesn't break the grain.
+        const offset = [0, 2, 1, 3][line % 4];
+        const board = Math.floor((x + offset) / 4);
         const py = top + i * 16;
-        rect(left, py, size, 16, palette[(Math.floor((x + offset) / 3) + line) % 3]);
-        rect(left, py, size, 1, "#8c484348");
-        rect(left, py + 1, size, 1, "#fff3d82b");
-        if ((x + offset) % 3 === 0) rect(left, py, 1, 16, "#874c4640");
-        rect(left + (7 * x + line) % 14, py + 5 + x % 7, 15, 1, "#69322912");
+        const grain = (line * 37 + x * 17) % 23;
+        rect(left, py, size, 16, palette[(board * 7 + line * 11) % palette.length]);
+        rect(left, py, size, 1, "#69393655");
+        rect(left, py + 1, size, 1, "#ffe7b74a");
+        rect(left + grain, py + 4 + grain % 7, 9, 1, "#6b383218");
+        rect(left + grain % 9, py + 12 - grain % 6, 18, 1, "#ffeac81a");
+        if ((x + offset) % 4 === 0) {
+          rect(left, py, 1, 16, "#733a3745");
+          rect(left + 1, py + 1, 1, 14, "#fff1c32a");
+        }
       }
-      if (walls[y - 1]?.[x]) rect(left, top, 32, 5, "#63253f26");
+      if (walls[y - 1]?.[x]) {
+        rect(left, top, size, 8, "#522d4016");
+        rect(left, top, size, 4, "#522d4022");
+      }
+      if (walls[y][x - 1]) rect(left, top, 4, size, "#522d4026");
+      if (walls[y][x + 1]) rect(left + size - 3, top, 3, size, "#522d401a");
     }));
 
-    const isBeam = (id) => id === 1214 || id === 188 || id === 2593;
+    // Include the side walls, lower hallway and games/music divider variants.
+    const beamTiles = new Set([188, 190, 1149, 1213, 1214, 2593, 2684]);
+    const isBeam = (id) => beamTiles.has(id);
     walls.forEach((row, y) => row.forEach((id, x) => {
       const left = x * size, top = y * size;
       if (isBeam(id)) {
@@ -102,7 +116,6 @@ export function addRoomDecor(scene) {
     lights(32, 43, 31);
     rug(16, 11.75, 160, 94, "#874056");
     rug(25.5, 11.75, 160, 94, "#a5485f");
-    rug(23, 18, 220, 70, "#843c53");
     texture.refresh();
   }
   scene.add.image(0, 0, key).setOrigin(0).setDepth(51);

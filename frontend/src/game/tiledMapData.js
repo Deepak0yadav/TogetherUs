@@ -45,6 +45,7 @@ const TILESET_IMAGE_BY_SOURCE = {
   'StudyLAbel.tsx': new URL('../../assets/tilesets/StudyLAbel.png', import.meta.url).href,
   'Table.tsx': new URL('../../assets/tilesets/Table.png', import.meta.url).href,
   'VideoLAbel.tsx': new URL('../../assets/tilesets/VideoLAbel.png', import.meta.url).href,
+  'courtyard.tsx': new URL('../../assets/tilesets/courtyard.png', import.meta.url).href,
 };
 
 const FEATURE_ZONE_DEFINITIONS = {
