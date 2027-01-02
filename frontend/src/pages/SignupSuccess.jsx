@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { resendVerification } from '../api/client';
-import FloatingHearts from '../components/FloatingHearts';
 import { PixelButton, PixelPanel } from '../components/PixelUIComponents';
 
 export default function SignupSuccess() {
@@ -39,8 +38,7 @@ export default function SignupSuccess() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky">
-      <FloatingHearts count={12} />
+    <div className="access-center">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
@@ -73,7 +71,7 @@ export default function SignupSuccess() {
 
           <div className="flex flex-col gap-3 items-center">
             <PixelButton type="button" variant="action" onClick={handleResend} disabled={sending} className="w-full sm:w-auto">
-              {sending ? 'SENDING...' : 'RESEND VERIFICATION EMAIL'}
+              {sending ? 'Sending...' : 'Resend verification email'}
             </PixelButton>
             <Link to="/login" className="font-sans text-sm text-action font-bold hover:underline">
               Back to login

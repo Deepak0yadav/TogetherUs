@@ -5,7 +5,7 @@ export default function ChatNotification({ notifications, onDismiss, onNotificat
     <div
       style={{
         position: "fixed",
-        top: 60,
+        top: 76,
         right: 20,
         zIndex: 1000,
         pointerEvents: "none",
@@ -46,10 +46,10 @@ function NotificationItem({ notif, onDismiss, onClick }) {
         pointerEvents: "auto",
         marginTop: 8,
         background: "#ffffff",
-        border: "3px solid #000000",
-        borderRadius: 0,
+        border: "1px solid #eadde1",
+        borderRadius: 18,
         padding: "7px 10px",
-        boxShadow: "4px 4px 0 #000000",
+        boxShadow: "0 6px 18px #40122222",
         animation: isLeaving
           ? "slideUp 0.3s ease-out forwards"
           : "slideDown 0.3s ease-out forwards",
@@ -57,15 +57,15 @@ function NotificationItem({ notif, onDismiss, onClick }) {
         maxWidth: 240,
         cursor: "pointer",
         transition: "all 0.2s ease",
-        fontFamily: "'Nunito', monospace",
+        fontFamily: "'Space Grotesk', system-ui, sans-serif",
       }}
       onMouseEnter={(e) => {
         e.currentTarget.style.background = "#f5f5f5";
-        e.currentTarget.style.boxShadow = "5px 5px 0 #000000";
+        e.currentTarget.style.boxShadow = "0 8px 22px #40122233";
       }}
       onMouseLeave={(e) => {
         e.currentTarget.style.background = "#ffffff";
-        e.currentTarget.style.boxShadow = "4px 4px 0 #000000";
+        e.currentTarget.style.boxShadow = "0 6px 18px #40122222";
       }}>
       <style>{`
         @keyframes slideDown {

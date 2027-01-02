@@ -125,7 +125,7 @@ export default function LegalPageLayout({
   };
 
   return (
-    <div ref={containerRef} className="lp-root relative min-h-screen flex flex-col overflow-x-hidden">
+    <div ref={containerRef} className="lp-root date-landing date-info relative min-h-screen flex flex-col overflow-x-hidden">
       <LandingSiteHeader links={LANDING_HEADER_LINKS} />
 
       <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
@@ -158,7 +158,7 @@ export default function LegalPageLayout({
               <p className="mt-5 mb-0 text-base sm:text-lg md:text-[1.2rem] leading-7 md:leading-8 text-ink/75 max-w-2xl">
                 {subtitle}
               </p>
-              <div className="mt-6 inline-flex flex-wrap items-center gap-2 rounded-[16px] border-[3px] border-black/90 bg-[#fff6cf] px-4 py-3 shadow-[4px_4px_0_#000]">
+              <div className="mt-6 inline-flex flex-wrap items-center gap-2 rounded-[16px] border-[3px] border-black/90 bg-rose-50 px-4 py-3 shadow-[4px_4px_0_#000]">
                 <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/60">
                   Last Updated
                 </span>
@@ -189,7 +189,7 @@ export default function LegalPageLayout({
                       onClick={() => scrollToSection(section.id)}
                       className={`w-full text-left rounded-[18px] border-[3px] px-4 py-3 transition-all ${
                         isActive
-                          ? "bg-[#fff2ad] border-black/90 shadow-[3px_3px_0_#000]"
+                          ? "bg-rose-50 border-black/90 shadow-[3px_3px_0_#000]"
                           : "bg-white/90 border-black/15 hover:border-black/60 hover:bg-white"
                       }`}
                     >
@@ -225,7 +225,7 @@ export default function LegalPageLayout({
                         onClick={() => scrollToSection(section.id)}
                         className={`rounded-[16px] border-[3px] px-3 py-2 text-[12px] font-semibold ${
                           isActive
-                            ? "bg-[#fff2ad] border-black/90 shadow-[3px_3px_0_#000]"
+                            ? "bg-rose-50 border-black/90 shadow-[3px_3px_0_#000]"
                             : "bg-white border-black/70"
                         }`}
                       >

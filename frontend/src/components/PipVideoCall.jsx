@@ -3,7 +3,7 @@ import { Mic, MicOff, Video, VideoOff, Minus, X } from 'lucide-react';
 import useWebRTC, { PIP_EVENTS } from '../hooks/useWebRTC';
 
 // Top: 56px = below the HUD top bar (48px) + 8px gap
-const TOP = 56;
+const TOP = 80;
 const PIP_Z_INDEX = 22000;
 const PIP_BANNER_Z_INDEX = 22020;
 
@@ -528,10 +528,10 @@ export default function PipVideoCall({
             cursor: 'pointer',
           }}
         >
-          <span style={{ fontSize: 9, fontWeight: 700, color: '#000', fontFamily: "'Nunito', cursive" }}>
+          <span style={{ fontSize: 9, fontWeight: 700, color: '#000', fontFamily: "'Space Grotesk', system-ui, sans-serif" }}>
             {camOn ? 'CAM' : 'OFF'}
           </span>
-          <span style={{ color: '#000', fontSize: 9, fontWeight: 700, fontFamily: "'Nunito', cursive" }}>
+          <span style={{ color: '#000', fontSize: 9, fontWeight: 700, fontFamily: "'Space Grotesk', system-ui, sans-serif" }}>
             {myName}
           </span>
         </div>
@@ -562,7 +562,7 @@ export default function PipVideoCall({
               boxShadow: '1px 1px 0 #000',
             }}
           />
-          <span style={{ color: '#000', fontSize: 9, fontWeight: 700, fontFamily: "'Nunito', cursive" }}>
+          <span style={{ color: '#000', fontSize: 9, fontWeight: 700, fontFamily: "'Space Grotesk', system-ui, sans-serif" }}>
             {partnerName}
           </span>
         </div>
@@ -577,7 +577,7 @@ export default function PipVideoCall({
         width: 28,
         height: 28,
         borderWidth: '3px',
-        boxShadow: '2px 2px 0px 0px #000',
+        boxShadow: '0 5px 16px #30162522',
       }
     : null;
   const iconBtnStyle = isMobileViewport
@@ -585,7 +585,7 @@ export default function PipVideoCall({
         width: 22,
         height: 22,
         borderWidth: '3px',
-        boxShadow: '2px 2px 0px 0px #000',
+        boxShadow: '0 5px 16px #30162522',
       }
     : null;
   const primaryIconSize = isMobileViewport ? 13 : 18;
@@ -596,11 +596,11 @@ export default function PipVideoCall({
     top: TOP,
     zIndex: PIP_Z_INDEX,
     width: boxWidth,
-    borderRadius: 2,
+    borderRadius: 18,
     overflow: 'hidden',
-    boxShadow: '6px 6px 0px 0px #000',
+    boxShadow: '0 5px 16px #30162522',
     background: '#FFFDF7',
-    border: '4px solid #000',
+    border: '1px solid #eadde1',
   };
 
   return (
@@ -611,7 +611,7 @@ export default function PipVideoCall({
           ...boxBase,
           left: posLeft.left,
           top: posLeft.top,
-          borderColor: '#000',
+          borderColor: '#eadde1',
           cursor: 'grab',
         }}
         onMouseDown={onDragLeft}
@@ -629,7 +629,7 @@ export default function PipVideoCall({
               height: '100%',
               objectFit: 'cover',
               display: 'block',
-              borderBottom: '4px solid #000',
+              borderBottom: '1px solid #eadde1',
             }}
           />
           {!camOn && (
@@ -741,7 +741,7 @@ export default function PipVideoCall({
           right: posRight.right,
           top: posRight.top,
           left: 'auto',
-          borderColor: '#000',
+          borderColor: '#eadde1',
           cursor: 'grab',
         }}
         onMouseDown={onDragRight}
@@ -758,7 +758,7 @@ export default function PipVideoCall({
               height: '100%',
               objectFit: 'cover',
               display: 'block',
-              borderBottom: '4px solid #000',
+              borderBottom: '1px solid #eadde1',
             }}
           />
           {!connected && (
@@ -795,8 +795,8 @@ export default function PipVideoCall({
                   width: 36,
                   height: 36,
                   borderRadius: 2,
-                  border: '3px solid #000',
-                  background: '#FACC15',
+                  border: '1px solid #eadde1',
+                  background: '#ffb4c6',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -839,7 +839,7 @@ export default function PipVideoCall({
         </div>
 
         <div style={{ ...styles.controls, justifyContent: 'flex-end' }}>
-          <span style={{ color: '#000', fontSize: 12, fontFamily: "'VT323', monospace" }}>
+          <span style={{ color: '#000', fontSize: 12, fontFamily: "'Space Grotesk', system-ui, sans-serif" }}>
             {connected ? 'Connected' : 'Waiting'}
           </span>
         </div>
@@ -855,14 +855,14 @@ const styles = {
     left: 8,
     zIndex: 2,
     background: 'rgba(15, 23, 42, 0.82)',
-    border: '2px solid #000',
+    border: '1px solid #eadde1',
     color: '#fff',
     fontSize: 8,
     fontWeight: 700,
     padding: '2px 6px',
     borderRadius: 2,
-    fontFamily: "'Nunito', cursive",
-    boxShadow: '2px 2px 0px 0px #000',
+    fontFamily: "'Space Grotesk', system-ui, sans-serif",
+    boxShadow: '0 5px 16px #30162522',
   },
   statusBadges: {
     position: 'absolute',
@@ -880,10 +880,10 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     background: 'rgba(15, 23, 42, 0.82)',
-    border: '2px solid #000',
+    border: '1px solid #eadde1',
     color: '#fff',
     borderRadius: 2,
-    boxShadow: '2px 2px 0px 0px #000',
+    boxShadow: '0 5px 16px #30162522',
   },
   mutedBadge: {
     width: 24,
@@ -892,10 +892,10 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     background: 'rgba(185, 28, 28, 0.88)',
-    border: '2px solid #000',
+    border: '1px solid #eadde1',
     color: '#fff',
     borderRadius: 2,
-    boxShadow: '2px 2px 0px 0px #000',
+    boxShadow: '0 5px 16px #30162522',
   },
   requestBanner: {
     position: 'fixed',
@@ -906,22 +906,22 @@ const styles = {
     width: 'min(320px, calc(100vw - 32px))',
     padding: '10px 12px',
     borderRadius: 2,
-    border: '4px solid #000',
+    border: '1px solid #eadde1',
     background: '#FFFDF7',
-    boxShadow: '6px 6px 0px 0px #000',
+    boxShadow: '0 5px 16px #30162522',
   },
   requestTitle: {
     color: '#000',
     fontSize: 10,
     fontWeight: 700,
     marginBottom: 6,
-    fontFamily: "'Nunito', cursive",
+    fontFamily: "'Space Grotesk', system-ui, sans-serif",
   },
   requestText: {
     color: '#000',
     fontSize: 11,
     lineHeight: 1.45,
-    fontFamily: "'VT323', monospace",
+    fontFamily: "'Space Grotesk', system-ui, sans-serif",
   },
   requestActions: {
     display: 'flex',
@@ -930,20 +930,20 @@ const styles = {
   },
   acceptBtn: {
     flex: 1,
-    border: '4px solid #000',
-    background: '#FACC15',
+    border: '1px solid #eadde1',
+    background: '#ffb4c6',
     color: '#000',
     borderRadius: 2,
     padding: '8px 10px',
     fontSize: 9,
     fontWeight: 700,
     cursor: 'pointer',
-    fontFamily: "'Nunito', cursive",
-    boxShadow: '3px 3px 0px 0px #000',
+    fontFamily: "'Space Grotesk', system-ui, sans-serif",
+    boxShadow: '0 5px 16px #30162522',
   },
   declineBtn: {
     flex: 1,
-    border: '4px solid #000',
+    border: '1px solid #eadde1',
     background: '#FCA5A5',
     color: '#000',
     borderRadius: 2,
@@ -951,35 +951,35 @@ const styles = {
     fontSize: 9,
     fontWeight: 700,
     cursor: 'pointer',
-    fontFamily: "'Nunito', cursive",
-    boxShadow: '3px 3px 0px 0px #000',
+    fontFamily: "'Space Grotesk', system-ui, sans-serif",
+    boxShadow: '0 5px 16px #30162522',
   },
   pendingBadge: {
     position: 'absolute',
     top: 6,
     right: 8,
-    background: '#DBEAFE',
+    background: '#ffe5eb',
     color: '#000',
     fontSize: 8,
     fontWeight: 700,
     padding: '3px 6px',
     borderRadius: 2,
-    border: '3px solid #000',
-    fontFamily: "'Nunito', cursive",
+    border: '1px solid #eadde1',
+    fontFamily: "'Space Grotesk', system-ui, sans-serif",
   },
   controls: {
     display: 'flex',
     alignItems: 'center',
     gap: 6,
     padding: '8px 8px',
-    borderTop: '4px solid #000',
+    borderTop: '1px solid #eadde1',
     background: '#FFFDF7',
   },
   ctrlBtn: (active) => ({
     width: 38,
     height: 38,
-    background: active ? '#FACC15' : '#DBEAFE',
-    border: '4px solid #000',
+    background: active ? '#ffb4c6' : '#ffe5eb',
+    border: '1px solid #eadde1',
     borderRadius: 2,
     color: '#000',
     fontSize: 13,
@@ -989,12 +989,12 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '3px 3px 0px 0px #000',
+    boxShadow: '0 5px 16px #30162522',
     transition: 'all 120ms ease',
   }),
   iconBtn: {
-    background: '#DBEAFE',
-    border: '4px solid #000',
+    background: '#ffe5eb',
+    border: '1px solid #eadde1',
     borderRadius: 2,
     color: '#000',
     fontSize: 11,
@@ -1005,7 +1005,7 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     padding: 0,
-    boxShadow: '3px 3px 0px 0px #000',
+    boxShadow: '0 5px 16px #30162522',
     transition: 'all 120ms ease',
   },
 };

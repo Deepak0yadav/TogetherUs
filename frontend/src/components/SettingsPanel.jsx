@@ -230,13 +230,13 @@ export default function SettingsPanel({
   if (!open) return null;
 
   return (
-    <div className="fixed top-12 left-0 right-0 bottom-0 z-[1050] bg-ink/60 flex items-center justify-center">
+    <div className="room-settings fixed top-12 left-0 right-0 bottom-0 z-[1050] bg-ink/60 flex items-center justify-center">
       <PixelPanel className="mobile-modal-panel md:w-[420px] md:max-h-[calc(100vh-48px-40px)] p-7 md:overflow-y-auto">
         {/* Header */}
         <div className="flex justify-between items-center mb-6">
           <span className="font-pixel text-sm text-ink">Settings</span>
           <button
-            onClick={onClose}
+            aria-label="Close settings" onClick={onClose}
             className="bg-cloud border-2 border-ink text-ink cursor-pointer text-sm w-8 h-8 flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5">
             ✕
           </button>

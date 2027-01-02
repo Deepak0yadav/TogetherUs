@@ -817,9 +817,7 @@ export default function PublicProfileStepper({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [challengeIndex, setChallengeIndex] = useState(0);
-  const [mobileContentScale, setMobileContentScale] = useState(1);
   const contentViewportRef = useRef(null);
-  const contentInnerRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const faceModelsPromiseRef = useRef(null);
@@ -907,82 +905,9 @@ export default function PublicProfileStepper({
   );
 
   useEffect(() => {
-    if (cropModalOpen || cameraOpen) {
-      setMobileContentScale(1);
-      return undefined;
-    }
+    contentViewportRef.current?.scrollTo({ top: 0 });
+  }, [step]);
 
-    let secondPassId = 0;
-
-    const updateMobileScale = () => {
-      if (typeof window === "undefined") return;
-      const viewport = contentViewportRef.current;
-      const inner = contentInnerRef.current;
-      if (!viewport || !inner) return;
-
-      const viewportWidth = Math.min(
-        window.innerWidth || Number.MAX_SAFE_INTEGER,
-        window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
-      );
-      if (viewportWidth >= 640) {
-        setMobileContentScale(1);
-        return;
-      }
-
-      const availableHeight = viewport.clientHeight;
-      const availableWidth = viewport.clientWidth;
-      const contentHeight = inner.scrollHeight;
-      const contentWidth = inner.scrollWidth;
-      if (
-        !availableHeight ||
-        !availableWidth ||
-        !contentHeight ||
-        !contentWidth
-      )
-        return;
-
-      const nextScale = Math.min(
-        1,
-        availableHeight / contentHeight,
-        availableWidth / contentWidth,
-      );
-      setMobileContentScale(nextScale > 0 ? nextScale : 1);
-    };
-
-    const rafId = window.requestAnimationFrame(updateMobileScale);
-    secondPassId = window.setTimeout(updateMobileScale, 120);
-    const observer =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(updateMobileScale)
-        : null;
-    if (observer && contentInnerRef.current) {
-      observer.observe(contentInnerRef.current);
-    }
-    window.addEventListener("resize", updateMobileScale);
-    window.visualViewport?.addEventListener("resize", updateMobileScale);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(secondPassId);
-      observer?.disconnect();
-      window.removeEventListener("resize", updateMobileScale);
-      window.visualViewport?.removeEventListener("resize", updateMobileScale);
-    };
-  }, [
-    anthemPickerOpen,
-    cameraOpen,
-    cropModalOpen,
-    error,
-    interests.length,
-    photos.length,
-    profileAnthemUrl,
-    requiresLiveVerification,
-    selfieVerified,
-    showAnthemResults,
-    step,
-    verificationLoading,
-    verificationPhoto,
-  ]);
   useEffect(() => {
     if (!cropModalOpen) return;
     const box = cropBoxRef.current;
@@ -2239,7 +2164,7 @@ export default function PublicProfileStepper({
   ]);
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-[#3B82F6] p-0 sm:p-5">
+    <div className="date-stepper fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-[#3B82F6] p-0 sm:p-5">
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -2300,22 +2225,14 @@ export default function PublicProfileStepper({
             main thread — which is busy running faceapi ML inference every 200ms. */}
         <div
           ref={contentViewportRef}
-          className={`flex-1 min-h-0 px-2 py-2 sm:px-6 sm:py-4 ${cropModalOpen || cameraOpen ? "overflow-hidden" : "overflow-hidden sm:overflow-y-auto"}`}
+          className={`flex-1 min-h-0 px-2 py-2 sm:px-6 sm:py-4 ${cropModalOpen || cameraOpen ? "overflow-hidden" : "overflow-y-auto"}`}
           style={{ willChange: "transform" }}>
-          <div
-            ref={contentInnerRef}
-            style={{
-              transform:
-                mobileContentScale === 1
-                  ? undefined
-                  : `scale(${mobileContentScale})`,
-              transformOrigin: "top center",
-            }}>
+          <div>
             <AnimatePresence mode="wait">
               {/* Step 0 - The Basics */}
               {step === 0 && (
                 <motion.div
-                  key="step0"
+                  key="step0" className="step-basics"
                   initial={{ opacity: 0, x: 24 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -24 }}

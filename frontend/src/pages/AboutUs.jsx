@@ -75,7 +75,7 @@ export default function AboutUs({ isModal = false, onClose = null }) {
 
   return (
     <div
-      className={`${isModal ? "fixed inset-0 z-[25000] overflow-y-auto overscroll-contain" : "relative min-h-screen flex flex-col"} lp-root overflow-x-hidden`}
+      className={`${isModal ? "fixed inset-0 z-[25000] overflow-y-auto overscroll-contain" : "relative min-h-screen flex flex-col"} lp-root date-landing date-info overflow-x-hidden`}
       style={isModal ? { WebkitOverflowScrolling: "touch", touchAction: "pan-y" } : undefined}
     >
       {!isModal ? <LandingSiteHeader links={LANDING_HEADER_LINKS} /> : null}
@@ -94,10 +94,10 @@ export default function AboutUs({ isModal = false, onClose = null }) {
             <section className="rounded-[36px] border-[3px] border-black/90 bg-white/72 backdrop-blur-md px-6 py-8 sm:px-8 sm:py-10 md:px-12 md:py-14 shadow-[0_30px_80px_rgba(15,23,42,0.14)]">
               <div className="lp-hero-badge mb-5">About TogetherUs</div>
               <h1 className="m-0 text-[2.4rem] sm:text-[3.5rem] md:text-[4.4rem] font-[900] tracking-[-0.05em] text-ink leading-[0.95] max-w-4xl">
-                A shared pixel world for connection, collaboration, and play.
+                From a first hello to a first date.
               </h1>
               <p className="mt-5 mb-0 text-base sm:text-lg md:text-[1.2rem] leading-7 md:leading-8 text-ink/75 max-w-3xl">
-                TogetherUs turns remote interaction into a warm, interactive place. Instead of bouncing between separate tools, you and your people can share one persistent-feeling digital apartment for hanging out, studying, watching, listening, and simply being present together.
+                Meet people in Discover, chat after a mutual like and spend time together in a private room. If you already have someone in mind, all you need is a room code.
               </p>
             </section>
           </RevealBlock>
@@ -105,24 +105,24 @@ export default function AboutUs({ isModal = false, onClose = null }) {
           <section className="grid lg:grid-cols-2 gap-6 mb-8 sm:mb-10">
             <RevealBlock direction="left">
               <div className="rounded-[28px] border-[3px] border-black/90 bg-white/88 backdrop-blur-sm p-6 sm:p-7 shadow-[0_22px_70px_rgba(15,23,42,0.12)] h-full">
-                <div className="lp-eyebrow mb-4">What It Is Used For</div>
+                <div className="lp-eyebrow mb-4">Discover</div>
                 <h2 className="m-0 text-2xl sm:text-[2rem] font-[800] tracking-[-0.03em] text-ink">
-                  A digital place that feels more alive than a meeting link.
+                  Meet someone at your own pace.
                 </h2>
                 <p className="mt-4 mb-0 text-sm sm:text-[15px] leading-7 text-ink/75">
-                  TogetherUs is built for couples, partners, close friends, and collaborators who want a shared online place instead of a plain chat window. It supports casual hangouts, study sessions, shared downtime, and everyday check-ins inside one cohesive environment.
+                  Add your photos, interests and what you?re looking for. Compatible people can find your profile while you?re offline, and you can pause discovery whenever you want.
                 </p>
               </div>
             </RevealBlock>
 
             <RevealBlock direction="right" delay={0.08}>
               <div className="rounded-[28px] border-[3px] border-black/90 bg-white/88 backdrop-blur-sm p-6 sm:p-7 shadow-[0_22px_70px_rgba(15,23,42,0.12)] h-full">
-                <div className="lp-eyebrow mb-4">Why It Was Made</div>
+                <div className="lp-eyebrow mb-4">Private rooms</div>
                 <h2 className="m-0 text-2xl sm:text-[2rem] font-[800] tracking-[-0.03em] text-ink">
-                  Remote connection should feel playful, human, and shared.
+                  Have something to do together.
                 </h2>
                 <p className="mt-4 mb-0 text-sm sm:text-[15px] leading-7 text-ink/75">
-                  The project was created to make online interaction more immersive. TogetherUs blends presence, movement, rooms, and collaborative tools so the space itself becomes part of the relationship rather than just a container for messages and calls.
+                  Queue up a video, swap songs or play a quick game. You can use a room with a match or invite someone you already know, even without a dating profile.
                 </p>
               </div>
             </RevealBlock>

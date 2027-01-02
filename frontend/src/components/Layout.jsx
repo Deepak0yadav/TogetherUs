@@ -1,61 +1,37 @@
-import { Outlet, useLocation } from "react-router-dom";
-import { useAuthStore } from "../store/authStore";
-import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
+import { Outlet, Link, useLocation } from "react-router-dom";
 import { useEffect } from "react";
-import PixelNavBar from "./PixelNavBar";
+import { useAuthStore } from "../store/authStore";
+import { Wordmark } from "./DateHome";
+import "./RouteTheme.css";
 
-const LANDING_THEME_ROUTES = ["/", "/aboutUs", "/privacy-policy", "/terms-of-service"];
+export function SiteBar() {
+  const user = useAuthStore(s => s.user);
+  const { pathname, state } = useLocation();
+  const signUp = pathname.startsWith("/login");
+  return (
+    <header className="date-top">
+      <Wordmark to={user ? "/home" : "/"} />
+      {user ? <Link to="/home">Home</Link> :
+        <Link state={state} to={signUp ? "/register" : "/login"}>{signUp ? "Create account" : "Log in"}</Link>}
+    </header>
+  );
+}
 
 export default function Layout() {
-  const user = useAuthStore((s) => s.user);
-  const location = useLocation();
-  const isGameRoute = location.pathname === "/room" || location.pathname === "/room/";
-  const isLandingPage = location.pathname === "/";
-  const isAppRoute = location.pathname === "/app";
-  const usesLandingThemeNav = LANDING_THEME_ROUTES.includes(location.pathname);
-
+  const { pathname } = useLocation();
+  const path = pathname.toLowerCase().replace(/\/+$/, "");
+  const room = path === "/room";
+  const standalone = ["", "/aboutus", "/privacy-policy", "/terms-of-service", "/home", "/discover", "/likes", "/chats", "/account"].includes(path);
+  const profile = path === "/profile" || path === "/create-profile";
   useEffect(() => {
-    if (isGameRoute) return;
+    if (!room) document.querySelector(".page-scroll")?.scrollTo({ top: 0 });
+  }, [pathname, room]);
 
-    const scrollContainer = document.querySelector(".page-scroll");
-    if (scrollContainer) {
-      scrollContainer.scrollTo({ top: 0, left: 0, behavior: "auto" });
-      return;
-    }
-
-    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  }, [location.pathname, isGameRoute]);
-
-  async function handleLogout() {
-    try {
-      await leaveCouple();
-    } catch (error) {} finally {
-      useAuthStore.getState().logout();
-    }
-  }
-
-  if (isGameRoute) {
-    return (
-      <div className="viewport-game">
-        <Outlet />
-      </div>
-    );
-  }
-
+  if (room) return <div className="viewport-game date-room"><Outlet /></div>;
   return (
-    <div className={`page-scroll relative ${isAppRoute ? "bg-[#4ca8ff]" : "bg-sky"}`}>
-      {!usesLandingThemeNav && <PixelNavBar />}
-
-      <main>
-        <motion.div
-          key={location.pathname}
-          initial={isLandingPage || isAppRoute ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3 }}>
-          <Outlet />
-        </motion.div>
-      </main>
+    <div className={"page-scroll relative " + (standalone ? "date-shell" : profile ? "date-shell date-profile" : "date-shell date-access")}>
+      {!standalone && path !== "/create-profile" && <SiteBar />}
+      <main key={pathname}><Outlet /></main>
     </div>
   );
 }

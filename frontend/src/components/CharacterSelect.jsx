@@ -102,7 +102,6 @@ function CharacterSelectInner({
       <div className="mt-4 mb-8 px-5 py-2 text-center">
         <h1 
           className="font-pixel text-xl md:text-2xl text-white tracking-widest uppercase leading-none drop-shadow-md"
-          style={{ textShadow: '3px 3px 0 #111, -1px -1px 0 #111, 1px -1px 0 #111, -1px 1px 0 #111, 1px 1px 0 #111' }}
         >
           Choose Your Character
         </h1>
@@ -117,20 +116,6 @@ function CharacterSelectInner({
           aria-label="Previous character"
           disabled={chars.length <= 1}
           className="flex-shrink-0 font-pixel text-lg cursor-pointer transition-none disabled:opacity-30 disabled:pointer-events-none"
-          style={{
-            background: '#1a1a1a',
-            border: '2px solid #FFD700',
-            color: '#FFD700',
-            fontSize: '18px',
-            padding: '8px 12px',
-            imageRendering: 'pixelated',
-          }}
-          onMouseEnter={(e) => {
-            if (chars.length > 1) e.currentTarget.style.boxShadow = '0 0 8px #FFD700';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.boxShadow = 'none';
-          }}
         >
           <ChevronLeft size={18} />
         </button>
@@ -169,20 +154,6 @@ function CharacterSelectInner({
           aria-label="Next character"
           disabled={chars.length <= 1}
           className="flex-shrink-0 font-pixel text-lg cursor-pointer transition-none disabled:opacity-30 disabled:pointer-events-none"
-          style={{
-            background: '#1a1a1a',
-            border: '2px solid #FFD700',
-            color: '#FFD700',
-            fontSize: '18px',
-            padding: '8px 12px',
-            imageRendering: 'pixelated',
-          }}
-          onMouseEnter={(e) => {
-            if (chars.length > 1) e.currentTarget.style.boxShadow = '0 0 8px #FFD700';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.boxShadow = 'none';
-          }}
         >
           <ChevronRight size={18} />
         </button>
@@ -213,7 +184,7 @@ function CharacterSelectInner({
                    hover:-translate-y-1 hover:shadow-neo-lg
                    active:translate-y-0.5 active:shadow-none transition-none"
       >
-        {isModal ? 'Save Character' : 'Start Your Journey'}
+        {isModal ? 'Save Character' : 'Enter room'}
       </button>
     </div>
   );
@@ -302,13 +273,10 @@ export default function CharacterSelect({
     return (
       <div className="fixed inset-0 z-[200] bg-ink/70 flex items-center justify-center p-4">
         <div
-          className="border-4 border-ink shadow-neo-lg overflow-hidden max-h-[90vh] w-full max-w-sm"
+          className="character-picker border-4 border-ink shadow-neo-lg overflow-hidden max-h-[90vh] w-full max-w-sm"
           style={{
             position: 'relative',
-            backgroundImage: 'url(/daytime-pedestal.jpeg)',
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            backgroundColor: '#4CA8FF',
+            backgroundColor: '#fffaf7',
             boxSizing: 'border-box',
           }}
         >
@@ -322,15 +290,7 @@ export default function CharacterSelect({
 
   return (
     <div
-      className="relative min-h-[100dvh] overflow-y-auto overflow-x-hidden flex flex-col items-center justify-center no-scrollbar"
-      style={{
-        backgroundImage: 'url(/daytime-pedestal.jpeg)',
-        backgroundSize: 'cover',
-        backgroundPosition: 'center center',
-        backgroundRepeat: 'no-repeat',
-        backgroundColor: '#4CA8FF',
-      }}
-    >
+      className="style-picker character-picker flex flex-col items-center justify-center">
       <CharacterSelectInner {...innerProps} />
     </div>
   );

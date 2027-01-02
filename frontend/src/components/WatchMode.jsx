@@ -751,9 +751,9 @@ function YouTubeWatchPlayer({ socket }) {
         display: "grid",
         gap: 8,
         background: "#ffffff",
-        border: "3px solid #000",
+        border: "1px solid #eadde1",
         padding: 8,
-        boxShadow: "4px 4px 0 rgba(0,0,0,0.85)",
+        boxShadow: "none",
       }}>
       {/* Player — proper 16:9 */}
       <div
@@ -772,8 +772,8 @@ function YouTubeWatchPlayer({ socket }) {
           width: "min(100%, 620px)",
           aspectRatio: "16/9",
           margin: "0 auto",
-          border: "3px solid #000",
-          boxShadow: "2px 2px 0 rgba(0,0,0,0.9)",
+          border: "1px solid #eadde1",
+          boxShadow: "none",
           overflow: "hidden",
         }}>
         <div
@@ -914,7 +914,7 @@ function YouTubeWatchPlayer({ socket }) {
         style={{
           display: "grid",
           gap: 6,
-          border: "2px solid #000",
+          border: "1px solid #eadde1",
           padding: 8,
           background: "#f8fafc",
         }}>
@@ -940,7 +940,7 @@ function YouTubeWatchPlayer({ socket }) {
             disabled={!hasVideo}
             style={{
               flex: 1,
-              accentColor: "#3b82f6",
+              accentColor: "#d62654",
               cursor: hasVideo ? "pointer" : "default",
               height: 4,
             }}
@@ -973,8 +973,8 @@ function YouTubeWatchPlayer({ socket }) {
             }}
             disabled={!hasVideo}
             style={{
-              background: hasVideo ? "#3b82f6" : "#93c5fd",
-              border: "3px solid #000",
+              background: hasVideo ? "#d62654" : "#d8a1af",
+              border: "1px solid #eadde1",
               width: 46,
               height: 46,
               display: "flex",
@@ -994,7 +994,7 @@ function YouTubeWatchPlayer({ socket }) {
             title="Fullscreen"
             style={{
               background: hasVideo ? "#ffffff" : "#e2e8f0",
-              border: "3px solid #000",
+              border: "1px solid #eadde1",
               width: 38,
               height: 38,
               display: "flex",
@@ -1017,7 +1017,7 @@ function YouTubeWatchPlayer({ socket }) {
               title="Playback speed"
               style={{
                 background: hasVideo ? "#ffffff" : "#e2e8f0",
-                border: "3px solid #000",
+                border: "1px solid #eadde1",
                 minWidth: 46,
                 height: 38,
                 padding: "0 10px",
@@ -1047,9 +1047,9 @@ function YouTubeWatchPlayer({ socket }) {
                     marginBottom: 6,
                     zIndex: 2,
                     background: "#fff",
-                    border: "3px solid #000",
+                    border: "1px solid #eadde1",
                     padding: 6,
-                    boxShadow: "3px 3px 0 rgba(0,0,0,0.9)",
+                    boxShadow: "none",
                     display: "flex",
                     flexDirection: "column",
                     gap: 2,
@@ -1061,7 +1061,7 @@ function YouTubeWatchPlayer({ socket }) {
                       style={{
                         background:
                           playbackRate === r ? "#dbeafe" : "transparent",
-                        border: "2px solid #000",
+                        border: "1px solid #eadde1",
                         padding: "8px 14px",
                         cursor: "pointer",
                         fontSize: 13,
@@ -1086,7 +1086,7 @@ function YouTubeWatchPlayer({ socket }) {
               title="Video quality"
               style={{
                 background: hasVideo ? "#ffffff" : "#e2e8f0",
-                border: "3px solid #000",
+                border: "1px solid #eadde1",
                 minWidth: 40,
                 height: 38,
                 padding: "0 8px",
@@ -1123,9 +1123,9 @@ function YouTubeWatchPlayer({ socket }) {
                     marginBottom: 6,
                     zIndex: 2,
                     background: "#fff",
-                    border: "3px solid #000",
+                    border: "1px solid #eadde1",
                     padding: 6,
-                    boxShadow: "3px 3px 0 rgba(0,0,0,0.9)",
+                    boxShadow: "none",
                     display: "flex",
                     flexDirection: "column",
                     gap: 2,
@@ -1243,14 +1243,14 @@ function YouTubeWatchPlayer({ socket }) {
           onClick={handleSearchOrLoad}
           disabled={searching}
           style={{
-            background: "#3b82f6",
-            border: "3px solid #000",
+            background: "#d62654",
+            border: "1px solid #eadde1",
             padding: "8px 12px",
             color: "#fff",
             fontSize: 12,
             cursor: searching ? "not-allowed" : "pointer",
             opacity: searching ? 0.6 : 1,
-            boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
+            boxShadow: "none",
             display: "flex",
             alignItems: "center",
             gap: 6,
@@ -1315,7 +1315,7 @@ function YouTubeWatchPlayer({ socket }) {
                 display: "flex",
                 gap: 10,
                 background: "#fff",
-                border: "2px solid #000",
+                border: "1px solid #eadde1",
                 padding: "6px 8px",
                 cursor: "pointer",
                 textAlign: "left",
@@ -1595,12 +1595,12 @@ export default function WatchMode({
   const isMobileViewport = viewportWidth <= 768;
   const isNarrowMobile = viewportWidth <= 360;
   const isCompactMobile = viewportWidth <= 480;
-  const topOffset = isFullscreen ? 0 : 48;
-  const panelBottomOffset = 0;
+  const topOffset = isFullscreen ? 0 : viewportWidth < 768 ? 60 : 72;
+  const panelBottomOffset = isFullscreen ? 0 : viewportWidth < 768 ? 76 : 88;
   const resolvedOverlayStyle = {
     ...overlayStyle,
     top: topOffset,
-    bottom: 0,
+    bottom: panelBottomOffset,
     zIndex: 50,
     padding: isCompactMobile ? "0 6px 8px" : overlayStyle.padding,
   };
@@ -2367,7 +2367,7 @@ export default function WatchMode({
         event.target === event.currentTarget && handleClose()
       }>
       <div
-        className="feature-mobile-compact"
+        className="feature-mobile-compact room-watch"
         style={{ ...resolvedPanelStyle, position: "relative" }}>
         {mobileNetMirrorToast && (
           <div
@@ -2378,10 +2378,10 @@ export default function WatchMode({
               zIndex: 90,
               maxWidth: isNarrowMobile ? "72%" : "48%",
               background: "#fff6bf",
-              border: "3px solid #000",
-              boxShadow: "4px 4px 0 rgba(0,0,0,0.9)",
+              border: "1px solid #eadde1",
+              boxShadow: "none",
               padding: isNarrowMobile ? "8px 9px" : "9px 12px",
-              fontFamily: "'Silkscreen', 'Press Start 2P', 'Pixelify Sans', monospace",
+              fontFamily: "'Space Grotesk', system-ui, sans-serif",
               fontSize: isNarrowMobile ? 8 : 9,
               lineHeight: 1.6,
               letterSpacing: 0,
@@ -2395,8 +2395,8 @@ export default function WatchMode({
         <div
           style={{
             background:
-              "linear-gradient(180deg, rgba(76,168,255,0.18) 0%, rgba(255,255,255,1) 100%)",
-            borderBottom: "4px solid #000",
+              "#fff4f5",
+            borderBottom: "1px solid #eadde1",
             padding: isCompactMobile ? "8px 10px 0" : "10px 16px 0",
             flexShrink: 0,
           }}>
@@ -2418,13 +2418,13 @@ export default function WatchMode({
                 style={{
                   width: isCompactMobile ? 34 : 42,
                   height: isCompactMobile ? 34 : 42,
-                  border: "3px solid #000",
+                  border: "1px solid #eadde1",
                   background: "#fff",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                   flexShrink: 0,
-                  boxShadow: "3px 3px 0 rgba(0,0,0,0.85)",
+                  boxShadow: "none",
                 }}>
                 <ProviderIcon
                   src={currentWatchProvider.icon}
@@ -2437,8 +2437,8 @@ export default function WatchMode({
                 <h3
                   style={{
                     color: "#000",
-                    fontSize: isCompactMobile ? 11 : 14,
-                    fontFamily: "'Silkscreen', 'Press Start 2P', 'Pixelify Sans', monospace",
+                    fontSize: isCompactMobile ? 16 : 20,
+                    fontFamily: "'Space Grotesk', system-ui, sans-serif",
                     textTransform: "uppercase",
                     letterSpacing: 0,
                     margin: 0,
@@ -2462,7 +2462,7 @@ export default function WatchMode({
                 onClick={handleClose}
                 style={{
                   background: "#fff",
-                  border: "3px solid #000",
+                  border: "1px solid #eadde1",
                   color: "#000",
                   width: 36,
                   height: 36,
@@ -2470,7 +2470,7 @@ export default function WatchMode({
                   fontSize: 15,
                   fontWeight: 800,
                   flexShrink: 0,
-                  boxShadow: "2px 2px 0 rgba(0,0,0,0.9)",
+                  boxShadow: "none",
                   transition: "transform 0.1s, box-shadow 0.1s",
                 }}
                 onMouseEnter={(e) => {
@@ -2541,8 +2541,9 @@ export default function WatchMode({
                 onClick={() => handleSourceTabClick(key, comingSoon)}
                 style={{
                   background:
-                    watchSource === key ? "#FFD12B" : "rgba(255,255,255,0.72)",
-                  border: `3px solid ${watchSource === key ? "#000" : "rgba(0,0,0,0.65)"}`,
+                    watchSource === key ? "#ffe5eb" : "rgba(255,255,255,0.72)",
+                  border: "1px solid " + (watchSource === key ? "#d62654" : "#eadde1"),
+                  borderRadius: 14,
                   color: comingSoon
                     ? "#64748b"
                     : watchSource === key
@@ -2562,10 +2563,7 @@ export default function WatchMode({
                   minHeight: isNarrowMobile ? 42 : 48,
                   opacity:
                     comingSoon || isDesktopProviderLockedOnMobile ? 0.75 : 1,
-                  boxShadow:
-                    watchSource === key
-                      ? "3px 3px 0 rgba(0,0,0,0.9)"
-                      : "2px 2px 0 rgba(0,0,0,0.55)",
+                  boxShadow: "none",
                 }}>
                 <ProviderIcon
                   src={icon}
@@ -2702,9 +2700,9 @@ export default function WatchMode({
                 <div
                   style={{
                     background: "#ffffff",
-                    border: "3px solid #000",
+                    border: "1px solid #eadde1",
                     padding: 14,
-                    boxShadow: "4px 4px 0 rgba(0,0,0,0.85)",
+                    boxShadow: "none",
                   }}>
                   <div
                     style={{
@@ -2717,7 +2715,7 @@ export default function WatchMode({
                     }}>
                     <div
                       style={{
-                        fontFamily: "'Silkscreen', 'Press Start 2P', 'Pixelify Sans', monospace",
+                        fontFamily: "'Space Grotesk', system-ui, sans-serif",
                         fontSize: 10,
                         letterSpacing: 0,
                         color: "#0f172a",
@@ -2752,13 +2750,13 @@ export default function WatchMode({
                         style={{
                           background: "#dbeafe",
                           color: "#0f172a",
-                          border: "3px solid #000",
+                          border: "1px solid #eadde1",
                           padding: isCompactMobile ? "9px 10px" : "10px 16px",
                           cursor: "pointer",
                           fontWeight: 600,
                           fontSize: isCompactMobile ? 11 : 12,
                           flex: isMobileViewport ? "1 1 160px" : "0 0 auto",
-                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
+                          boxShadow: "none",
                         }}>
                         Open {currentWatchProvider.label} Tab
                       </button>
@@ -2767,16 +2765,16 @@ export default function WatchMode({
                       <button
                         onClick={handleStartNetMirrorTabShare}
                         style={{
-                          background: "#3b82f6",
+                          background: "#d62654",
                           color: "#fff",
-                          border: "3px solid #000",
+                          border: "1px solid #eadde1",
                           padding: isCompactMobile ? "9px 10px" : "10px 16px",
                           cursor: "pointer",
                           fontWeight: 700,
                           fontSize: isCompactMobile ? 11 : 12,
                           opacity: netMirrorOpened ? 1 : 0.92,
                           flex: isMobileViewport ? "1 1 180px" : "0 0 auto",
-                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
+                          boxShadow: "none",
                         }}>
                         Start Sharing Browser Tab
                       </button>
@@ -2793,7 +2791,7 @@ export default function WatchMode({
                           fontWeight: 600,
                           fontSize: isCompactMobile ? 11 : 12,
                           flex: isMobileViewport ? "1 1 150px" : "0 0 auto",
-                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
+                          boxShadow: "none",
                         }}>
                         Stop Sharing
                       </button>
@@ -2810,7 +2808,7 @@ export default function WatchMode({
                           fontWeight: 600,
                           fontSize: isCompactMobile ? 11 : 12,
                           flex: isMobileViewport ? "1 1 140px" : "0 0 auto",
-                          boxShadow: "2px 2px 0 rgba(0,0,0,0.85)",
+                          boxShadow: "none",
                         }}>
                         Full Screen
                       </button>
@@ -2822,7 +2820,7 @@ export default function WatchMode({
                       minHeight: isMobileViewport ? 260 : 420,
                       overflow: "hidden",
                       background: "#05070d",
-                      border: "3px solid #000",
+                      border: "1px solid #eadde1",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",

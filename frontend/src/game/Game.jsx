@@ -19,7 +19,7 @@ const baseConfig = {
   parent: "phaser-container",
   pixelArt: true,
   roundPixels: true,
-  backgroundColor: "#5cb8ff",
+  backgroundColor: "#ffe5eb",
   render: {
     antialias: false,
     antialiasGL: false,
@@ -49,50 +49,12 @@ function isMobileViewport() {
   return Boolean(mobileUa || coarsePointer || touchCapable || viewportWidth < 768);
 }
 
-function getScaleModeForViewport() {
-  if (typeof window === "undefined") return Phaser.Scale.FIT;
-  const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
-  const viewportWidth = Math.min(
-    window.innerWidth || Number.MAX_SAFE_INTEGER,
-    window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
-  );
-  const compactWidth = viewportWidth <= 1024;
-  const portrait = window.innerHeight > window.innerWidth;
-  return Phaser.Scale.FIT;
-}
-
-function getPixelPerfectZoom(gameWidth, gameHeight) {
-  if (typeof window === "undefined") return 1;
-  const width = Math.min(
-    window.innerWidth || Number.MAX_SAFE_INTEGER,
-    window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
-  );
-  const height = Math.min(
-    window.innerHeight || Number.MAX_SAFE_INTEGER,
-    window.visualViewport?.height || Number.MAX_SAFE_INTEGER,
-  );
-  const scale = Math.min(width / gameWidth, height / gameHeight);
-  if (!Number.isFinite(scale) || scale <= 0) return 1;
-  return Math.max(1, Math.floor(scale));
-}
-
-function createGameConfig() {
-  const isMobile = isMobileViewport();
-  // Using 1408 (32 * 44) makes the FIT height ratio taller than the previous 1216, but clean
-  const dynamicHeight = isMobile ? 1408 : GAME_H;
-  const zoom = getPixelPerfectZoom(GAME_W, dynamicHeight);
-
-  return {
-    ...baseConfig,
-    scale: {
-      mode: getScaleModeForViewport(),
-      autoCenter: Phaser.Scale.CENTER_BOTH,
-      autoRound: true,
-      width: GAME_W,
-      height: dynamicHeight,
-      zoom,
-    },
-  };
+// Match the canvas to its panel without stretching the map or recreating the scene.
+function roomSize(container) {
+  const ratio = container.clientWidth / Math.max(1, container.clientHeight);
+  if (!ratio) return { width: GAME_W, height: GAME_H };
+  const width = Math.min(2048, Math.max(isMobileViewport() ? 900 : GAME_W, GAME_H * ratio));
+  return { width: Math.round(width), height: Math.min(2048, Math.round(width / ratio)) };
 }
 
 function GameComponent({
@@ -123,7 +85,8 @@ function GameComponent({
     if (!containerRef.current || !roomId || !user?.id) return;
     setSceneReady(false);
     const game = new Phaser.Game({
-      ...createGameConfig(),
+      ...baseConfig,
+      scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, ...roomSize(containerRef.current) },
       callbacks: {
         postBoot: (gameInstance) => {
           const sceneData = {
@@ -147,7 +110,6 @@ function GameComponent({
           };
           // Store character in registry so the scene can always read it, even if init(data) fires before postBoot
           gameInstance.registry.set("character", sceneData.character);
-          gameInstance.registry.set("controlsLocked", sceneData.controlsLocked);
           gameInstance.scene.add("RoomScene", RoomScene, false);
           let started = false;
           let inviteSpawnPosition =
@@ -350,9 +312,17 @@ function GameComponent({
         },
       },
     });
+    const observer = new ResizeObserver(() => {
+      if (!game.isBooted || !containerRef.current) return;
+      const { width, height } = roomSize(containerRef.current);
+      if (width !== game.scale.width || height !== game.scale.height) game.scale.setGameSize(width, height);
+    });
+    observer.observe(containerRef.current);
+    game.registry.set("controlsLocked", Boolean(controlsLocked));
     gameRef.current = game;
     window.__phaserGame = game;
     return () => {
+      observer.disconnect();
       pendingPositionsRef.current = null;
       if (wheelCleanupRef.current) {
         wheelCleanupRef.current();
@@ -394,7 +364,7 @@ function GameComponent({
       <div
         id="phaser-container"
         ref={containerRef}
-        className="pixelated game-animated-bg"
+        className="pixelated room-canvas"
         style={{
           width: "100%",
           height: "100%",
@@ -410,27 +380,7 @@ function GameComponent({
           }
         }}
       />
-      {!sceneReady && (
-        <div
-          className="absolute inset-0 z-20 flex items-center justify-center bg-[#5cb8ff]"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle, rgba(255, 255, 255, 0.28) 1px, transparent 1px), radial-gradient(circle, rgba(255, 255, 255, 0.16) 1px, transparent 1px)",
-            backgroundSize: "16px 16px",
-            backgroundPosition: "0 0, 8px 8px",
-          }}>
-          <div
-            className="uppercase text-ink bg-cloud border-4 border-ink px-4 py-3 shadow-neo-sm"
-            style={{
-              fontFamily: "monospace",
-              fontSize: "10px",
-              lineHeight: "10px",
-              letterSpacing: "0.08em",
-            }}>
-            Loading map...
-          </div>
-        </div>
-      )}
+      {!sceneReady && <div role="status" className="room-loading">Preparing your room...</div>}
     </>
   );
 }

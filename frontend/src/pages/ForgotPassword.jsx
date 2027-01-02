@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { forgotPassword } from '../api/client';
-import FloatingHearts from '../components/FloatingHearts';
 import {
   PixelButton,
   PixelInput,
@@ -40,8 +39,7 @@ export default function ForgotPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky">
-      <FloatingHearts count={12} />
+    <div className="access-center">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
@@ -80,7 +78,7 @@ export default function ForgotPassword() {
               />
             </div>
             <PixelButton type="submit" variant="primary" disabled={loading} className="w-full mt-2">
-              {loading ? 'SENDING...' : 'SEND RESET LINK'}
+              {loading ? 'Sending...' : 'Send reset link'}
             </PixelButton>
           </form>
 

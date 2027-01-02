@@ -1,3 +1,4 @@
+import { Wordmark } from "./DateHome";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -24,11 +25,7 @@ export default function LandingSiteHeader({ links = [] }) {
   return (
     <header className="lp-nav">
       <div className="lp-nav-inner">
-        <Link to="/" className="lp-logo lp-pixel" aria-label="TogetherUs home">
-          <img src="/logo.png" alt="" className="lp-logo-mark" aria-hidden="true" />
-          TogetherUs
-        </Link>
-
+        <Wordmark />
         <nav className="lp-nav-links" aria-label="Main navigation">
           {links.map((link) => (
             <HeaderLink key={link.label} link={link} />

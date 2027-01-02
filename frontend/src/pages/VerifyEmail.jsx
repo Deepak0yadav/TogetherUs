@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { verifyEmail } from '../api/client';
-import FloatingHearts from '../components/FloatingHearts';
 import { PixelButton, PixelPanel } from '../components/PixelUIComponents';
 
 export default function VerifyEmail() {
@@ -36,8 +35,7 @@ export default function VerifyEmail() {
   const isSuccess = status === 'success';
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky">
-      <FloatingHearts count={12} />
+    <div className="access-center">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
@@ -56,7 +54,7 @@ export default function VerifyEmail() {
           <div className="flex flex-col gap-3 items-center">
             <Link to="/login">
               <PixelButton type="button" variant={isSuccess ? 'primary' : 'action'}>
-                GO TO LOGIN
+                Go to login
               </PixelButton>
             </Link>
             {!isSuccess ? (

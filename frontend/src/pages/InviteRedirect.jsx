@@ -69,22 +69,12 @@ export default function InviteRedirect() {
   }, [inviteCode, navigate, signedIn, userId]);
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "#0F0C20",
-        color: "#fff",
-        padding: 24,
-        textAlign: "center",
-      }}>
-      <div>
-        <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 12 }}>
+    <div className="access-center">
+      <div className="access-panel text-center" role="status">
+        <div className="access-title">
           {error ? "Unable to join" : "Joining room..."}
         </div>
-        <div style={{ color: "#9ca3af", fontSize: 14 }}>
+        <div className="mt-3">
           {error || "Please wait while we open your TogetherUs invite."}
         </div>
         {error && <button className="mt-4 underline" onClick={() => navigate("/home", { replace: true })}>Back to Home</button>}

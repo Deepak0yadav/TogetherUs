@@ -65,9 +65,9 @@ export default function AdminLogin() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-sky px-4">
-      <div className="w-full max-w-md bg-cloud border-4 border-ink shadow-neo p-6">
-        <h1 className="font-pixel text-sm text-ink m-0 mb-4">Admin Login</h1>
+    <div className="access-center">
+      <div className="access-panel">
+        <h1 className="font-pixel text-sm text-ink m-0 mb-4">Admin login</h1>
         {error ? (
           <div className="bg-alert/15 border-4 border-alert text-alert px-3 py-2 text-xs mb-3">
             {error}
@@ -76,7 +76,7 @@ export default function AdminLogin() {
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <input
             type="email"
-            placeholder="Email"
+            aria-label="Email" placeholder="Email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
@@ -84,7 +84,7 @@ export default function AdminLogin() {
           />
           <input
             type="password"
-            placeholder="Password"
+            aria-label="Password" placeholder="Password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required

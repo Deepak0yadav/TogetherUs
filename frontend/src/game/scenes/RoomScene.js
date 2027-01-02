@@ -4,6 +4,7 @@
  */
 
 import Phaser from 'phaser';
+import { addRoomDecor } from '../roomDecor.js';
 import { TILE_SIZE } from '../config.js';
 import { MovementController } from '../MovementController.js';
 import { PlayerStateMachine } from '../PlayerStateMachine.js';
@@ -240,6 +241,7 @@ class RoomScene extends Phaser.Scene {
       this.controlsLocked = Boolean(
         data.controlsLocked ?? this.game?.registry?.get('controlsLocked')
       );
+      this.events.on('controls:lock-changed', this.handleControlsLockChanged, this);
       this.remoteAvatars = new Map();
       this.mapData = getTogetherMapData();
       this.tilesetByGidCache = new Map();
@@ -263,6 +265,7 @@ class RoomScene extends Phaser.Scene {
         };
       });
       this.renderTilemap();
+      addRoomDecor(this);
       this.createFeatureHighlights();
       this.blocked = this.buildBlockedMap();
 
@@ -655,6 +658,7 @@ class RoomScene extends Phaser.Scene {
 
   handleControlsLockChanged(isLocked = false) {
     this.controlsLocked = Boolean(isLocked);
+    this.input.keyboard.resetKeys();
     if (this.movementController && this.avatarDirection) {
       this.updatePlayerVisual(this.avatarDirection, false);
     }
@@ -1950,7 +1954,7 @@ class RoomScene extends Phaser.Scene {
   update(time, delta) {
     if (!this.myAvatar || !this.movementController || !this.interactionManager) return;
     this.updateCameraDrag();
-    this._updatePlayerProximity();
+    if (!this.controlsLocked) this._updatePlayerProximity();
     const gx = Math.floor(this.myAvatar.x / this.tileSize);
     const gy = Math.floor(this.myAvatar.y / this.tileSize);
     this.updateFeatureHintBordersVisibility(gx, gy, this.myAvatar.x, this.myAvatar.y);

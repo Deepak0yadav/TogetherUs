@@ -43,10 +43,10 @@ export default function AdminOverview() {
   }, [navigate]);
 
   return (
-    <div className="min-h-screen bg-sky px-4 py-6">
-      <div className="w-full max-w-6xl mx-auto bg-cloud border-4 border-ink shadow-neo p-6">
+    <div className="px-4 py-10">
+      <div className="access-panel admin-overview">
         <div className="flex items-center justify-between gap-3 mb-2">
-          <h1 className="font-pixel text-sm text-ink m-0">Admin Dashboard</h1>
+          <h1 className="font-pixel text-sm text-ink m-0">Admin dashboard</h1>
           <button
             type="button"
             onClick={handleLogout}
@@ -58,9 +58,9 @@ export default function AdminOverview() {
         <p className="text-sm text-ink/80 m-0 mb-4">{message}</p>
 
         {verifiedUsers != null && (
-          <div className="border-4 border-ink p-3 bg-mint/20">
+          <div className="rounded-2xl p-6 bg-rose-50">
             <p className="font-pixel text-[10px] uppercase m-0 text-ink/80">Verified accounts</p>
-            <p className="m-0 mt-1 text-lg font-bold">{verifiedUsers}</p>
+            <p className="m-0 mt-1 text-4xl font-bold">{verifiedUsers}</p>
           </div>
         )}
       </div>

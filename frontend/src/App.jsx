@@ -41,30 +41,7 @@ const AdminOverview  = lazy(() => import("./pages/AdminOverview"));
 const AdminRoute     = lazy(() => import("./components/AdminRoute"));
 
 function RouteLoader() {
-  return (
-    <div className="w-screen h-[100dvh] bg-sky flex flex-col items-center justify-center gap-5">
-      <div
-        className="w-8 h-8 border-4 border-ink/20 border-t-ink"
-        style={{ animation: "spin 0.9s linear infinite" }}
-      />
-      <span
-        style={{
-          fontFamily: "Arial, sans-serif",
-          fontSize: "10px",
-          lineHeight: "10px",
-          letterSpacing: "0.08em",
-          display: "inline-block",
-          whiteSpace: "pre",
-          WebkitTextSizeAdjust: "100%",
-          textSizeAdjust: "100%",
-          fontVariantLigatures: "none",
-          color: "rgba(0, 0, 0, 0.65)",
-        }}>
-        Loading page...
-      </span>
-      <style>{"@keyframes spin { to { transform: rotate(360deg); } }"}</style>
-    </div>
-  );
+  return <PixelLoadingScreen message="Loading page..." />;
 }
 
 function ProtectedRoute({ children }) {
