@@ -150,8 +150,8 @@ export async function getRoom(roomId) {
 }
 
 /** E2EE: Fetch peer public keys via REST (dedicated key API, survives socket flakiness). */
-export async function getChatE2EEKeys() {
-  return api.get('/chat/e2ee-keys');
+export async function getChatE2EEKeys(roomId) {
+  return api.get('/chat/e2ee-keys' + (roomId ? '?roomId=' + encodeURIComponent(roomId) : ''));
 }
 
 /** Send chat message via REST (primary; socket is fallback). */
@@ -237,8 +237,9 @@ export async function searchGiphyMedia({ q, type = 'gif', limit = 30, offset = 0
   return api.get(`/chat/giphy/search?${query.toString()}`);
 }
 
-export async function uploadChatMedia(file) {
+export async function uploadChatMedia(file, roomId) {
   const formData = new FormData();
+  if (roomId) formData.append('roomId', roomId);
   formData.append('file', file);
 
   const token = getStoredAuthToken();

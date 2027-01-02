@@ -3,7 +3,7 @@ import pkg from 'jsonwebtoken';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { query } from '../../db/client.js';
-import { getRoomIdForUser } from '../room/service.js';
+import { getRoomAccess, getRoomIdForUser } from '../room/service.js';
 import {
   fetchE2EEKeysForRoom,
   processPersistAndBroadcastMessage,
@@ -72,13 +72,14 @@ router.post('/message', requireAuth, async (req, res) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ error: 'Not authenticated' });
 
-    const roomId = await getRoomIdForUser(userId);
+    const access = req.body?.roomId ? await getRoomAccess(userId, req.body.roomId) : null;
+    const roomId = req.body?.roomId ? access?.id : await getRoomIdForUser(userId);
     if (!roomId) {
       return res.status(400).json({ error: 'No room' });
     }
 
     const user = await findUserById(userId);
-    const userName = normalizeDisplayName(user?.name, user?.email, 'Anon');
+    const userName = access?.matchName || normalizeDisplayName(user?.name, user?.email, 'Anon');
 
     const payload = req.body || {};
     if (!payload.encrypted && !payload.text && !payload.attachment && !payload.media) {
@@ -129,7 +130,7 @@ router.get('/history', requireAuth, async (req, res) => {
     let roomId = req.query.roomId;
     if (roomId) {
       // Security: Only allow access if user is a member of the room
-      const userRoomId = await getRoomIdForUser(userId);
+      const userRoomId = await getRoomIdForUser(userId, roomId);
       if (String(roomId) !== String(userRoomId)) {
         return res.status(403).json({ error: 'Forbidden: Not a member of this room' });
       }
@@ -158,7 +159,7 @@ router.post('/read', requireAuth, async (req, res) => {
     const messageIds = Array.isArray(req.body?.messageIds) ? req.body.messageIds : [];
 
     if (roomId) {
-      const userRoomId = await getRoomIdForUser(userId);
+      const userRoomId = await getRoomIdForUser(userId, roomId);
       if (String(roomId) !== String(userRoomId)) {
         return res.status(403).json({ error: 'Forbidden: Not a member of this room' });
       }
@@ -202,7 +203,7 @@ router.get('/e2ee-keys', requireAuth, async (req, res) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ error: 'Not authenticated' });
 
-    const roomId = await getRoomIdForUser(userId);
+    const roomId = await getRoomIdForUser(userId, req.query.roomId);
     if (!roomId) return res.json({ keys: [] });
 
     const keys = await fetchE2EEKeysForRoom(roomId, userId);
@@ -308,7 +309,7 @@ router.post('/upload-media', requireAuth, upload.single('file'), handleMulterErr
     });
 
     try {
-      const roomId = await getRoomIdForUser(req.user?.id);
+      const roomId = await getRoomIdForUser(req.user?.id, req.body?.roomId);
       if (roomId && uploadResult?.public_id) {
         await query(
           `

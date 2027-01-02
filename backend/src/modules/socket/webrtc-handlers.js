@@ -35,7 +35,7 @@ export function registerWebRTCHandlers(io, socket) {
 
     try {
       const authorizedRoomId = normalizeRoomId(
-        await getRoomIdForUser(socket.user.id),
+        await getRoomIdForUser(socket.user.id, requestedRoomId),
       );
 
       if (!authorizedRoomId) {

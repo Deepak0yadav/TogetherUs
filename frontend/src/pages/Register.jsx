@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { signInWithPopup } from 'firebase/auth';
 import { useAuthStore } from '../store/authStore';
-import { joinCouple, register, loginWithFirebase } from '../api/client';
+import { register, loginWithFirebase } from '../api/client';
 import { auth, googleProvider, isFirebaseConfigured } from '../lib/firebase';
 import { trackEvent } from '../lib/analytics';
 import { detectTabletLikeDevice } from '../lib/deviceLayout';
@@ -17,7 +17,6 @@ import {
   PixelDivider,
 } from '../components/PixelUIComponents';
 
-const PENDING_INVITE_KEY = 'togetherus-pending-invite';
 
 export default function Register() {
   const [name, setName] = useState('');
@@ -45,31 +44,6 @@ export default function Register() {
       window.visualViewport?.removeEventListener('resize', handleResize);
     };
   }, []);
-
-  async function finishRegistration() {
-    const pendingInviteCode = sessionStorage.getItem(PENDING_INVITE_KEY);
-    if (pendingInviteCode) {
-      await joinCouple(pendingInviteCode);
-      trackEvent({
-        category: 'invite',
-        action: 'invite_join_success',
-        label: 'after_register',
-      });
-      sessionStorage.removeItem(PENDING_INVITE_KEY);
-      navigate('/home', { state: { autoJoin: true } });
-      return;
-    }
-
-    // First-time users go to character selection before entering the app
-    const currentUser = useAuthStore.getState().user;
-    if (currentUser && !currentUser.hasSelectedCharacter && !currentUser.selectedCharacterId) {
-      navigate('/character-select');
-      return;
-    }
-
-    const from = location.state?.from || '/home';
-    navigate(from);
-  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -120,7 +94,6 @@ export default function Register() {
         action: 'register_success',
         label: 'google',
       });
-      await finishRegistration();
     } catch (e) {
       setError(e.message || 'Google login failed');
     } finally {
@@ -287,7 +260,7 @@ export default function Register() {
                 isTabletLikeDevice ? '' : 'lg:mt-4'
               }`}>
               Already have an account?{' '}
-              <Link to="/login" className="text-action font-bold hover:underline">
+              <Link to="/login" state={location.state} className="text-action font-bold hover:underline">
                 Log in
               </Link>
             </p>

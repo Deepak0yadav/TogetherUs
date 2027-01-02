@@ -16,13 +16,7 @@ import { registerWatchTogetherHandlers } from './modules/watch-together/index.js
 import { registerMusicHandlers } from './modules/socket/music-handlers.js';
 import { registerFeatureHandlers } from './modules/socket/feature-handlers.js';
 import { registerArcadeHandlers } from './modules/socket/arcade-handlers.js';
-import { registerEventRoomHandlers } from './modules/public-room/event-socket-handlers.js';
-import { registerLobbyHandlers } from './modules/lobby/lobby-handlers.js';
-import { registerTrialRoomHandlers } from './modules/lobby/trial-room-handlers.js';
-import { registerLobbyMusicHandlers } from './modules/lobby/lobby-music-handlers.js';
-import { registerLobbyChatHandlers } from './modules/lobby/lobby-chat-handlers.js';
 import { startRoomLifecycleWorker } from './modules/room/lifecycle.service.js';
-import { startLobbyExpiryWorker } from './modules/lobby/lobby-expiry-worker.js';
 
 let io;
 
@@ -64,7 +58,6 @@ export function initSocket(server) {
 
   io.use(socketAuth);
   startRoomLifecycleWorker(io).catch(() => { });
-  startLobbyExpiryWorker();
 
   // Enable cross-instance socket event propagation in deployment.
   (async () => {
@@ -80,7 +73,7 @@ export function initSocket(server) {
     const isMobile = /mobile|android|iphone/i.test(socket.handshake.headers['user-agent'] || '');
     socket.user = { ...socket.user, isMobile };
 
-    // Per-user notification room — used for invite and trial-room events
+    // Per-user notifications across tabs and devices.
     if (socket.user?.id) {
       socket.join(`user:${socket.user.id}`);
     }
@@ -98,14 +91,6 @@ export function initSocket(server) {
     registerMusicHandlers(io, socket);
     registerFeatureHandlers(io, socket);
     registerArcadeHandlers(io, socket);
-    registerEventRoomHandlers(io, socket);
-    registerLobbyHandlers(io, socket);
-    registerTrialRoomHandlers(io, socket);
-    registerLobbyMusicHandlers(io, socket);
-    registerLobbyChatHandlers(io, socket);
-
-    socket.on('disconnect', (reason) => {
-    });
   });
 
   return io;

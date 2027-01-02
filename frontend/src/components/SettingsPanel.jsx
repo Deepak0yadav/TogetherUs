@@ -168,7 +168,7 @@ export default function SettingsPanel({
       return;
     }
 
-    localStorage.setItem("togetheros-character", JSON.stringify(c));
+    localStorage.setItem("togetheros-character", JSON.stringify({ ...c, userId: user.id }));
     onCharacterChange?.(c);
     setUsername(trimmedName);
     setSaved(true);

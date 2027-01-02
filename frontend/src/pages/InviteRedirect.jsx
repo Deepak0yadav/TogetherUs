@@ -9,8 +9,8 @@ const PENDING_INVITE_KEY = "togetherus-pending-invite";
 export default function InviteRedirect() {
   const { inviteCode } = useParams();
   const navigate = useNavigate();
-  const user = useAuthStore((s) => s.user);
-  const token = useAuthStore((s) => s.token);
+  const userId = useAuthStore((s) => s.user?.id);
+  const signedIn = useAuthStore((s) => Boolean(s.token));
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -24,7 +24,7 @@ export default function InviteRedirect() {
       label: "redirect",
     });
 
-    if (!user || !token) {
+    if (!userId || !signedIn) {
       try {
         sessionStorage.setItem(PENDING_INVITE_KEY, inviteCode);
       } catch {}
@@ -52,9 +52,10 @@ export default function InviteRedirect() {
         try {
           sessionStorage.removeItem(PENDING_INVITE_KEY);
         } catch {}
-        if (!cancelled) navigate("/home", { replace: true, state: { autoJoin: true } });
+        if (!cancelled) navigate("/room", { replace: true, state: { autoJoin: true } });
       } catch (joinError) {
         if (!cancelled) {
+          try { sessionStorage.removeItem(PENDING_INVITE_KEY); } catch {}
           setError(joinError?.message || "Failed to join room from invite link.");
         }
       }
@@ -65,7 +66,7 @@ export default function InviteRedirect() {
     return () => {
       cancelled = true;
     };
-  }, [inviteCode, navigate, token, user]);
+  }, [inviteCode, navigate, signedIn, userId]);
 
   return (
     <div
@@ -81,11 +82,12 @@ export default function InviteRedirect() {
       }}>
       <div>
         <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 12 }}>
-          Joining room...
+          {error ? "Unable to join" : "Joining room..."}
         </div>
         <div style={{ color: "#9ca3af", fontSize: 14 }}>
           {error || "Please wait while we open your TogetherUs invite."}
         </div>
+        {error && <button className="mt-4 underline" onClick={() => navigate("/home", { replace: true })}>Back to Home</button>}
       </div>
     </div>
   );

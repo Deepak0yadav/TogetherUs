@@ -228,7 +228,9 @@ export async function upsertMyProfile(req, res, next) {
     if (interest_genres !== undefined && !isInterestGenresObject(interest_genres)) {
       return res.status(400).json({ error: 'interest_genres must be an object with string-array values' });
     }
-    const normalizedLocation = resolveLocationPayload({ cityRegion: city_region, city, country });
+    const normalizedLocation = [city_region, city, country].some(value => value !== undefined)
+      ? resolveLocationPayload({ cityRegion: city_region, city, country })
+      : {};
 
     const profile = await profileService.upsertProfile(req.user.id, {
       display_name,

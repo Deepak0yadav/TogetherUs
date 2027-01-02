@@ -1110,7 +1110,7 @@ export default function ChatPanel({
     if (roomJoined) {
       // Primary: REST API (WhatsApp-style dedicated key fetch, survives socket flakiness)
       try {
-        const { keys } = await getChatE2EEKeys();
+        const { keys } = await getChatE2EEKeys(roomId);
         const keyList = Array.isArray(keys) ? keys : [];
         await processKeys(keyList);
         if (peerPublicKeysRef.current.size > 0) return true;
@@ -1800,7 +1800,7 @@ export default function ChatPanel({
     if (attachment?.file) {
       setSendingFile(true);
       try {
-        const uploaded = await uploadChatMedia(attachment.file);
+        const uploaded = await uploadChatMedia(attachment.file, roomId);
         if (currentUploadSessionIdRef.current !== uploadSessionId) {
           clearTimeout();
           return;

@@ -5,7 +5,6 @@ import {
   Navigate,
   useLocation,
   useNavigate,
-  useParams,
 } from "react-router-dom";
 import { useAuthStore } from "./store/authStore";
 import Layout from "./components/Layout";
@@ -32,21 +31,13 @@ const SignupSuccess   = lazy(() => import("./pages/SignupSuccess"));
 const VerifyEmail    = lazy(() => import("./pages/VerifyEmail"));
 const InviteRedirect = lazy(() => import("./pages/InviteRedirect"));
 const AboutUs        = lazy(() => import("./pages/AboutUs"));
-const PublicRoom     = lazy(() => import("./pages/PublicRoom"));
-const EventsHub      = lazy(() => import("./pages/EventsHub"));
-const FindAMatch     = lazy(() => import("./pages/FindAMatch"));
 const CreateProfilePage   = lazy(() => import("./pages/CreateProfilePage"));
-const CharacterSelectPage = lazy(() => import("./pages/CharacterSelectPage"));
-const LobbyDirectoryPage  = lazy(() => import("./pages/LobbyDirectoryPage"));
-const LobbyPage           = lazy(() => import("./pages/LobbyPage"));
-const LobbyInviteRedirect = lazy(() => import("./pages/LobbyInviteRedirect"));
-const TrialRoom    = lazy(() => import("./pages/TrialRoom"));
-const JoinEvent    = lazy(() => import("./pages/JoinEvent"));
+const ConnectionHub = lazy(() => import("./pages/ConnectionHub"));
 // Rarely visited — smallest chunks, lowest priority
 const PrivacyPolicy  = lazy(() => import("./pages/PrivacyPolicy"));
 const TermsOfService = lazy(() => import("./pages/TermsOfService"));
 const AdminLogin     = lazy(() => import("./pages/AdminLogin"));
-const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const AdminOverview  = lazy(() => import("./pages/AdminOverview"));
 const AdminRoute     = lazy(() => import("./components/AdminRoute"));
 
 function RouteLoader() {
@@ -98,19 +89,8 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
-function RequireLobbySelection({ children }) {
-  const { lobbyId } = useParams();
-
-  useEffect(() => {
-    if (lobbyId) {
-      sessionStorage.setItem('selectedLobbyId', lobbyId);
-    }
-  }, [lobbyId]);
-
-  return children;
-}
-
 function GuestRoute({ children }) {
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const authConfirmed = useAuthStore((s) => s.confirmed);
 
@@ -118,13 +98,15 @@ function GuestRoute({ children }) {
     return <PixelLoadingScreen message="Checking your session" />;
   }
 
-  if (authConfirmed && user) {
-    return (
-      <Navigate
-        to="/home"
-        replace
-      />
-    );
+  if (user) {
+    // Resolve the destination once so an auth update cannot override a pending invite.
+    let pendingCode;
+    try { pendingCode = sessionStorage.getItem("togetherus-pending-invite"); } catch {}
+    const from = location.state?.from;
+    const destination = pendingCode
+      ? "/invite/" + encodeURIComponent(pendingCode)
+      : typeof from === "string" && /^\/(?!\/)/.test(from) ? from : "/home";
+    return <Navigate to={destination} replace />;
   }
   return children;
 }
@@ -149,94 +131,6 @@ function CreateProfileRoute() {
   }
 
   return <CreateProfilePage />;
-}
-
-function CharacterSelectRoute() {
-  const user = useAuthStore((s) => s.user);
-  const authConfirmed = useAuthStore((s) => s.confirmed);
-
-  if (!authConfirmed)
-    return <PixelLoadingScreen message="Checking your session" />;
-  if (!user)
-    return (
-      <Navigate
-        to="/login"
-        replace
-      />
-    );
-
-  // Already picked a character — send them home
-  const hasChar =
-    Boolean(user.hasSelectedCharacter) ||
-    Boolean(user.selectedCharacterId) ||
-    (() => {
-      try {
-        return Boolean(
-          JSON.parse(localStorage.getItem("togetheros-character")),
-        );
-      } catch {
-        return false;
-      }
-    })();
-
-  if (hasChar)
-    return (
-      <Navigate
-        to="/home"
-        replace
-      />
-    );
-
-  return <CharacterSelectPage />;
-}
-
-function ApartmentRoute() {
-  const location = useLocation();
-  const user = useAuthStore((s) => s.user);
-  const authConfirmed = useAuthStore((s) => s.confirmed);
-
-  if (!authConfirmed)
-    return <PixelLoadingScreen message="Checking your session" />;
-
-  if (!user) {
-    const from = `${location.pathname}${location.search}${location.hash}`;
-    return (
-      <Navigate
-        to="/login"
-        replace
-        state={{ from }}
-      />
-    );
-  }
-
-  // Gate: send to character selection until they've picked one.
-  // Three-layer check so existing users with only localStorage data aren't blocked.
-  const hasChar =
-    Boolean(user.hasSelectedCharacter) ||
-    Boolean(user.selectedCharacterId) ||
-    (() => {
-      try {
-        return Boolean(
-          JSON.parse(localStorage.getItem("togetheros-character")),
-        );
-      } catch {
-        return false;
-      }
-    })();
-
-  if (!hasChar)
-    return (
-      <Navigate
-        to="/character-select"
-        replace
-      />
-    );
-
-  return (
-    <OverlayProvider>
-      <Apartment />
-    </OverlayProvider>
-  );
 }
 
 export default function App() {
@@ -309,32 +203,6 @@ export default function App() {
     };
   }, [user?.avatar_url]);
 
-  // If a private room session was saved (lobby invite room) and is still valid,
-  // redirect the authenticated user back to it when they land on a non-room page.
-  useEffect(() => {
-    if (!user) return;
-    const currentPath = location.pathname;
-    // Never redirect away from the private room itself or from any lobby page
-    if (currentPath.startsWith("/home") || currentPath.startsWith("/lobby")) return;
-    try {
-      const raw = sessionStorage.getItem("togetherus-private-room");
-      if (!raw) return;
-      const { roomId, expiresAt } = JSON.parse(raw);
-      if (!roomId || Date.now() >= expiresAt) {
-        sessionStorage.removeItem("togetherus-private-room");
-        return;
-      }
-      navigate(
-        `/home?autoJoin=1&inviteSession=1&privateRoomId=${encodeURIComponent(String(roomId))}`,
-        { replace: true },
-      );
-    } catch {
-      // best effort
-    }
-    // Only run on mount and when the user auth state changes; ignore location changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
-
   useEffect(() => {
     const currentPath = `${location.pathname}${location.search}${location.hash}`;
     if (lastTrackedPathRef.current === currentPath) return;
@@ -405,36 +273,17 @@ export default function App() {
             path="invite/:inviteCode"
             element={<InviteRedirect />}
           />
-          <Route
-            path="home"
-            element={<ApartmentRoute />}
-          />
-          <Route
-            path="public-space"
-            element={
-              <ProtectedRoute>
-                <EventsHub />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="public-space/list"
-            element={
-              <Navigate
-                to="/events"
-                replace
-              />
-            }
-          />
-          <Route
-            path="public-space/profile"
-            element={
-              <Navigate
-                to="/profile"
-                replace
-              />
-            }
-          />
+          {["home", "discover", "likes", "chats", "account"].map((tab) => (
+            <Route key={tab} path={tab} element={
+              <ProtectedRoute><ConnectionHub tab={tab} /></ProtectedRoute>
+            } />
+          ))}
+          <Route path="room" element={
+            <ProtectedRoute>
+              <OverlayProvider><Apartment /></OverlayProvider>
+            </ProtectedRoute>
+          } />
+          <Route path="public-space/profile" element={<Navigate to="/profile" replace />} />
           <Route
             path="profile"
             element={
@@ -451,82 +300,16 @@ export default function App() {
           />
           <Route
             path="character-select"
-            element={<CharacterSelectRoute />}
+            element={<Navigate to="/room" replace />}
           />
-          <Route
-            path="events"
-            element={
-              <ProtectedRoute>
-                <RequireProfile>
-                  <PublicRoom />
-                </RequireProfile>
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="find-match"
-            element={
-              <Navigate
-                to="/public-space"
-                replace
-              />
-            }
-          />
-          <Route
-            path="lobby/invite/:inviteCode"
-            element={
-              <ProtectedRoute>
-                <LobbyInviteRedirect />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="lobby/directory"
-            element={
-              <ProtectedRoute>
-                <RequireProfile>
-                  <LobbyDirectoryPage />
-                </RequireProfile>
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="lobby"
-            element={<Navigate to="/lobby/directory" replace />}
-          />
-          <Route
-            path="lobby/:lobbyId"
-            element={
-              <ProtectedRoute>
-                <RequireProfile>
-                  <RequireLobbySelection>
-                    <LobbyPage />
-                  </RequireLobbySelection>
-                </RequireProfile>
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="trial-room/:roomId"
-            element={
-              <ProtectedRoute>
-                <TrialRoom />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="public-space/:eventId/join"
-            element={<JoinEvent />}
-          />
-          <Route
-            path="public-room"
-            element={
-              <Navigate
-                to="/public-space"
-                replace
-              />
-            }
-          />
+          {/* Old public links must never join a room or consume a private invite. */}
+          {["lobby/*", "trial-room/*", "events/*", "public-space/*", "public-room/*", "find-match"].map((path) => (
+            <Route
+              key={path}
+              path={path}
+              element={<Navigate to={user ? "/home" : "/"} replace />}
+            />
+          ))}
           <Route
             path="admin/login"
             element={<AdminLogin />}
@@ -535,7 +318,7 @@ export default function App() {
             path="admin/dashboard"
             element={
               <AdminRoute>
-                <AdminDashboard />
+                <AdminOverview />
               </AdminRoute>
             }
           />

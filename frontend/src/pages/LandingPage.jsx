@@ -6,16 +6,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Gamepad2,
-  Lock,
   Play,
-  Users,
-  Calendar,
 } from "lucide-react";
+import { useAuthStore } from "../store/authStore";
 import SiteFooter from "../components/SiteFooter";
 
 const NAV_LINKS = [
   { label: "Features", href: "#private-rooms" },
-  { label: "Public Rooms", href: "#features" },
   { label: "Pricing", href: "#pricing" },
   { label: "About Us", href: "/aboutUs" },
   { label: "FAQ", href: "#faq" },
@@ -24,73 +21,25 @@ const NAV_LINKS = [
 const FAQS = [
   {
     q: "What is TogetherUs?",
-    a: "TogetherUs is a live spatial social platform where you meet real people through shared experiences instead of swiping. You enter a beautiful 2D pixel-art lobby as an avatar, discover others naturally, and build connections through intentional interactions.",
+    a: "TogetherUs gives two people a private pixel apartment where they can talk, play games and spend time together online.",
   },
   {
-    q: "How does the experience work?",
-    a: (
-      <ul>
-        <li>Join the live lobby and move around as an avatar</li>
-        <li>Discover people organically and view their vibe card</li>
-        <li>Send a 30-minute interaction invite (mutual consent required)</li>
-        <li>Chat via video with smart icebreakers</li>
-        <li>If both agree to "Stay Longer?", unlock a persistent private shared room</li>
-      </ul>
-    ),
+    q: "How do I invite someone?",
+    a: "Sign in, choose a character and create a private room. Share the room code or invite link directly with the person you want to join you.",
   },
   {
-    q: "What can I do in the Private Shared Rooms?",
-    a: "You can watch movies together (synced playback), listen to music, play games, study with a shared whiteboard & PDF viewer, or simply hang out with video call. The room is persistent - you can return anytime.",
+    q: "How do I join with a code?",
+    a: "Sign in, enter the code on the Private Room screen and select Join. If you received an invite link, open it to join directly.",
   },
   {
-    q: "How does privacy and safety work?",
-    a: (
-      <ul>
-        <li>All users go through biometric selfie verification + 3-photo consistency check</li>
-        <li>Only verified users can enter the lobby</li>
-        <li>All chats are end-to-end encrypted</li>
-        <li>Mutual consent is required for every interaction</li>
-        <li>Strict community guidelines with active moderation</li>
-      </ul>
-    ),
+    q: "Do I need a public profile?",
+    a: "No. You can create or join a room with your account and a character.",
   },
   {
-    q: "Can I create private rooms and invite people?",
-    a: "Yes. You can generate a private room code or shareable link and invite anyone (even if they are not in the lobby). Only invited people can join.",
-  },
-  {
-    q: "What are Public Rooms / Events?",
-    a: "Public rooms are open spaces in the lobby where multiple people can join for group experiences like Speed Friendship Nights, Movie Watch Parties, Game Nights, or interest-based discussions. Events are hosted by creators or the community at scheduled times.",
-  },
-  {
-    q: "How do I join Public Rooms or Events?",
-    a: "Browse upcoming or live events in the lobby or events tab. Some are open to all, while others may have limited capacity or specific intents.",
-  },
-  {
-    q: "Is there a difference between Private Rooms and Public Rooms?",
-    a: (
-      <ul>
-        <li>Private Rooms: One-on-one or small group, persistent, fully private.</li>
-        <li>Public Rooms / Events: Open to multiple people, time-limited or scheduled, great for meeting new people in a group setting.</li>
-      </ul>
-    ),
-  },
-  {
-    q: "How is TogetherUs different from Tinder, Bumble or Discord?",
-    a: (
-      <>
-        <p>We combine the best of all three:</p>
-        <ul>
-          <li>Discovery like a game (spatial lobby)</li>
-          <li>Safety & intentionality (mutual consent + verification)</li>
-          <li>Deep experiences (persistent shared rooms with synced activities)</li>
-        </ul>
-      </>
-    ),
+    q: "What can we do together?",
+    a: "Watch videos in sync, listen to music, play games or catch up over a video call. For study sessions, you can share a whiteboard and read a PDF together.",
   },
 ];
-
-const INITIAL_FAQ_COUNT = 5;
 
 const HERO_VIDEOS = [
   { id: "movie", label: "Movie room", src: "/moviefinal.mp4" },
@@ -477,12 +426,8 @@ export default function LandingPage() {
   const navigate = useNavigate();
   const rootRef = useRef(null);
   const progressRef = useRef(null);
-  const [showAllFaqs, setShowAllFaqs] = useState(false);
-  const handleGetStarted = () => navigate("/app");
-  const handleExploreEvents = () => navigate("/public-space/list");
-  const visibleFaqs = showAllFaqs ? FAQS : FAQS.slice(0, INITIAL_FAQ_COUNT);
-  const hiddenFaqCount = FAQS.length - INITIAL_FAQ_COUNT;
-
+  const user = useAuthStore((s) => s.user);
+  const handleGetStarted = () => navigate(user ? "/home" : "/app");
   // Initialize scroll animation system
   useScrollAnimations(rootRef, progressRef);
 
@@ -513,21 +458,20 @@ export default function LandingPage() {
           </h1>
 
           <p className="lp-hero-sub">
-            Create a private room for two, drop an invite link to your partner, and enjoy
-            watch parties, music, study sessions, games and video calls — all in one cozy
-            virtual apartment.
+            Share a room code to watch videos, play games or study together. You can also
+            set up an optional profile to meet people in Discover.
           </p>
 
-          {/* Single primary CTA */}
           <div className="lp-hero-actions">
             <button
               id="hero-get-started"
-              onClick={handleGetStarted}
+              onClick={() => navigate("/room")}
               className="lp-btn-primary lp-btn-primary--lg"
             >
-              Get Started — It&apos;s Free
+              Private Room
               <ChevronRight size={18} className="ml-1" />
             </button>
+            <button className="lp-btn-ghost" onClick={() => navigate("/discover")}>Discover People</button>
           </div>
 
           <motion.div
@@ -549,115 +493,6 @@ export default function LandingPage() {
           </h2>
           <div data-reveal="fade-up">
             <PrivateRoomShowcase />
-          </div>
-        </div>
-      </section>
-
-      {/* ── PUBLIC ROOMS ─────────────────────────────────────────────────── */}
-      <section className="lp-section lp-section--tinted" id="features">
-        <div className="lp-section-inner">
-          <div className="lp-feature-split lp-feature-split--responsive-poster-flow">
-            <div
-              className="lp-feature-text"
-              data-reveal="fade-up"
-            >
-              <div className="lp-inline-poster">
-                <PosterPreview
-                  src="/public-room-poster.png"
-                  alt="TogetherUs Public Room coming soon poster"
-                />
-              </div>
-              <div className="lp-eyebrow">
-                <Users size={14} className="inline mr-1.5" />
-                Public Rooms &amp; Match
-              </div>
-              <h2 className="lp-section-headline">Find Your Match in Public Spaces</h2>
-              <p className="lp-section-body lp-responsive-hide-copy">
-                Build a profile, discover people in live public rooms, and transition
-                seamlessly into a private room when you are both ready to connect deeper.
-              </p>
-              <FeatureList
-                items={[
-                  "Personalized in-world profile",
-                  "Open public spaces to browse and explore",
-                  "Invite flow into your private room",
-                  "2D pixel-art vibe from first look to play",
-                ]}
-              />
-              <button
-                id="public-rooms-cta"
-                onClick={handleGetStarted}
-                className="lp-btn-primary mt-8"
-              >
-                Get Started
-              </button>
-            </div>
-
-            <div
-              className="lp-feature-media lp-desktop-poster"
-              data-reveal="fade-up"
-              style={{ "--reveal-delay": "120ms" }}
-            >
-              <PosterPreview
-                src="/public-room-poster.png"
-                alt="TogetherUs Public Room coming soon poster"
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── LIVE EVENTS ──────────────────────────────────────────────────── */}
-      <section className="lp-section" id="events">
-        <div className="lp-section-inner">
-          <div className="lp-feature-split lp-feature-split--reverse lp-feature-split--responsive-poster-flow">
-            <div
-              className="lp-feature-media lp-desktop-poster"
-              data-reveal="fade-up"
-              style={{ "--reveal-delay": "60ms" }}
-            >
-              <PosterPreview
-                src="/event-date-poster.png"
-                alt="TogetherUs Quick Date work in progress poster"
-              />
-            </div>
-
-            <div
-              className="lp-feature-text"
-              data-reveal="fade-up"
-              style={{ "--reveal-delay": "120ms" }}
-            >
-              <div className="lp-inline-poster">
-                <PosterPreview
-                  src="/event-date-poster.png"
-                  alt="TogetherUs Quick Date work in progress poster"
-                />
-              </div>
-              <div className="lp-eyebrow">
-                <Calendar size={14} className="inline mr-1.5" />
-                Live Events
-              </div>
-              <h2 className="lp-section-headline">Join Community Events Together</h2>
-              <p className="lp-section-body lp-responsive-hide-copy">
-                Stay active with scheduled events, social games, and themed gatherings while
-                keeping your own private room ready for quality time.
-              </p>
-              <FeatureList
-                items={[
-                  "Event announcements all in one place",
-                  "Group activities and hangouts",
-                  "Multiplayer fun for you and your partner",
-                  "Smooth flow between public and private",
-                ]}
-              />
-              <button
-                id="events-cta"
-                onClick={handleExploreEvents}
-                className="lp-btn-primary mt-8"
-              >
-                Explore Events
-              </button>
-            </div>
           </div>
         </div>
       </section>
@@ -693,9 +528,8 @@ export default function LandingPage() {
               </div>
               <ul className="lp-pricing-features">
                 <li>Private room + partner invites</li>
-                <li>Public room access</li>
                 <li>Voice, video, and shared activities</li>
-                <li>Chat, study tools, games &amp; events</li>
+                <li>Chat, study tools and games</li>
               </ul>
               <button
                 id="pricing-free-cta"
@@ -720,7 +554,6 @@ export default function LandingPage() {
                 <li>Everything in Free</li>
                 <li>More customization options</li>
                 <li>More room styling packs</li>
-                <li>Priority community access</li>
               </ul>
               <button
                 disabled
@@ -750,28 +583,12 @@ export default function LandingPage() {
           </div>
 
           <div className="lp-faq-list">
-            {visibleFaqs.map((faq, index) => (
+            {FAQS.map((faq, index) => (
               <RevealBlock key={faq.q} delay={index * 0.05}>
                 <FaqItem q={faq.q} a={faq.a} />
               </RevealBlock>
             ))}
           </div>
-
-          {hiddenFaqCount > 0 && (
-            <button
-              type="button"
-              className="lp-faq-more"
-              onClick={() => setShowAllFaqs((current) => !current)}
-              aria-expanded={showAllFaqs}
-            >
-              <span>{showAllFaqs ? "Show fewer questions" : `Show ${hiddenFaqCount} more questions`}</span>
-              <ChevronDown
-                size={20}
-                className={`lp-faq-more-icon ${showAllFaqs ? "lp-faq-more-icon--open" : ""}`}
-                aria-hidden="true"
-              />
-            </button>
-          )}
         </div>
       </section>
 

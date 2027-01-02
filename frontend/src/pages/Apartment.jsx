@@ -13,16 +13,13 @@ import {
   createCouple,
   joinCouple,
   updateProfile,
-  heartbeatLobby,
-  reactivateLobbySlot,
-  getPrivateRoomOriginLobby,
 } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 import { getCharacterById } from "../game/characters.config";
 import { io } from "socket.io-client";
 import Game from "../game/Game";
 import GameHUD from "../components/GameHUD";
-import CharacterSelect from "../components/CharacterSelect";
+import CharacterSelectPage from "./CharacterSelectPage";
 import ChatPanel from "../components/ChatPanel";
 import EmojiReactions from "../components/EmojiReactions";
 import ScreenShare from "../components/ScreenShareOptimized";
@@ -46,13 +43,10 @@ import { useOverlay } from "../context/OverlayContext";
 import { API_ORIGIN, SOCKET_ORIGIN } from "../lib/runtimeConfig";
 import { trackEvent } from "../lib/analytics";
 import { motion } from "framer-motion";
-import { Home, Users, Lock, Plus, LogIn, ArrowRight, Copy } from "lucide-react";
+import { Plus, LogIn, ArrowRight, Copy } from "lucide-react";
 import FloatingHearts from "../components/FloatingHearts";
 import PixelNavBar from "../components/PixelNavBar";
-import {
-  PixelButton,
-  PixelPanel,
-} from "../components/PixelUIComponents";
+import { PixelButton } from "../components/PixelUIComponents";
 
 const WatchMode = lazy(() => import("../components/WatchMode"));
 const FocusMode = lazy(() => import("../components/FocusMode"));
@@ -61,74 +55,6 @@ const loadWhiteboard = () => import("../components/Whiteboard");
 const Whiteboard = lazy(loadWhiteboard);
 const PDFStudyPanel = lazy(() => import("../components/PDFStudyPanel"));
 const GardenVideoCall = lazy(() => import("../components/GardenVideoCall"));
-
-const LOBBY_INVITE_SPAWN_KEY = "lobbyInviteSpawn";
-const LOBBY_INVITE_CHARACTER_KEY = "lobbyInviteCharacter";
-
-function normalizeInviteGender(value) {
-  const normalized = String(value || "").trim().toLowerCase();
-  return normalized === "female" || normalized === "girl" || normalized === "girl2"
-    ? "female"
-    : "male";
-}
-
-function normalizeLobbyInviteSpawn(rawSpawn) {
-  if (!rawSpawn || typeof rawSpawn !== "object") return null;
-  const rawCharacter = rawSpawn.character;
-  let character = null;
-  if (rawCharacter && typeof rawCharacter === "object") {
-    character = {
-      ...rawCharacter,
-      gender: normalizeInviteGender(rawCharacter.gender),
-      palette: rawCharacter.palette || "default",
-    };
-  } else if (rawCharacter !== undefined) {
-    character = {
-      gender: normalizeInviteGender(rawCharacter),
-      palette: "default",
-    };
-  }
-  const position =
-    rawSpawn.position &&
-    typeof rawSpawn.position.x === "number" &&
-    typeof rawSpawn.position.y === "number"
-      ? rawSpawn.position
-      : null;
-
-  return { character, position };
-}
-
-function readLobbyInviteSpawn() {
-  try {
-    const raw = sessionStorage.getItem(LOBBY_INVITE_SPAWN_KEY);
-    if (!raw) return null;
-    return normalizeLobbyInviteSpawn(JSON.parse(raw));
-  } catch {
-    return null;
-  }
-}
-
-function readLobbyInviteCharacter() {
-  try {
-    const raw = sessionStorage.getItem(LOBBY_INVITE_CHARACTER_KEY);
-    if (!raw) return null;
-    return normalizeLobbyInviteSpawn({ character: JSON.parse(raw) })?.character;
-  } catch {
-    try {
-      const raw = sessionStorage.getItem(LOBBY_INVITE_CHARACTER_KEY);
-      return raw ? normalizeLobbyInviteSpawn({ character: raw })?.character : null;
-    } catch {
-      return null;
-    }
-  }
-}
-
-function clearLobbyInviteRoomStorage() {
-  try {
-    sessionStorage.removeItem(LOBBY_INVITE_SPAWN_KEY);
-    sessionStorage.removeItem(LOBBY_INVITE_CHARACTER_KEY);
-  } catch {}
-}
 
 const SOCKET_URL = SOCKET_ORIGIN;
 const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api` : "/api";
@@ -422,19 +348,17 @@ class OverlayErrorBoundary extends React.Component {
 }
 
 export default function Apartment() {
+  const user = useAuthStore((s) => s.user);
   const location = useLocation();
+  const matchRoom = location.state?.matchRoom;
+  const matchChat = matchRoom ? "/chats?with=" + matchRoom.peer : null;
   const searchParams = new URLSearchParams(location.search);
-  const autoJoinRequested =
-    location.state?.autoJoin === true ||
-    searchParams.get("autoJoin") === "1";
-  const isLobbyInviteRoom =
-    location.state?.lobbyInviteRoom === true ||
-    searchParams.get("inviteSession") === "1";
   const [showCreateFlow, setShowCreateFlow] = useState(
     searchParams.get("forceNew") === "true",
   );
   const [showSelectionScreen, setShowSelectionScreen] = useState(() => {
-    if (autoJoinRequested) return false;
+    if (location.state?.showRoomSelection) return true;
+    if (location.state?.autoJoin === true) return false;
     try {
       return sessionStorage.getItem("togetherus-in-room") !== "true";
     } catch {
@@ -452,10 +376,6 @@ export default function Apartment() {
     } catch {}
   }, [showSelectionScreen]);
 
-  // Origin lobby — set when this is a lobby-invite room so we can return the user there
-  const [originLobby, setOriginLobby] = useState(null); // { lobbyId, lobbyName }
-  const originLobbyHeartbeatRef = useRef(null);
-
   // Core state (not moved to context)
   const [couple, setCouple] = useState(null);
   const [room, setRoom] = useState(null);
@@ -468,26 +388,22 @@ export default function Apartment() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [copied, setCopied] = useState(false);
-  const [roomType, setRoomType] = useState(null);
-  const [lobbyInviteSpawn] = useState(() => readLobbyInviteSpawn());
-  const [lobbyInviteCharacter] = useState(() => readLobbyInviteCharacter());
   const [character, setCharacter] = useState(() => {
-    if (lobbyInviteCharacter) return lobbyInviteCharacter;
     try {
       const stored = JSON.parse(localStorage.getItem("togetheros-character"));
-      if (stored) return stored;
+      const sameAccount = stored?.userId && stored.userId === user.id;
+      const legacySelection = !stored?.userId && user.selectedCharacterId && stored?.selectedCharacterId === user.selectedCharacterId;
+      if (sameAccount || legacySelection) return stored;
     } catch {}
     // Fallback: reconstruct from auth store when localStorage was cleared.
-    // Prevents the character-select gate from re-appearing for users whose
-    // hasSelectedCharacter flag is true but whose local storage was wiped.
-    const storedUser = useAuthStore.getState().user;
-    if (storedUser?.selectedCharacterId) {
-      const charDef = getCharacterById(storedUser.selectedCharacterId);
+    if (user.selectedCharacterId) {
+      const charDef = getCharacterById(user.selectedCharacterId);
       if (charDef) {
         const reconstructed = {
           gender: charDef.gender,
           palette: 'amber',
-          name: storedUser.name || '',
+          userId: user.id,
+          name: user.name || '',
           selectedCharacterId: charDef.id,
         };
         try { localStorage.setItem("togetheros-character", JSON.stringify(reconstructed)); } catch {}
@@ -496,12 +412,6 @@ export default function Apartment() {
     }
     return null;
   });
-  useEffect(() => {
-    if (!lobbyInviteSpawn) return;
-    try {
-      sessionStorage.removeItem(LOBBY_INVITE_SPAWN_KEY);
-    } catch {}
-  }, [lobbyInviteSpawn]);
   const [socket, setSocket] = useState(null);
   const [socketConnected, setSocketConnected] = useState(false);
   const [roomJoined, setRoomJoined] = useState(false);
@@ -531,34 +441,11 @@ export default function Apartment() {
   const [roomPresenceNotice, setRoomPresenceNotice] = useState(null);
   const previousLivePartnerRef = useRef(null);
   const roomPresenceNoticeTimeoutRef = useRef(null);
-  // Grace period: when partner socket disconnects we wait 30s before treating it as a real leave.
-  const partnerGraceTimerRef = useRef(null);
-  // Set to true when we receive `partner_left_room` (intentional leave) so we skip the grace wait.
-  const partnerLeftIntentionallyRef = useRef(false);
-  // null → no issue | 'grace' → reconnecting... | { partnerName } → show "wandered off" overlay
-  const [partnerLeftState, setPartnerLeftState] = useState(null);
-  const [partnerLeftCountdown, setPartnerLeftCountdown] = useState(5);
-  const partnerLeftCountdownRef = useRef(null);
   const [watchMediaPlaying, setWatchMediaPlaying] = useState(false);
   const [musicMediaPlaying, setMusicMediaPlaying] = useState(false);
   const chatOpenRef = useRef(false);
   const lastTrackedFeatureRef = useRef("");
   const sessionIdRef = useRef(null);
-
-  // Persist private room info so a page refresh can rejoin without losing the session.
-  useEffect(() => {
-    if (!isLobbyInviteRoom || !room?.id) return;
-    try {
-      sessionStorage.setItem(
-        "togetherus-private-room",
-        JSON.stringify({
-          roomId: room.id,
-          expiresAt: Date.now() + 30 * 60 * 1000,
-        }),
-      );
-    } catch {}
-    // Do NOT remove on cleanup — the leave handler / doReturnToLobby handles removal.
-  }, [isLobbyInviteRoom, room?.id]);
 
   const showNotice = useCallback((message, duration = 6000) => {
     setNotice(message);
@@ -626,7 +513,6 @@ export default function Apartment() {
   }, [chatOpen]);
 
   const token = useAuthStore((s) => s.token);
-  const user = useAuthStore((s) => s.user);
   const setAuth = useAuthStore((s) => s.setAuth);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
@@ -690,7 +576,7 @@ export default function Apartment() {
         if (cancelled) return;
         const { token: profileToken, ...nextUser } = profile || {};
         if (nextUser?.id) {
-          setAuth(nextUser, profileToken || token);
+          setAuth({ ...useAuthStore.getState().user, ...nextUser }, profileToken || token);
         }
       })
       .catch(() => {
@@ -722,7 +608,7 @@ export default function Apartment() {
   }, [user]);
 
   useEffect(() => {
-    if (showSelectionScreen || !room?.id || !token) return;
+    if (showSelectionScreen || !room?.id || !token || !character) return;
     if (sessionIdRef.current) return;
 
     let mounted = true;
@@ -778,7 +664,7 @@ export default function Apartment() {
       window.removeEventListener("beforeunload", handleUnload);
       sessionIdRef.current = null;
     };
-  }, [showSelectionScreen, room?.id, token]);
+  }, [showSelectionScreen, room?.id, token, character]);
 
   useEffect(() => {
     socketRef.current = socket;
@@ -1063,15 +949,6 @@ export default function Apartment() {
     };
     sock.on("room:presence", onRoomPresence);
 
-    // Fired by the server when the partner intentionally clicks Leave (not a refresh/drop).
-    // Skip the 30-second grace period and show the overlay immediately.
-    const onPartnerLeftRoom = () => {
-      partnerLeftIntentionallyRef.current = true;
-      const partnerName = previousLivePartnerRef.current?.name || "Your partner";
-      setPartnerLeftState({ partnerName });
-    };
-    sock.on("partner_left_room", onPartnerLeftRoom);
-
     // Join from Apartment too (idempotent) so roomJoined-dependent features are reliable.
     // Always include gendered spawn coords as initialPresence so the backend seeds our
     // Redis position entry immediately. Without this, buildSeedPresence returns null on
@@ -1089,12 +966,12 @@ export default function Apartment() {
       const fallbackSpawn = getTogetherSpawnPoint(gender, TILE_SIZE);
       // Use any fresh localStorage position so the avatar appears in the right place
       // even before Game.jsx's join updates it. Falls back to the gendered bed-side spawn.
-      let spawnX = lobbyInviteSpawn?.position?.x ?? fallbackSpawn.x;
-      let spawnY = lobbyInviteSpawn?.position?.y ?? fallbackSpawn.y;
+      let spawnX = fallbackSpawn.x;
+      let spawnY = fallbackSpawn.y;
       let spawnDir = "down";
       try {
         const raw = localStorage.getItem(`togetheros-player-position-${roomId}`);
-        if (raw && !lobbyInviteSpawn?.position) {
+        if (raw) {
           const pos = JSON.parse(raw);
           const age = Date.now() - (pos?.updatedAt || 0);
           if (
@@ -1117,11 +994,14 @@ export default function Apartment() {
         joinInFlight = false;
         if (res?.error) {
           setRoomJoined(false);
+          if (matchChat) {
+            navigate(matchChat, { replace: true });
+            return;
+          }
           if (String(res.error || "").toLowerCase().includes("room not found")) {
             setRoom(null);
             setShowSelectionScreen(true);
             setShowCreateFlow(false);
-            clearLobbyInviteRoomStorage();
             showNotice(
               "This private room expired after 5 minutes of inactivity. Create or join a new room.",
             );
@@ -1155,6 +1035,11 @@ export default function Apartment() {
       setRoomJoined(false);
       setRoomPresence([]);
     };
+    if (matchChat) {
+      sock.on("room:expired", ({ roomId }) => {
+        if (roomId === room.id) navigate(matchChat, { replace: true });
+      });
+    }
     sock.on("connect", onConnect);
     sock.on("disconnect", onDisconnect);
     sock.on("connect_error", onConnectError);
@@ -1447,7 +1332,6 @@ export default function Apartment() {
       sock.off("feature:open");
       sock.off("feature:close");
       sock.off("room:presence", onRoomPresence);
-      sock.off("partner_left_room", onPartnerLeftRoom);
       sock.disconnect();
       setSocket(null);
       setSocketConnected(false);
@@ -1457,7 +1341,7 @@ export default function Apartment() {
       setActiveFeature(null);
       setIncomingSharedPdf(null);
     };
-  }, [showSelectionScreen, room?.id, token, user?.id, user?.gender, character?.gender, lobbyInviteSpawn]);
+  }, [showSelectionScreen, room?.id, token, user?.id, user?.gender, character?.gender]);
 
   const localUserId = String(user?.id ?? "");
   const liveRoomPartner =
@@ -1513,43 +1397,11 @@ export default function Apartment() {
     const currentPartnerId = String(liveRoomPartner?.userId ?? "");
 
     if (!previousPartnerId && currentPartnerId && socketConnected && room?.id) {
-      // Partner (re)joined — cancel any pending grace timer and clear the overlay.
-      if (partnerGraceTimerRef.current) {
-        clearTimeout(partnerGraceTimerRef.current);
-        partnerGraceTimerRef.current = null;
-      }
-      if (partnerLeftCountdownRef.current) {
-        clearInterval(partnerLeftCountdownRef.current);
-        partnerLeftCountdownRef.current = null;
-      }
-      setPartnerLeftState(null);
-      setPartnerLeftCountdown(5);
-      partnerLeftIntentionallyRef.current = false;
       const partnerName = liveRoomPartner.name || "Your partner";
       showRoomPresenceNotice(`${partnerName} joined the room.`, "joined");
     }
 
     if (previousPartnerId && !currentPartnerId && socketConnected && socket && room?.id) {
-      if (isLobbyInviteRoom) {
-        if (partnerLeftIntentionallyRef.current) {
-          // Already handled by `partner_left_room` event — overlay is already shown.
-          partnerLeftIntentionallyRef.current = false;
-        } else {
-          // Could be a refresh or a tab close — start a 30-second grace period.
-          const partnerName = previousLivePartner.name || "Your partner";
-          showRoomPresenceNotice(`${partnerName} disconnected... reconnecting?`, "left");
-          setPartnerLeftState("grace");
-
-          if (partnerGraceTimerRef.current) clearTimeout(partnerGraceTimerRef.current);
-          partnerGraceTimerRef.current = setTimeout(() => {
-            partnerGraceTimerRef.current = null;
-            setPartnerLeftState({ partnerName });
-          }, 30000);
-        }
-        previousLivePartnerRef.current = liveRoomPartner;
-        return;
-      }
-
       const partnerName = previousLivePartner.name || "Your partner";
       showRoomPresenceNotice(`${partnerName} left the room.`, "left");
     }
@@ -1560,7 +1412,6 @@ export default function Apartment() {
     liveRoomPartner?.name,
     liveRoomPartner?.userId,
     room?.id,
-    isLobbyInviteRoom,
     socket,
     closeAllOverlays,
     setChatOpen,
@@ -1628,81 +1479,8 @@ export default function Apartment() {
         clearTimeout(roomPresenceNoticeTimeoutRef.current);
         roomPresenceNoticeTimeoutRef.current = null;
       }
-      if (partnerGraceTimerRef.current) {
-        clearTimeout(partnerGraceTimerRef.current);
-        partnerGraceTimerRef.current = null;
-      }
-      if (partnerLeftCountdownRef.current) {
-        clearInterval(partnerLeftCountdownRef.current);
-        partnerLeftCountdownRef.current = null;
-      }
     };
   }, []);
-
-  // Called from the "They wandered off" overlay and from the 5-second auto-redirect.
-  const doReturnToLobby = useCallback(() => {
-    if (partnerGraceTimerRef.current) {
-      clearTimeout(partnerGraceTimerRef.current);
-      partnerGraceTimerRef.current = null;
-    }
-    if (partnerLeftCountdownRef.current) {
-      clearInterval(partnerLeftCountdownRef.current);
-      partnerLeftCountdownRef.current = null;
-    }
-    setPartnerLeftState(null);
-    setPartnerLeftCountdown(5);
-    try { sessionStorage.removeItem("togetherus-private-room"); } catch {}
-    try { sessionStorage.removeItem("togetherus-in-room"); } catch {}
-    clearLobbyInviteRoomStorage();
-    hasLeftIntentionallyRef.current = true;
-    clearInterval(originLobbyHeartbeatRef.current);
-    originLobbyHeartbeatRef.current = null;
-    try {
-      socketRef.current?.emit("room:leave");
-      socketRef.current?.disconnect();
-    } catch {}
-    closeAllOverlays();
-    setChatOpen(false);
-    setRoomJoined(false);
-    setRoomPresence([]);
-    setActiveInteractableZone(null);
-    setActiveFeature(null);
-    setIncomingSharedPdf(null);
-    if (isLobbyInviteRoom && originLobby?.lobbyId) {
-      reactivateLobbySlot(originLobby.lobbyId).catch(() => {});
-      try {
-        window.sessionStorage.setItem(
-          "togetherus-lobby-return",
-          JSON.stringify({ lobbyName: originLobby.lobbyName || '' }),
-        );
-      } catch { /* best-effort */ }
-      window.location.href = `/lobby/${encodeURIComponent(originLobby.lobbyId)}`;
-    } else {
-      navigate("/lobby", { replace: true, state: { reason: "partner_left" } });
-    }
-  }, [navigate, closeAllOverlays, setChatOpen, setIncomingSharedPdf, isLobbyInviteRoom, originLobby]);
-
-  // 5-second countdown that fires when the "They wandered off" overlay appears.
-  useEffect(() => {
-    if (!partnerLeftState || partnerLeftState === "grace") return;
-    setPartnerLeftCountdown(5);
-    let count = 5;
-    partnerLeftCountdownRef.current = setInterval(() => {
-      count -= 1;
-      setPartnerLeftCountdown(count);
-      if (count <= 0) {
-        clearInterval(partnerLeftCountdownRef.current);
-        partnerLeftCountdownRef.current = null;
-        doReturnToLobby();
-      }
-    }, 1000);
-    return () => {
-      if (partnerLeftCountdownRef.current) {
-        clearInterval(partnerLeftCountdownRef.current);
-        partnerLeftCountdownRef.current = null;
-      }
-    };
-  }, [partnerLeftState, doReturnToLobby]);
 
   useEffect(() => {
     if (!socket?.on || !room?.id) return;
@@ -1900,12 +1678,20 @@ export default function Apartment() {
   async function loadSpaceData() {
     setLoading(true);
     try {
+      if (matchRoom) {
+        const shared = await getRoom(matchRoom.id);
+        setRoom(shared);
+        setCouple({ id: shared.couple_id });
+        setPartner({ id: matchRoom.peer, name: matchRoom.name });
+        return;
+      }
       const data = await getMyCouple();
       setCouple(data.couple);
       setRoom(data.room);
       setPartner(data.partner || null);
       setSpaceCode(data.couple?.invite_code || "");
     } catch {
+      if (matchChat) navigate(matchChat, { replace: true });
       setCouple(null);
       setRoom(null);
       setPartner(null);
@@ -1918,30 +1704,6 @@ export default function Apartment() {
   useEffect(() => {
     loadSpaceData();
   }, []);
-
-  // Fetch origin lobby once room is loaded for lobby-invite rooms
-  useEffect(() => {
-    if (!isLobbyInviteRoom || !room?.id) return;
-    let cancelled = false;
-    getPrivateRoomOriginLobby(room.id)
-      .then((data) => {
-        if (!cancelled && data?.lobbyId) setOriginLobby(data);
-      })
-      .catch(() => {}); // non-critical
-    return () => { cancelled = true; };
-  }, [isLobbyInviteRoom, room?.id]);
-
-  // Keep the reserved lobby slot alive while in a lobby-invite private room
-  useEffect(() => {
-    if (!isLobbyInviteRoom || !originLobby?.lobbyId) return;
-    const beat = () => heartbeatLobby(originLobby.lobbyId).catch(() => {});
-    beat(); // immediate on first load
-    originLobbyHeartbeatRef.current = setInterval(beat, 30_000);
-    return () => {
-      clearInterval(originLobbyHeartbeatRef.current);
-      originLobbyHeartbeatRef.current = null;
-    };
-  }, [isLobbyInviteRoom, originLobby?.lobbyId]);
 
   useEffect(() => {
     if (!showSelectionScreen || !room?.id) return;
@@ -1959,7 +1721,6 @@ export default function Apartment() {
           setRoom(null);
           setRoomJoined(false);
           setRoomPresence([]);
-          clearLobbyInviteRoomStorage();
           showNotice(
             "This private room expired after 5 minutes of inactivity. Create or join a new room.",
           );
@@ -1995,7 +1756,6 @@ export default function Apartment() {
       });
       setShowCreateFlow(false);
       setShowSelectionScreen(false);
-      setRoomType(null);
     } catch (e) {
       const msg = e?.message || "Create failed";
       setError(
@@ -2022,7 +1782,6 @@ export default function Apartment() {
       });
       setShowCreateFlow(false);
       setShowSelectionScreen(false);
-      setRoomType(null);
     } catch (e) {
       setError(
         e?.message || "Failed to join space. Check the code and try again.",
@@ -2036,19 +1795,7 @@ export default function Apartment() {
     // Mark intentional leave BEFORE emitting so that any synchronous socket.io
     // reconnect callbacks cannot slip through and call joinRoomForRealtime().
     hasLeftIntentionallyRef.current = true;
-    if (partnerGraceTimerRef.current) {
-      clearTimeout(partnerGraceTimerRef.current);
-      partnerGraceTimerRef.current = null;
-    }
-    if (partnerLeftCountdownRef.current) {
-      clearInterval(partnerLeftCountdownRef.current);
-      partnerLeftCountdownRef.current = null;
-    }
     try {
-      // Notify partner immediately that this is an intentional leave (not a refresh).
-      if (isLobbyInviteRoom && room?.id) {
-        socketRef.current?.emit("leave_private_room", { roomId: room.id, userId: user?.id });
-      }
       socketRef.current?.emit("room:leave");
       socketRef.current?.disconnect();
       trackEvent({
@@ -2057,10 +1804,7 @@ export default function Apartment() {
       });
     } catch (e) {
     } finally {
-      try { sessionStorage.removeItem("togetherus-private-room"); } catch {}
       try { sessionStorage.removeItem("togetherus-in-room"); } catch {}
-      clearLobbyInviteRoomStorage();
-      setPartnerLeftState(null);
       closeAllOverlays();
       setChatOpen(false);
       setRoomJoined(false);
@@ -2071,35 +1815,10 @@ export default function Apartment() {
       setPartner(null);
       setError(null);
       setNotice(null);
-      if (isLobbyInviteRoom) {
-        // Stop lobby heartbeat before navigating away
-        clearInterval(originLobbyHeartbeatRef.current);
-        originLobbyHeartbeatRef.current = null;
-
-        if (originLobby?.lobbyId) {
-          // Reactivate reserved slot so the user counts as active again
-          try {
-            await reactivateLobbySlot(originLobby.lobbyId);
-          } catch {
-            // best-effort — still navigate even if reactivation fails
-          }
-          // Store return info before hard-navigating so the toast survives the
-          // page reload that LobbyPage needs to give Phaser a clean DOM.
-          try {
-            window.sessionStorage.setItem(
-              "togetherus-lobby-return",
-              JSON.stringify({ lobbyName: originLobby.lobbyName || '' }),
-            );
-          } catch { /* best-effort */ }
-          window.location.href = `/lobby/${encodeURIComponent(originLobby.lobbyId)}`;
-        } else {
-          navigate("/lobby/directory", { replace: true });
-        }
-        return;
-      }
       setShowSelectionScreen(true);
       setShowCreateFlow(false);
       setJoinCodeInput("");
+      if (matchChat) navigate(matchChat, { replace: true });
     }
   }
 
@@ -2237,153 +1956,23 @@ export default function Apartment() {
         <PixelNavBar />
         <FloatingHearts count={12} />
 
-        {(roomType || (room && showCreateFlow)) && (
-          <div className="home-selection-back absolute left-4 sm:left-8 top-14 sm:top-16 z-20">
-            <PixelButton
-              onClick={() => {
-                if (roomType) {
-                  setRoomType(null);
-                } else if (room && showCreateFlow) {
-                  setShowCreateFlow(false);
-                }
-              }}
-              variant="secondary"
-              className="!px-3 !py-1.5 text-[8px] sm:text-[9px]">
-              BACK
-            </PixelButton>
-          </div>
-        )}
-
         <div className="w-full flex items-center justify-center">
           <motion.div
             initial={{ opacity: 0, y: 40 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
-            className={`home-selection-wrap ${roomType ? 'home-selection-wrap--details' : ''} w-full max-w-lg z-10`}>
-          {!roomType ? (
-            <div className="home-selection-panel border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
-              {/* Scanline overlay */}
-              <div className="scanline-overlay" />
-
-              <div className="home-selection-content p-8 md:p-10 flex flex-col justify-center text-center relative">
-                {/* House icon box */}
-                <div className="home-selection-icon-row flex justify-center mb-6">
-                  <div className="home-selection-icon border-4 border-[#111] bg-[#FFD12B] p-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-                    <Home className="home-selection-icon-svg" size={64} color="#111111" strokeWidth={2} />
-                  </div>
-                </div>
-
-                {/* Title section */}
-                <div className="home-selection-copy mb-6">
-                  <h2 className="home-selection-title font-pixel text-xl sm:text-2xl text-[#111] mb-3 leading-snug" style={{ fontFamily: 'var(--font-pixel)' }}>
-                    START YOUR CHAPTER
-                  </h2>
-                  <p className="home-selection-subtitle text-sm text-gray-600 leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
-                    Meet someone, build a friendship, collaborate, or see where things go
-                  </p>
-                </div>
-
-                {notice && (
-                  <div className="home-selection-alert bg-[#FFD12B]/40 border-4 border-[#111] text-[#111] px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
-                    {notice}
-                  </div>
-                )}
-                {error && (
-                  <div className="home-selection-alert bg-red-100 border-4 border-red-500 text-red-700 px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
-                    {error}
-                  </div>
-                )}
-
-                {/* Card buttons */}
-                <div className="home-selection-actions grid grid-cols-1 sm:grid-cols-2 gap-4 group">
-                  {/* Public Room Card */}
-                  <button
-                    onClick={() => navigate('/public-space')}
-                    className="home-selection-card relative min-h-[200px] border-4 border-[#111] bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[3px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left p-4 flex flex-col gap-2 overflow-hidden"
-                  >
-                    <span className="absolute top-2 right-2 border border-[#111] bg-[#FFF5C2] px-2.5 py-0.5 rounded-full font-pixel text-[9px] uppercase text-[#111]">
-                      Beta
-                    </span>
-                    {/* Icon box */}
-                    <div className="border-2 border-[#111] bg-purple-100 p-2 w-fit">
-                      <Users size={28} color="#6B21A8" strokeWidth={2.5} />
-                    </div>
-                    <h3 className="font-pixel text-xs sm:text-sm uppercase text-[#111] mb-2" style={{ fontFamily: 'var(--font-pixel)' }}>
-                      PUBLIC ROOM
-                    </h3>
-                    <p className="text-[11px] sm:text-xs text-gray-700 leading-relaxed flex-1" style={{ fontFamily: 'var(--font-body)' }}>
-                      Walk into the live pixel lobby, discover people through avatars and vibe cards, and start real conversations naturally.
-                    </p>
-                    {/* Bottom strip */}
-                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#111]" />
-                    {/* Arrow on hover */}
-                    <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <ArrowRight size={16} color="#111" />
-                    </div>
-                  </button>
-
-                  {/* Private Room Card */}
-                  <button
-                    onClick={() => setRoomType("private")}
-                    className="home-selection-card relative min-h-[200px] border-4 border-[#111] bg-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[3px] hover:shadow-[9px_9px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left p-4 flex flex-col gap-2 overflow-hidden"
-                  >
-                    {/* Icon box */}
-                    <div className="border-2 border-[#111] bg-purple-100 p-2 w-fit">
-                      <Lock size={28} color="#6B21A8" strokeWidth={2.5} />
-                    </div>
-                    <h3 className="font-pixel text-xs sm:text-sm uppercase text-[#111] mb-2" style={{ fontFamily: 'var(--font-pixel)' }}>
-                      PRIVATE ROOM
-                    </h3>
-                    <p className="text-[11px] sm:text-xs text-gray-700 leading-relaxed flex-1" style={{ fontFamily: 'var(--font-body)' }}>
-                      Create your own persistent shared space for movies, music, games, studying, and spending time together.
-                    </p>
-                    {/* Bottom strip */}
-                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#111]" />
-                    {/* Arrow on hover */}
-                    <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <ArrowRight size={16} color="#111" />
-                    </div>
-                  </button>
-                </div>
-
-                {room && (
-                  <div className="mt-4">
-                    <PixelButton
-                      onClick={() => {
-                        hasLeftIntentionallyRef.current = false;
-                        setShowSelectionScreen(false);
-                        setShowCreateFlow(false);
-                      }}
-                      variant="action"
-                      className="w-full py-3 text-[10px] sm:text-[11px] uppercase tracking-wider">
-                      Join Existing Private Room
-                    </PixelButton>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : roomType === "public" ? (
-            <PixelPanel className="p-8 md:p-10 flex flex-col justify-center text-center relative">
-              <div className="text-center font-pixel p-4 bg-[#FFD12B] border-4 border-[#111] shadow-neo-sm">
-                <p className="text-sm text-[#111] mb-2 uppercase tracking-wide">
-                  Coming Soon!
-                </p>
-                <p className="text-[10px] text-[#111]/80">
-                  Public rooms are under construction.
-                </p>
-              </div>
-            </PixelPanel>
-          ) : (
+            className="home-selection-wrap home-selection-wrap--details w-full max-w-lg z-10">
             <div className="private-room-panel border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
               {/* Scanline overlay */}
               <div className="scanline-overlay" />
-              
+
               {/* Dark header */}
               <div className="private-room-title bg-white text-[#111] font-pixel text-xs px-5 py-3 border-b-4 border-[#111] flex items-center gap-2" style={{ fontFamily: 'var(--font-pixel)' }}>
                 <span>PRIVATE ROOM</span>
+                <button type="button" className="ml-auto text-[10px] underline underline-offset-4" onClick={() => navigate("/home")}>Home</button>
               </div>
 
-              <div className="private-room-content p-8 md:p-10">
+              <div className="private-room-content overflow-y-auto p-8 md:p-10">
                 {notice && (
                   <div className="private-room-alert bg-[#FFD12B]/40 border-4 border-[#111] text-[#111] px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
                     {notice}
@@ -2395,68 +1984,92 @@ export default function Apartment() {
                   </div>
                 )}
 
-                {/* Create button */}
-                <button
-                  onClick={handleCreateCouple}
-                  disabled={creating || joining}
-                  id="create-couple-btn"
-                  className="private-room-create group w-full min-h-[72px] border-4 border-[#111] bg-[#FFD12B] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left px-5 py-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
-                >
-                  {/* Icon */}
-                  <div className="private-room-create-icon border-2 border-[#111] bg-[#111] text-white p-1 flex-shrink-0">
-                    <Plus size={20} color="white" strokeWidth={3} />
+                {room && !showCreateFlow ? (
+                  <div className="grid gap-4">
+                    <PixelButton
+                      onClick={() => {
+                        hasLeftIntentionallyRef.current = false;
+                        setShowSelectionScreen(false);
+                      }}
+                      variant="action"
+                      className="w-full py-3 text-[10px] sm:text-[11px] uppercase tracking-wider">
+                      Join Existing Private Room
+                    </PixelButton>
+                    <PixelButton variant="secondary" onClick={() => setShowCreateFlow(true)}>
+                      Create or join another room
+                    </PixelButton>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="private-room-create-label font-pixel text-xs sm:text-sm uppercase text-[#111]" style={{ fontFamily: 'var(--font-pixel)' }}>
-                      CREATE A PRIVATE ROOM
-                    </p>
-                  </div>
-                  <ArrowRight size={20} color="#111" className="flex-shrink-0" />
-                </button>
+                ) : (
+                  <>
+                    {room && (
+                      <PixelButton variant="secondary" className="mb-4" onClick={() => setShowCreateFlow(false)}>
+                        Back
+                      </PixelButton>
+                    )}
+                    {/* Create button */}
+                    <button
+                      onClick={handleCreateCouple}
+                      disabled={creating || joining}
+                      id="create-couple-btn"
+                      className="private-room-create group w-full min-h-[72px] border-4 border-[#111] bg-[#FFD12B] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-[2px] hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none transition-all duration-75 text-left px-5 py-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
+                    >
+                      {/* Icon */}
+                      <div className="private-room-create-icon border-2 border-[#111] bg-[#111] text-white p-1 flex-shrink-0">
+                        <Plus size={20} color="white" strokeWidth={3} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="private-room-create-label font-pixel text-xs sm:text-sm uppercase text-[#111]" style={{ fontFamily: 'var(--font-pixel)' }}>
+                          CREATE A PRIVATE ROOM
+                        </p>
+                      </div>
+                      <ArrowRight size={20} color="#111" className="flex-shrink-0" />
+                    </button>
 
-                {/* OR divider */}
-                <div className="private-room-divider flex items-center gap-3 my-6">
-                  <div className="flex-1 h-px bg-gray-300" />
-                  <span className="font-pixel text-[10px] text-gray-500 px-4" style={{ fontFamily: 'var(--font-pixel)' }}>OR</span>
-                  <div className="flex-1 h-px bg-gray-300" />
-                </div>
-
-                {/* Join section */}
-                <div className="private-room-join flex flex-col sm:flex-row gap-3">
-                  <input
-                    type="text"
-                    placeholder="ENTER ROOM CODE"
-                    value={joinCodeInput}
-                    onChange={(e) => setJoinCodeInput(e.target.value)}
-                    className="private-room-code flex-1 border-4 border-[#111] bg-white font-mono text-sm h-12 px-3 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-shadow"
-                    style={{ fontFamily: 'var(--font-pixel)', fontSize: '11px' }}
-                  />
-                  <button
-                    onClick={handleJoinSpace}
-                    disabled={joining || creating || !joinCodeInput.trim()}
-                    className="private-room-join-btn bg-[#111] text-white border-4 border-[#111] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#222] active:translate-y-[2px] active:shadow-none transition-all duration-75 font-pixel text-xs uppercase px-6 h-12 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex items-center gap-2 justify-center"
-                    style={{ fontFamily: 'var(--font-pixel)' }}
-                  >
-                    <LogIn size={16} />
-                    <span>{joining ? "JOINING…" : "JOIN"}</span>
-                  </button>
-                </div>
-
-                {/* Tip */}
-                <div className="private-room-tip mt-6 border-2 border-gray-200 border-l-4 border-l-[#FFD12B] bg-white p-3 flex gap-2">
-                  <div className="flex-shrink-0 mt-0.5">
-                    <div className="w-4 h-4 border-2 border-[#111] bg-[#FFD12B] flex items-center justify-center">
-                      <div className="w-1.5 h-1.5 bg-[#111]" />
+                    {/* OR divider */}
+                    <div className="private-room-divider flex items-center gap-3 my-6">
+                      <div className="flex-1 h-px bg-gray-300" />
+                      <span className="font-pixel text-[10px] text-gray-500 px-4" style={{ fontFamily: 'var(--font-pixel)' }}>OR</span>
+                      <div className="flex-1 h-px bg-gray-300" />
                     </div>
-                  </div>
-                  <p className="text-xs text-gray-600 leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
-                    Share your room code or invite link so someone can enter your shared space instantly.
-                  </p>
-                </div>
+
+                    {/* Join section */}
+                    <div className="private-room-join flex flex-col sm:flex-row gap-3">
+                      <input
+                        type="text"
+                        aria-label="Room code"
+                        placeholder="ENTER ROOM CODE"
+                        value={joinCodeInput}
+                        onChange={(e) => setJoinCodeInput(e.target.value)}
+                        className="private-room-code flex-1 border-4 border-[#111] bg-white font-mono text-sm h-12 px-3 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-shadow"
+                        style={{ fontFamily: 'var(--font-pixel)', fontSize: '11px' }}
+                      />
+                      <button
+                        onClick={handleJoinSpace}
+                        disabled={joining || creating || !joinCodeInput.trim()}
+                        className="private-room-join-btn bg-[#111] text-white border-4 border-[#111] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#222] active:translate-y-[2px] active:shadow-none transition-all duration-75 font-pixel text-xs uppercase px-6 h-12 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex items-center gap-2 justify-center"
+                        style={{ fontFamily: 'var(--font-pixel)' }}
+                      >
+                        <LogIn size={16} />
+                        <span>{joining ? "JOINING…" : "JOIN"}</span>
+                      </button>
+                    </div>
+
+                    {/* Tip */}
+                    <div className="private-room-tip mt-6 border-2 border-gray-200 border-l-4 border-l-[#FFD12B] bg-white p-3 flex gap-2">
+                      <div className="flex-shrink-0 mt-0.5">
+                        <div className="w-4 h-4 border-2 border-[#111] bg-[#FFD12B] flex items-center justify-center">
+                          <div className="w-1.5 h-1.5 bg-[#111]" />
+                        </div>
+                      </div>
+                      <p className="text-xs text-gray-600 leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
+                        Share your room code or invite link so someone can enter your shared space instantly.
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
-          )}
-        </motion.div>
+          </motion.div>
         </div>
       </div>
     );
@@ -2480,23 +2093,11 @@ export default function Apartment() {
   // ── Character selection ────────────────────────────────────────
   if (!character) {
     return (
-      <CharacterSelect
-        onSelect={async (c) => {
-          localStorage.setItem("togetheros-character", JSON.stringify(c));
+      <CharacterSelectPage
+        onSelected={(c) => {
+          try { localStorage.setItem("togetheros-character", JSON.stringify({ ...c, userId: user.id })); } catch {}
+          // The character sync effect persists this selection to the account.
           setCharacter(c);
-          try {
-            const profile = await updateProfile({
-              name: c?.name || "",
-              gender: c?.gender || null,
-              selectedCharacterId: c?.selectedCharacterId || null,
-            });
-            const { token: profileToken, ...nextUser } = profile || {};
-            if (nextUser?.id) {
-              setAuth(nextUser, profileToken || token);
-            }
-          } catch {
-            // Keep local character selection even if profile sync fails.
-          }
         }}
       />
     );
@@ -2546,7 +2147,7 @@ export default function Apartment() {
         </div>
       )}
 
-      {showRoomCodePanel && shouldUseRoomCodePanel && (
+      {spaceCode && showRoomCodePanel && shouldUseRoomCodePanel && (
         <div
           className="bg-cloud border-4 border-ink text-ink shadow-neo"
           style={{
@@ -2621,7 +2222,6 @@ export default function Apartment() {
             layoutJson={room.layout_json}
             socket={socket}
             character={character}
-            lobbyInviteSpawn={lobbyInviteSpawn}
             controlsLocked={controlsLocked}
             onFeatureZoneChange={openSyncedZoneFeature}
             onInteractableZoneChange={setActiveInteractableZone}
@@ -3046,51 +2646,6 @@ export default function Apartment() {
         onNotificationClick={() => setChatOpen(true)}
       />
 
-      {/* "Reconnecting..." banner — shown during the 30-second grace period after partner disconnects */}
-      {partnerLeftState === "grace" && (
-        <div
-          className="fixed inset-x-0 top-[52px] z-[30000] flex items-center justify-center pointer-events-none"
-          aria-live="polite"
-        >
-          <div className="flex items-center gap-2 px-4 py-2 border-4 border-ink bg-cloud shadow-neo">
-            <div
-              className="w-3 h-3 border-2 border-ink/30 border-t-ink flex-shrink-0"
-              style={{ animation: "spin 0.9s linear infinite" }}
-            />
-            <span className="font-pixel text-[9px] uppercase text-ink leading-none">
-              Partner disconnected... reconnecting?
-            </span>
-            <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-          </div>
-        </div>
-      )}
-
-      {/* "They wandered off" overlay — shown after grace period expires or on intentional leave */}
-      {partnerLeftState && partnerLeftState !== "grace" && (
-        <div className="fixed inset-0 z-[30001] bg-ink/75 flex items-center justify-center p-4">
-          <div className="flex flex-col items-center gap-5 w-full max-w-xs border-4 border-[#FFE28A] bg-[#1a1a2e] shadow-neo p-6">
-            <span className="font-pixel text-[22px] leading-none select-none">💨</span>
-            <div className="flex flex-col items-center gap-1 text-center">
-              <span className="font-pixel text-[11px] uppercase text-[#FFE28A] leading-snug">
-                They wandered off...
-              </span>
-              <span className="font-pixel text-[9px] text-white/70 leading-snug mt-1">
-                {partnerLeftState.partnerName} has left the room
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={doReturnToLobby}
-              className="w-full font-pixel text-[10px] uppercase px-4 py-3 border-4 border-[#FFE28A] bg-[#FFE28A] text-ink shadow-neo leading-none hover:-translate-y-0.5 active:translate-y-0.5 transition-all duration-100"
-            >
-              Return to Lobby
-            </button>
-            <span className="font-pixel text-[8px] text-white/40 leading-none">
-              Returning to lobby in {partnerLeftCountdown}...
-            </span>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -1,0 +1,85 @@
+.match-chats {
+  width: min(100%, 940px);
+  height: min(690px, calc(100dvh - 206px));
+  min-height: 300px;
+  display: grid;
+  grid-template-columns: minmax(250px, 34%) minmax(0, 1fr);
+}
+
+.conversation-list, .chat-thread {
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.conversation-list { border-right: 4px solid black; }
+.chat-thread { display: flex; }
+.chat-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 10px 14px;
+  height: 70px;
+  border-bottom: 3px solid black;
+}
+
+.chat-row {
+  padding: 13px;
+  border-bottom: 2px solid black;
+  background-color: white;
+}
+.chat-row[aria-current] { background-color: #ffe785; }
+.chat-portrait {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border: 2px solid black;
+}
+.chat-portrait .discovery-media { height: 100%; }
+
+.chat-history {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  gap: 12px;
+  padding: 16px;
+  background: radial-gradient(#decfa4 1px, transparent 1px) 0 0 / 16px 16px;
+}
+.chat-history > * { flex-shrink: 0; }
+.chat-history .chat-portrait { width: 96px; height: 96px; border-width: 3px; }
+.chat-bubble {
+  max-width: 82%;
+  padding: 8px 12px;
+  border: 2px solid black;
+  box-shadow: 2px 2px black;
+}
+
+@media (max-width: 767px) {
+  .match-chats { grid-template-columns: minmax(0, 1fr); }
+  .conversation-list { border: none; }
+  .chat-heading { height: 62px; padding: 8px; gap: 8px; }
+  .chat-heading .chat-portrait { width: 38px; height: 38px; }
+  .chat-history { padding: 12px; }
+}
+
+@media (max-width: 639px) {
+  .match-chats { height: calc(100dvh - 144px - env(safe-area-inset-bottom)); }
+}
+
+.room-invite {
+  background: #ffefaf;
+  padding: 7px 12px;
+  border-bottom: 2px solid black;
+  font-size: 14px;
+  font-weight: bold;
+}
+.room-invite .deck-button { min-height: 36px; }
+@media (max-width: 360px) {
+  .room-invite { padding: 6px; font-size: 13px; }
+  .room-invite svg { display: none; }
+}

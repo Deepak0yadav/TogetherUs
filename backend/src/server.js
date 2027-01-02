@@ -44,11 +44,7 @@ async function start() {
     }
   }
   const server = http.createServer(app);
-  initSocket(server);
-
-  // Start polling worker for time-based event reminders (24h / 1h / 10m)
-  const { startNotificationWorker } = await import('./modules/public-room/notification-worker.js');
-  startNotificationWorker();
+  app.set('io', initSocket(server));
 
   server.listen(PORT, () => {});
 }

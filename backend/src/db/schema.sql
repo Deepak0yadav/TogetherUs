@@ -842,3 +842,80 @@ CREATE INDEX IF NOT EXISTS idx_lobby_members_priv_rm ON public_lobby_members(pri
 -- Origin lobby tracking on couple rooms so users can return after private room.
 ALTER TABLE rooms ADD COLUMN IF NOT EXISTS origin_lobby_id   TEXT;
 ALTER TABLE rooms ADD COLUMN IF NOT EXISTS origin_lobby_name VARCHAR(80);
+
+-- Discovery is a separate opt-in. Never infer consent from old lobby profiles or likes.
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS is_discoverable BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS discovery_enabled_at TIMESTAMPTZ;
+ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_discovery_active ON public_profiles(last_active_at DESC, user_id)
+  WHERE is_discoverable AND is_complete AND community_rules_accepted;
+
+CREATE TABLE IF NOT EXISTS discovery_actions (
+  actor_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  target_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  action TEXT NOT NULL CHECK (action IN ('like', 'skip', 'save')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (actor_id, target_id, action),
+  CHECK (actor_id <> target_id)
+);
+CREATE INDEX IF NOT EXISTS idx_discovery_incoming ON discovery_actions(target_id, action, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_discovery_outgoing ON discovery_actions(actor_id, action, created_at DESC);
+
+-- An unordered pair has one row. Keep ended matches to prevent resurfacing.
+CREATE TABLE IF NOT EXISTS matches (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_low UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_high UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ended_at TIMESTAMPTZ,
+  CHECK (user_low < user_high),
+  UNIQUE (user_low, user_high)
+);
+CREATE INDEX IF NOT EXISTS idx_matches_high ON matches(user_high, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS match_messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  match_id UUID NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL CHECK (length(trim(body)) > 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  read_at TIMESTAMPTZ
+);
+-- A match gets its own code-free room. The normal code-based membership stays intact.
+ALTER TABLE couples ADD COLUMN IF NOT EXISTS match_id UUID REFERENCES matches(id) ON DELETE CASCADE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_couple_match ON couples(match_id);
+ALTER TABLE match_messages ADD COLUMN IF NOT EXISTS room_invite TEXT
+  CHECK (room_invite IN ('pending', 'accepted', 'declined', 'cancelled', 'expired'));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_match_pending_room ON match_messages(match_id)
+  WHERE room_invite = 'pending';
+
+CREATE INDEX IF NOT EXISTS idx_match_history ON match_messages(match_id, created_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_match_unread ON match_messages(match_id, sender_id) WHERE read_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  payload JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  read_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_notification_history ON notifications(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth_secret TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
+
+CREATE TABLE IF NOT EXISTS notification_preferences (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  push_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  email_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  settings JSONB NOT NULL DEFAULT '{}'
+);

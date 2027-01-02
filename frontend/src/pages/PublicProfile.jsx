@@ -266,7 +266,7 @@ export default function PublicProfile() {
             <PixelButton variant="primary" onClick={() => setEditing(true)} className="px-3 py-2 text-[8px] min-[360px]:text-[9px] sm:px-4 sm:text-[10px]">
               Edit Profile
             </PixelButton>
-            <PixelButton variant="secondary" onClick={() => navigate('/public-space')} className="px-3 py-2 text-[8px] min-[360px]:text-[9px] sm:px-4 sm:text-[10px]">
+            <PixelButton variant="secondary" onClick={() => navigate('/home')} className="px-3 py-2 text-[8px] min-[360px]:text-[9px] sm:px-4 sm:text-[10px]">
               Back
             </PixelButton>
           </div>
@@ -274,7 +274,7 @@ export default function PublicProfile() {
 
         <div className="mb-3 border-4 border-black bg-[#FFD12B] px-3 py-2 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] sm:mb-5 sm:px-4 sm:py-3 sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
           <p className="font-pixel text-[8px] uppercase leading-snug sm:text-[9px]">
-            Currently: {profile.work_study_status || 'Exploring the TogetherUs lobby'}
+            Currently: {profile.work_study_status || 'Not specified'}
           </p>
         </div>
 

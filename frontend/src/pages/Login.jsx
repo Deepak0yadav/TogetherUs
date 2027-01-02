@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { signInWithPopup } from "firebase/auth";
 import { useAuthStore } from "../store/authStore";
-import { joinCouple, login, loginWithFirebase, resendVerification } from "../api/client";
+import { login, loginWithFirebase, resendVerification } from "../api/client";
 import { auth, googleProvider, isFirebaseConfigured } from "../lib/firebase";
 import { trackEvent } from "../lib/analytics";
 import { detectTabletLikeDevice } from "../lib/deviceLayout";
@@ -17,7 +17,6 @@ import {
   PixelDivider,
 } from "../components/PixelUIComponents";
 
-const PENDING_INVITE_KEY = "togetherus-pending-invite";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -30,7 +29,6 @@ export default function Login() {
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState("");
   const [isTabletLikeDevice, setIsTabletLikeDevice] = useState(false);
   const setAuth = useAuthStore((s) => s.setAuth);
-  const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
@@ -47,37 +45,6 @@ export default function Login() {
     };
   }, []);
 
-  async function finishLogin() {
-    let pendingInviteCode = null;
-    try {
-      pendingInviteCode = sessionStorage.getItem(PENDING_INVITE_KEY);
-    } catch {}
-
-    if (pendingInviteCode) {
-      await joinCouple(pendingInviteCode);
-      trackEvent({
-        category: "invite",
-        action: "invite_join_success",
-        label: "after_login",
-      });
-      try {
-        sessionStorage.removeItem(PENDING_INVITE_KEY);
-      } catch {}
-      navigate("/home", { state: { autoJoin: true } });
-      return;
-    }
-
-    // First-time users go to character selection before entering the app
-    const currentUser = useAuthStore.getState().user;
-    if (currentUser && !currentUser.hasSelectedCharacter && !currentUser.selectedCharacterId) {
-      navigate("/character-select");
-      return;
-    }
-
-    const from = location.state?.from || "/home";
-    navigate(from);
-  }
-
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
@@ -93,7 +60,6 @@ export default function Login() {
         action: "login_success",
         label: "password",
       });
-      await finishLogin();
     } catch (e) {
       if (e?.status === 403 && e?.response?.requiresVerification) {
         setPendingVerificationEmail(email);
@@ -139,7 +105,6 @@ export default function Login() {
         action: "login_success",
         label: "google",
       });
-      await finishLogin();
     } catch (e) {
       setError(e.message || "Google login failed");
     } finally {
@@ -325,7 +290,7 @@ export default function Login() {
               }`}>
               No account?{" "}
               <Link
-                to="/register"
+                to="/register" state={location.state}
                 className="text-action font-bold hover:underline">
                 Sign up free
               </Link>

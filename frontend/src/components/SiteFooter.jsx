@@ -5,8 +5,6 @@ import { SOCIAL_LINK_ITEMS } from "../constants/socials";
 
 const PRODUCT_LINKS = [
   { label: "Private Rooms", to: "/#private-rooms" },
-  { label: "Public Rooms", to: "/#features" },
-  { label: "Live Events", to: "/#events" },
   { label: "Pricing", to: "/#pricing" },
   { label: "FAQ", to: "/#faq" },
 ];

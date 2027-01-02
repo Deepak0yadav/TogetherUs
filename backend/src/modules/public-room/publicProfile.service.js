@@ -96,6 +96,7 @@ async function ensurePublicProfileSchema() {
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS selfie_verified BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS community_rules_accepted BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS is_discoverable BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS is_complete BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
       ALTER TABLE public_profiles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
@@ -260,7 +261,7 @@ const PROFILE_COLS = `
   display_name,
   bio,
   gender,
-  date_of_birth,
+  date_of_birth::text AS date_of_birth,
   interested_in,
   city_region,
   city,
@@ -298,7 +299,7 @@ const PROFILE_COLS = `
   selfie_verified,
   community_rules_accepted,
   is_complete,
-  timezone,
+  is_discoverable,
   usual_free_window,
   vibe_tags,
   connection_intent,
@@ -318,7 +319,7 @@ export async function getProfile(userId) {
 export async function upsertProfile(userId, payload = {}) {
   await ensurePublicProfileSchema();
   const existingProfile = await getProfile(userId);
-  const hasOwn = (key) => Object.prototype.hasOwnProperty.call(payload, key);
+  const hasOwn = (key) => Object.prototype.hasOwnProperty.call(payload, key) && payload[key] !== undefined;
   const valueFor = (key) => (hasOwn(key) ? payload[key] : existingProfile?.[key]);
 
   const cleanDateOfBirth = cleanText(valueFor('date_of_birth'), 20);
@@ -420,8 +421,8 @@ export async function upsertProfile(userId, payload = {}) {
        work_study_status = EXCLUDED.work_study_status,
        preferred_event_times = EXCLUDED.preferred_event_times,
        preferred_session_types = EXCLUDED.preferred_session_types,
-       comfortable_age_min = EXCLUDED.comfortable_age_min,
-       comfortable_age_max = EXCLUDED.comfortable_age_max,
+       comfortable_age_min = CASE WHEN $42 THEN EXCLUDED.comfortable_age_min ELSE public_profiles.comfortable_age_min END,
+       comfortable_age_max = CASE WHEN $43 THEN EXCLUDED.comfortable_age_max ELSE public_profiles.comfortable_age_max END,
        phone_verified = EXCLUDED.phone_verified,
        selfie_verified = EXCLUDED.selfie_verified,
        community_rules_accepted = EXCLUDED.community_rules_accepted,
@@ -469,6 +470,8 @@ export async function upsertProfile(userId, payload = {}) {
       valueFor('phone_verified') === true,
       valueFor('selfie_verified') === true,
       valueFor('community_rules_accepted') === true,
+      hasOwn('comfortable_age_min'),
+      hasOwn('comfortable_age_max'),
     ]
   );
 

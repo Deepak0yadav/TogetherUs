@@ -9,7 +9,7 @@ router.use(requireAuth);
 router.post('/:roomId/sessions', async (req, res) => {
   try {
     const { roomId } = req.params;
-    const myRoomId = await roomService.getRoomIdForUser(req.user.id);
+    const myRoomId = await roomService.getRoomIdForUser(req.user.id, roomId);
     if (myRoomId !== roomId) return res.status(403).json({ error: 'Not your room' });
 
     const { type, duration, metadata } = req.body;
@@ -28,7 +28,7 @@ router.post('/:roomId/sessions', async (req, res) => {
 router.get('/:roomId/sessions', async (req, res) => {
   try {
     const { roomId } = req.params;
-    const myRoomId = await roomService.getRoomIdForUser(req.user.id);
+    const myRoomId = await roomService.getRoomIdForUser(req.user.id, roomId);
     if (myRoomId !== roomId) return res.status(403).json({ error: 'Not your room' });
 
     const limit = Math.min(parseInt(req.query.limit) || 20, 100);

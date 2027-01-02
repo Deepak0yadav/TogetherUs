@@ -284,7 +284,7 @@ export default function PixelNavBar() {
   const location = useLocation();
   const isSkyDescentRoute = location.pathname === "/app";
   const isHome = location.pathname === "/";
-  const isRoomSelectionPage = location.pathname === "/home";
+  const isRoomSelectionPage = location.pathname === "/room";
 
   // Single snapshot so all five states come from one consistent read.
   // useState lazy initialisers all run during the same synchronous render so
@@ -333,7 +333,7 @@ export default function PixelNavBar() {
     const stored = JSON.parse(
       localStorage.getItem("togetheros-character") || "null",
     );
-    characterName = typeof stored?.name === "string" ? stored.name.trim() : "";
+    characterName = stored?.userId === user?.id && typeof stored?.name === "string" ? stored.name.trim() : "";
   } catch {
     characterName = "";
   }
@@ -396,7 +396,7 @@ export default function PixelNavBar() {
         className={`pixel-navbar fixed top-0 left-0 right-0 ${responsiveProfile.headerClass} flex items-center justify-between z-[60] box-border`}
         style={Object.keys(headerStyle).length > 0 ? headerStyle : undefined}>
         <Link
-          to="/"
+          to={user ? "/home" : "/"}
           className={`no-underline flex items-center ${responsiveProfile.brandClass}`}>
           <img
             src="/logo.png"
@@ -480,11 +480,11 @@ export default function PixelNavBar() {
             {isMenuOpen ? (
               <div className={appMenuDropdownClass}>
                 <Link
-                  to="/profile"
+                  to="/account"
                   onClick={() => setIsMenuOpen(false)}
                   className={appMenuItemClass}
                 >
-                  My Profile
+                  Account
                 </Link>
                 <button
                   type="button"
@@ -518,7 +518,7 @@ export default function PixelNavBar() {
       className={`pixel-navbar fixed top-0 left-0 right-0 ${responsiveProfile.headerClass} flex items-center justify-between z-[60] box-border`}
       style={Object.keys(headerStyle).length > 0 ? headerStyle : undefined}>
       <Link
-        to="/"
+        to={user ? "/home" : "/"}
         className={`no-underline flex items-center ${responsiveProfile.brandClass}`}>
         <img
           src="/logo.png"
@@ -567,11 +567,11 @@ export default function PixelNavBar() {
             {isMenuOpen ? (
               <div className={isSkyDescentRoute ? appMenuDropdownClass : pixelMenuDropdownClass}>
                 <Link
-                  to="/profile"
+                  to="/account"
                   onClick={() => setIsMenuOpen(false)}
                   className={isSkyDescentRoute ? appMenuItemClass : pixelMenuItemClass}
                 >
-                  View Profile
+                  Account
                 </Link>
                 <button
                   type="button"
@@ -592,7 +592,7 @@ export default function PixelNavBar() {
             <div className={responsiveProfile.actionsClass}>
               {(displayName || showProfileAvatar) && !isTabletLikeDevice && (
                 <Link
-                  to="/profile"
+                  to="/account"
                   className={isSkyDescentRoute
                     ? showProfileAvatar
                       ? "profile-avatar-circle hidden h-10 w-10 sm:inline-flex items-center justify-center p-0 border-2 border-white/35 bg-white/10 text-cloud backdrop-blur-md no-underline hover:bg-white/20 transition-colors"

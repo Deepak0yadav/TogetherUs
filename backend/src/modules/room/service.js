@@ -1,3 +1,4 @@
+import { activeMatches } from '../discovery/chat.service.js';
 import { query } from '../../db/client.js';
 import { PRIVATE_ROOM_EMPTY_GRACE_SECONDS } from './constants.js';
 
@@ -39,7 +40,23 @@ export async function updateRoomLayout(roomId, layoutJson) {
   return getRoomById(roomId);
 }
 
-export async function getRoomIdForUser(userId) {
+// Match rooms use Discover names and have no entry in the code-based membership table.
+export async function getRoomAccess(userId, roomId) {
+  const { rows } = await query(`
+    SELECT r.id, CASE WHEN c.match_id IS NOT NULL THEN
+      COALESCE(NULLIF(trim(p.display_name), ''), 'Player') END AS "matchName"
+    FROM rooms r JOIN couples c ON c.id = r.couple_id
+    LEFT JOIN public_profiles p ON p.user_id = $1
+    WHERE r.id = $3 AND (${ACTIVE_ROOM_WHERE_SQL}) AND (
+      (c.match_id IS NULL AND EXISTS (SELECT 1 FROM couple_members cm
+        WHERE cm.couple_id = c.id AND cm.user_id = $1))
+      OR c.match_id IN (SELECT id FROM (${activeMatches}) active)
+    )`, [userId, PRIVATE_ROOM_EMPTY_GRACE_SECONDS, roomId]);
+  return rows[0];
+}
+
+export async function getRoomIdForUser(userId, requestedId) {
+  if (requestedId) return (await getRoomAccess(userId, requestedId))?.id;
   const { rows } = await query(
     `SELECT r.id FROM rooms r
      JOIN couples c ON c.id = r.couple_id

@@ -1,4 +1,4 @@
-import { getRoomById } from '../room/service.js';
+import { getRoomById, getRoomAccess } from '../room/service.js';
 import { getRedis, roomPositionsKey, focusStateKey, chatHistoryVisibleSinceKey, lobbyPrivatePairsKey, privateRoomLobbyKey } from '../../db/redis.js';
 import { getSharedPdfState } from './feature-handlers.js';
 import { findUserById } from '../auth/service.js';
@@ -143,6 +143,7 @@ function logRoomLifecycle(_socket, _eventName, _extra = {}) {
 }
 
 export function registerRoomHandlers(io, socket) {
+  const accountName = socket.user?.name;
   // Build a list of { userId, name } for every socket currently in a room.
   async function getRoomPresence(roomId) {
     const roomSockets = await io.in(roomId).fetchSockets();
@@ -160,7 +161,7 @@ export function registerRoomHandlers(io, socket) {
         }
         users.push({
           userId: uid,
-          name: normalizeDisplayName(
+          name: s.data?.matchName || normalizeDisplayName(
             dbUser?.name || s.user?.name || s.data?.name,
             dbUser?.email || s.user?.email || s.data?.email,
             'Anon'
@@ -227,7 +228,8 @@ export function registerRoomHandlers(io, socket) {
         hasInitialPresence: Boolean(initialPresence),
       });
       const room = await getRoomById(roomId);
-      if (!room) {
+      const access = room && await getRoomAccess(socket.user.id, room.id);
+      if (!access) {
         logRoomLifecycle(socket, 'join:rejected', {
           requestedRoomId: roomId,
           reason: 'room_not_found',
@@ -235,6 +237,8 @@ export function registerRoomHandlers(io, socket) {
         return cb?.({ error: 'Room not found' });
       }
 
+      socket.data.matchName = access.matchName;
+      socket.user.name = socket.data.name = access.matchName || accountName;
       await markRoomOccupied(roomId);
 
       const redis = getRedis();
@@ -369,28 +373,6 @@ export function registerRoomHandlers(io, socket) {
     } catch (error) {}
   });
 
-  // Emitted when the user explicitly clicks "Leave" (intentional, not a refresh/disconnect).
-  // Immediately notifies the partner so they can show a "wandered off" overlay without
-  // waiting for the 30-second grace period used for disconnects.
-  socket.on('leave_private_room', async ({ roomId } = {}) => {
-    try {
-      const targetRoomId = roomId || socket.roomId;
-      if (!targetRoomId) return;
-
-      const roomSockets = await io.in(targetRoomId).fetchSockets();
-      for (const s of roomSockets) {
-        const partnerId = getSocketUserId(s);
-        if (!partnerId || s.id === socket.id) continue;
-        io.to(`user:${partnerId}`).emit('partner_left_room', {
-          userId: socket.user?.id,
-          roomId: targetRoomId,
-        });
-      }
-
-      await leaveCurrentRoom();
-    } catch (_) {}
-  });
-
   socket.on('disconnect', async () => {
     if (!socket.roomId) return;
     const roomId = socket.roomId;
@@ -424,7 +406,9 @@ export function registerRoomHandlers(io, socket) {
     try {
       // Re-read from DB so we never trust client-supplied values.
       const freshUser = await findUserById(socket.user?.id);
-      if (!freshUser?.name) return;
+      if (!freshUser) return;
+      if (socket.data.matchName) freshUser.name = socket.data.matchName;
+      if (!freshUser.name) return;
 
       console.log(`[profile:sync] received userId=${socket.user?.id} newName="${freshUser.name}" roomId=${socket.roomId || 'none'}`);
 

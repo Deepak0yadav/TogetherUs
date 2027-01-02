@@ -38,7 +38,6 @@ const featureCards = [
 
 const LANDING_HEADER_LINKS = [
   { label: "Features", to: "/#private-rooms" },
-  { label: "Public Rooms", to: "/#features" },
   { label: "Pricing", to: "/#pricing" },
   { label: "FAQ", to: "/#faq" },
 ];

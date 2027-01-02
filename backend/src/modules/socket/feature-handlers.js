@@ -136,7 +136,7 @@ async function resolveAuthorizedRoom(socket, clientRoomId) {
 
   try {
     const authorizedRoomId = normalizeRoomId(
-      await getRoomIdForUser(socket.user.id),
+      await getRoomIdForUser(socket.user.id, requestedRoomId),
     );
 
     if (!authorizedRoomId) {

@@ -6,6 +6,7 @@ import { createToken } from './jwt.js';
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from './firebase-admin.js';
 import { requireAuth } from './auth-middleware.js';
 import { ensureEnvAdminUser, verifyEnvAdminCredentials } from './admin-env.js';
+import { recordActivity } from '../discovery/discovery.service.js';
 import * as publicProfileService from '../public-room/publicProfile.service.js';
 import {
   sendResetPasswordEmail,
@@ -133,6 +134,9 @@ async function toPublicUserWithProfile(user) {
 
   try {
     const profile = await publicProfileService.getProfile(user.id);
+    if (profile?.is_discoverable) {
+      await recordActivity(user.id).catch(() => console.warn('[discovery] Activity update failed'));
+    }
     return {
       ...publicUser,
       display_name: profile?.display_name || null,

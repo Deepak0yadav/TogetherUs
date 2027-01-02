@@ -1,17 +1,17 @@
 import { Router } from 'express';
-import {
-  createEventController,
-  deleteEventController,
-  dashboardAnalyticsController,
-} from './admin.controller.js';
+import { query } from '../../db/client.js';
 
 const router = Router();
 
-router.get('/dashboard', (req, res) => {
-  res.json({ message: 'Admin access granted' });
+router.get('/dashboard', async (_req, res, next) => {
+  try {
+    const { rows } = await query(
+      'SELECT COUNT(*)::int AS verified_users FROM users WHERE is_verified = TRUE'
+    );
+    res.json({ message: 'Admin access granted', verifiedUsers: rows[0].verified_users });
+  } catch (err) {
+    next(err);
+  }
 });
-router.get('/analytics', dashboardAnalyticsController);
-router.post('/events', createEventController);
-router.delete('/events/:eventId', deleteEventController);
 
 export default router;

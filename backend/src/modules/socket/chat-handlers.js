@@ -484,13 +484,21 @@ export async function loadRecentChatHistory(roomId, limit = 50, options = {}) {
   const hasSinceTs = Number.isFinite(sinceTs) && sinceTs > 0;
   const { rows } = await query(
     `
+      WITH members AS (
+        SELECT cm.user_id FROM rooms r JOIN couple_members cm ON cm.couple_id = r.couple_id
+        WHERE r.id = $1
+        UNION ALL
+        SELECT unnest(ARRAY[m.user_low, m.user_high]) FROM rooms r
+        JOIN couples c ON c.id = r.couple_id JOIN matches m ON m.id = c.match_id
+        WHERE r.id = $1 AND m.ended_at IS NULL
+      )
       SELECT
         cm.id,
         cm.room_id,
         cm.user_id,
         cm.user_name,
-        u.name AS display_name,
-        u.email AS user_email,
+        CASE WHEN pair.match_id IS NULL THEN u.name ELSE cm.user_name END AS display_name,
+        CASE WHEN pair.match_id IS NULL THEN u.email END AS user_email,
         cm.text,
         cm.media_kind,
         cm.media_url,
@@ -506,20 +514,20 @@ export async function loadRecentChatHistory(roomId, limit = 50, options = {}) {
         cm.read_by,
         cm.created_at
       FROM chat_messages cm
+      JOIN rooms r ON r.id = cm.room_id
+      JOIN couples pair ON pair.id = r.couple_id
       LEFT JOIN users u ON u.id = cm.user_id
       WHERE cm.room_id = $1
         AND ($3::bigint IS NULL OR cm.created_at >= to_timestamp($3::bigint / 1000.0))
         AND cm.user_id IN (
-            SELECT user_id FROM couple_members 
-            WHERE couple_id = (SELECT couple_id FROM rooms WHERE id = $1)
+            SELECT user_id FROM members
         )
         AND (
             cm.is_encrypted = false 
             OR (
                 cm.encrypted_payload IS NOT NULL 
                 AND (cm.encrypted_payload::json->>'peerUserId') IN (
-                    SELECT user_id::text FROM couple_members 
-                    WHERE couple_id = (SELECT couple_id FROM rooms WHERE id = $1)
+                    SELECT user_id::text FROM members
                 )
             )
         )
@@ -533,10 +541,9 @@ export async function loadRecentChatHistory(roomId, limit = 50, options = {}) {
 }
 
 export function registerChatHandlers(io, socket) {
-  // Same resolveRoom pattern as webrtc-handlers — covers the race where
-  // chat events arrive before room:join sets socket.roomId on the backend.
-  const resolveRoom = (clientRoomId) =>
-    socket.roomId || (typeof clientRoomId === 'string' ? clientRoomId : null);
+  // Room chat is available only after the authenticated room join.
+  const resolveRoom = clientRoomId =>
+    !clientRoomId || clientRoomId === socket.roomId ? socket.roomId : null;
 
   const relayReceipt = (type, payload = {}) => {
     const safePayload = payload && typeof payload === 'object' ? payload : {};

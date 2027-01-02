@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "TogetherUs",
+  "short_name": "TogetherUs",
+  "description": "Meet people, chat with matches and spend time together in a private room.",
+  "start_url": "/home",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#4ca8ff",
+  "theme_color": "#4ca8ff",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

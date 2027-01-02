@@ -1,17 +1,16 @@
 import { Outlet, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { Link } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { useEffect } from "react";
 import PixelNavBar from "./PixelNavBar";
 
-const GAME_ROUTES = ["/home", "/lobby", "/trial-room"];
 const LANDING_THEME_ROUTES = ["/", "/aboutUs", "/privacy-policy", "/terms-of-service"];
 
 export default function Layout() {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
-  const isGameRoute = GAME_ROUTES.some((r) => location.pathname.startsWith(r));
+  const isGameRoute = location.pathname === "/room" || location.pathname === "/room/";
   const isLandingPage = location.pathname === "/";
   const isAppRoute = location.pathname === "/app";
   const usesLandingThemeNav = LANDING_THEME_ROUTES.includes(location.pathname);
@@ -49,16 +48,13 @@ export default function Layout() {
       {!usesLandingThemeNav && <PixelNavBar />}
 
       <main>
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={location.pathname}
-            initial={isLandingPage || isAppRoute ? false : { opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.3 }}>
-            <Outlet />
-          </motion.div>
-        </AnimatePresence>
+        <motion.div
+          key={location.pathname}
+          initial={isLandingPage || isAppRoute ? false : { opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3 }}>
+          <Outlet />
+        </motion.div>
       </main>
     </div>
   );

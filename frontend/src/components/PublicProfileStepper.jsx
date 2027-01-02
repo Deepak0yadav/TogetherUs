@@ -134,7 +134,7 @@ const GENDER_OPTIONS = [
   { value: "female", label: "Female" },
   { value: "other", label: "Other" },
 ];
-const INTERESTED_IN_OPTIONS = ["Men", "Women"];
+const INTERESTED_IN_OPTIONS = ["Men", "Women", "Other", "Everyone"];
 const RELATIONSHIP_INTENT_OPTIONS = [
   { value: "Serious relationship", label: "Serious" },
   { value: "Casual dating", label: "Casual" },
@@ -235,7 +235,7 @@ const LIVENESS_CHALLENGES = [
 const STEPS = [
   "The Basics & Background",
   "Your Look & Verification",
-  "Your Vibe & Lobby Presence",
+  "Your Vibe & Interests",
 ];
 const CARD_PHOTO_RATIO = 6 / 5;
 const CROP_OUTPUT_WIDTH = 900;
@@ -549,9 +549,7 @@ function splitListInput(value) {
 
 function getInterestedInDropdownValue(values) {
   if (!Array.isArray(values) || !values.length) return "";
-  if (values.includes("Men")) return "Men";
-  if (values.includes("Women")) return "Women";
-  return "";
+  return INTERESTED_IN_OPTIONS.find((option) => values.includes(option)) || "";
 }
 
 function calculateAgeFromDob(value) {
@@ -1392,7 +1390,10 @@ export default function PublicProfileStepper({
       const formData = new FormData();
       formData.append("displayName", displayName.trim());
       formData.append("age", String(Number(age) || ""));
-      formData.append("dateOfBirth", deriveDobFromAge(ageInput) || "");
+      const originalDob = initialProfile?.date_of_birth;
+      const dob = originalDob && calculateAgeFromDob(originalDob) === age
+        ? originalDob.slice(0, 10) : deriveDobFromAge(ageInput);
+      formData.append("dateOfBirth", dob || "");
       formData.append("gender", gender);
       formData.append("interestedIn", JSON.stringify(getInterestedInValues()));
       formData.append("cityRegion", cityRegion.trim());
@@ -2321,7 +2322,7 @@ export default function PublicProfileStepper({
                   transition={{ duration: 0.18 }}>
                   <div className="grid gap-2.5 sm:gap-4">
                     <p className="font-sans text-[10px] leading-tight text-ink/60 sm:text-xs">
-                      The essentials before entering TogetherUs.
+                      Tell people a little about yourself.
                     </p>
 
                     <div className="grid grid-cols-2 gap-2 sm:gap-3">
@@ -2666,7 +2667,7 @@ export default function PublicProfileStepper({
                               {!requiresLiveVerification
                                 ? "Already verified. Re-check is only needed if all 3 verification photos are replaced."
                                 : selfieVerified
-                                  ? "Identity confirmed for lobby access."
+                                  ? "Identity confirmed."
                                   : verificationLoading
                                     ? "Analyzing your selfie against photos..."
                                     : photos.length < 1
@@ -3031,7 +3032,7 @@ export default function PublicProfileStepper({
                 ? "Saving..."
                 : isEditMode
                   ? "Save Changes"
-                  : "Enter Lobby"}
+                  : "Save Profile"}
             </PixelButton>
           )}
         </div>

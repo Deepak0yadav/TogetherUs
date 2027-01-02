@@ -13,7 +13,6 @@ router.use(requireAuth);
 
 router.get('/', profileCtrl.getMyProfile);
 router.patch('/', profileCtrl.upsertMyProfile);
-router.post('/:userId/like', profileCtrl.toggleLikeUser);
 router.post(
   '/',
   upload.fields([
