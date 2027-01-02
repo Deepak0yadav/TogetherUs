@@ -9,6 +9,7 @@ import {
   Play,
 } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
+import DateHome, { Wordmark } from "../components/DateHome";
 import SiteFooter from "../components/SiteFooter";
 
 const NAV_LINKS = [
@@ -21,7 +22,11 @@ const NAV_LINKS = [
 const FAQS = [
   {
     q: "What is TogetherUs?",
-    a: "TogetherUs gives two people a private pixel apartment where they can talk, play games and spend time together online.",
+    a: "TogetherUs is a dating app where you can meet people through Discover and share a private date online. You can also invite someone you already know with a room code.",
+  },
+  {
+    q: "How do matches work?",
+    a: "Create a profile and enable Discover. When two people like each other, they can chat and invite each other to a private room.",
   },
   {
     q: "How do I invite someone?",
@@ -149,18 +154,7 @@ function NavBar({ onGetStarted }) {
   return (
     <header className="lp-nav">
       <div className="lp-nav-inner">
-        {/* Logo: ONLY element using pixel font */}
-        <Link to="/" className="lp-logo lp-pixel" aria-label="TogetherUs home">
-          <img
-            src="/logo.png"
-            alt=""
-            className="lp-logo-mark"
-            aria-hidden="true"
-            decoding="async"
-            fetchpriority="high"
-          />
-          TogetherUs
-        </Link>
+        <Wordmark />
 
         <nav className="lp-nav-links" aria-label="Main navigation">
           {NAV_LINKS.map((link) => (
@@ -432,66 +426,22 @@ export default function LandingPage() {
   useScrollAnimations(rootRef, progressRef);
 
   return (
-    <div className="lp-root" ref={rootRef}>
+    <div className="lp-root date-landing" ref={rootRef}>
       {/* ── SCROLL PROGRESS BAR ─────────────────────────────────────── */}
       <div className="lp-scroll-progress" ref={progressRef} />
 
       <NavBar onGetStarted={handleGetStarted} />
 
       {/* ── HERO ─────────────────────────────────────────────────────────── */}
-      <section className="lp-hero" id="hero">
-        <div className="lp-blob lp-blob--1 lp-hero-parallax" aria-hidden="true" />
-        <div className="lp-blob lp-blob--2 lp-hero-parallax" aria-hidden="true" />
-        <div className="lp-blob lp-blob--3 lp-hero-parallax" aria-hidden="true" />
+      <DateHome />
 
-        <motion.div
-          className="lp-hero-inner"
-          initial={{ opacity: 0, y: 28 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-        >
-
-          <h1 className="lp-hero-headline">
-            Shared Pixel World,
-            <br className="hidden sm:block" />
-            <span className="lp-hero-highlight">No Matter the Distance</span>
-          </h1>
-
-          <p className="lp-hero-sub">
-            Share a room code to watch videos, play games or study together. You can also
-            set up an optional profile to meet people in Discover.
-          </p>
-
-          <div className="lp-hero-actions">
-            <button
-              id="hero-get-started"
-              onClick={() => navigate("/room")}
-              className="lp-btn-primary lp-btn-primary--lg"
-            >
-              Private Room
-              <ChevronRight size={18} className="ml-1" />
-            </button>
-            <button className="lp-btn-ghost" onClick={() => navigate("/discover")}>Discover People</button>
-          </div>
-
-          <motion.div
-            className="lp-hero-video-wrap"
-            initial={{ opacity: 0, y: 40, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.85, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <HeroVideoStack />
-          </motion.div>
-        </motion.div>
-      </section>
-
-      {/* ── PRIVATE ROOMS ─────────────────────────────────────────────── */}
       <section className="lp-section lp-section--private" id="private-rooms">
         <div className="lp-section-inner lp-private-rooms-centered">
           <h2 className="lp-section-headline lp-section-headline--center lp-private-rooms-heading">
             Private Rooms
           </h2>
           <div data-reveal="fade-up">
+            <div className="lp-hero-video-wrap"><HeroVideoStack /></div>
             <PrivateRoomShowcase />
           </div>
         </div>

@@ -76,6 +76,7 @@ export default function FeedbackWidget({
       >
         <button
           id="hud-feedback"
+          aria-label={label}
           onClick={() => setIsOpen(!isOpen)}
           className={
             showLabel

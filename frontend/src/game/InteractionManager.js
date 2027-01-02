@@ -114,14 +114,14 @@ export class InteractionManager {
     const prompt = String(text).trim();
     const promptMatch = prompt.match(/^press\s+x\s+to\s+(.+)$/i);
     const hasKeyPrompt = Boolean(promptMatch);
-    const actionText = (promptMatch?.[1] || prompt).trim().toUpperCase();
-    const actionFontSize = Math.max(7, Math.round(7 * uiScale));
-    const keyFontSize = Math.max(6, Math.round(6 * uiScale));
+    const actionText = (promptMatch?.[1] || prompt).trim();
+    const actionFontSize = Math.max(13, Math.round(13 * uiScale));
+    const keyFontSize = Math.max(11, Math.round(11 * uiScale));
 
     this.hintActionText = this.scene.add.text(0, hintY, actionText, {
       fontSize: actionFontSize,
-      fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
-      color: '#000000',
+      fontFamily: '"Space Grotesk", Arial, sans-serif',
+      color: '#301625',
       resolution: 2,
     }).setOrigin(0, 0.5);
     this.hintActionText.setScale(1 / (this.scene.cameras?.main?.zoom || 1));
@@ -137,8 +137,8 @@ export class InteractionManager {
     if (hasKeyPrompt) {
       this.hintKeyText = this.scene.add.text(0, hintY, 'X', {
         fontSize: keyFontSize,
-        fontFamily: '"Press Start 2P", "Pixelify Sans", monospace',
-        color: '#000000',
+        fontFamily: '"Space Grotesk", Arial, sans-serif',
+        color: '#301625',
         resolution: 2,
       }).setOrigin(0.5, 0.5);
       this.hintKeyText.setScale(1 / (this.scene.cameras?.main?.zoom || 1));
@@ -156,20 +156,14 @@ export class InteractionManager {
     const leftX = -w / 2;
 
     this.hintBg = this.scene.add.graphics();
-    // Pixel drop shadow
-    this.hintBg.fillStyle(0x000000, 1);
-    this.hintBg.fillRect(leftX + 2, hintY - h / 2 + 2, w, h);
-    // Main prompt card
-    this.hintBg.fillStyle(0xffffff, 0.98);
-    this.hintBg.fillRect(leftX, hintY - h / 2, w, h);
-    this.hintBg.lineStyle(2, 0x000000, 1);
-    this.hintBg.strokeRect(leftX, hintY - h / 2, w, h);
+    this.hintBg.fillStyle(0xfffaf7, 0.98);
+    this.hintBg.fillRoundedRect(leftX - 4, hintY - h / 2 - 2, w + 8, h + 4, 10);
 
     if (hasKeyPrompt) {
       keyBoxX = leftX + padX;
-      this.hintBg.fillStyle(0xffd12b, 1);
+      this.hintBg.fillStyle(0xffd9e3, 1);
       this.hintBg.fillRect(keyBoxX, hintY - keyBoxH / 2, keyBoxW, keyBoxH);
-      this.hintBg.lineStyle(2, 0x000000, 1);
+      this.hintBg.lineStyle(1, 0xd62654, 1);
       this.hintBg.strokeRect(keyBoxX, hintY - keyBoxH / 2, keyBoxW, keyBoxH);
       this.hintKeyText.setPosition(keyBoxX + keyBoxW / 2, hintY - 0.5);
       this.hintActionText.setPosition(keyBoxX + keyBoxW + textGap, hintY);

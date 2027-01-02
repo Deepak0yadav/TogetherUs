@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, Music2, Sparkles } from 'lucide-react';
 import { getMyPublicProfile } from '../api/client';
@@ -83,11 +83,6 @@ export default function PublicProfile() {
   const [profile, setProfile] = useState(hasCachedProfile ? cachedProfile : null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
-  const [mobileScale, setMobileScale] = useState(1);
-  const [mobileFrameHeight, setMobileFrameHeight] = useState(null);
-  const mobileFrameRef = useRef(null);
-  const mobileContentRef = useRef(null);
-
   useEffect(() => {
     let active = true;
     getMyPublicProfile()
@@ -120,67 +115,6 @@ export default function PublicProfile() {
     () => parseProfileAnthemLabel(profile?.profile_anthem),
     [profile?.profile_anthem],
   );
-
-  useEffect(() => {
-    if (!profile || editing) return undefined;
-
-    let secondPassId = 0;
-
-    const updateScale = () => {
-      if (typeof window === 'undefined') return;
-      const frame = mobileFrameRef.current;
-      const content = mobileContentRef.current;
-      if (!frame || !content) return;
-
-      const visualViewportHeight =
-        window.visualViewport?.height ||
-        window.innerHeight ||
-        Number.MAX_SAFE_INTEGER;
-      const viewportWidth = Math.min(
-        window.innerWidth || Number.MAX_SAFE_INTEGER,
-        window.visualViewport?.width || Number.MAX_SAFE_INTEGER,
-      );
-      if (viewportWidth >= 640) {
-        setMobileScale(1);
-        setMobileFrameHeight(null);
-        return;
-      }
-
-      const frameTop = frame.getBoundingClientRect().top;
-      const availableHeight = Math.max(320, Math.floor(visualViewportHeight - frameTop - 6));
-      const availableWidth = frame.clientWidth;
-      const contentHeight = content.scrollHeight;
-      const contentWidth = content.scrollWidth;
-      if (!availableHeight || !availableWidth || !contentHeight || !contentWidth) return;
-
-      const nextScale = Math.min(
-        1,
-        availableHeight / contentHeight,
-        availableWidth / contentWidth,
-      );
-      setMobileFrameHeight(availableHeight);
-      setMobileScale(nextScale > 0 ? nextScale : 1);
-    };
-
-    const rafId = window.requestAnimationFrame(updateScale);
-    secondPassId = window.setTimeout(updateScale, 120);
-    const observer = typeof ResizeObserver !== 'undefined'
-      ? new ResizeObserver(updateScale)
-      : null;
-    if (observer && mobileContentRef.current) {
-      observer.observe(mobileContentRef.current);
-    }
-    window.addEventListener('resize', updateScale);
-    window.visualViewport?.addEventListener('resize', updateScale);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(secondPassId);
-      observer?.disconnect();
-      window.removeEventListener('resize', updateScale);
-      window.visualViewport?.removeEventListener('resize', updateScale);
-    };
-  }, [editing, photos.length, profile, profile?.bio, profile?.city_region, profile?.display_name, profile?.interests, profile?.profile_anthem, profile?.relationship_intent, profile?.work_study_status]);
 
   function handleEditComplete(updatedProfile) {
     if (updatedProfile) {
@@ -222,20 +156,9 @@ export default function PublicProfile() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#3B82F6] px-2 pb-2 pt-[72px] overflow-hidden sm:px-4 sm:py-10 sm:overflow-visible">
-      <div
-        ref={mobileFrameRef}
-        className="mx-auto h-[calc(100dvh-1rem)] max-w-4xl overflow-hidden sm:h-auto sm:overflow-visible"
-        style={mobileFrameHeight ? { height: mobileFrameHeight } : undefined}
-      >
-        <div
-          ref={mobileContentRef}
-          className="mx-auto flex max-w-4xl flex-col border-4 border-black bg-[#FFF9E6] p-2 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] min-[360px]:p-3 sm:block sm:p-6"
-          style={{
-            transform: mobileScale === 1 ? undefined : `scale(${mobileScale})`,
-            transformOrigin: 'top center',
-          }}
-        >
+    <div className="profile-page">
+      <div className="mx-auto max-w-4xl">
+        <div className="profile-sheet">
         <div className="mb-3 flex flex-wrap items-start justify-between gap-2 sm:mb-4 sm:gap-4">
           <div className="order-2 flex min-w-0 flex-1 items-center gap-2.5 sm:order-1 sm:gap-4">
             <div className="profile-avatar-circle flex h-16 w-16 shrink-0 items-center justify-center border-4 border-black bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] min-[360px]:h-20 min-[360px]:w-20 sm:h-28 sm:w-28 sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
@@ -243,7 +166,7 @@ export default function PublicProfile() {
                 <img
                   src={avatarSrc}
                   alt={profile.display_name || 'Profile avatar'}
-                  className="h-full w-full object-contain"
+                  className="h-full w-full object-cover"
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center bg-[#111] font-pixel text-sm uppercase text-white">
@@ -266,21 +189,17 @@ export default function PublicProfile() {
             <PixelButton variant="primary" onClick={() => setEditing(true)} className="px-3 py-2 text-[8px] min-[360px]:text-[9px] sm:px-4 sm:text-[10px]">
               Edit Profile
             </PixelButton>
-            <PixelButton variant="secondary" onClick={() => navigate('/home')} className="px-3 py-2 text-[8px] min-[360px]:text-[9px] sm:px-4 sm:text-[10px]">
-              Back
+            <PixelButton variant="secondary" onClick={() => navigate('/discover?preview=1')} className="px-3 py-2 text-[8px] min-[360px]:text-[9px] sm:px-4 sm:text-[10px]">
+              Preview card
             </PixelButton>
           </div>
         </div>
 
-        <div className="mb-3 border-4 border-black bg-[#FFD12B] px-3 py-2 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] sm:mb-5 sm:px-4 sm:py-3 sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
-          <p className="font-pixel text-[8px] uppercase leading-snug sm:text-[9px]">
-            Currently: {profile.work_study_status || 'Not specified'}
-          </p>
-        </div>
+        {profile.work_study_status && <p className="mb-4">{profile.work_study_status}</p>}
 
         <div className="mb-3 grid gap-2.5 min-[360px]:gap-3 sm:mb-5 sm:gap-4 lg:grid-cols-[1.2fr_0.8fr]">
           <div className="grid min-w-0 gap-2.5 min-[360px]:gap-3 sm:gap-4">
-            <div className="overflow-hidden border-4 border-black bg-white p-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] min-[360px]:p-2.5 sm:p-3 sm:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+            {(anthemLabel.title || profile.profile_anthem_url) && <div className="overflow-hidden border-4 border-black bg-white p-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] min-[360px]:p-2.5 sm:p-3 sm:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 sm:mb-2 sm:gap-2">
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   <Music2 size={12} className="sm:h-[14px] sm:w-[14px]" />
@@ -321,7 +240,7 @@ export default function PublicProfile() {
                   </div>
                 )}
               </div>
-            </div>
+            </div>}
 
             <div className="border-4 border-black bg-white p-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] min-[360px]:p-2.5 sm:p-3 sm:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
               <p className="mb-1.5 font-pixel text-[7px] uppercase min-[360px]:text-[8px] sm:mb-2">About Me</p>

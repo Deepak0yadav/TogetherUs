@@ -1,0 +1,253 @@
+.date-app, .lp-root.date-landing {
+  --wine: #301625;
+  --rose: #d62654;
+  --lp-primary: var(--rose);
+  --lp-primary-dark: #ad1741;
+  --lp-navy: var(--wine);
+  --lp-tinted: #fff2f3;
+  --lp-primary-light: #ffdce4;
+  --lp-bg: #fffaf7;
+  --lp-border: #ecdfe2;
+  color: var(--wine);
+  background: #fffaf7;
+  min-height: 100dvh;
+}
+.date-app { overflow-x: clip; }
+.date-landing .lp-nav, .date-top {
+  background: #fffaf7f5;
+  border-bottom: 1px solid #35112412;
+}
+.date-landing .lp-nav-inner, .date-top {
+  width: min(90%, 1160px);
+  height: 80px;
+  margin: auto;
+  padding: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.date-brand, .date-links a, .date-top > a, .date-note a, .idea-tools button, .date-opener button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.date-brand { font-size: 25px; letter-spacing: -1.3px; color: var(--wine); }
+.date-brand span { position: relative; width: 38px; height: 32px; }
+.date-brand svg { position: absolute; fill: var(--rose); color: var(--rose); width: 30px; height: 30px; transform: rotate(-16deg); }
+.date-brand svg + svg { width: 24px; right: 0; top: 5px; color: #fffaf7; fill: #ff819c; transform: rotate(17deg); }
+.date-landing .lp-nav .lp-btn-primary, .date-top > a:last-child {
+  background: var(--wine);
+  color: white;
+  border-radius: 50px;
+  padding: 12px 23px;
+  font-size: 14px;
+  box-shadow: none;
+}
+.date-landing .date-home { padding-top: 80px; }
+.date-home {
+  padding-bottom: 48px;
+  background: radial-gradient(ellipse 45% 66% at 78% 46%, #ffd5df, transparent);
+}
+.date-hero, .date-idea { width: min(90%, 1160px); margin: auto; }
+.date-hero {
+  display: grid;
+  grid-template-columns: 52% 48%;
+  align-items: center;
+  padding: clamp(48px, 5vw, 80px) 0;
+}
+.date-home small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 11px/1.35 'Space Grotesk', system-ui, sans-serif;
+  letter-spacing: 1.7px;
+  text-transform: uppercase;
+  color: #ba1d48;
+}
+.date-copy h1 {
+  margin: 24px 0;
+  font: 500 clamp(52px, 7vw, 92px)/.99 Georgia, serif;
+  letter-spacing: -.063em;
+}
+.date-copy h1 em { color: var(--rose); }
+.date-copy > p { font-size: clamp(16px, 1.4vw, 19px); max-width: 450px; line-height: 1.6; color: #644f5a; }
+.date-links { display: flex; gap: 12px; margin: 32px 0 20px; }
+.date-links a {
+  padding: 17px 24px;
+  border-radius: 50px;
+  border: 1px solid #ccb9bf;
+  background: white;
+  justify-content: center;
+  transition: transform .2s;
+}
+.date-links a:hover, .idea-tools button:hover { transform: translateY(-2px); }
+.date-links a:first-child {
+  color: white;
+  background: var(--rose);
+  border-color: transparent;
+  box-shadow: 0 8px 22px #d626542a;
+}
+.date-copy .date-note { font-size: 13px; }
+.date-note a { gap: 3px; color: var(--wine); vertical-align: middle; }
+.date-note a:hover { text-decoration: underline; }
+.date-art { position: relative; width: 100%; aspect-ratio: 1.09; }
+.date-portrait {
+  position: absolute;
+  width: 68%; height: 100%; right: 12%;
+  transform: rotate(5deg);
+  overflow: hidden;
+  border-radius: 34px;
+  border: 6px solid white;
+  background: #e5c3bc;
+  box-shadow: 0 19px 44px #5e162c30;
+}
+.date-portrait > img { width: 100%; height: 100%; object-fit: cover; }
+.date-portrait > span {
+  position: absolute; top: 5%; left: 6%;
+  color: white; font-size: 11px;
+  padding: 5px 12px; background: #28162199;
+  border-radius: 24px;
+}
+.my-portrait .discovery-media { height: 100%; }
+.my-portrait strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.date-portrait .portrait-caption {
+  position: absolute; inset: auto 0 0;
+  padding: 24% 8% 8%;
+  background: linear-gradient(transparent, #1b0917df);
+  color: white;
+}
+.date-portrait strong { font-size: clamp(25px, 2.6vw, 36px); letter-spacing: -1px; }
+.date-portrait p { display: flex; align-items: center; gap: 5px; font-size: 14px; }
+.date-prompt {
+  position: absolute; top: 48%; left: 0;
+  transform: rotate(-6deg);
+  width: 46%; padding: 3.8%;
+  border-radius: 20px;
+  background: white;
+  box-shadow: 0 10px 36px #5b0d2524;
+}
+.date-prompt small { font-size: clamp(8px, .78vw, 11px); letter-spacing: 1px; }
+.date-prompt p { font: 500 clamp(16px, 1.65vw, 22px)/1.14 Georgia, serif; margin-top: 7px; }
+.date-heart {
+  position: absolute; right: 8%; bottom: 4%; width: 16%; aspect-ratio: 1;
+  border-radius: 50%; background: var(--rose); color: white;
+  display: grid; place-items: center; transform: rotate(-13deg);
+  box-shadow: 0 8px 26px #d6265450;
+}
+.date-heart svg { width: 52%; height: 52%; }
+.date-rays { position: absolute; top: 0; right: -2%; width: 11%; fill: none; stroke: var(--rose); stroke-width: 5; stroke-linecap: round; }
+.date-idea {
+  display: flex; align-items: center; gap: 22px;
+  background: #f9e8e9; border-radius: 24px;
+  padding: 26px 32px;
+}
+.idea-icon { display: grid; place-items: center; border-radius: 20px; width: 62px; height: 62px; color: #b11746; background: white; flex: none; }
+.date-idea h2 { font: 600 23px/1.25 Georgia, serif; letter-spacing: -.7px; margin: 4px 0; }
+.date-idea p { color: #614953; font-size: 15px; }
+.idea-tools { margin-left: auto; display: flex; gap: 8px; }
+.idea-tools button { background: #fffcfa; border-radius: 40px; min-width: 44px; min-height: 44px; justify-content: center; font-size: 14px; padding: 0 14px; }
+.idea-tools button:first-child { white-space: nowrap; }
+
+.date-nav {
+  position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 4px; z-index: 40;
+}
+.date-nav a {
+  display: flex; align-items: center; padding: 12px 16px; gap: 7px;
+  font-weight: 600; font-size: 14px; color: #69545e; border-radius: 50px;
+}
+.date-nav a.selected, .date-nav a:hover { color: #bd1947; background: #ffe4e9; }
+.date-content {
+  min-height: calc(100dvh - 80px); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding: 28px 16px;
+  background: radial-gradient(ellipse at 70% 30%, #ffe6e9, transparent 68%);
+}
+.date-content .font-pixel { font-family: inherit; font-weight: 700; }
+.date-content h1.font-pixel { font: 600 32px/1.2 Georgia, serif; letter-spacing: -1px; }
+.date-content :is(.border-4, .border-2, .deck-button) {
+  border: 1px solid #e8dce0;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.date-content :is(.discovery-card, .discovery-modal, section.border-4, .discovery-deck > div.border-4) {
+  border-radius: 26px; background: white;
+  box-shadow: 0 12px 50px #51172b10;
+}
+.date-content :is(.discovery-card, .match-chats) { overflow: hidden; }
+.date-content .discovery-card .discovery-media { border: none; }
+.date-content .discovery-media.is-avatar { background: linear-gradient(135deg, #fcdedb, #e8d8ff); }
+.date-content .discovery-media > span { border-radius: 40px; }
+.date-content .discovery-info h2 { font: 600 34px/1.2 Georgia, serif; letter-spacing: -1px; }
+.date-content .discovery-info span.border-2 { background: #fff2f4; color: #a41b41; padding: 5px 10px; }
+.date-content .deck-button { border-radius: 30px; padding: 0 12px; }
+.date-content .bg-sunny, .date-content .discovery-modal > div:first-child { background: #ffe5eb; color: #9a143f; border-color: #efccd6; }
+.date-content .discovery-actions button:last-child { color: white; background: var(--rose); border-color: transparent; }
+.date-content .discovery-actions:disabled button { cursor: default; }
+.date-content .discovery-actions:disabled button:disabled { opacity: .85; }
+.date-content .discovery-actions { min-width: 0; }
+.date-content .discovery-info { gap: 14px; }
+.date-content .discovery-deck > div[role=status] { color: #765a66; font-weight: 400; }
+.date-opener { font-size: 14px; color: #a51a42; }
+.date-opener p { padding: 12px; margin-top: 5px; background: #fff1f3; border-radius: 14px; }
+.date-content .chat-heading, .date-content .conversation-list, .date-content .chat-row { border-color: #eee3e6; border-width: 1px; }
+.date-content .chat-row[aria-current] { background: #ffe5eb; }
+@media (max-width: 1050px) {
+  .date-nav {
+    position: fixed; inset: auto 0 0; transform: none;
+    background: white; border-top: 1px solid #eedde3; justify-content: space-evenly;
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+  }
+  .date-nav a { flex-direction: column; font-size: 11px; padding: 6px 8px; gap: 3px; border-radius: 12px; }
+  .date-app { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .date-content { min-height: calc(100dvh - 152px); }
+  .date-links a { font-size: 14px; padding: 15px; }
+  .date-copy .date-note { font-size: 12px; }
+}
+@media (max-width: 800px) {
+  .date-landing .lp-nav-inner, .date-top { height: 65px; }
+  .date-landing .date-home { padding-top: 65px; }
+  .date-hero { grid-template-columns: 1fr; text-align: center; padding: 36px 0; gap: 34px; }
+  .date-copy > small, .date-links { justify-content: center; }
+  .date-copy h1 { font-size: clamp(42px, 12vw, 70px); margin: 16px 0; }
+  .date-copy > p { margin-inline: auto; }
+  .date-links { margin: 22px 0 14px; gap: 8px; }
+  .date-links a { padding: 14px 12px; font-size: 13px; gap: 6px; }
+  .date-prompt { top: 39%; }
+  .date-art { max-width: 400px; margin: auto; text-align: left; }
+  .date-idea { flex-wrap: wrap; gap: 14px; padding: 22px; }
+  .date-idea > div:first-of-type { flex: 1; }
+  .idea-tools { margin: 0; width: 100%; justify-content: center; }
+  .idea-icon { display: none; }
+  .date-brand { font-size: 21px; gap: 5px; }
+  .date-top > a:last-child { font-size: 12px; padding: 10px 14px; }
+  .date-content { padding: 18px 12px; }
+  .date-content .deck-button { padding: 0 7px; }
+  .date-content h1.font-pixel { font-size: 23px; }
+  .date-content .discovery-info { gap: 8px; }
+  .date-content .discovery-info h2 { font-size: 26px; }
+}
+@media (max-width: 767px) {
+  .date-content .discovery-card .discovery-media { height: clamp(160px, 100dvh - 580px - env(safe-area-inset-bottom), 390px); }
+}
+@media (max-width: 370px) {
+  .date-prompt { top: 33%; }
+  .date-links a { padding-inline: 9px; font-size: 12px; }
+  .date-links svg { display: none; }
+  .date-content .discovery-actions svg { width: 15px; }
+}
+
+.date-content .likes-inbox article, .date-content .likes-inbox > div.border-4 {
+  background: white;
+  box-shadow: none;
+  border: 1px solid #ecdfe2;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.date-content .likes-inbox article .discovery-media { border-bottom: none; }
+.date-content .discovery-media > span > span { border: none; border-radius: 50%; }
+.date-landing .lp-section-headline { font-family: Georgia, serif; letter-spacing: -.04em; }
+.date-landing .lp-hero-video-wrap { margin: 0 auto 36px; }
+.date-landing .lp-nav .lp-btn-primary { border: none; }
+.date-landing .lp-mobile-menu { background: #fffaf7; }

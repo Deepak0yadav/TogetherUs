@@ -718,7 +718,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({
           ? "relative w-full"
           : "fixed inset-0 z-50 flex items-center justify-center bg-ink/80"
       }
-      style={embedded ? undefined : { top: isFullscreen ? 0 : 48 }}
+      style={embedded || isFullscreen ? undefined : { top: "var(--room-top, 48px)", bottom: "var(--room-bottom, 0px)" }}
       onClick={
         embedded
           ? undefined

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight, Bookmark, ChevronRight, Compass, Heart, MapPin, MoreHorizontal,
-  Settings, SlidersHorizontal, X,
+  MessageCircle, Settings, SlidersHorizontal, X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
@@ -42,6 +42,17 @@ function Filters({ filters, apply }) {
   );
 }
 
+function Icebreaker({ profile }) {
+  const [shown, setShown] = useState(false);
+  const interest = profile.shared_interests?.[0] || profile.interests?.[0];
+  return (
+    <div className="date-opener">
+      <button aria-expanded={shown} onClick={() => setShown(!shown)}><MessageCircle size={16} />{shown ? "Hide icebreaker" : "Suggest an icebreaker"}</button>
+      {shown && <p>{interest ? "You mentioned " + interest + ". What got you into it?" : "What would you plan if we had a whole Sunday free?"}</p>}
+    </div>
+  );
+}
+
 function ProfileCard({ profile, open, act, saved, busy }) {
   return (
     <article className="discovery-card border-4 border-ink shadow-neo bg-[#fff9e6]">
@@ -68,12 +79,13 @@ function ProfileCard({ profile, open, act, saved, busy }) {
         <button disabled={busy} onClick={() => open("profile")} className="flex items-center gap-1 self-start text-sm font-bold underline underline-offset-4">
           View full profile <ArrowUpRight size={17} />
         </button>
+        <Icebreaker profile={profile} />
         <fieldset disabled={!act} className="discovery-actions grid grid-cols-3 gap-2 md:gap-3 mt-auto">
           <button disabled={busy} className="deck-button bg-white" onClick={() => act("skip")}><X />Skip</button>
           <button disabled={busy} className="deck-button bg-sunny" onClick={() => act(saved ? "unsave" : "save")}>
             <Bookmark fill={saved ? "black" : "none"} />{saved ? "Unsave" : "Save"}
           </button>
-          <button disabled={busy} className="deck-button bg-[#ff9ec6]" onClick={() => act("like")}><Heart fill="#ff496e" />Like</button>
+          <button disabled={busy} className="deck-button bg-[#ff9ec6]" onClick={() => act("like")}><Heart fill="currentColor" />Like</button>
         </fieldset>
       </div>
     </article>
@@ -206,7 +218,7 @@ export default function DiscoveryDeck({ onSettings, onUnavailable }) {
             <>
               {saved ? <Bookmark size={36} /> : <Compass size={36} />}
               <h2 className="font-pixel text-sm leading-relaxed">
-                {filtered ? "No results for these filters" : saved ? "No saved profiles yet" : "No more profiles right now"}
+                {filtered ? "No results for these filters" : saved ? "No saved profiles yet" : "No new profiles yet"}
               </h2>
               <p className="max-w-sm">
                 {filtered ? "Try a wider search." : saved ? "Save someone in Discover to come back to their profile."

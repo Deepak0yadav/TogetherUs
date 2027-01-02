@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { resetPassword } from '../api/client';
-import FloatingHearts from '../components/FloatingHearts';
 import { PixelButton, PixelInput, PixelLabel, PixelPanel } from '../components/PixelUIComponents';
 
 export default function ResetPassword() {
@@ -48,8 +47,7 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8 relative overflow-y-auto bg-sky">
-      <FloatingHearts count={12} />
+    <div className="access-center">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
@@ -100,7 +98,7 @@ export default function ResetPassword() {
               />
             </div>
             <PixelButton type="submit" variant="primary" disabled={loading || !token} className="w-full mt-2">
-              {loading ? 'UPDATING...' : 'SAVE NEW PASSWORD'}
+              {loading ? 'Updating...' : 'Save new password'}
             </PixelButton>
           </form>
 

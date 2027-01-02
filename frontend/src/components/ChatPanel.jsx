@@ -1922,14 +1922,15 @@ export default function ChatPanel({
       />
       <div
         aria-hidden={!open}
-        className="bg-cloud border-l-4 border-ink shadow-neo flex flex-col"
+        inert={open ? undefined : ""}
+        className="room-chat bg-cloud border-l-4 border-ink shadow-neo flex flex-col"
         style={{
           position: "fixed",
           top: DRAWER_TOP,
           right: 0,
           bottom: DRAWER_BOTTOM,
           width: isMobileViewport
-            ? "60vw"
+            ? "min(100vw, 380px)"
             : "min(380px, calc(100vw - 24px))",
           zIndex,
           transform: open ? "translateX(0)" : "translateX(100%)",
@@ -1967,7 +1968,7 @@ export default function ChatPanel({
             </span>
           )}
           <button
-            onClick={onClose}
+            aria-label="Close chat" onClick={onClose}
             className={`bg-cloud border-2 border-ink text-ink cursor-pointer flex items-center justify-center hover:bg-alert hover:text-cloud transition-none shadow-neo-sm active:shadow-none active:translate-y-0.5 ${
               isMobileViewport ? "text-xs w-7 h-7" : "text-sm w-8 h-8"
             }`}>
@@ -2407,7 +2408,7 @@ export default function ChatPanel({
                 </div>
 
                 <button
-                  onClick={send}
+                  aria-label="Send message" onClick={send}
                   disabled={
                     sendingFile ||
                     (!text.trim() && !attachment && !selectedMedia)

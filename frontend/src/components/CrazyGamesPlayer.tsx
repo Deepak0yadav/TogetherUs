@@ -253,9 +253,8 @@ export default function CrazyGamesPlayer({
 
   return (
     <div
-      className="fixed left-0 right-0 bottom-0 z-50 bg-ink/70 p-3 backdrop-blur-sm sm:p-5"
-      style={{ top: isFullscreen ? 0 : 48 }}>
-      <div className="mx-auto flex h-full w-full max-w-7xl flex-col border-4 border-ink bg-cloud shadow-neo-lg">
+      className="room-arcade fixed inset-x-0 z-50 backdrop-blur-sm" style={{ top: isFullscreen ? 0 : "var(--room-top)" }}>
+      <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden border-4 border-ink bg-cloud shadow-neo-lg">
 
         {/* ── Top bar ─────────────────────────────────────────── */}
         <div className="flex flex-wrap items-center gap-3 border-b-4 border-ink px-4 py-3 bg-sky/20">

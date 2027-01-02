@@ -1,3 +1,4 @@
+import { Wordmark } from "./DateHome";
 import { Link, useNavigate } from "react-router-dom";
 import { FaInstagram, FaLinkedinIn, FaTwitter } from "react-icons/fa";
 import { Mail } from "lucide-react";
@@ -27,12 +28,9 @@ export default function SiteFooter() {
     <footer className="lp-footer">
       <div className="lp-footer-inner">
         <div className="lp-footer-brand">
-          <Link to="/" className="lp-logo lp-pixel" aria-label="TogetherUs home">
-            <img src="/logo.png" alt="" className="lp-logo-mark" aria-hidden="true" />
-            TogetherUs
-          </Link>
+          <Wordmark />
           <p className="lp-footer-tagline">
-            Private rooms, partner invites, and shared features in a persistent pixel world.
+            Meet someone, find a spark and plan a date in a private room.
           </p>
           <div className="lp-footer-brand-socials">
             <a
@@ -78,8 +76,8 @@ export default function SiteFooter() {
           <button onClick={() => navigate("/app")} className="lp-footer-link text-left">
             Get Started
           </button>
-          <button onClick={() => navigate("/app")} className="lp-footer-link text-left">
-            Open App
+          <button onClick={() => navigate("/login")} className="lp-footer-link text-left">
+            Log in
           </button>
           {RESOURCE_LINKS.map((link) => (
             <Link key={link.label} to={link.to} className="lp-footer-link">

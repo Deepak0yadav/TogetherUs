@@ -32,7 +32,6 @@ import TutorialOverlay from "../components/TutorialOverlay";
 import { useArcadeStore } from "../store/arcadeStore";
 import { useMediaStore } from "../store/mediaStore";
 import ChatNotification from "../components/ChatNotification";
-import SupportPayment from "../components/SupportPayment";
 import {
   getTogetherMapData,
   getTogetherSpawnPoint,
@@ -44,8 +43,8 @@ import { API_ORIGIN, SOCKET_ORIGIN } from "../lib/runtimeConfig";
 import { trackEvent } from "../lib/analytics";
 import { motion } from "framer-motion";
 import { Plus, LogIn, ArrowRight, Copy } from "lucide-react";
-import FloatingHearts from "../components/FloatingHearts";
-import PixelNavBar from "../components/PixelNavBar";
+import { SiteBar } from "../components/Layout";
+import PixelLoadingScreen from "../components/PixelLoadingScreen";
 import { PixelButton } from "../components/PixelUIComponents";
 
 const WatchMode = lazy(() => import("../components/WatchMode"));
@@ -114,7 +113,6 @@ const MAP_WIDE_VIDEO_FEATURE = {
   source: "shared",
 };
 
-const MOBILE_BOTTOM_UI_HEIGHT = 76;
 const MOBILE_ACTION_BUTTON_BOTTOM = 84;
 const TABLET_VIEWPORT_MIN = 768;
 const TABLET_VIEWPORT_MAX = 1023;
@@ -524,7 +522,9 @@ export default function Apartment() {
   const clearArcadeNotice = useArcadeStore((s) => s.clearArcadeNotice);
   const [copiedMessage, setCopiedMessage] = useState("Space Code copied!");
   const [showRoomCodePanel, setShowRoomCodePanel] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const controlsLocked =
+    switching ||
     tutorialOpen ||
     chatOpen ||
     emojiOpen ||
@@ -1831,7 +1831,7 @@ export default function Apartment() {
     setCopied(false);
 
     if (shouldUseRoomCodePanel) {
-      setShowRoomCodePanel(true);
+      setShowRoomCodePanel(open => !open);
       return;
     }
 
@@ -1849,7 +1849,7 @@ export default function Apartment() {
         action: "invite_code_copied",
       });
       setShowRoomCodePanel(false);
-      setCopiedMessage("Space Code copied!");
+      setCopiedMessage("Room code copied");
       setCopied(true);
       if (copyNoticeTimeoutRef.current) {
         clearTimeout(copyNoticeTimeoutRef.current);
@@ -1858,7 +1858,9 @@ export default function Apartment() {
         setCopied(false);
         copyNoticeTimeoutRef.current = null;
       }, 2000);
-    } catch (error) {}
+    } catch {
+      setShowRoomCodePanel(true);
+    }
   }
 
   async function shareInviteLink() {
@@ -1893,7 +1895,9 @@ export default function Apartment() {
         setCopied(false);
         copyNoticeTimeoutRef.current = null;
       }, 2000);
-    } catch (error) {}
+    } catch (error) {
+      if (error.name !== "AbortError") setShowRoomCodePanel(true);
+    }
   }
 
   async function handleLogout() {
@@ -1923,56 +1927,22 @@ export default function Apartment() {
 
   // ── Loading screen ─────────────────────────────────────────
   if (loading) {
-    return (
-      <div className="w-screen h-[100dvh] bg-sky flex flex-col items-center justify-center gap-5">
-        <div
-          className="w-8 h-8 border-4 border-ink/20 border-t-ink"
-          style={{ animation: "spin 0.9s linear infinite" }}
-        />
-        <span
-          style={{
-            fontFamily: "Arial, sans-serif",
-            fontSize: "10px",
-            lineHeight: "10px",
-            letterSpacing: "0.08em",
-            display: "inline-block",
-            whiteSpace: "pre",
-            WebkitTextSizeAdjust: "100%",
-            textSizeAdjust: "100%",
-            fontVariantLigatures: "none",
-            color: "rgba(0, 0, 0, 0.65)",
-          }}>
-          Loading space...
-        </span>
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      </div>
-    );
+    return <PixelLoadingScreen message="Opening your room..." />;
   }
 
   // ── No couple yet OR forced new OR selection: onboarding ──
   if (!room || showCreateFlow || showSelectionScreen) {
     return (
-      <div className="home-selection-route h-[100dvh] flex items-center justify-center px-4 py-8 relative overflow-hidden bg-sky">
-        <PixelNavBar />
-        <FloatingHearts count={12} />
-
-        <div className="w-full flex items-center justify-center">
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            className="home-selection-wrap home-selection-wrap--details w-full max-w-lg z-10">
-            <div className="private-room-panel border-4 border-[#111] bg-[#FFF9E6] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
-              {/* Scanline overlay */}
-              <div className="scanline-overlay" />
-
-              {/* Dark header */}
-              <div className="private-room-title bg-white text-[#111] font-pixel text-xs px-5 py-3 border-b-4 border-[#111] flex items-center gap-2" style={{ fontFamily: 'var(--font-pixel)' }}>
-                <span>PRIVATE ROOM</span>
-                <button type="button" className="ml-auto text-[10px] underline underline-offset-4" onClick={() => navigate("/home")}>Home</button>
-              </div>
-
-              <div className="private-room-content overflow-y-auto p-8 md:p-10">
+      <div className="room-entry">
+        <SiteBar />
+        <div className="access-center">
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="room-welcome">
+            <div className="room-photo" aria-hidden="true" />
+            <div className="room-entry-form">
+              <span className="room-kicker">Private room</span>
+              <h1>Just the two of <em>you.</em></h1>
+              <p className="auth-intro">Watch something together, swap songs or settle in for a game.</p>
+              <div>
                 {notice && (
                   <div className="private-room-alert bg-[#FFD12B]/40 border-4 border-[#111] text-[#111] px-4 py-3 text-sm mb-4 text-left" style={{ fontFamily: 'var(--font-body)' }}>
                     {notice}
@@ -1993,7 +1963,7 @@ export default function Apartment() {
                       }}
                       variant="action"
                       className="w-full py-3 text-[10px] sm:text-[11px] uppercase tracking-wider">
-                      Join Existing Private Room
+                      Return to your room
                     </PixelButton>
                     <PixelButton variant="secondary" onClick={() => setShowCreateFlow(true)}>
                       Create or join another room
@@ -2018,17 +1988,17 @@ export default function Apartment() {
                         <Plus size={20} color="white" strokeWidth={3} />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="private-room-create-label font-pixel text-xs sm:text-sm uppercase text-[#111]" style={{ fontFamily: 'var(--font-pixel)' }}>
-                          CREATE A PRIVATE ROOM
+                        <p className="private-room-create-label font-pixel text-xs sm:text-sm uppercase text-[#111]">
+                          Create a private room
                         </p>
                       </div>
-                      <ArrowRight size={20} color="#111" className="flex-shrink-0" />
+                      <ArrowRight size={20} color="currentColor" className="flex-shrink-0" />
                     </button>
 
                     {/* OR divider */}
                     <div className="private-room-divider flex items-center gap-3 my-6">
                       <div className="flex-1 h-px bg-gray-300" />
-                      <span className="font-pixel text-[10px] text-gray-500 px-4" style={{ fontFamily: 'var(--font-pixel)' }}>OR</span>
+                      <span className="font-pixel text-[10px] text-gray-500 px-4">OR</span>
                       <div className="flex-1 h-px bg-gray-300" />
                     </div>
 
@@ -2037,34 +2007,23 @@ export default function Apartment() {
                       <input
                         type="text"
                         aria-label="Room code"
-                        placeholder="ENTER ROOM CODE"
+                        placeholder="Enter room code"
                         value={joinCodeInput}
                         onChange={(e) => setJoinCodeInput(e.target.value)}
-                        className="private-room-code flex-1 border-4 border-[#111] bg-white font-mono text-sm h-12 px-3 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-shadow"
-                        style={{ fontFamily: 'var(--font-pixel)', fontSize: '11px' }}
+                        className="room-code-input flex-1 border-4 border-[#111] bg-white font-mono text-sm h-12 px-3 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-shadow"
                       />
                       <button
                         onClick={handleJoinSpace}
                         disabled={joining || creating || !joinCodeInput.trim()}
                         className="private-room-join-btn bg-[#111] text-white border-4 border-[#111] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#222] active:translate-y-[2px] active:shadow-none transition-all duration-75 font-pixel text-xs uppercase px-6 h-12 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex items-center gap-2 justify-center"
-                        style={{ fontFamily: 'var(--font-pixel)' }}
                       >
                         <LogIn size={16} />
-                        <span>{joining ? "JOINING…" : "JOIN"}</span>
+                        <span>{joining ? "Joining..." : "Join"}</span>
                       </button>
                     </div>
 
                     {/* Tip */}
-                    <div className="private-room-tip mt-6 border-2 border-gray-200 border-l-4 border-l-[#FFD12B] bg-white p-3 flex gap-2">
-                      <div className="flex-shrink-0 mt-0.5">
-                        <div className="w-4 h-4 border-2 border-[#111] bg-[#FFD12B] flex items-center justify-center">
-                          <div className="w-1.5 h-1.5 bg-[#111]" />
-                        </div>
-                      </div>
-                      <p className="text-xs text-gray-600 leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
-                        Share your room code or invite link so someone can enter your shared space instantly.
-                      </p>
-                    </div>
+                    <p className="mt-6 text-sm text-center">After creating a room, share the code or invite link with your guest.</p>
                   </>
                 )}
               </div>
@@ -2106,28 +2065,28 @@ export default function Apartment() {
   // ── Main game view ──────────────────────────────────────────
   return (
     <div
-      className={`w-screen h-[100dvh] relative overflow-hidden ${
-        isFullscreenActive ? "bg-ink" : "bg-[#5cb8ff]"
+      className={`room-live w-screen h-[100dvh] relative overflow-hidden ${
+        isFullscreenActive ? "room-expanded" : ""
       }`}>
       {/* Gather-style HUD (top bar + bottom toolbar) */}
       <GameHUD
         character={character}
         spaceCode={spaceCode}
-        roomName="Your Space"
+        switching={switching}
+        setSwitching={setSwitching}
+        onGuide={() => setTutorialOpen(true)}
         partner={hudPartner}
         partnerOnline={hudPartnerOnline}
         onCopyInvite={copyInvite}
         onShareInviteLink={shareInviteLink}
         onChangeSpace={handleSwitchSpaceFromHUD}
         onLeaveRoom={handleLeaveRoom}
-        onLogout={handleLogout}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => { setChatOpen(false); setSettingsOpen(true); }}
         pipOpen={pipOpen}
         onTogglePip={togglePipCall}
         chatOpen={chatOpen}
         onToggleChat={toggleChat}
         unreadCount={unreadCount}
-        activeZone={activeInteractableZone}
         isListenTogetherOpen={isMusicOverlayOpen}
         hideBottomToolbar={activeFeature?.feature === "garden-call"}
         hideBottomStrip={tutorialOpen}
@@ -2136,7 +2095,7 @@ export default function Apartment() {
       {/* Copy feedback toast */}
       {copied && !showRoomCodePanel && (
         <div
-          className="bg-action border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo"
+          className="room-notice" role="status"
           style={{
             position: "fixed",
             top: 64,
@@ -2147,15 +2106,15 @@ export default function Apartment() {
         </div>
       )}
 
-      {spaceCode && showRoomCodePanel && shouldUseRoomCodePanel && (
+      {spaceCode && showRoomCodePanel && (
         <div
-          className="bg-cloud border-4 border-ink text-ink shadow-neo"
+          className="room-code-popup"
           style={{
             position: "fixed",
-            top: 64,
+            top: 76,
             right: 20,
             zIndex: 12050,
-            width: "min(188px, calc(100vw - 40px))",
+            width: "min(255px, calc(100vw - 40px))",
           }}>
           <div className="flex items-center gap-1.5 px-2.5 py-1.5">
             <div className="min-w-0">
@@ -2174,15 +2133,14 @@ export default function Apartment() {
               <Copy size={12} />
               <span>Copy</span>
             </PixelButton>
+            <button aria-label="Close room code" onClick={() => setShowRoomCodePanel(false)}>x</button>
           </div>
         </div>
       )}
 
       {roomPresenceNotice && (
         <div
-          className={`border-4 border-ink text-cloud font-pixel text-[10px] px-4 py-3 shadow-neo ${
-            roomPresenceNotice.tone === "joined" ? "bg-grass" : "bg-alert"
-          }`}
+          className="room-notice" role="status"
           style={{
             position: "fixed",
             top: 56,
@@ -2197,23 +2155,14 @@ export default function Apartment() {
       {/* Full-screen Phaser canvas (padded for top/bottom HUD) */}
       <div
         className={
-          isFullscreenActive
-            ? "fixed inset-0 z-40 bg-ink overflow-hidden"
-            : "overflow-hidden"
+          isFullscreenActive ? "fixed inset-0 z-40 bg-ink overflow-hidden" : "room-stage"
         }
         style={{
           position: isFullscreenActive ? "fixed" : "absolute",
-          top: isFullscreenActive ? 0 : isMobileDevice ? 40 : 48,
+          top: isFullscreenActive ? 0 : "var(--room-top)",
           left: 0,
           right: 0,
-          bottom: isFullscreenActive
-            ? 0
-            : isTabletViewport
-              ? 88
-              : isMobileDevice
-                ? `calc(${MOBILE_BOTTOM_UI_HEIGHT}px + env(safe-area-inset-bottom, 0px))`
-                : 88,
-          minHeight: 200,
+          bottom: isFullscreenActive ? 0 : "var(--room-bottom)",
           zIndex: isFullscreenActive ? 40 : 1,
         }}>
         {socket && (
@@ -2242,7 +2191,7 @@ export default function Apartment() {
             }}>
             <button
               type="button"
-              className="pointer-events-auto w-[calc(100vw-120px)] max-w-[236px] min-h-[48px] border-4 border-ink bg-sunny shadow-neo px-2 py-1.5 flex items-center justify-center active:translate-y-0.5 active:shadow-none"
+              className="room-action pointer-events-auto w-[calc(100vw-120px)] max-w-[236px] min-h-[48px] border-4 border-ink bg-sunny shadow-neo px-2 py-1.5 flex items-center justify-center active:translate-y-0.5 active:shadow-none"
               onClick={handleMobileZoneInteract}>
               <span
                 className="font-pixel text-[8px] text-ink uppercase tracking-[0.1em] text-center leading-[1.35] whitespace-pre-line"
@@ -2355,14 +2304,15 @@ export default function Apartment() {
               <div
                 className="fixed inset-0 z-50 flex items-center justify-center"
                 style={{
-                  top: isFullscreenActive ? 0 : 48,
+                  top: isFullscreenActive ? 0 : "var(--room-top)",
+                  bottom: isFullscreenActive ? 0 : "var(--room-bottom)",
                   background: "rgba(0,0,0,0.74)",
                   backdropFilter: "blur(6px)",
                 }}
                 onClick={(e) =>
                   e.target === e.currentTarget && closeStudyRoom()
                 }>
-                <div className="bg-cloud border-4 border-ink shadow-neo-lg p-6 w-[90%] max-w-[440px]">
+                <div className="room-study bg-cloud border-4 border-ink shadow-neo-lg p-6 w-[90%] max-w-[440px]">
                   <div className="flex justify-between items-center mb-2">
                     <h3 className="font-pixel text-sm text-ink m-0">
                       Study Room
@@ -2571,8 +2521,6 @@ export default function Apartment() {
           />
         </div>
       </div>
-
-      <SupportPayment chatOpen={chatOpen} />
 
       {/* Emoji reactions (always mounted for receiving; picker is toggled) */}
       <EmojiReactions

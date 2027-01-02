@@ -128,10 +128,10 @@ function GameCard({ game, onSelect }: { game: Game; onSelect: (game: Game) => vo
       .reduce((sum: any, char: string) => sum + char.charCodeAt(0), 0) % 3;
   const posterGradient =
     gradientSeed === 0
-      ? "from-fuchsia-700 via-violet-700 to-indigo-800"
+      ? "from-[#d66886] to-[#75204a]"
       : gradientSeed === 1
-        ? "from-cyan-700 via-blue-700 to-indigo-900"
-        : "from-rose-700 via-purple-700 to-slate-900";
+        ? "from-[#ad728a] to-[#482544]"
+        : "from-[#e68b6d] to-[#9e234d]";
 
   return (
     <button
@@ -143,17 +143,12 @@ function GameCard({ game, onSelect }: { game: Game; onSelect: (game: Game) => vo
         className={`relative aspect-video w-full overflow-hidden bg-gradient-to-br ${posterGradient} border-b-4 border-ink`}
       >
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-3 text-center">
-          <span className="border-2 border-cloud/70 bg-ink/50 px-3 py-1 text-lg font-bold tracking-wide text-cloud font-pixel">
-            {initials}
-          </span>
-          <span className="line-clamp-2 text-[10px] leading-4 text-cloud font-pixel">
-            {game.title}
-          </span>
+          <span aria-hidden="true" className="arcade-initials">{initials}</span>
         </div>
         {!thumbUnavailable && thumbnailCandidates[thumbIndex] ? (
           <img
             src={thumbnailCandidates[thumbIndex]}
-            alt={game.title}
+            alt=""
             referrerPolicy="no-referrer"
             onError={() => {
               setThumbIndex((current) => {
@@ -241,16 +236,10 @@ export default function GamePortal({
 
   return (
     <div
-      className="fixed left-0 right-0 bottom-0 z-50 bg-ink/60 p-3 backdrop-blur-sm sm:p-6"
-      style={{ top: isFullscreen ? 0 : 48 }}>
+      className="room-arcade fixed inset-x-0 z-50 backdrop-blur-sm" style={{ top: isFullscreen ? 0 : "var(--room-top)" }}>
       <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden border-4 border-ink bg-cloud shadow-neo-lg">
         <div className="relative border-b-4 border-ink px-4 py-3 sm:px-6 sm:py-4 bg-sky/20">
-          <div className="mx-auto flex w-full max-w-md items-center justify-center gap-8">
-            <div className="relative pb-1 text-[11px] tracking-wide text-ink font-pixel uppercase">
-              Game Zone - Multiplayer
-              <span className="absolute inset-x-0 -bottom-[2px] h-[3px] bg-action opacity-100" />
-            </div>
-          </div>
+          <h2 className="arcade-heading">Game night</h2>
 
           <div className="absolute right-4 sm:right-6 top-1/2 -translate-y-1/2 flex items-center gap-3">
             <button
@@ -343,7 +332,7 @@ export default function GamePortal({
                 <p>1. Pick a game from <strong>TogetherUs Picks</strong> or <strong>All Games</strong>.</p>
                 <p>2. Click a game card to open that game in the in-game player.</p>
                 <p>3. Use <strong>Featured</strong> and <strong>Browse</strong> sections to discover options.</p>
-                <p>4. Use <strong>Close</strong> in the top-right to exit Game Zone.</p>
+                <p>4. Use <strong>Close</strong> in the top-right to exit Game night.</p>
                 <p>5. Turn-taking, scoring, and winning are handled inside each selected game after it opens.</p>
               </div>
 

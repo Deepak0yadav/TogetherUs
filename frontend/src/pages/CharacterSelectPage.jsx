@@ -43,14 +43,7 @@ export default function CharacterSelectPage({ onSelected }) {
   if (step === 'gender') {
     return (
       <div
-        className="min-h-[100dvh] flex flex-col items-center justify-center p-4"
-        style={{
-          backgroundImage: 'url(/daytime-pedestal.jpeg)',
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          backgroundColor: '#4CA8FF',
-        }}
-      >
+        className="style-picker flex flex-col items-center justify-center p-4">
         <div className="border-4 border-ink shadow-neo bg-cloud/95 p-6 sm:p-8 flex flex-col items-center gap-6 max-w-sm md:max-w-md w-full">
           <h2 className="font-pixel text-xs sm:text-sm md:text-base text-ink tracking-widest uppercase text-center mt-2">
             Pick Your Style
