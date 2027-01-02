@@ -1,7 +1,7 @@
 -- TogetherOS Database Schema
 -- Run via: psql $DATABASE_URL -f src/db/schema.sql
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- PostgreSQL 13+ provides gen_random_uuid() without installing pgcrypto.
 
 -- Users (email or Google)
 CREATE TABLE IF NOT EXISTS users (

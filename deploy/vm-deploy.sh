@@ -74,6 +74,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
 fi
 
 load_env_file_safely "$ENV_FILE"
+source "$ROOT_DIR/deploy/database.sh"
 
 if [[ -n "$OVERRIDE_APP_IMAGE" ]]; then
   export APP_IMAGE="$OVERRIDE_APP_IMAGE"
@@ -96,6 +97,10 @@ else
 fi
 
 $COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" pull app
-$COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d app
+if (( ${#database_services[@]} == 0 )); then
+  # Fail before replacing the running app if the external database is unreachable.
+  $COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --no-deps -T app node test-db.js
+fi
+$COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --wait --wait-timeout 180 app
 docker image prune -f >/dev/null 2>&1 || true
 $COMPOSE_CMD --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps

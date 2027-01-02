@@ -1,14 +1,21 @@
+import dotenv from 'dotenv';
 import pg from 'pg';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { postgresUrl } from './connection.js';
 
 const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const connectionString = process.env.DATABASE_URL || 'postgresql://togetheros:togetheros@localhost:5433/togetheros';
+if (process.env.DATABASE_URL === undefined) {
+  dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+}
+
+// Allow isolated tests to import and mock the pool without a configured server.
+const connectionString = process.env.DATABASE_URL?.trim();
 const pool = new Pool({
-  connectionString,
+  connectionString: connectionString && postgresUrl(connectionString),
   max: 20,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,
@@ -16,9 +23,26 @@ const pool = new Pool({
 });
 
 // Do not crash process on idle client network hiccups.
-pool.on('error', (err) => {});
+pool.on('error', () => {});
+
+function requireDatabaseUrl() {
+  if (!connectionString) throw new Error('Set DATABASE_URL in backend/.env or the environment.');
+}
+
+export async function checkDb() {
+  requireDatabaseUrl();
+  // Read-only preflight for the UUID defaults and interval expressions in schema.sql.
+  await pool.query('SELECT gen_random_uuid(), make_interval(secs => $1::double precision)', [1]);
+}
+
+export async function migrateDb(client = pool) {
+  requireDatabaseUrl();
+  const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+  await client.query(schema);
+}
 
 export async function initDb() {
+  requireDatabaseUrl();
   const maxInitAttempts = 3;
   let lastError = null;
 
@@ -34,15 +58,9 @@ export async function initDb() {
       await client.query('SELECT 1');
 
       // Auto-apply schema so fresh environments have required tables.
-      const schemaPath = path.join(__dirname, 'schema.sql');
-      const schemaSql = fs.readFileSync(schemaPath, 'utf8');
-      await client.query(schemaSql);
+      await migrateDb(client);
 
-      // Verify chat_messages table exists and is writable
-      const tableCheck = await client.query(
-        "SELECT to_regclass('public.chat_messages')::text as tbl"
-      );
-      if (!tableCheck.rows?.[0]?.tbl) {}
+      await client.query('SELECT id FROM chat_messages LIMIT 0');
 
       if (clientError) {
         throw clientError;

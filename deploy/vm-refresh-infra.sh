@@ -53,10 +53,11 @@ if [[ ! -f "$ENV_FILE" ]]; then
 fi
 
 load_env_file_safely "$ENV_FILE"
+source "$ROOT_DIR/deploy/database.sh"
 
 cd "$ROOT_DIR"
 
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" pull postgres redis caddy coturn
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --wait postgres redis coturn
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" pull "${database_services[@]}" redis caddy coturn
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --wait "${database_services[@]}" redis coturn
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps caddy
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps

@@ -1,21 +1,11 @@
-import 'dotenv/config';
-import pg from 'pg';
+import { checkDb, pool } from './src/db/client.js';
 
-const { Client } = pg;
-
-async function test() {
-      const client = new Client({
-            connectionString: process.env.DATABASE_URL,
-            connectionTimeoutMillis: 3000,
-      });
-
-      try {
-            await client.connect();
-            const res = await client.query('SELECT NOW()');
-      } catch (err) {} finally {
-            await client.end().catch(() => { });
-            process.exit(0);
-      }
+try {
+  await checkDb();
+  console.log('PostgreSQL connection and UUID/interval checks passed.');
+} catch (error) {
+  console.error('Connection check failed', error.code || error.message);
+  process.exitCode = 1;
+} finally {
+  await pool.end();
 }
-
-test();

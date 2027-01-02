@@ -4,7 +4,8 @@ export const createSession = async ({ userId, roomId }) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text))', [String(userId)]);
+    // Serialize joins for this account using a standard row lock.
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
 
     const upserted = await client.query(
       `INSERT INTO user_sessions (user_id, room_id, join_time, leave_time, last_join_time, total_duration, session_count)
